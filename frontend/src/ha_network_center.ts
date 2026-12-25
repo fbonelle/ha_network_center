@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.15";
+  static readonly integrationVersion = "2026.12.3.16";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -129,6 +129,7 @@ class LanTopologyView extends HTMLElement {
     {view:"diagram", type:"network-center-diagram-card"},
     {view:"explorer", type:"network-center-explorer-card"},
     {view:"network_map", type:"network-center-constellation-card"},
+    {view:"network_graph", type:"network-center-map-card"},
     {view:"wifi", type:"network-center-wifi-card"},
     {view:"incidents", type:"network-center-incidents-card"},
     {view:"conflicts", type:"network-center-conflicts-card"},
@@ -145,6 +146,13 @@ class LanTopologyView extends HTMLElement {
   readonly subviewTools = document.createElement("div");
   // Set by the panel on its embedded explorer so the path joins the sub-view bar.
   explorerPathHost?: HTMLElement;
+  // A drawing of the panel puts what goes with it here on a wide screen (panel-drawing.ts): the
+  // panel shows it at the end of the line of the views. The path to the selection then stands in its record.
+  readonly drawingTools = document.createElement("div");
+  readonly drawingNotice = document.createElement("div");
+  readonly drawingControls = document.createElement("div");
+  readonly recordPath = document.createElement("div");
+  drawingOutside = false;
   readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
   readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
   embeddedScroll = 0;
@@ -258,6 +266,7 @@ class LanTopologyView extends HTMLElement {
   attachSelection?: (nodeId: string) => void;
   explorer = new NetworkExplorer();
   networkMap = new NetworkMap();
+  networkGraph = new NetworkGraph();
   sizing?: ResizeObserver;
   zoom = 1;
   // The schematic opens fitted to its stage; + and − then zoom from the fitted scale.
@@ -278,7 +287,12 @@ class LanTopologyView extends HTMLElement {
     }
     this.diagramShown = shown;
     if (this.diagramFit && shown) this.diagramReposition?.();
+    // The columns and the rows of the panel's schematic spread over its stage: drawn again for another one.
+    if (shown && this.hasAttribute("data-embedded") && !this.hidden) this.render();
+    else this.diagramEdges?.();
   });
+  /** Shows on which sides the schematic goes on beyond its stage. */
+  diagramEdges?: () => boolean;
   diagramLegend = document.createElement("ul");
   diagramLegendKey = "";
   diagramViewport = document.createElement("div");
@@ -290,6 +304,8 @@ class LanTopologyView extends HTMLElement {
   viewSettings = document.createElement("details");
   viewSettingsLabel = document.createElement("summary");
   fullView = document.createElement("button");
+  /** Takes the view to the whole screen and back (the button above). */
+  readonly fullScreen = new FullView(this, () => this.followFullView());
   diagramUpstream?: TopologyNode;
   diagramTools = document.createElement("div");
   diagramZoom = document.createElement("div");
@@ -394,6 +410,7 @@ class LanTopologyView extends HTMLElement {
     this.buildInspector();
     this.buildHeader(root, style, heading, nav);
     this.buildWorkspace(root);
+    bindScrollbars(root);
     this.buildPanelPages(root);
   }
 
@@ -475,9 +492,19 @@ class LanTopologyView extends HTMLElement {
   /** Marks the card whose height Lovelace fixes: it fills that height and scrolls inside it. */
   applySizing() {
     const rows = this.config.grid_options?.rows;
-    this.toggleAttribute("data-sized", typeof rows === "number"
+    // On the whole screen a card has the height of the screen to fill, whatever its rows.
+    this.toggleAttribute("data-sized", (this.fullScreen.shown && !this.hasAttribute("data-embedded")) || typeof rows === "number"
       || (this.cardLayout === "grid" && rows !== "auto" && typeof this.getGridOptions().rows === "number"));
   }
+
+  /** The view took the whole screen or left it: its height is another one, and its button says the way back. */
+  followFullView() {
+    if (!this.manage && !this.hasAttribute("data-embedded")) this.applySizing();
+    this.diagramKey = "";
+    this.render();
+    this.fullView.focus({preventScroll:true});
+  }
+
   getCardSize() { return Math.ceil((this.offsetHeight || (this.getGridOptions().rows ?? 8) * 64) / 50); }
 
   get messages() { return this.locale.messages; }
@@ -583,12 +610,15 @@ class LanTopologyView extends HTMLElement {
         this.positionInspector();
         // The record's footer keeps one row at any width.
         this.syncRecordFooter();
+        this.fitRecord();
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();
       });
       this.sizing.observe(this);
       this.sizing.observe(this.diagramViewport.parentElement!);
+      // The header, the path, the tabs and the commands of a record leave it more or less room.
+      for (const part of this.detailRegion.children) if (part !== this.detailContent) this.sizing.observe(part);
     }
     // The schematic refits when its viewport resizes, only while the element is in the page.
     this.diagramResize.observe(this.diagramViewport);
@@ -601,6 +631,7 @@ class LanTopologyView extends HTMLElement {
     window.removeEventListener(sharedSelectionEvent, this.followSharedSelection);
     this.equipmentDiagnostic.reset();
     this.panelOptions.close();
+    this.fullScreen.leave();
     window.removeEventListener("popstate", this.followPanelAddress);
     window.removeEventListener("location-changed", this.followPanelNavigation);
     this.navigation.forgetAddress();
@@ -609,6 +640,7 @@ class LanTopologyView extends HTMLElement {
     this.sizing?.disconnect();
     this.diagramResize.disconnect();
     this.networkMap.disconnect();
+    this.networkGraph.disconnect();
     this.sizing = undefined;
     this.feed.stop();
   }

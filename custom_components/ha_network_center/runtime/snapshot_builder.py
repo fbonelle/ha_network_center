@@ -48,6 +48,7 @@ class SnapshotInputs:
     access_point_detail_missing: Any
     unknown_access_points: list[dict[str, Any]]
     listener_attention: Any
+    listener_versions: list[dict[str, Any]]
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
     wifi_security: list[dict[str, Any]]
@@ -62,14 +63,17 @@ class SnapshotInputs:
 
 
 def lost_source_rows(lost: Mapping[str, tuple[str, ...]], topology: Topology) -> list[dict[str, Any]]:
-    """The records that lost a source entity Home Assistant deleted and still name none in its place."""
+    """The records that lost an entity they read, for which they still name none in its place.
+
+    A record reads several services: those it lost stay to review whatever the others it reads.
+    """
     found = []
     for key, fields in sorted(lost.items()):
         try:
             node = topology.nodes.get(UUID(key))
         except ValueError:
             continue
-        if node is not None and (still := [field for field in fields if not getattr(node, field, None)]):
+        if node is not None and (still := [field for field in fields if field == "service_entities" or not getattr(node, field, None)]):
             found.append({"node_id": key, "fields": still})
     return found
 
@@ -102,6 +106,7 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         # The access points a router names for its clients and that no record answers to.
         "unknown_access_points": inputs.unknown_access_points,
         "listener_attention": inputs.listener_attention,
+        "listener_versions": inputs.listener_versions,
         # Networks the clients report that an access point does not declare yet.
         "wifi_proposals": [{key: value for key, value in item.items() if key != "entity"}
                            for item in inputs.radio_proposals

@@ -28,7 +28,7 @@ class LifecycleTests(TestCase):
 
     def test_deleted_offline_source_across_nodes_wan_and_organization(self):
         old = "sensor.radio"
-        node = {key:old for key in lifecycle.ENTITY_FIELDS}
+        node = {key:old for key in (*lifecycle.SOURCE_FIELDS, lifecycle.RECIPIENT_FIELD)}
         node.update(service_entities=[old,"sensor.alive"],tracker_router_id="router",
                     kuma_mode="service",state_source="uptime_kuma",device_id="device",area_id="area",label_ids=["label"])
         options = {key:old for key in lifecycle.WAN_FIELDS.values()}
@@ -233,6 +233,55 @@ class LifecycleTests(TestCase):
         data, _options = later(records=[router, again.data["nodes"][1], taken])
         self.assertNotIn("device_id", data["nodes"][1])
 
+    def test_a_restored_record_loses_what_this_home_assistant_never_held_and_gets_it_back(self):
+        """A backup names entities, rooms and devices of the day it was made: none of them withholds the rest."""
+        status, service, tracker, recipient = "binary_sensor.nas", "sensor.nas_https", "device_tracker.nas", "notify.phone"
+        router = {"node_id": "router", "name": "Synthetic router", "node_type": "router"}
+        record = {"node_id": "nas", "name": "Synthetic NAS", "state_entity": status, "state_source": "entity", "service_entities": [service],
+                  "router_tracker": tracker, "tracker_router_id": "router", lifecycle.RECIPIENT_FIELD: recipient,
+                  "device_id": "elsewhere", "area_id": "cellar", "label_ids": ["critical"]}
+        lifecycle.dr.async_get.return_value.devices = []
+        restored = lifecycle.Restored("entry", {"nodes": [router, record]}, {
+            "wan_latency_entity": "sensor.latency", lifecycle.WAN_LINE: ["sensor.line"], lifecycle.EXCLUDED_DEVICES: ["elsewhere"]})
+        self.registered()
+        # At a start, a name nobody holds proves nothing: its integration may not have loaded yet.
+        data, _options = lifecycle.reconcile(self.hass, restored, None, now=1000.0)
+        self.assertEqual(data["nodes"][1], record)
+        missing, notes = lifecycle.Missing(), []
+        data, options = lifecycle.reconcile(self.hass, restored, notes, now=1000.0, missing=missing)
+        self.assertEqual(data["nodes"][1], {"node_id": "nas", "name": "Synthetic NAS", "service_entities": [], "label_ids": [],
+                                            lifecycle.RECIPIENT_FIELD: recipient, "device_id": "elsewhere"})
+        self.assertEqual((missing.entities, missing.places, missing.devices),
+                         ({status, service, tracker, recipient, "sensor.latency", "sensor.line"}, {"cellar", "critical"}, {"Synthetic NAS"}))
+        self.assertEqual([(note["kind"], note["facts"]["fields"]) for note in notes],
+                         [("source_lost", ["router_tracker", "state_entity", "service_entities"])])
+        # An option has no record to keep it apart: it stays as written, and reads the sensor once it exists.
+        self.assertEqual({key: value for key, value in options.items() if key != lifecycle.LOST_SOURCES}, dict(restored.options))
+        self.assertEqual(options[lifecycle.LOST_SOURCES], {"nas": {
+            "at": 1000.0, "state_entity": {"entity_id": status, "state_source": "entity"}, "service_entities": [{"entity_id": service}],
+            "router_tracker": {"entity_id": tracker, "tracker_router_id": "router"}}})
+
+        def later(*entities, states=()):
+            self.registered(*entities)
+            self.hass.states.get.side_effect = dict.fromkeys(states, object()).get
+            return lifecycle.reconcile(self.hass, lifecycle.Restored("entry", data, options), None, now=2000.0)[0]["nodes"][1]
+
+        # The same backup restored again: what was lost is remembered once.
+        self.registered()
+        again = lifecycle.Restored("entry", {"nodes": [router, record]}, options)
+        self.assertEqual(lifecycle.reconcile(self.hass, again, None, now=1500.0, missing=lifecycle.Missing())[1][lifecycle.LOST_SOURCES],
+                         {"nas": {**options[lifecycle.LOST_SOURCES]["nas"], "at": 1500.0}})
+        # Its name is all that is known of it: the entity that takes that very name is the one.
+        self.assertEqual(later(self.entity(status, "a"), self.entity(service, "b"), self.entity(tracker, "c")),
+                         {key: value for key, value in record.items() if key != "area_id"} | {"label_ids": []})
+        # So is one Home Assistant reads from a file, which has a state and no registry entry.
+        self.assertEqual(later(states=(status,))["state_entity"], status)
+        # A numbered name, a disabled entity and an entity of Network Center itself are not.
+        for entity in (self.entity(status + "_2", "a"), self.entity(status, "a", disabled="user"),
+                       self.entity(status, "a", platform="ha_network_center")):
+            with self.subTest(entity=entity):
+                self.assertNotIn("state_entity", later(entity, states=(entity.entity_id,)))
+
     def test_what_a_record_lost_goes_with_the_record_and_an_ignored_one_is_not_told(self):
         memory = {"at": 1000.0, "state_entity": {"entity_id": "binary_sensor.old", "platform": "demo"}}
         entry = SimpleNamespace(entry_id="entry", data={"nodes": [{"node_id": "camera", "name": "Synthetic camera"}]},
@@ -324,8 +373,10 @@ class LostSourceReviewTests(TestCase):
         memory = {"at": 1000.0, "state_entity": lost, "power_sensor": lost, "service_entities": [lost], "device_id": "device"}
         runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {
             self.CAMERA: memory, "00000000-0000-0000-0000-000000000099": memory, "damaged": "x", "not-a-uuid": memory}}, refresh=False)
-        # Only the entities a record reads are to review, while the record names nothing in their place.
-        self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [{"node_id": self.CAMERA, "fields": ["state_entity"]}])
+        # Only the entities a record reads are to review, while the record names nothing in their place; a
+        # service has no place of its own, so a lost one stays to review whatever the others.
+        self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology),
+                         [{"node_id": self.CAMERA, "fields": ["state_entity", "service_entities"]}])
         runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}}}, refresh=False)
         self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [])
         runtime.apply_supervision_options({}, refresh=False)

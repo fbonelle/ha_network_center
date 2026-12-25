@@ -40,7 +40,7 @@ follow `LISTENER_LANGUAGE`. The topics and payloads are described in
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.15
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.16
     network_mode: host          # the card is an interface of the host
     restart: unless-stopped
     cap_drop: [ALL]
@@ -60,7 +60,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.15`) is the one
+The image is published under two tags. Its exact version (`2026.12.3.16`) is the one
 qualified with the integration of the same number: use it to stay on a version you chose, and
 change it when you update the integration. `latest` follows the highest version released: use
 it to follow the releases without editing the file. A listener and an integration
@@ -103,6 +103,19 @@ Settings → Devices & services → MQTT, and clear the retained messages under
 `ha_network_center/listener/<id>/` and `homeassistant/+/hnc_listener_<id>/+/config` on the
 broker.
 
+## Update the listener
+
+Network Center says when a listener and the integration are not on the same version, in
+**Administration → To do** and in a notification, and gives the image to install.
+
+1. In your compose file, put the version Network Center names after
+   `ghcr.io/fbonelle/ha-network-center-listener:`. With `latest`, leave the file as it is.
+2. Run `docker compose pull`, then `docker compose up -d`. With a tool such as Portainer, Dockge
+   or Arcane, deploy the project again and ask it to pull the image.
+
+The listener comes back within a minute. What it had heard is kept by the broker, and the new
+version shows under **Configuration → Network sources → Wi-Fi listeners**.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -116,7 +129,7 @@ broker.
 | `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
 | `AWAY_AFTER_SECONDS` | `900` | A client not heard for this long is away (30–86,400). The card listens to each channel in turn and many devices talk every few minutes only: a shorter delay turns them away while they are there. |
 | `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
-| `DWELL_MS` | `250` | Time on each channel when several are listened to (120–5,000). |
+| `DWELL_MS` | `1000` | Time on each channel of the declared radios, when they use several (120–5,000). Shorter, a device that moves to another access point is seen sooner, and the listener costs more. A sweep of every channel stays 250 ms at most on each. |
 | `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. The **Log level** entity of the listener changes it while it runs. See [Reading the log](#reading-the-log). |
 
 ## Reading the log
@@ -134,7 +147,7 @@ fact: the fact in words, then its counts as `key=value`.
 A start, at `INFO`:
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.15 starting: language=en away_after=900s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=en away_after=900s dwell=1000ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -264,6 +277,12 @@ processor core and 50 MB of memory.
 With version 2026.12.3.11, the same card also listened on 80 MHz channels. It refused 160 MHz,
 and the listener went on with 80 MHz, as it does for any width a card refuses. It used about
 2 % of one processor core and 35 MB of memory, and dropped no frame.
+
+Since version 2026.12.3.16 the listener takes the frames together ten times a second, changes
+channel four times less often, and its container check loads nothing of the service. On a real
+network interface fed with synthetic frames, reading 100 frames a second takes 0.9 % of a
+processor core instead of 3.1 %, and 240 frames a second 1.0 % instead of 5.8 %, without losing
+any. What it uses with a real card has not been measured again yet.
 
 Not checked on a real card yet: following an announced change of channel, multi-link clients,
 networks hosted by another beacon, 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves

@@ -12,6 +12,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from custom_components.ha_network_center.forms import backup_steps, equipment_form, flow_base
 from custom_components.ha_network_center import config_flow
 from custom_components.ha_network_center.inventory import equipment_removal as removal
+from custom_components.ha_network_center.inventory import lifecycle
+from custom_components.ha_network_center.model.document import export_yaml
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
     BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, DISCOVERY_NOTIFY_TARGETS, NETWORK_CONTROLS, PROBE_START_HOUR,
@@ -373,6 +375,54 @@ class BackupTests(unittest.TestCase):
         with patch.object(backup_steps, "recovery_store", return_value=empty), \
                 patch.object(backup_steps, "import_backup", return_value=empty):
             self.assertEqual(run(flow.async_step_previous_backup())["reason"], "no_backup")
+
+    def test_a_backup_naming_what_is_not_here_is_restored_and_says_so(self):
+        """A missing entity withholds nothing: it is named before the write, kept apart by it, and the settings it ignores stay."""
+        backup = {"backup_version": 1, "supervision": {SHOW_SIDEBAR_PANEL: False, "wan_latency_entity": "sensor.elsewhere"},
+                  "topology": {"schema_version": 1, "observer_node_id": None, "nodes": [
+                      {"node_id": ROUTER, "name": "Synthetic Router", "node_type": "router"},
+                      {"node_id": CLIENT, "name": "Synthetic Client", "parent_id": ROUTER, "area_id": "attic",
+                       "state_entity": "binary_sensor.elsewhere", "device_id": "elsewhere"},
+                      {"node_id": PRINTER, "name": "Synthetic Printer", "parent_id": CLIENT}]}}
+        flow, entry = options_flow(options={"thresholds": {"response_slow_ms": 150}})
+        flow.hass.states.get.return_value = None
+        store = SimpleNamespace(saved=None)
+        store.async_save = AsyncMock(side_effect=lambda document: setattr(store, "saved", document))
+        store.async_load = AsyncMock(side_effect=lambda: store.saved)
+        empty = MagicMock(devices=[], deleted_entities={})
+        for name in ("async_get", "async_get_area", "async_get_label", "async_get_device_by_identifier"):
+            getattr(empty, name).return_value = None
+        empty.entities.get_entry.return_value = None
+        empty.entities.values.return_value = []
+        entry.runtime_data = SimpleNamespace(import_lock=asyncio.Lock(), node_entities=SimpleNamespace(given={}), update_topology=MagicMock())
+        with patch.object(lifecycle.er, "async_get", return_value=empty), patch.object(lifecycle.dr, "async_get", return_value=empty), \
+                patch.object(lifecycle.ar, "async_get", return_value=empty), patch.object(lifecycle.lr, "async_get", return_value=empty), \
+                patch.object(backup_steps, "recovery_store", return_value=store), patch.object(lifecycle, "record_change") as told:
+            asked = run(flow.async_step_restore_settings({"yaml": export_yaml(backup)}))
+            self.assertEqual(asked["step_id"], "confirm_partial_restore")
+            self.assertEqual({key: asked["description_placeholders"][key] for key in ("entities", "places", "devices", "kept", "settings")},
+                             {"entities": "binary_sensor.elsewhere, sensor.elsewhere", "places": "attic", "devices": "Synthetic Client",
+                              "kept": "1", "settings": "2"})
+            self.assertEqual((entry.data["nodes"], entry.options), (records(), {"thresholds": {"response_slow_ms": 150}}), "nothing is written yet")
+            told.assert_not_called()
+            done = run(flow.async_step_confirm_partial_restore({}))
+        self.assertEqual(done["type"], FlowResultType.CREATE_ENTRY)
+        client = next(record for record in entry.data["nodes"] if record["node_id"] == CLIENT)
+        self.assertEqual({key: client.get(key) for key in ("state_entity", "area_id", "device_id")},
+                         {"state_entity": None, "area_id": None, "device_id": "elsewhere"})
+        self.assertEqual(entry.options["lost_sources"][CLIENT]["state_entity"], {"entity_id": "binary_sensor.elsewhere"})
+        self.assertEqual((entry.options["thresholds"], entry.options["wan_latency_entity"], entry.options[SHOW_SIDEBAR_PANEL]),
+                         ({"response_slow_ms": 150}, "sensor.elsewhere", False))
+        self.assertEqual([call.args[2] for call in told.call_args_list], ["source_lost"])
+        entry.runtime_data.update_topology.assert_called_once()
+        # A configuration changed since the preview is not overwritten.
+        entry.options = {**entry.options, SHOW_SIDEBAR_PANEL: True}
+        self.assertEqual(run(flow.async_step_confirm_restore({}))["reason"], "configuration_changed")
+
+    def test_a_long_list_of_what_is_not_here_is_counted(self):
+        self.assertEqual(backup_steps._named({f"sensor.s{index:02d}" for index in range(12)}),
+                         ", ".join(f"sensor.s{index:02d}" for index in range(10)) + ", +2")
+        self.assertEqual(backup_steps._named(set()), "—")
 
     def test_unreadable_restore_is_refused(self):
         flow, _ = options_flow()

@@ -13,7 +13,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import LoaderError, async_get_loaded_integration
 
 from ..connectors import CONNECTORS, connector
-from ..const import DOMAIN
+from ..const import DOMAIN, VERSION
+from ..model.freshness import observation_issue
+from .listener_versions import listener_versions
 from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
@@ -123,6 +125,9 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
     listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices, getattr(runtime, "topology", None),
                               chosen_radios(entry.options.get(LISTENER_RADIOS)),
                               **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))
+    said = {item.listener_id: item for item in listener_versions(hass, ListenerIndex.read(er.async_get(hass)), devices, VERSION)}
+    listeners = [{**row, **({"version": item.version, **({"version_gap": item.gap} if item.gap else {})} if (item := said.get(row["id"])) else {})}
+                 for row in listeners]
     enabled = LISTENER_SOURCE not in disabled
     rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
                  "state": ("used" if enabled else "available") if listeners else "unavailable",
@@ -190,6 +195,24 @@ class SourceStates:
         # None until it has started; 0 when the integration is set up on a running instance.
         self.started_at: float | None = 0.0 if hass.state is CoreState.running else None
         self._push: dict[str, str | None] = {}
+        # Whether an integration names the clients it sees, as last asked (see lists_clients).
+        self._listing: dict[tuple[str, float], tuple[float, bool]] = {}
+
+    def lists_clients(self, entry_id: str, now: float, max_age: float) -> bool:
+        """Whether a router integration was read within the reading age: one of its client trackers was.
+
+        A client its integration no longer names is then absent from that list, not unread. The
+        answer holds for one refresh, whatever the number of clients that ask it.
+        """
+        held = self._listing.get((entry_id, max_age))
+        if held is not None and held[0] == now:
+            return held[1]
+        listed = any(
+            entity.domain == "device_tracker" and (state := self.get(entity.entity_id)) is not None
+            and state.attributes.get("source_type") == "router" and observation_issue(state, now, max_age) is None
+            for entity in er.async_entries_for_config_entry(er.async_get(self.hass), entry_id))
+        self._listing[(entry_id, max_age)] = (now, listed)
+        return listed
 
     def mqtt_connected(self) -> bool:
         """Whether Home Assistant's MQTT client is connected to its broker.

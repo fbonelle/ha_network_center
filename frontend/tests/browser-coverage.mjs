@@ -313,19 +313,21 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
-    // A list that scrolls inside its view keeps its place when a device is chosen and when the
-    // network changes, on a window short enough for it to scroll.
-    for (const [language,shot] of [["fr","infrastructure"],["en","overview"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width:1300,height:520,deviceScaleFactor:1,mobile:false});
+    // A list keeps its place when a device is chosen and when the network changes: the list itself
+    // where it scrolls, the whole view on a window too short for it. In the inventory, the list
+    // alone scrolls under what stands above it.
+    for (const [language,shot,height,check] of [["en","overview",720,"place"],["fr","infrastructure",520,"place"],["en","overview",520,"place"],
+      ["fr","inventory",600,"onelist"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
       url.searchParams.set("language",language);
       url.searchParams.set("shot",shot);
-      url.searchParams.set("check","place");
+      url.searchParams.set("check",check);
       await command("Page.navigate",{url:url.href});
       const result = await untilReady(async () => (await command("Runtime.evaluate",{
         expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
         returnByValue:true})).result.value,"place of a list",60_000);
-      assert.equal(result,"passed",`Place kept in ${shot} (${language}): ${result}`);
+      assert.equal(result,"passed",`Place kept in ${shot} (${language}, ${height} px high): ${result}`);
     }
     // A click inside a tab never leaves it: every command of each tab is clicked, with the
     // commands of the windows it opens, at desktop and at phone width.
@@ -352,7 +354,7 @@ try {
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
       // constellation for its contrast, its stage and targets having their own check below).
-      "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation"];
+      "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
     // One width in the light theme and the other in the dark one, so the contrast of text is
     // checked in both themes; then the narrowest width again with times in 12 hours, as a
     // profile may ask, where they are the longest.
@@ -425,6 +427,420 @@ try {
         returnByValue:true})).result.value,"constellation on a phone",60_000);
       assert.equal(result,"passed",`Constellation (${language}, ${width} px): ${result}`);
     }
+    // Two fingers on a touch screen zoom a drawing under them, in and out, without zooming or
+    // scrolling the page, and one finger still scrolls the drawing: the constellation and the schematic.
+    for (const [screen,viewport,plane,width] of [["constellation",".constellation-view",".constellation-plane",390],["diagram",".diagram-viewport",".diagram-surface",820]]) {
+      // A page of its own: a page that has been touched passes no touch to the one that replaces it.
+      const {targetId: touched} = await command("Target.createTarget",{url:"about:blank"},null);
+      const {sessionId: touchSession} = await command("Target.attachToTarget",{targetId:touched,flatten:true},null);
+      const page = (method,params) => command(method,params,touchSession);
+      await page("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+      await page("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+      await page("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:true});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","en");
+      url.searchParams.set("shot",screen);
+      await page("Page.navigate",{url:url.href});
+      await untilReady(async () => (await page("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify("en:" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"drawing on a touch screen",60_000);
+      // What the screen shows: the place and the size of the drawing in its frame, and the page's own zoom and scroll.
+      const measure = async () => (await page("Runtime.evaluate",{expression:`(() => {
+        const find = (root, selector) => {
+          for (const element of root.querySelectorAll("*")) {
+            if (element.matches(selector) && element.getClientRects().length) return element;
+            const inner = element.shadowRoot && find(element.shadowRoot, selector);
+            if (inner) return inner;
+          }
+        };
+        const view = find(document, ${JSON.stringify(viewport)}), plane = view.querySelector(${JSON.stringify(plane)});
+        const box = plane.getBoundingClientRect(), frame = view.getBoundingClientRect();
+        return {left:box.left,top:box.top,width:box.width,height:box.height,page:[visualViewport.scale,scrollX,scrollY],
+          frame:[frame.left,frame.top,view.clientWidth,Math.min(view.clientHeight,innerHeight-frame.top)],scroll:[view.scrollLeft,view.scrollTop],
+          room:[view.scrollWidth-view.clientWidth,view.scrollHeight-view.clientHeight]};
+      })()`,returnByValue:true})).result.value;
+      const touch = async (type,...points) => page("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id) => ({x,y,id}))});
+      /** Two fingers around a point of the frame, from one distance to another, in ten steps. */
+      const pinch = async (x,y,from,to) => {
+        await touch("touchStart",[x - from / 2,y],[x + from / 2,y]);
+        for (let step = 1; step <= 10; step++) {
+          const spread = from + (to - from) * step / 10;
+          await touch("touchMove",[x - spread / 2,y],[x + spread / 2,y]);
+        }
+        await touch("touchEnd");
+        await delay(100);
+      };
+      const start = await measure(), [left,top,frameWidth,frameHeight] = start.frame;
+      const x = left + frameWidth / 2, y = top + frameHeight / 2;
+      await pinch(x,y,80,160);
+      const larger = await measure();
+      assert.ok(larger.width > start.width * 1.4,`Spreading two fingers did not enlarge the ${screen}: ${start.width} then ${larger.width}`);
+      const held = (axis,size) => Math.abs((axis - start[size === "width" ? "left" : "top"]) / start[size] * larger[size] + larger[size === "width" ? "left" : "top"] - axis);
+      // Where the drawing is larger than its frame it can scroll, and what the fingers hold stays under them.
+      if (larger.room[0] > 0 && larger.scroll[0] > 0 && larger.scroll[0] < larger.room[0] - 1)
+        assert.ok(held(x,"width") < 3,`The ${screen} slid sideways under the fingers: ${held(x,"width")} px`);
+      if (larger.room[1] > 0 && larger.scroll[1] > 0 && larger.scroll[1] < larger.room[1] - 1)
+        assert.ok(held(y,"height") < 3,`The ${screen} slid down under the fingers: ${held(y,"height")} px`);
+      await pinch(x,y,160,80);
+      const smaller = await measure();
+      assert.ok(smaller.width < larger.width * .75,`Bringing two fingers together did not shrink the ${screen}: ${larger.width} then ${smaller.width}`);
+      assert.deepEqual(smaller.page,start.page,`Two fingers on the ${screen} zoomed or scrolled the page`);
+      await pinch(x,y,80,160);
+      const before = await measure();
+      await touch("touchStart",[x,y]);
+      for (let step = 1; step <= 10; step++) await touch("touchMove",[x - step * 6,y - step * 6]);
+      await touch("touchEnd");
+      await delay(200);
+      const moved = await measure();
+      assert.ok(Math.abs(moved.width - before.width) < 1,`One finger changed the zoom of the ${screen}`);
+      assert.ok(moved.scroll[0] !== before.scroll[0] || moved.scroll[1] !== before.scroll[1],`One finger no longer scrolls the ${screen}`);
+      if (screen === "constellation") {
+        // A finger that holds a hub, then slides, moves it with its ring: the others stay, its uplink
+        // follows, no record opens, and the layout comes back on demand.
+        const run = async (expression) => {
+          const answer = await page("Runtime.evaluate",{expression:`(async () => { const card = document.querySelector("network-center-constellation-card").shadowRoot, view = card.querySelector(".constellation-view");
+            const middle = node => { const box = node.getBoundingClientRect(); return [box.left + box.width / 2,box.top + box.height / 2]; }; ${expression} })()`,returnByValue:true,awaitPromise:true});
+          assert.ok(!answer.exceptionDetails,"Moving a hub: " + JSON.stringify(answer.exceptionDetails));
+          return answer.result.value;
+        };
+        // Places are read from the drawing itself, so that scrolling and zooming do not count.
+        const places = () => run(`await new Promise(done => setTimeout(done,300));
+          const at = {}; for (const node of card.querySelectorAll(".constellation-node[data-map-key]")) at[node.dataset.mapKey] = [parseFloat(node.style.left),parseFloat(node.style.top)];
+          return {at,scale:parseFloat(card.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale")),scroll:[view.scrollLeft,view.scrollTop],
+            opened:!card.querySelector(".inspector").hidden || !!card.querySelector("dialog[open]"),tidy:!!card.querySelector('[data-map-key="tidy"]'),
+            wires:[...card.querySelectorAll(".constellation-wire[data-link-node]")].map(wire => [wire.dataset.linkNode,wire.getAttribute("d")])};`);
+        const hub = await run(`card.querySelector('[data-map-key="fit"]').click(); await new Promise(done => setTimeout(done,300));
+          const node = [...card.querySelectorAll("button.constellation-hub[data-kind=access_point]")][0]; node.scrollIntoView({block:"center",inline:"center"});
+          return {id:node.dataset.mapKey,at:middle(node)};`);
+        const tidy = await places();
+        // A finger that slides at once still scrolls.
+        await touch("touchStart",hub.at);
+        for (let step = 1; step <= 6; step++) await touch("touchMove",[hub.at[0],hub.at[1] - step * 8]);
+        await touch("touchEnd");
+        const slid = await places();
+        assert.deepEqual([slid.at,slid.opened],[tidy.at,false],"A finger that slides at once moved a hub");
+        const from = await run(`const node = card.querySelector('[data-map-key="${hub.id}"]'); node.scrollIntoView({block:"center",inline:"center"}); return middle(node);`);
+        const by = from[0] > 195 ? [-60,40] : [60,40];
+        await touch("touchStart",from);
+        await delay(600);
+        for (let step = 1; step <= 6; step++) await touch("touchMove",[from[0] + by[0] * step / 6,from[1] + by[1] * step / 6]);
+        const held = await run(`return {at:middle(card.querySelector('[data-map-key="${hub.id}"]')),carried:card.querySelectorAll(".constellation-node[data-carried]").length};`);
+        assert.ok(Math.hypot(held.at[0] - from[0] - by[0],held.at[1] - from[1] - by[1]) < 3 && held.carried > 3,`The hub and its ring do not follow the finger: ${JSON.stringify(held)}`);
+        await touch("touchEnd");
+        const put = await places(), shift = id => [put.at[id][0] - tidy.at[id][0],put.at[id][1] - tidy.at[id][1]];
+        const others = Object.keys(tidy.at).filter(id => id in put.at), base = shift("wan"), went = others.filter(id => Math.hypot(shift(id)[0] - base[0],shift(id)[1] - base[1]) > 5);
+        const travel = shift(hub.id).map((value,axis) => (value - base[axis]) * tidy.scale);
+        assert.ok(Math.abs(travel[0] - by[0]) < 3 && Math.abs(travel[1] - by[1]) < 3,`The hub did not stay where the finger left it: ${travel}`);
+        assert.ok(went.length === held.carried && went.includes(hub.id) && !put.opened && put.tidy,`Moving a hub moved ${went.length} devices, for ${held.carried} in its ring`);
+        await run(`const node = card.querySelector('[data-map-key="${hub.id}"]'); node.focus();
+          node.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",shiftKey:true,bubbles:true,cancelable:true}));`);
+        const typed = await places();
+        assert.ok(Math.abs(typed.at[hub.id][1] - put.at[hub.id][1] - 24) < 1,"Shift and an arrow do not move the hub");
+        await run(`card.querySelector('[data-map-key="tidy"]').click();`);
+        const again = await places();
+        assert.deepEqual([again.at,again.tidy,again.wires],[tidy.at,false,tidy.wires],"The layout did not come back");
+      }
+      await command("Target.closeTarget",{targetId:touched},null);
+      console.log(`Touch on the ${screen}: ${Math.round(start.width)} px, ${Math.round(larger.width)} px spread, ${Math.round(smaller.width)} px brought together`);
+    }
+    // The network map answers the gestures of Home Assistant's own maps, with real touches.
+    {
+      const {targetId: touched} = await command("Target.createTarget",{url:"about:blank"},null);
+      const {sessionId: touchSession} = await command("Target.attachToTarget",{targetId:touched,flatten:true},null);
+      const page = (method,params) => command(method,params,touchSession);
+      await page("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+      await page("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+      await page("Emulation.setDeviceMetricsOverride",{width:390,height:780,deviceScaleFactor:1,mobile:true});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","en");
+      url.searchParams.set("shot","map");
+      await page("Page.navigate",{url:url.href});
+      const run = async (expression) => {
+        const answer = await page("Runtime.evaluate",{expression:`(async () => { ${expression} })()`,returnByValue:true,awaitPromise:true,userGesture:true});
+        assert.ok(!answer.exceptionDetails,"Network map: " + JSON.stringify(answer.exceptionDetails));
+        return answer.result.value;
+      };
+      assert.equal(await untilReady(() => run(`return document.body?.dataset.shot === "en:map" && (document.body.dataset.failure || document.body.dataset.result)`),"network map",60_000),"passed");
+      await run(`window.card = document.querySelector("network-center-map-card").shadowRoot;
+        window.settle = (time = 400) => new Promise(done => setTimeout(done,time));
+        // Where each equipment stands on the screen, the names shown, and what the page became.
+        window.read = () => {
+          const stage = card.querySelector(".graph-stage"), frame = stage.getBoundingClientRect(), at = {}, names = [];
+          for (const node of card.querySelectorAll(".graph-node")) {
+            const box = node.querySelector(".graph-dot").getBoundingClientRect(), label = node.querySelector(".graph-label");
+            at[node.dataset.mapKey] = {x:box.left + box.width / 2,y:box.top + box.height / 2,kind:node.dataset.kind,hub:node.hasAttribute("data-hub"),link:node.dataset.link,health:node.dataset.health};
+            if (label.getClientRects().length) { const text = label.getBoundingClientRect(); names.push({id:node.dataset.mapKey,left:text.left,right:text.right,top:text.top,bottom:text.bottom}); }
+          }
+          return {at,names,frame:{left:frame.left,right:frame.right,top:frame.top,bottom:frame.bottom},page:[visualViewport.scale,scrollX,scrollY],
+            opened:!card.querySelector(".inspector").hidden || !!card.querySelector("dialog[open]"),selected:card.querySelector(".graph-node[aria-current]")?.dataset.mapKey ?? null,
+            links:[...card.querySelectorAll(".graph-wire")].map(line => [line.dataset.linkNode,+line.getAttribute("x2") + frame.left,+line.getAttribute("y2") + frame.top])};
+        };`);
+      const read = () => run("await settle(); return read();");
+      const touch = async (type,...points) => page("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id) => ({x,y,id}))});
+      const slide = async (from,to) => {
+        await touch("touchStart",from);
+        for (let step = 1; step <= 8; step++) await touch("touchMove",[from[0] + (to[0] - from[0]) * step / 8,from[1] + (to[1] - from[1]) * step / 8]);
+        await touch("touchEnd");
+      };
+      const pinch = async (x,y,from,to) => {
+        await touch("touchStart",[x - from / 2,y],[x + from / 2,y]);
+        for (let step = 1; step <= 10; step++) { const spread = from + (to - from) * step / 10; await touch("touchMove",[x - spread / 2,y],[x + spread / 2,y]); }
+        await touch("touchEnd");
+      };
+      const inside = ({at,frame}) => Object.values(at).every(({x,y}) => x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom);
+      const apart = (names) => names.every((one,index) => names.slice(index + 1).every(other => one.right <= other.left + 1 || other.right <= one.left + 1 || one.bottom <= other.top + 1 || other.bottom <= one.top + 1));
+      const start = await read();
+      assert.ok(Object.keys(start.at).length > 20 && inside(start),"The whole network does not open on the stage");
+      assert.ok(start.names.length > 4 && apart(start.names),"Two names cover each other on the map");
+      const hubs = Object.keys(start.at).filter(id => start.at[id].hub), [one,other] = [hubs[0],hubs.at(-1)];
+      const far = ({at}) => Math.hypot(at[one].x - at[other].x,at[one].y - at[other].y);
+      // A point of the stage without any equipment around it.
+      const free = ({at,frame}) => { for (let y = frame.top + 40; y < frame.bottom - 40; y += 12) for (let x = frame.left + 40; x < frame.right - 90; x += 12)
+        if (Object.values(at).every(node => Math.hypot(node.x - x,node.y - y) > 45)) return [x,y]; };
+      const x = (start.frame.left + start.frame.right) / 2, y = (start.frame.top + start.frame.bottom) / 2;
+      await pinch(x,y,80,160);
+      const larger = await read();
+      assert.ok(Math.abs(far(larger) / far(start) - 2) < .1,`Two fingers spread to twice their distance enlarged the map ${far(larger) / far(start)} times`);
+      assert.ok(Math.abs((start.at[one].x - x) * far(larger) / far(start) - (larger.at[one].x - x)) < 4,"The map slid under the fingers");
+      assert.deepEqual(larger.page,start.page,"Two fingers on the map zoomed or scrolled the page");
+      assert.ok(apart(larger.names),"Two names cover each other once the map is enlarged");
+      await pinch(x,y,160,80);
+      const from = await read(), empty = free(from);
+      await slide(empty,[empty[0] + 30,empty[1] + 24]);
+      const slid = await read();
+      for (const id of hubs) assert.ok(Math.hypot(slid.at[id].x - from.at[id].x - 30,slid.at[id].y - from.at[id].y - 24) < 2,`One finger did not move the map with it: ${id}`);
+      // One finger on an equipment moves it, its link with it, opens nothing, and it stays there.
+      const device = Object.keys(slid.at).find(id => !slid.at[id].hub && slid.at[id].link === "wifi"), stood = slid.at[device];
+      const put = [stood.x + (stood.x > x ? -90 : 90),stood.y + 40];
+      await slide([stood.x,stood.y],put);
+      const placed = await read(), end = placed.links.find(([id]) => id === device);
+      assert.ok(Math.hypot(placed.at[device].x - put[0],placed.at[device].y - put[1]) < 3,"An equipment did not stay where the finger put it");
+      assert.ok(Math.hypot(end[1] - put[0],end[2] - put[1]) < 3,"The link did not follow its equipment");
+      assert.ok(!placed.opened && !placed.selected,"Moving an equipment opened its record");
+      // The legend hides a group with its links, and shows it again.
+      const count = (state,link) => Object.values(state.at).filter(node => !node.hub && node.link === link && node.health === "online").length;
+      await run(`card.querySelector('.graph-legend [data-group="link:wifi"]').click();`);
+      const without = await read();
+      assert.ok(count(placed,"wifi") > 5 && count(without,"wifi") === 0 && hubs.every(id => without.at[id]),"The legend did not hide the Wi-Fi devices alone");
+      await run(`card.querySelector('.graph-legend [data-group="link:wifi"]').click();`);
+      assert.equal(count(await read(),"wifi"),count(placed,"wifi"),"The legend did not bring the Wi-Fi devices back");
+      // Two quick taps beside the equipment zoom; Fit brings the whole back.
+      const before = await read(), beside = free(before);
+      for (let tap = 0; tap < 2; tap++) { await touch("touchStart",beside); await touch("touchEnd"); await delay(60); }
+      const tapped = await read();
+      assert.ok(far(tapped) > far(before) * 1.5,"Two taps did not zoom the map");
+      await run(`card.querySelector('.graph-tools [data-map-key="fit"]').click();`);
+      const whole = await read();
+      assert.ok(inside(whole),"Fit does not show the whole network");
+      // A search lights what it finds, names it, and leaves the others at their place.
+      await run(`const search = card.querySelector('input[type="search"]'); search.value = "printer"; search.dispatchEvent(new Event("input"));`);
+      const found = await read();
+      assert.ok(found.names.length === 1 && Object.keys(found.at).length === Object.keys(whole.at).length,"A search did not light one device among the others");
+      await run(`const search = card.querySelector('input[type="search"]'); search.value = ""; search.dispatchEvent(new Event("input"));`);
+      // A tap opens the record of the equipment.
+      const ready = await read(), wanted = ready.at[one];
+      await touch("touchStart",[wanted.x,wanted.y]);
+      await touch("touchEnd");
+      const open = await read();
+      assert.ok(open.opened && open.selected === one,"A tap on an equipment did not open its record");
+      // The keyboard reaches the next equipment, and zooms.
+      const typed = await run(`card.querySelector(".inspector-close").click(); await settle();
+        const first = card.querySelector('.graph-node[data-map-key="${one}"]'); first.focus();
+        for (const key of ["ArrowRight","ArrowLeft","ArrowDown","ArrowUp"]) first.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
+        const reached = card.activeElement !== first && card.activeElement.matches(".graph-node"), was = read();
+        card.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"+",bubbles:true,cancelable:true})); await settle();
+        const now = read(); return {reached,larger:Math.hypot(now.at["${one}"].x - now.at["${other}"].x,now.at["${one}"].y - now.at["${other}"].y) / Math.hypot(was.at["${one}"].x - was.at["${other}"].x,was.at["${one}"].y - was.at["${other}"].y)};`);
+      assert.ok(typed.reached && typed.larger > 1.3,`The keyboard does not lead the map: ${JSON.stringify(typed)}`);
+      await command("Target.closeTarget",{targetId:touched},null);
+      console.log(`Touch on the network map: ${Object.keys(start.at).length} equipment, ${start.names.length} names at first, ${larger.names.length} once enlarged`);
+    }
+    // On a wide panel a drawing has the whole width: its controls stand on the line of the views,
+    // the record opens over it, and the drawing slides just enough for the equipment to stay in
+    // sight. Nothing is drawn again at rest, whatever the size of the window. On a window too short
+    // for what stands above and under the drawing, its stage keeps its least height and the view
+    // scrolls as a whole: the height of the text decides from which window on.
+    for (const [width,height] of [[1366,768],[1024,700],[1920,1000],[800,640],[800,600]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","fr");
+      url.searchParams.set("shot","diagram");
+      await command("Page.navigate",{url:url.href});
+      const run = async (expression) => {
+        const answer = await command("Runtime.evaluate",{expression:`(async () => { ${expression} })()`,returnByValue:true,awaitPromise:true,userGesture:true});
+        assert.ok(!answer.exceptionDetails,"Wide drawing: " + JSON.stringify(answer.exceptionDetails));
+        return answer.result.value;
+      };
+      await untilReady(() => run(`return document.body?.dataset.shot === "fr:diagram" && (document.body.dataset.failure || document.body.dataset.result)`),"panel for the wide drawings",60_000);
+      await run(`window.deep = (root,selector) => { for (const element of root.querySelectorAll("*")) {
+          if (element.matches(selector) && element.getClientRects().length) return element;
+          const inner = element.shadowRoot && deep(element.shadowRoot,selector);
+          if (inner) return inner;
+        } };
+        window.settle = (time = 450) => new Promise(done => setTimeout(done,time));
+        window.stageOf = () => deep(document,".graph-stage,.constellation-view,.diagram-viewport");
+        window.rounded = box => [box.left,box.top,box.width,box.height].map(Math.round);`);
+      const press = async ([x,y]) => {
+        for (const type of ["mouseMoved","mousePressed","mouseReleased"]) await command("Input.dispatchMouseEvent",{type,x,y,button:type === "mouseMoved" ? "none" : "left",clickCount:1});
+      };
+      for (const view of ["diagram","network_map","network_graph"]) {
+        const where = `${view} (${width} × ${height} px)`;
+        const open = await run(`deep(document,'.view-switch [data-view-mode="${view}"]').click(); await settle(700);
+          const stage = stageOf(), root = stage.getRootNode(), bar = deep(document,".subview-bar"), search = bar.querySelector('input[type="search"]');
+          let drawn = 0;
+          const watch = new MutationObserver(list => { drawn += list.filter(change => change.addedNodes.length).length; });
+          watch.observe(root,{childList:true,subtree:true}); watch.observe(bar,{childList:true,subtree:true});
+          await settle(500); watch.disconnect();
+          const at = search?.getBoundingClientRect(), box = stage.getBoundingClientRect(), work = root.querySelector(".workspace");
+          return {drawn,search:!!at && at.width > 90 && at.bottom <= box.top,wide:Math.round(work.clientWidth - box.width),stage:rounded(box),least:box.height <= Math.min(256,innerHeight * .44) + 1,
+            bars:stage.matches(".graph-stage") || getComputedStyle(stage).scrollbarWidth === "none",whole:work.scrollHeight - work.clientHeight,
+            filters:!!bar.querySelector(".view-settings summary"),sideways:document.documentElement.scrollWidth > innerWidth,beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.getBoundingClientRect().right > innerWidth).length};`);
+        assert.equal(open.drawn,0,`${where} is drawn again at rest: ${open.drawn}`);
+        assert.ok(open.search && open.wide <= 4 && open.bars && (open.whole <= 1 || open.least) && !open.sideways && !open.beyond,`${where} does not have the whole width under its controls: ${JSON.stringify(open)}`);
+        assert.equal(open.filters,view !== "network_graph",`${where}: filters on the line of the views`);
+        // The equipment farthest to the right would stand under the record: it comes beside it.
+        const target = await run(`const stage = stageOf(), frame = stage.getBoundingClientRect();
+          const nodes = [...stage.querySelectorAll(".graph-node,.constellation-hub[data-map-key],.constellation-leaf[data-map-key]:not(.constellation-fold),.diagram-node[data-diagram-node]:not(.diagram-group)")]
+            .map(node => ({id:node.dataset.mapKey ?? node.dataset.diagramNode,box:(node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect()}))
+            .filter(({id,box}) => id !== "wan" && box.left > frame.left + 8 && box.right < frame.right - 8 && box.top > frame.top + 8 && box.bottom < frame.bottom - 8
+              && stage.contains(stage.getRootNode().elementFromPoint((box.left + box.right) / 2,(box.top + box.bottom) / 2)));
+          const last = nodes.sort((one,other) => other.box.right - one.box.right)[0];
+          return {id:last.id,at:[(last.box.left + last.box.right) / 2,(last.box.top + last.box.bottom) / 2]};`);
+        await press(target.at);
+        const chosen = await run(`await settle(700); const stage = stageOf(), root = stage.getRootNode(), record = root.querySelector(".inspector"), over = record.getBoundingClientRect();
+          const node = stage.querySelector('[data-map-key="${target.id}"],[data-diagram-node="${target.id}"]'), dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect();
+          const body = record.querySelector(".inspector-body"), scrolling = [record,...record.querySelectorAll("*")].filter(part => part.scrollHeight > part.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(part).overflowY));
+          return {open:!record.hidden && record.parentElement === root.querySelector(".workspace"),stage:rounded(stage.getBoundingClientRect()),clear:Math.round(over.left - dot.right),left:Math.round(dot.left - stage.getBoundingClientRect().left),
+            inside:over.bottom <= stage.closest(".workspace").getBoundingClientRect().bottom + 1,scrolling:scrolling.map(part => part.className),body:body.clientHeight,
+            steps:root.querySelectorAll(".record-path .selection-step").length,attach:!!deep(document,".subview-tools > button"),more:root.host.recordCommands().map(({label}) => label),
+            top:!!root.host.snapshot.nodes.find(node => node.node_id === root.host.selection)?.is_root};`);
+        assert.ok(chosen.open && chosen.inside,`${where}: the record does not open over the drawing: ${JSON.stringify(chosen)}`);
+        assert.deepEqual(chosen.stage,open.stage,`${where}: opening a record moved or resized the drawing's stage`);
+        assert.ok(chosen.clear >= 0 && chosen.left >= 0,`${where}: the equipment pressed stands under its record: ${JSON.stringify(chosen)}`);
+        assert.ok(chosen.scrolling.length <= 1 && chosen.body > 60,`${where}: more than one zone of the record scrolls: ${chosen.scrolling.join(", ")}`);
+        assert.ok(!chosen.attach && chosen.more.some(label => /^(Attach to|Rattacher à)…$/.test(label)) !== chosen.top,`${where}: attaching the selection waits behind More, not on the line of the views: ${chosen.more.join(", ")}`);
+        assert.equal(chosen.steps > 0,view !== "network_graph",`${where}: the path to the selection stands in its record`);
+        // The pointer over the record shows its scrollbar alone.
+        const bar = await run(`const body = stageOf().getRootNode().querySelector(".inspector-body").getBoundingClientRect(); return [body.left + 40,body.top + 30];`);
+        await command("Input.dispatchMouseEvent",{type:"mouseMoved",x:bar[0],y:bar[1]});
+        const shown = await run(`const found = [], walk = root => { for (const element of root.querySelectorAll("*")) { if (element.hasAttribute("data-scroll-shown")) found.push(element.className); if (element.shadowRoot) walk(element.shadowRoot); } }; walk(document); return found;`);
+        assert.ok(shown.length <= 1 && shown.every(name => /^inspector(-body)?$/.test(name.split(" ")[0])),`${where}: scrollbars shown at once: ${shown.join(", ")}`);
+        const closed = await run(`stageOf().getRootNode().querySelector(".inspector-close").click(); await settle(); const stage = stageOf(), node = stage.querySelector('[data-map-key="${target.id}"],[data-diagram-node="${target.id}"]');
+          const dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect(); return {record:stage.getRootNode().querySelector(".inspector").hidden,room:!!stage.querySelector(".stage-room"),x:Math.round((dot.left + dot.right) / 2)};`);
+        assert.ok(closed.record && !closed.room,`${where}: the record left room behind it`);
+        if (view === "network_graph") assert.ok(Math.abs(closed.x - target.at[0]) <= 2,`${where}: the map did not slide back once its record closed`);
+        if (view !== "network_graph") {
+          // The filters open as a menu: Escape closes them and gives the focus back, a press elsewhere closes them too.
+          const menu = await run(`const fold = deep(document,".subview-bar .view-settings"), title = fold.querySelector("summary"); title.focus(); title.click(); await settle(150);
+            const body = fold.querySelector(".fold-menu-body").getBoundingClientRect(), inside = body.width > 100 && body.left >= 0 && body.right <= innerWidth;
+            fold.querySelector("button").focus(); fold.querySelector("button").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,composed:true,cancelable:true})); await settle(100);
+            const escaped = !fold.open && fold.getRootNode().activeElement === title; title.click(); await settle(100); const again = fold.open; return {inside,escaped,again};`);
+          assert.deepEqual(menu,{inside:true,escaped:true,again:true},`${where}: the filters do not open as a menu`);
+          await press([open.stage[0] + open.stage[2] - 6,open.stage[1] + open.stage[3] - 6]);
+          assert.ok(await run(`await settle(100); return !deep(document,".subview-bar .view-settings").open;`),`${where}: a press elsewhere left the filters open`);
+        }
+        // What is typed keeps its focus through the drawings it makes, and is counted nowhere else.
+        const typed = await run(`const search = deep(document,'.subview-bar input[type="search"]'); search.focus(); search.value = "zzz"; search.dispatchEvent(new Event("input",{bubbles:true})); await settle(200);
+          const kept = search.getRootNode().activeElement === search; search.value = ""; search.dispatchEvent(new Event("input",{bubbles:true})); await settle(200); return kept && search.getRootNode().activeElement === search && !!stageOf();`);
+        assert.ok(typed,`${where}: the search lost its focus`);
+      }
+    }
+    // The drawings of the panel take the whole screen, by the browser's own full screen or,
+    // where a page is not given it (an iPhone), by covering the page: the drawing gains room, the
+    // button keeps the focus and says the way back, and Escape brings the page back as it was.
+    for (const [width,height,native] of [[390,780,false],[780,390,false],[1200,760,true]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","fr");
+      url.searchParams.set("shot","diagram");
+      await command("Page.navigate",{url:url.href});
+      const run = async (expression) => {
+        const answer = await command("Runtime.evaluate",{expression:`(async () => { ${expression} })()`,returnByValue:true,awaitPromise:true,userGesture:true});
+        assert.ok(!answer.exceptionDetails,"Full screen: " + JSON.stringify(answer.exceptionDetails));
+        return answer.result.value;
+      };
+      await untilReady(() => run(`return document.body?.dataset.shot === "fr:diagram" && (document.body.dataset.failure || document.body.dataset.result)`),"panel for the full screen",60_000);
+      await run(`${native ? "" : 'Object.defineProperty(document,"fullscreenEnabled",{value:false});'}
+        window.deep = (root,selector) => { for (const element of root.querySelectorAll("*")) {
+          if (element.matches(selector) && element.getClientRects().length) return element;
+          const inner = element.shadowRoot && deep(element.shadowRoot,selector);
+          if (inner) return inner;
+        } };
+        window.settle = () => new Promise(done => setTimeout(done,500));
+        window.drawn = () => {
+          const button = deep(document,".full-view"), host = button.getRootNode().host, box = host.getBoundingClientRect();
+          const drawing = deep(host.shadowRoot,".constellation-view,.diagram-viewport,.graph-stage").getBoundingClientRect();
+          return {label:button.getAttribute("aria-label"),focused:host.shadowRoot.activeElement === button,size:[Math.round(box.width),Math.round(box.height)],
+            area:Math.round(drawing.width * drawing.height),target:Math.min(button.offsetWidth,button.offsetHeight),native:host.matches(":fullscreen"),
+            covering:host.hasAttribute("data-covering"),popover:host.hasAttribute("popover"),sideways:document.documentElement.scrollWidth > innerWidth};
+        };`);
+      for (const view of ["diagram","network_map","network_graph"]) {
+        const page = await run(`deep(document,'.view-switch [data-view-mode="${view}"]').click(); await settle(); return drawn();`);
+        assert.equal(page.label,"Plein écran",view);
+        assert.ok(page.target >= 24,`The full screen control of ${view} measures ${page.target} px`);
+        const full = await run(`deep(document,".full-view").click(); await settle(); return drawn();`);
+        assert.deepEqual([full.label,full.focused,full.size,full.native,full.covering,full.sideways],["Quitter le plein écran",true,[width,height],native,!native,false],
+          `${view} on the whole screen (${width} px)`);
+        // On a wide panel a drawing already has the whole width: the window's edges are left to gain.
+        assert.ok(full.area > page.area * (width < 740 ? 1.2 : 1.1),`${view} gained no room on the whole screen (${width} px): ${page.area} then ${full.area}`);
+        // A phone turned while the drawing takes its screen, then back: the drawing follows at once,
+        // upright or lying down, fitted again, with its start in view and nothing beyond the window.
+        if (width === 390 && view === "network_graph") {
+          // The map turns with the phone and still shows every equipment.
+          for (const [wide,high] of [[780,390],[390,780]]) {
+            await command("Emulation.setDeviceMetricsOverride",{width:wide,height:high,deviceScaleFactor:1,mobile:false});
+            const now = await run(`await settle(); const at = drawn(), stage = deep(document,".graph-stage"), frame = stage.getBoundingClientRect();
+              const dots = [...stage.querySelectorAll(".graph-dot")].map(dot => dot.getBoundingClientRect());
+              const across = Math.max(...dots.map(box => box.right)) - Math.min(...dots.map(box => box.left)), down = Math.max(...dots.map(box => box.bottom)) - Math.min(...dots.map(box => box.top));
+              return {...at,lying:across > down,whole:dots.every(box => box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom)};`);
+            assert.deepEqual([now.size,now.covering,now.sideways,now.lying,now.whole],[[wide,high],true,false,wide > high,true],`The map on a phone turned to ${wide} px`);
+          }
+        } else if (width === 390) {
+          const turned = async (wide,high) => {
+            await command("Emulation.setDeviceMetricsOverride",{width:wide,height:high,deviceScaleFactor:1,mobile:false});
+            return run(`await settle(); const at = drawn(), host = deep(document,".full-view").getRootNode().host;
+              const frame = deep(host.shadowRoot,".constellation-view,.diagram-viewport").getBoundingClientRect();
+              const sheet = deep(host.shadowRoot,".constellation-plane,.diagram-surface").getBoundingClientRect();
+              const starts = [...host.shadowRoot.querySelectorAll(".constellation-hub,.diagram-node")].map(node => node.getBoundingClientRect());
+              return {...at,lying:sheet.width > sheet.height,fitted:deep(host.shadowRoot,".constellation-zoom [data-map-key=fit],.diagram-zoom button:nth-child(2)").getAttribute("aria-pressed"),
+                inView:starts.some(box => box.left >= frame.left - 1 && box.right <= frame.right + 1 && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1)};`);
+          };
+          for (const [wide,high,lying] of [[780,390,true],[390,780,false]]) {
+            const now = await turned(wide,high);
+            assert.deepEqual([now.size,now.covering,now.sideways,now.fitted,now.inView,now.label],[[wide,high],true,false,"true",true,"Quitter le plein écran"],
+              `${view} on a phone turned to ${wide} px`);
+            if (view === "network_map") assert.equal(now.lying,lying,`The constellation did not follow the phone turned to ${wide} px`);
+          }
+          if (view === "network_map") {
+            // Zoomed on an access point, a phone turned round still shows what stood in the middle, at the same zoom.
+            const held = await run(`const root = deep(document,".full-view").getRootNode();
+              root.querySelector('[data-map-key="zoom-in"]').click(); await settle();
+              const frame = root.querySelector(".constellation-view"), hubs = [...root.querySelectorAll(".constellation-hub[data-map-key]")], hub = hubs.at(-1);
+              frame.dispatchEvent(new Event("touchstart"));
+              const scale = parseFloat(root.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale"));
+              frame.scrollTo(parseFloat(hub.style.left) * scale - frame.clientWidth / 2,parseFloat(hub.style.top) * scale - frame.clientHeight / 2);
+              await settle();
+              const box = frame.getBoundingClientRect(), away = node => { const at = node.querySelector(".constellation-icon").getBoundingClientRect();
+                return Math.hypot((at.left + at.right - box.left - box.right) / 2,(at.top + at.bottom - box.top - box.bottom) / 2); };
+              const middle = [...root.querySelectorAll(".constellation-node[data-map-key]")].filter(node => node.querySelector(".constellation-icon")).sort((a,b) => away(a) - away(b))[0];
+              return {key:middle.dataset.mapKey,scale};`);
+            await turned(780,390);
+            const seen = await run(`const root = deep(document,".full-view").getRootNode(), hub = root.querySelector('.constellation-node[data-map-key="${held.key}"]').getBoundingClientRect(),
+              frame = root.querySelector(".constellation-view").getBoundingClientRect();
+              return {scale:parseFloat(root.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale")),
+                shown:hub.left >= frame.left && hub.right <= frame.right && hub.top >= frame.top && hub.bottom <= frame.bottom};`);
+            assert.deepEqual(seen,{scale:held.scale,shown:true},"The constellation lost its place when the phone turned");
+            await turned(390,780);
+            await run(`deep(document,".full-view").getRootNode().querySelector('[data-map-key="fit"]').click(); await settle();`);
+          }
+          const again = await run("return drawn();");
+          assert.equal(again.area,full.area,`${view} lost its room once the phone turned back`);
+        }
+        const back = await run((native ? `await document.exitFullscreen();` : `window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));`) + ` await settle(); return drawn();`);
+        assert.deepEqual([back.label,back.focused,back.size,back.area,back.popover,back.covering],["Plein écran",true,page.size,page.area,false,false],
+          `${view} back in the page (${width} px)`);
+      }
+    }
     // Visual references of the declarations: the address plan and the declaration windows,
     // the network sources with their Wi-Fi listeners, the link quality, the thresholds and
     // the announcement of what a setting will do, wide and light, then at phone width and dark.
@@ -447,7 +863,7 @@ try {
   } finally {
     await served.close();
   }
-  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold; the constellation stays operable on a phone; declaration screens match their references");
+  console.log("Quality charts drawn with their module; no command leaves its tab; phone layouts hold; the constellation stays operable on a phone; two fingers zoom the drawings; the drawings take the whole screen and leave it; declaration screens match their references");
 
   const functions = new Map();
   for (const report of reports) {

@@ -37,6 +37,7 @@ from ..model.document import _uuid, fingerprint
 from ..model.equipment_edits import tracking as tracking_of
 from ..model.models import node_identifier
 from ..model.topology import parse_nodes
+from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, seen_versions
 from ..sources.listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
 from ..sources.network_info import add_vendors, describe_network_identity
 from ..sources.provider_settings import DISABLED_SOURCES, source_catalog
@@ -151,6 +152,34 @@ def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: d
         # The options listener hands the choice to the runtime, which writes it to the listener.
         hass.config_entries.async_update_entry(entry, options={**options, **({LISTENER_RADIOS: stored} if stored else {})})
         _LOGGER.info("Radio to follow saved: followed=%s, listeners_following=%d", msg["bssid"] is not None, len(stored))
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/acknowledge_listener_versions",
+    vol.Required("listener_ids"): vol.All([vol.Match(r"^[0-9a-f]{12}$")], vol.Length(min=1, max=MAX_VERSIONS_SEEN), vol.Unique()),
+})
+@websocket_api.require_admin
+@callback
+def acknowledge_listener_versions(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Stop saying that a listener and the integration are not on the same version.
+
+    It holds for as long as the listener stays on the version it announces now and differs the
+    same way: another version, or an integration updated past it, is told again. A listener
+    whose version does not differ answers ``not_found`` and nothing is written.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    differing = {item.listener_id: item.token for item in entry.runtime_data.listener_versions if item.gap}
+    if not all(key in differing for key in msg["listener_ids"]):
+        connection.send_error(msg["id"], "not_found", "This listener is on the version of the integration")
+        return
+    stored = {key: value for key, value in seen_versions(entry.options.get(LISTENER_VERSIONS_SEEN)).items() if key not in msg["listener_ids"]}
+    stored = dict([*stored.items(), *((key, differing[key]) for key in msg["listener_ids"])][-MAX_VERSIONS_SEEN:])
+    if stored != entry.options.get(LISTENER_VERSIONS_SEEN):
+        # The options listener publishes what is left to update.
+        hass.config_entries.async_update_entry(entry, options={**entry.options, LISTENER_VERSIONS_SEEN: stored})
+        _LOGGER.info("Listener versions set aside: listeners=%d, stored=%d", len(msg["listener_ids"]), len(stored))
     connection.send_result(msg["id"])
 
 

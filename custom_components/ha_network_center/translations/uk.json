@@ -263,7 +263,7 @@
               "alert_rule_removed": "Правило сповіщень вилучено разом із його пристроєм",
               "entities_withdrawn": "Сутності відкликано: нічого вимірювати",
               "source_relinked": "Джерело знову створено в Home Assistant: знову читається",
-              "source_lost": "Джерело видалено в Home Assistant: більше не читається",
+              "source_lost": "Джерело не знайдено в Home Assistant: більше не читається",
               "device_relinked": "Знову пов’язано зі своїм пристроєм Home Assistant",
               "equipment_added": "Пристрій додано",
               "equipment_removed": "Пристрій вилучено",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Від цього пристрою залежать інші, або з нього спостерігають за мережею. Видаліть його в Центрі мережі, який запитає, що робити з рештою."
+    },
+    "listener_version_older_one": {
+      "message": "Слухач Wi-Fi потребує оновлення"
+    },
+    "listener_version_older_other": {
+      "message": "Слухачі Wi-Fi потребують оновлення"
+    },
+    "listener_version_newer": {
+      "message": "Центр мережі потребує оновлення"
+    },
+    "listener_version_line": {
+      "message": "{name} має версію {version}, а Центр мережі — {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Слухач Wi-Fi"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Перевірити заміну",
-        "description": "Додано: {added} · Вилучено: {removed} · Оновлено: {updated} · Зміна спостерігача: {observer} · Змінені налаштування: {settings}"
+        "description": "Додано: {added} · Вилучено: {removed} · Оновлено: {updated} · Зміна спостерігача: {observer} · Змінені налаштування: {settings} · Налаштування, яких копія не згадує, без змін: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Відновити, хоча дечого бракує",
+        "description": "Додано: {added} · Вилучено: {removed} · Оновлено: {updated} · Зміна спостерігача: {observer} · Змінені налаштування: {settings} · Налаштування, яких копія не згадує, без змін: {kept}\n\nНе знайдено в цьому Home Assistant:\n\n- Сутності: {entities}\n- Зони та мітки: {places}\n- Обладнання, пристрою якого бракує: {devices}\n\nУсе інше відновлюється. Це обладнання вказано в Адміністрування → До виконання: сутність, що повернеться протягом 30 днів, буде взято знову сама собою. Незнайдені зони та мітки вилучаються."
       },
       "dhcp_preview": {
         "title": "Перевірити пов’язання DHCP",

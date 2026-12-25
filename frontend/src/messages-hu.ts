@@ -1,6 +1,6 @@
 const topologyMessagesHu = {
   "uses": {"title": "Az entitásait máshol is használják", "title_many": "Az entitásaikat máshol is használják", "automations": "Automatizálások: {names}", "scripts": "Szkriptek: {names}", "scenes": "Jelenetek: {names}", "groups": "Csoportok: {names}", "dashboard": "Irányítópult: {name}, {cards}", "default_dashboard": "az alapértelmezett", "cards_one": "{count} kártya", "cards_other": "{count} kártya", "untouched": "A Network Center nem nyúl hozzájuk: ezeket az entitásokat már nem fogják megtalálni.", "yaml_one": "{count} YAML-ben írt irányítópult nem lett beolvasva.", "yaml_other": "{count} YAML-ben írt irányítópult nem lett beolvasva.", "unread": "A Home Assistant egy részét nem sikerült beolvasni: más felhasználás is lehet."},
-  "known": {"line": "Valószínűleg {name}, már ismert", "title": "Ez valószínűleg egy eszköz, amelyet ismer", "text": "Ugyanaz a neve, mint ennek: {name}, és maga által kitalált címe van.", "last_seen": "A korábbi címet utoljára ekkor látták: {when}.", "why": "Az újabb telefonok maguktól változtatják a MAC-címüket.", "question": "Ez {name}?", "same": "Igen, ez ugyanaz az eszköz", "same_hint": "Az adatlapja átveszi az új MAC-címet, a korábbi megszűnik. A neve, a beállításai és az előzményei megmaradnak.", "other": "Nem, ez egy másik eszköz", "other_hint": "Az új eszközök között marad, és a kérdés erre a kettőre többé nem merül fel.", "later": "Később", "nothing_chosen": "Semmi nincs előre kiválasztva.", "done": "{name} átvette az új MAC-címét.", "former": "Korábbi MAC-cím", "former_note": "nem látták ennyi ideje: {period}", "former_drop": "Cím eltávolítása", "former_done": "A korábbi cím eltávolítva.", "former_failed": "A címet nem sikerült eltávolítani.", "journal_taken": "Új MAC-cím, a korábbi eltávolítva", "journal_dropped": "Korábbi MAC-cím eltávolítva"},
+  "known": {"title": "Ez valószínűleg egy eszköz, amelyet ismer", "text": "Ugyanaz a neve, mint ennek: {name}, és maga által kitalált címe van.", "last_seen": "A korábbi címet utoljára ekkor látták: {when}.", "why": "Az újabb telefonok maguktól változtatják a MAC-címüket.", "question": "Ez {name}?", "same": "Igen, ez ugyanaz az eszköz", "same_hint": "Az adatlapja átveszi az új MAC-címet, a korábbi megszűnik. A neve, a beállításai és az előzményei megmaradnak.", "other": "Nem, ez egy másik eszköz", "other_hint": "Az új eszközök között marad, és a kérdés erre a kettőre többé nem merül fel.", "later": "Később", "nothing_chosen": "Semmi nincs előre kiválasztva.", "done": "{name} átvette az új MAC-címét.", "former": "Korábbi MAC-cím", "former_note": "nem látták ennyi ideje: {period}", "former_drop": "Cím eltávolítása", "former_done": "A korábbi cím eltávolítva.", "former_failed": "A címet nem sikerült eltávolítani.", "journal_taken": "Új MAC-cím, a korábbi eltávolítva", "journal_dropped": "Korábbi MAC-cím eltávolítva"},
   "selection": {"actions": "Műveletek…", "move": "a szülőeszköz módosítása", "tracking": "felügyelet, megfigyelés vagy mellőzés", "address": "dinamikus, fenntartott vagy rögzített", "maintenance": "a riasztások szüneteltetése egy időre", "remove": "eltávolítás a Network Centerből"},
   "alerts": {"who_title": "Kinek és mikor", "recipients": "Címzettek", "recipients_hint": "Címzett nélkül a riasztások csak a Home Assistantban jelennek meg.", "no_entity": "A Home Assistantnak még nincs értesítési entitása: telepítse az alkalmazását egy telefonra, vagy adjon hozzá értesítési szolgáltatást.", "quiet": "Csendes órák", "quiet_hint": "Ezalatt semmi nem kerül elküldésre. A végén egyetlen üzenet mondja meg, mi nem működik még.", "quiet_from": "ettől", "quiet_to": "eddig", "quiet_none": "nincs", "quiet_same": "A csendes órák nem kezdődhetnek és végződhetnek ugyanakkor.", "outcome_unavailable": "a címzett nem elérhető", "test_missed": "A teszt nem ért el ide: {names}. A Home Assistantban jelenik meg.", "what_title": "Ami beállítás nélkül is riaszt", "outage": "Egy fontos eszköz már nem válaszol", "outage_hint_one": "{count} eszköz: a gerinchálózat és a kritikusként megjelöltek. A visszatéréséről is szól.", "outage_hint_other": "{count} eszköz: a gerinchálózat és a kritikusként megjelöltek. A visszatérésükről is szól.", "outage_none": "A gerinchálózat és a kritikusként megjelölt eszközök: jelenleg egy sincs.", "after": "ennyi után:", "internet": "Az internetkapcsolat megszakadt", "internet_hint": "A megszakadáskor, ha a telefon elérhető, és mindig a visszatéréskor, az időtartammal.", "address": "Egy gerinchálózati eszköz IP-címe megváltozik", "address_hint": "A Napló minden esetben feljegyzi.", "address_own": "Ez a riasztás ide megy: {name}.", "address_common": "A közös címzettek használata", "rules_title": "A többi eszközhöz", "rules_hint": "Egy szabály felülírja a fenti beállításokat azoknál az eszközöknél, amelyekre vonatkozik.", "common": "közös címzettek", "summary_none": "Nincs címzett", "todo_local_title": "A riasztásai nem hagyják el a Home Assistantot", "todo_local": "Nincs telefon kiválasztva. Ha egy fontos eszköz leáll, csak a Home Assistant megnyitásakor látja.", "todo_local_choose": "Címzett kiválasztása…", "todo_local_accept": "Nekem így megfelel", "todo_unreached_title_one": "{name} nem kapott meg {count} riasztást", "todo_unreached_title_other": "{name} nem kapott meg {count} riasztást", "todo_unreached": "A küldések nem érkeznek meg ekkortól: {when}. A riasztások a Home Assistantban vannak.", "todo_unreached_show": "Riasztások megtekintése…", "todo_settings": "Riasztási beállítások…", "record_label": "Riasztás", "record_after": "{duration} után, címzett: {names}", "record_none": "Nincs", "record_edit": "Módosítás…", "record_add": "Hozzáadás…", "reason_important": "fontos eszköz", "reason_rule": "szabály vonatkozik rá", "reason_own": "az eszköz saját késleltetése", "none_hint": "nem fontos, és nem vonatkozik rá hiányszabály", "none_own": "fontos, de a saját beállításaiban ki van kapcsolva", "none_rule": "fontos, de a szabálya nem kér hiányriasztást", "none_off": "fontos, de ez a riasztás mindenkinél ki van kapcsolva", "none_observed": "egy megfigyelt eszköz soha nem riaszt", "disk_title": "A Home Assistant már semmit sem tud menteni", "disk_text": "A lemeze megtelt vagy írásvédett, észlelve: {when}. A riasztások továbbra is elmennek. A beállítások és az előzmények már nem őrződnek meg: szabadítson fel helyet.", "update_title": "A Network Center frissült", "update_text": "Ez az oldal még az előző verziót használja ({old} → {new}).", "update_action": "Újratöltés", "none_sleeps": "időszakos kapcsolat: a hallgatása normális", "internet_none": "Az internetkapcsolathoz még nincs érzékelő kiválasztva (Konfiguráció › {section}): semmi sem jelezheti a megszakadást."},
   "links": {
@@ -167,7 +167,7 @@ const topologyMessagesHu = {
       "availability": "A zöld rendelkezésre állásnak a narancs felett kell maradnia."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Utoljára látva", 
     "group": "Nincs hír",
     "header_one": "{count} hír nélkül",
     "header_other": "{count} hír nélkül",
@@ -564,9 +564,9 @@ const topologyMessagesHu = {
     "announced": "Meghirdetett nevek",
     "announced_asked": "{source} · kérdezve {when}",
     "announced_changed": "{source} · változott {when}: korábban „{previous}”; lehet, hogy más eszközé a cím",
-    "todo_lost_title": "A Home Assistantban törölt forrás",
-    "todo_lost_one": "{count} adatlap olyan entitást olvasott, amelyet a Home Assistant törölt, és egyetlen entitás sem helyettesíti biztosan. Nyissa meg másik forrás választásához. Ha az integráció újra létrehozza az entitást, az adatlap magától visszaveszi.",
-    "todo_lost_other": "{count} adatlap olyan entitást olvasott, amelyet a Home Assistant törölt, és egyetlen entitás sem helyettesíti biztosan. Nyissa meg mindegyiket másik forrás választásához. Ha az integráció újra létrehozza az entitást, az adatlap magától visszaveszi.",
+    "todo_lost_title": "A Home Assistantban nem található forrás",
+    "todo_lost_one": "{count} adatlap olyan entitást olvasott, amely már nincs a Home Assistantban, és egyetlen entitás sem helyettesíti biztosan. Nyissa meg másik forrás választásához. Ha az integráció újra létrehozza az entitást, az adatlap magától visszaveszi.",
+    "todo_lost_other": "{count} adatlap olyan entitást olvasott, amely már nincs a Home Assistantban, és egyetlen entitás sem helyettesíti biztosan. Nyissa meg mindegyiket másik forrás választásához. Ha az integráció újra létrehozza az entitást, az adatlap magától visszaveszi.",
     "todo_dead_title": "A Home Assistant-eszköz nem található",
     "todo_dead_one": "{count} adatlap olyan eszközhöz kapcsolódik, amely már nincs meg a Home Assistantban, és nincs egyetlen egyértelmű helyettese. Nyissa meg az eszköz újbóli kiválasztásához.",
     "todo_dead_other": "{count} adatlap olyan eszközhöz kapcsolódik, amely már nincs meg a Home Assistantban, és nincs egyetlen egyértelmű helyettese. Nyissa meg mindegyiket az eszköz újbóli kiválasztásához.",
@@ -887,7 +887,7 @@ const topologyMessagesHu = {
       "alert_rule_removed_network": "Hálózati riasztási szabály eltávolítva: már nem router",
       "entities_withdrawn": "Entitások visszavonva: nincs mit mérni",
       "source_relinked": "A forrás újra létrejött a Home Assistantban: ismét olvasva",
-      "source_lost": "A forrás törölve a Home Assistantban: már nincs olvasva",
+      "source_lost": "A forrás nem található a Home Assistantban: már nincs olvasva",
       "device_relinked": "Újra összekapcsolva a Home Assistant-eszközével",
       "devices_discovered_one": "{count} felderített eszköz",
       "devices_discovered_other": "{count} felderített eszköz",
@@ -1159,7 +1159,7 @@ const topologyMessagesHu = {
     "extended": "A karbantartás meghosszabbítva eddig: {time}.",
     "file": "Fájl választása…",
     "file_hint": "Vagy illessze be alább a dokumentumot; az előnézet megjelenik.",
-    "file_too_large": "Ez a fájl nagyobb 512 KiB-nál.",
+    "file_too_large": "Ez a fájl nagyobb 2 MiB-nál.",
     "settings_title": "Beállítások biztonsági mentése",
     "settings_text": "Topológia, internetforrások, küszöbértékek, címzettek és kizárások egyetlen fájlban; tartsa privát helyen.",
     "settings_download": "Biztonsági mentés letöltése",
@@ -1357,7 +1357,7 @@ const topologyMessagesHu = {
   },
   "import_reasons": {
     "yaml": "A dokumentum nem érvényes YAML, vagy horgonyokat, hivatkozásokat vagy ismétlődő kulcsokat használ.",
-    "too_large": "A dokumentum nagyobb 512 KiB-nál.",
+    "too_large": "A dokumentum nagyobb 2 MiB-nál.",
     "too_many_nodes": "A topológiában 1000-nél több eszköz van.",
     "duplicate": "Két eszköznek azonos az azonosítója.",
     "unknown_field": "A dokumentum olyan mezőt tartalmaz, amelyet az integráció nem ismer.",
@@ -1429,6 +1429,7 @@ const topologyMessagesHu = {
   "unknown_view": "Ez a cím nem nevez meg nézetet a panelen: az alapértelmezett nézet nyílt meg.",
   "setting_save_failed": "Ezt a beállítást nem sikerült menteni.",
   "listeners": {
+    "version": "{version} verzió", "version_older": "{version} verzió · javasolt frissítés: {integration}", "version_newer": "{version} verzió, újabb, mint a Hálózati központ ({integration})", "update_title_one": "{count} Wi-Fi-figyelő frissítendő", "update_title_other": "{count} Wi-Fi-figyelő frissítendő", "update_text_one": "{names} verziója {version}, a Hálózati központé {integration}.", "update_text_other": "{names} verziója {version}, a Hálózati központé {integration}.", "update_image": "Telepítendő képfájl:", "update_copy": "Képfájl másolása", "update_copied": "A képfájl neve a vágólapra került.", "update_copy_failed": "Jelölje ki a képfájl nevét a másoláshoz.", "update_how": "Hogyan?", "update_ignore": "Ne jelezze többet", "update_ignored": "Félretéve a következő verzióváltásig.", "integration_title": "Frissítendő: Hálózati központ", "integration_action": "Frissítések megtekintése",
     "followed_good": "Követett rádió: jól hallható.",
     "followed_fair": "Követett rádió: közepesen hallható.",
     "followed_weak": "Követett rádió: gyengén hallható.",
@@ -1505,6 +1506,7 @@ const topologyMessagesHu = {
     "absent": "Nincs friss hálózati adat"
   },
   "diagnosis": {
+    "technical": "Műszaki részletek",
     "absent_since": "Hiány első észlelése",
     "alert_due": "Riasztás esedékessége",
     "alert_sent": "Riasztás kiváltva",
@@ -1520,9 +1522,6 @@ const topologyMessagesHu = {
     "probe": "Címolvasás",
     "private_addresses": "{count} privát cím",
     "private_address": "Privát cím",
-    "proposal_line": "Javaslat: {names}",
-    "interface_line": "Talán {name} egy másik interfésze",
-    "manufacturer_line": "Gyártó: {name}",
     "manufacturer_origin": {
       "snmp": "SNMP",
       "oui": "MAC-előtag"
@@ -1531,7 +1530,6 @@ const topologyMessagesHu = {
     "excluded_line": "A 2026.12.0.4 előtt kizárva a felderítésből, változatlanul megtartva",
     "ignored_note": "Egy mellőzött eszközt nem követünk, és újként sem jelentünk.",
     "excluded_note": "A felderítésből korábban kizárt eszközök ebben a listában vannak.",
-    "sources_line": "Források: {names}",
     "same_mac": "Azonos MAC-cím",
     "off": "Kikapcsolva",
     "retired": "Eszköz eltávolítva",
@@ -1567,8 +1565,21 @@ const topologyMessagesHu = {
     "import_data": "Visszaállítás vagy importálás",
     "today": "Ma",
   },
+  "inventory_list": {
+    "device": "Eszköz",
+    "maker": "Gyártó",
+    "seen": "Látta",
+    "decide": "Döntésre vár",
+    "private": "privát",
+    "seen_by": "látta: {names}",
+    "same": "Ugyanaz az eszköz, mint „{name}”?",
+    "interface": "Valószínűleg „{name}” egyik interfésze",
+    "known": "Talán „{name}” új címmel",
+    "configure": "Beállítás…"
+  },
   "source_settings": {
     "internet": "Internet-hozzáférés (WAN)",
+    "missing": "A Home Assistantban nincs meg az egyik kiválasztott érzékelő. Válasszon másikat, vagy adja hozzá az azt biztosító integrációt.",
     "sensors": "Olvasott érzékelők: {list}",
     "sensors_none": "Nincs kiválasztott érzékelő",
     "connectivity": "kapcsolódás",
@@ -1592,7 +1603,7 @@ const topologyMessagesHu = {
     "new_short": "Új",
     "configured": "Beállított",
     "ignored": "Mellőzött",
-    "inconsistencies": "Ellentmondások",
+    "inconsistencies": "Ellentmondások", "comparison": "Összehasonlítás",
     "source_selection": "Integrációk és hálózati protokollok",
     "native": "Natív hálózati funkciók",
     "integrations": "Home Assistant-integrációk",
@@ -1865,6 +1876,7 @@ const topologyMessagesHu = {
     "overview": "A hálózat összegzése, nézetei lapokon",
     "home": "Csak a hálózat összegzése, a lapokon lévő nézetek nélkül",
     "explorer": "Egy ág követése oszlopról oszlopra",
+    "network_graph": "Minden eszköz és kapcsolata, ujjal mozgatható és nagyítható",
     "network_map": "A teljes hálózat egy pillantásra, csomópontonként",
     "topology": "Az eszközök a fizikai fájukban",
     "diagram": "A kapcsolatok és állapotok vázlata",
@@ -1886,6 +1898,7 @@ const topologyMessagesHu = {
   "card_controls": {
     "view_settings": "Nézetbeállítások és szűrők",
     "fullscreen": "Teljes képernyő",
+    "fullscreen_exit": "Kilépés a teljes képernyőből",
     "remember_navigation": "Navigáció megjegyzése",
     "title": "Cím",
     "density": "Sűrűség",
@@ -2096,6 +2109,7 @@ const topologyMessagesHu = {
     "list": "Lista",
     "explorer": "Böngésző",
     "schematic": "Vázlat",
+    "graph": "Térkép",
     "map": "Csillagkép"
   },
   "nav_parent": "Szülő",
@@ -2122,6 +2136,8 @@ const topologyMessagesHu = {
   "constellation": {
     "legend_wire_rhythm": "Animált kapcsolat: minél gyorsabb, annál élénkebb az animáció",
     "attach_waiting": "Csatolásuk",
+    "to_attach_one": "{count} csatolandó kliens",
+    "to_attach_other": "{count} csatolandó kliens",
     "zoom": "Nagyítás",
     "zoom_in": "Nagyítás növelése",
     "zoom_out": "Nagyítás csökkentése",
@@ -2150,6 +2166,7 @@ const topologyMessagesHu = {
       "sleeping": "Alszik",
       "maintenance": "Karbantartás",
       "powered_off": "Kikapcsolva",
+      "away": "Távol vagy kikapcsolva",
       "unknown": "Ismeretlen"
     }
   },
@@ -2163,6 +2180,8 @@ const topologyMessagesHu = {
   },
   "explorer_unassigned": "Nincs azonosított hozzáférési pont",
   "network_map": "Hálózati csillagkép",
+  "network_graph": "Hálózati térkép",
+  "graph": {"show": "Megjelenítés vagy elrejtés a térképen", "physics": "Automatikus elrendezés", "names": "Nevek"},
   "to_enable": "Letiltva",
   "source_status": "Állapot",
   "no_sources_found": "Nincs megfelelő forrás",
@@ -2321,6 +2340,7 @@ const topologyMessagesHu = {
   "view_in_explorer": "Megjelenítés a böngészőben",
   "view_on_diagram": "Megjelenítés a vázlaton",
   "view_in_constellation": "Megjelenítés a csillagképen",
+  "view_on_map": "Megjelenítés a térképen",
   "display_settings": "Megjelenítés",
   "status_animations": "Állapotjelzők animálása",
   "supervision_settings": "Felügyelet",
@@ -2456,13 +2476,14 @@ const topologyMessagesHu = {
     "observed": "Érvényes olvasás",
     "missing": "Hiányzik az entitás állapota",
     "disabled": "Az entitás ki van kapcsolva",
+    "unlisted": "Már nincs a router listáján",
     "restored": "Várakozás élő olvasásra",
     "unavailable": "Az entitás nem érhető el",
     "stale": "Az olvasás lejárt",
     "timestamp_ahead": "Az olvasás időpontja a jövőben van",
     "incompatible_source": "Nem kompatibilis forrás",
     "incompatible_unit": "Nem kompatibilis mértékegység",
-    "failed_measurement": "A mérés sikertelen (több mint 10 mp)",
+    "failed_measurement": "A mérés sikertelen",
     "invalid_value": "Érvénytelen olvasás",
     "monitor_pending": "A monitor eredményre vár",
     "monitor_maintenance": "A monitor karbantartás alatt",
@@ -2485,6 +2506,7 @@ const topologyMessagesHu = {
     "powered_off": "Kikapcsolva",
     "sleeping": "Alszik",
     "maintenance": "Karbantartás",
+    "away": "Távol vagy kikapcsolva",
     "unknown": "Nincs hír"
   },
   "topology": "Topológia",

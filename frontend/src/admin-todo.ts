@@ -13,6 +13,8 @@ interface AdminWorkshop {
   acknowledgeLostSources: typeof adminWorkshopAcknowledgeLostSources;
   radiosToComplete: typeof adminWorkshopRadiosToComplete;
   acceptLocalAlerts: typeof adminWorkshopAcceptLocalAlerts;
+  versionCards: typeof adminWorkshopVersionCards;
+  setVersionsAside: typeof adminWorkshopSetVersionsAside;
   renderTodo: typeof adminWorkshopRenderTodo;
   confirmSwitchOff: typeof adminWorkshopConfirmSwitchOff;
   confirmUnmanaged: typeof adminWorkshopConfirmUnmanaged;
@@ -32,6 +34,8 @@ AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
 AdminWorkshop.prototype.acknowledgeLostSources = adminWorkshopAcknowledgeLostSources;
 AdminWorkshop.prototype.radiosToComplete = adminWorkshopRadiosToComplete;
 AdminWorkshop.prototype.acceptLocalAlerts = adminWorkshopAcceptLocalAlerts;
+AdminWorkshop.prototype.versionCards = adminWorkshopVersionCards;
+AdminWorkshop.prototype.setVersionsAside = adminWorkshopSetVersionsAside;
 AdminWorkshop.prototype.renderTodo = adminWorkshopRenderTodo;
 AdminWorkshop.prototype.confirmSwitchOff = adminWorkshopConfirmSwitchOff;
 AdminWorkshop.prototype.confirmUnmanaged = adminWorkshopConfirmUnmanaged;
@@ -67,9 +71,11 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
     + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
     + (snapshot.address_findings?.dead_links?.length ? 1 : 0)
     + (this.lostSources(snapshot).length ? 1 : 0)
+    + (internetSensorMissing(snapshot) ? 1 : 0)
     + (this.backboneChanges(snapshot).length ? 1 : 0)
     + (planPoints(snapshot.address_plans) ? 1 : 0)
-    + (this.radiosToComplete(snapshot).length ? 1 : 0);
+    + (this.radiosToComplete(snapshot).length ? 1 : 0)
+    + new Set((snapshot.listener_versions ?? []).map(item => item.gap)).size;
 }
 
 /** Which ways of asking for a name are off: the mDNS and NetBIOS probes, and reverse DNS. */
@@ -132,7 +138,7 @@ async function adminWorkshopAcknowledgeAddressChanges(this: AdminWorkshop, nodeI
   }
 }
 
-/** The records that lost a source entity Home Assistant deleted, with the fields that read it. */
+/** The records that lost an entity they read, deleted or named by a restored backup alone, with the fields that read it. */
 function adminWorkshopLostSources(this: AdminWorkshop, snapshot: Snapshot) {
   const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
   return (snapshot.lost_sources ?? []).flatMap(item => {
@@ -153,6 +159,11 @@ async function adminWorkshopAcknowledgeLostSources(this: AdminWorkshop, nodeIds:
   }
 }
 
+/** Whether Home Assistant holds no entity under the name of a sensor chosen for the Internet access. */
+function internetSensorMissing(snapshot: Snapshot): boolean {
+  return Object.values(snapshot.wan?.quality ?? {}).includes("missing");
+}
+
 /** Whether an equipment declares a network name whose band is not given yet. */
 function radiosLackBand(node: {wifi_radios?: WifiRadio[]}): boolean {
   return (node.wifi_radios ?? []).some(radio => radio.band_ghz == null && radio.networks.some(network => network.ssid));
@@ -166,6 +177,60 @@ function radiosLackBand(node: {wifi_radios?: WifiRadio[]}): boolean {
 function adminWorkshopRadiosToComplete(this: AdminWorkshop, snapshot: Snapshot) {
   const proposed = new Set((snapshot.wifi_proposals ?? []).map(item => item.node_id));
   return snapshot.nodes.filter(node => proposed.has(node.node_id) || radiosLackBand(node) || radiosHeardToFill(node));
+}
+
+/** The listeners to update with the image to install, then the integration when a listener is ahead of it. */
+function adminWorkshopVersionCards(this: AdminWorkshop, snapshot: Snapshot): HTMLElement[] {
+  const m = this.host.messages(), words = m.listeners, language = this.host.language();
+  const integration = snapshot.version ?? "", cards: HTMLElement[] = [];
+  const link = (label: string, href: string, kind: ShellAction["kind"]) => {
+    const element = document.createElement("a");
+    element.className = "nc-button";
+    element.dataset.kind = kind;
+    element.dataset.external = "";
+    element.href = href;
+    element.textContent = label;
+    return element;
+  };
+  const older = listenersOff(snapshot, "older", language), newer = listenersOff(snapshot, "newer", language);
+  if (older.length) {
+    const image = listenerImage + ":" + integration;
+    const block = document.createElement("div"), caption = document.createElement("span"), code = document.createElement("code");
+    block.className = "nc-todo-image";
+    caption.textContent = words.update_image;
+    code.textContent = image;
+    block.append(caption, code);
+    const copy = this.button(words.update_copy, "secondary", () => {
+      void copyText(image, block).then(copied => this.host.showToast(copied ? words.update_copied : words.update_copy_failed));
+    });
+    const how = link(words.update_how, language.toLowerCase().startsWith("fr") ? listenerUpdateGuide.fr : listenerUpdateGuide.en, "quiet");
+    how.target = "_blank";
+    how.rel = "noopener noreferrer";
+    cards.push(this.card("warning", this.host.plural(pluralForms(words, "update_title"), older.length),
+      listenerVersionText(m, language, older, integration),
+      [copy, how, this.button(words.update_ignore, "quiet", () => void this.setVersionsAside(older))], block));
+  }
+  if (newer.length) {
+    const updates = link(words.integration_action, "/config/updates", "secondary");
+    updates.title = m.opens_in_home_assistant;
+    cards.push(this.card("warning", words.integration_title, listenerVersionText(m, language, newer, integration),
+      [updates, this.button(words.update_ignore, "quiet", () => void this.setVersionsAside(newer))]));
+  }
+  return cards;
+}
+
+/** These versions are chosen: they are not told again until a listener changes version. */
+async function adminWorkshopSetVersionsAside(this: AdminWorkshop, versions: ListenerVersion[]) {
+  const hass = this.host.hass();
+  if (!hass) return;
+  try {
+    await hass.callWS({type: "ha_network_center/acknowledge_listener_versions", listener_ids: versions.map(item => item.id)});
+    console.info("[ha_network_center] Listener versions set aside: count=%d", versions.length);
+    this.host.showToast(this.host.messages().listeners.update_ignored);
+  } catch (error) {
+    console.warn("[ha_network_center] Listener versions not set aside: code=%s", requestErrorCode(error));
+    this.host.showToast(this.host.messages().addresses.todo_backbone_failed);
+  }
 }
 
 /** Alerts shown in Home Assistant alone are enough for this administrator: the question is not asked again. */
@@ -233,6 +298,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
       ], list));
   }
+  cards.push(...this.versionCards(snapshot));
   // The access points a router names and no record answers to: one answer places all their clients.
   for (const [router, questions] of unknownAccessPointsByRouter(accessPointsToIdentify(snapshot))) {
     const open = this.button(m.unknown_ap.action, "secondary", () => this.host.openAccessPoints(questions));
@@ -400,7 +466,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
     cards.push(this.card("warning", a.todo_dead_title, this.host.plural(pluralForms(a, "todo_dead"), dead.length), [toggle], list));
   }
-  // Records that read an entity Home Assistant deleted, while no entity certainly replaces it.
+  // Records that read an entity Home Assistant no longer holds, while no entity certainly replaces it.
   const lost = this.lostSources(snapshot);
   if (lost.length) {
     const fields = new Map(lost.map(({node, fields}) => [node.node_id, fields]));
@@ -434,6 +500,12 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
         ? [this.button(a.todo_anonymous_probes_action, "quiet", () => void this.enableNameProbes())] : []),
       ...(anonymous.length && namesOff.reverse
         ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
+  }
+  // The Internet access has no record of its own: a sensor chosen for it and not found is told here.
+  if (internetSensorMissing(snapshot)) {
+    const words = m.source_settings;
+    cards.push(this.card("warning", words.internet, words.missing,
+      [this.button(words.change, "secondary", () => this.host.openOptions("wan", words.internet))]));
   }
   if (this.host.sourcesNeedAttention()) {
     cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),

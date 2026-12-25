@@ -26,7 +26,9 @@ if TYPE_CHECKING:
 
 
 FORMAT_VERSION = 1
-MAX_DOCUMENT_BYTES = 512 * 1024
+# A document of MAX_NODES equipment holds here whatever each of them declares: what this
+# integration exports, it reads back.
+MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 MAX_NODES = 1000
 # An icon of Home Assistant or of an icon set: its prefix, then its name.
 ICON_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,95}\Z")
@@ -179,10 +181,23 @@ def configuration(data: Mapping[str, Any]) -> dict[str, Any]:
     }))
 
 
+class ExportDumper(yaml.SafeDumper):
+    """Write a text so that it reads back as it was."""
+
+
+def _text(dumper: yaml.SafeDumper, value: str) -> yaml.ScalarNode:
+    # YAML takes the control character U+0085 for a line break and reads it back as an ordinary
+    # one: only the double-quoted form writes it as an escape.
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style='"' if "\x85" in value else None)
+
+
+ExportDumper.add_representer(str, _text)
+
+
 def export_yaml(document: Mapping[str, Any]) -> str:
     document = ({**document, "topology": pack(document["topology"])} if "backup_version" in document
                 else pack(document))
-    return str(yaml.safe_dump(document, sort_keys=False, allow_unicode=True))
+    return str(yaml.dump(document, Dumper=ExportDumper, sort_keys=False, allow_unicode=True))
 
 
 def parse_import_yaml(content: str, existing: Collection[Any] = (), default_observer: str | None = None) -> dict[str, Any]:

@@ -11,8 +11,9 @@ from custom_components.ha_network_center.runtime import coordinator, maintenance
 from custom_components.ha_network_center.model import refresh_readings
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.runtime.node_rows import node_setup
-from custom_components.ha_network_center.model.models import Node, Source
+from custom_components.ha_network_center.model.models import Node, Observation, Source
 from custom_components.ha_network_center.model.topology import Topology
+from custom_components.ha_network_center.storage.store_writes import GROUPED_WRITE_SECONDS
 
 NODE = UUID(int=1)
 
@@ -98,7 +99,7 @@ class SwitchedOffTests(unittest.TestCase):
         target.forget_removed()
         self.assertNotIn(str(gone), str(target.maintenance_payload()))
         self.assertEqual(list(target.digests.rows), ["area:cave"])
-        target.maintenance_store.async_delay_save.assert_called_with(target.maintenance_payload, 1)
+        target.maintenance_store.async_delay_save.assert_called_with(target._kept_to_write, 1)
 
     def test_last_export_is_published_saved_and_restored(self):
         target = runtime()
@@ -334,7 +335,7 @@ class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):
         target = self.silent_runtime()
         with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={NODE: 1000.0})) as read:
             await target.seed_last_answers()
-        read.assert_awaited_once_with(target.hass, {NODE: "binary_sensor.synthetic_ping"})
+        read.assert_awaited_once_with(target.hass, {NODE: ("binary_sensor.synthetic_ping",)})
         self.assertEqual(target.last_answer, {NODE: 1000.0})
         target.refresh.assert_called_once()
         target.maintenance_store.async_delay_save.assert_called_once()
@@ -345,7 +346,7 @@ class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):
         target.health = {NODE: MagicMock(own="unknown")}
         with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={NODE: 1000.0})) as read:
             await target.seed_last_answers()
-        read.assert_awaited_once_with(target.hass, {NODE: "binary_sensor.synthetic_ping"})
+        read.assert_awaited_once_with(target.hass, {NODE: ("binary_sensor.synthetic_ping",)})
         self.assertEqual(target.last_answer, {NODE: 1000.0})
 
     async def test_a_known_answer_is_kept(self):
@@ -356,6 +357,61 @@ class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):
         read.assert_awaited_once_with(target.hass, {})
         self.assertEqual(target.last_answer, {NODE: 2000.0})
         target.refresh.assert_not_called()
+
+    async def test_equipment_known_through_its_trackers_is_dated_by_those_of_the_network(self):
+        target = self.silent_runtime(None)
+        trackers = [{"entity_id": "device_tracker.router", "kind": "router", "quality": "unlisted", "gone": True},
+                    {"entity_id": "device_tracker.phone", "kind": "gps", "quality": "stale"},
+                    {"entity_id": "device_tracker.off", "kind": "scan", "quality": "disabled"}]
+        evidence = {"connectivity": {"quality": "not_configured"}, "trackers": trackers}
+        target.node_evidence = {str(NODE): {"source_diagnostics": {**evidence, "presence": {"provider": "tracker", "quality": "away"}}}}
+        with patch.object(coordinator, "recorded_last_answers", AsyncMock(return_value={NODE: 1000.0})) as read:
+            await target.seed_last_answers()
+            read.assert_awaited_once_with(target.hass, {NODE: ("device_tracker.router",)})
+            self.assertEqual((target.last_seen, target.last_answer), ({NODE: 1000.0}, {}), "a sighting is no host answer")
+            await target.seed_last_answers()
+            self.assertEqual(read.await_args.args[1], {}, "dated once")
+            # An equipment its trackers see now has nothing to date.
+            target.last_seen, target.node_evidence = {}, {str(NODE): {"source_diagnostics": evidence}}
+            await target.seed_last_answers()
+            self.assertEqual(read.await_args.args[1], {})
+
+    async def test_the_earliest_write_asked_holds_whatever_moves_after_it(self):
+        target = self.silent_runtime(None)
+        saves = target.maintenance_store.async_delay_save
+        # The time of an answer moves at every reading; a maintenance is set, and the readings go on.
+        for delay in (GROUPED_WRITE_SECONDS, GROUPED_WRITE_SECONDS, 1, 300, GROUPED_WRITE_SECONDS):
+            target.save_kept(delay)
+        self.assertEqual([call.args[1] for call in saves.call_args_list], [GROUPED_WRITE_SECONDS, 1])
+        # The store writes: what is asked after it is another write.
+        target.last_seen = {NODE: 1030.0}
+        self.assertEqual(saves.call_args.args[0]()["last_seen"], {str(NODE): 1030.0})
+        target.save_kept(300)
+        self.assertEqual(saves.call_args.args[1], 300)
+
+    async def test_a_sighting_is_written_once_the_equipment_is_gone_and_survives_a_restart(self):
+        target = self.silent_runtime(None)
+
+        def read(at, home, kind="router"):
+            seen = Observation("device_tracker.x", "registry_tracker", NODE, Source.DEVICE, at, at + 300, home, entity_id="device_tracker.x")
+            target._date_sighting(NODE, seen, [{"entity_id": "device_tracker.x", "kind": kind, "quality": "observed", "home": home, "decides": True}])
+        read(900.0, True, "gps")
+        self.assertEqual(target.last_seen, {}, "a position says nothing of the network")
+        for at in (1000.0, 1030.0, 1015.0):
+            read(at, True)
+        self.assertEqual(target.last_seen, {NODE: 1030.0})
+        saves = target.maintenance_store.async_delay_save
+        saves.assert_called_once_with(target._kept_to_write, GROUPED_WRITE_SECONDS)
+        read(1060.0, False)
+        target._date_sighting(NODE, None, [])
+        self.assertEqual([call.args[1] for call in saves.call_args_list], [GROUPED_WRITE_SECONDS, 300], "a departure is written soon, once")
+        self.assertEqual(target.last_seen, {NODE: 1030.0})
+        stored = target.maintenance_payload()
+        self.assertEqual(stored["last_seen"], {str(NODE): 1030.0})
+        again = self.silent_runtime(None)
+        with self.assertLogs(maintenance_state._LOGGER, "WARNING"):
+            again.restore_maintenance({**stored, "last_seen": {**stored["last_seen"], "bad": 1.0, str(UUID(int=9)): "never"}})
+        self.assertEqual(again.last_seen, {NODE: 1030.0}, "a damaged time is set aside alone")
 
     async def test_service_probes_are_not_read(self):
         target = self.silent_runtime("sensor.synthetic_kuma_status")

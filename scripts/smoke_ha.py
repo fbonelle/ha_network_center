@@ -1,10 +1,12 @@
 """Exercise config flow, local assets and the actual HA WebSocket server."""
 
 import asyncio
+import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import os
+import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
@@ -581,6 +583,7 @@ async def verify_addresses(request, entry, client):
     assert not runtime.pending_notices
     assert (await request("set_address_alert", enabled=False))["success"]
     await verify_alert_settings(request, hass, entry)
+    await verify_listener_versions(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -589,6 +592,59 @@ async def verify_addresses(request, entry, client):
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
     assert (await request("acknowledge_address_changes", node_ids=[node_id]))["result"] == {"acknowledged": 0}
+
+async def verify_listener_versions(request, hass, entry):
+    """A listener behind the integration, then ahead of it: listed, told once after an hour, set aside, and over once updated."""
+    from homeassistant.components import persistent_notification
+
+    from custom_components.ha_network_center.alerts.version_notice import SETTLE_SECONDS
+    from custom_components.ha_network_center.const import VERSION
+    registry, entities, runtime = dr.async_get(hass), er.async_get(hass), entry.runtime_data
+    listener, posted = "a1b2c3d4e5f7", persistent_notification._async_get_or_create_notifications(hass)
+    device = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("mqtt", f"hnc_listener_{listener}")}, name="Synthetic *listener*",
+                                          manufacturer="Network Center", model="Wi-Fi listener (Docker)", sw_version="2026.1.0.0")
+    status = entities.async_get_or_create("sensor", "mqtt", f"hnc_listener_{listener}_status", device_id=device.id,
+                                          suggested_object_id=f"hnc_listener_{listener}_status").entity_id
+
+    async def read(version, age=0):
+        hass.states.async_set(status, "listening", {"version": version})
+        runtime.listener_cache = type(runtime.listener_cache)()
+        # The hour the difference has to last is lived at once.
+        for key, (pair, since) in runtime.version_notices.since.items():
+            runtime.version_notices.since[key] = (pair, since - age)
+        runtime.refresh()
+        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return runtime.get_snapshot()["listener_versions"]
+
+    behind = [{"id": listener, "name": "Synthetic *listener*", "version": "2026.1.0.0", "gap": "older"}]
+    assert await read("2026.1.0.0") == behind, runtime.get_snapshot()["listener_versions"]
+    name = f"ha_network_center_{entry.entry_id}_versions_"
+    assert name + "older" not in posted
+    assert await read("2026.1.0.0", SETTLE_SECONDS) == behind
+    shown = posted[name + "older"]
+    assert shown["title"] == "Wi-Fi listener to update" and shown["message"] == (
+        "Synthetic \\*listener\\* is on 2026.1.0.0, Network Center on " + VERSION + "."), shown
+    rows = (await request("network_sources"))["result"]
+    (row,) = [item for source in rows if source["key"] == "wifi_listener" for item in source["listeners"] if item["id"] == listener]
+    assert (row["version"], row["version_gap"]) == ("2026.1.0.0", "older"), row
+    assert (await request("acknowledge_listener_versions", listener_ids=["a1b2c3d4e5f8"]))["error"]["code"] == "not_found"
+    assert (await request("acknowledge_listener_versions", listener_ids=[listener]))["success"]
+    await hass.async_block_till_done()
+    assert await read("2026.1.0.0") == [] and name + "older" not in posted and entry.options["listener_versions_seen"] == {listener: "older:2026.1.0.0"}
+    # Ahead of the integration it is told again, the other way, until both are on the same version.
+    assert [item["gap"] for item in await read("2999.1.0.0")] == ["newer"]
+    await read("2999.1.0.0", SETTLE_SECONDS)
+    assert posted[name + "newer"]["title"] == "Network Center to update"
+    assert await read(VERSION) == [] and name + "newer" not in posted
+    entities.async_remove(status)
+    registry.async_remove_device(device.id)
+    hass.states.async_remove(status)
+    hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key != "listener_versions_seen"})
+    runtime.listener_cache = type(runtime.listener_cache)()
+    await hass.async_block_till_done()
+    print("Listener versions verified: behind, told once, set aside, ahead, then the same")
+
 
 async def verify_joined_reports(request, hass, entry):
     """Several integrations report one new phone: one line and one answer; a supervision tool is no manufacturer."""
@@ -658,6 +714,19 @@ async def verify_joined_reports(request, hass, entry):
                    if identifier in device.identifiers)
 
 
+async def verify_maintenance_written(hass, runtime):
+    """A maintenance reaches the disk at once, although every reading after it asks for a later write."""
+    def stored():
+        return json.loads(Path(runtime.maintenance_store.path).read_text(encoding="utf-8"))["data"]["global_enabled"]
+    for enabled in (True, False):
+        runtime.set_maintenance(enabled)
+        for _ in range(4):
+            runtime.save_kept(3600)
+            await asyncio.sleep(0.4)
+        await hass.async_block_till_done()
+        assert await hass.async_add_executor_job(stored) is enabled
+
+
 async def verify_connected_through(hass, entry):
     """A client its box lists takes that tracker, and the repeater Home Assistant says it is connected through."""
     from types import MappingProxyType
@@ -666,6 +735,7 @@ async def verify_connected_through(hass, entry):
 
     from custom_components.ha_network_center.model.topology import parse_nodes
     runtime, registry, entities = entry.runtime_data, dr.async_get(hass), er.async_get(hass)
+    await verify_maintenance_written(hass, runtime)
     before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
     box, repeater, tablet = (f"00000000-0000-4000-8000-0000000000d{number}" for number in range(1, 4))
     other = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="livebox", entry_id="synthetic_livebox", minor_version=1,
@@ -708,6 +778,19 @@ async def verify_connected_through(hass, entry):
     registry.async_update_device(client.id, via_device_id=top.id)
     found = row()
     assert (found["observed_wifi_parent_id"], found["last_wifi_parent_id"]) == (None, repeater), found
+    # After a start, a box that names the clients it sees only gives an absent one a restored tracker: the
+    # client is away while the box names another one, and without news once it names nobody.
+    neighbour = entities.async_get_or_create("device_tracker", "livebox", "neighbour", config_entry=other, device_id=top.id,
+                                             suggested_object_id="synthetic_neighbour").entity_id
+    seen = hass.states.get(tracker).last_reported.timestamp()
+    for said, cause in (("home", "away"), ("unavailable", "unavailable")):
+        hass.states.async_set(neighbour, said, {"source_type": "router"} if said == "home" else {}, force_update=True)
+        hass.states.async_set(tracker, "unavailable", {"restored": True}, force_update=True)
+        runtime.refresh()
+        found = next(node for node in runtime.snapshot["nodes"] if node["node_id"] == tablet)
+        assert (found["effective_status"], found["silent"]["cause"]) == ("unknown", cause), found["silent"]
+        assert abs(found["silent"]["seen_at"] - seen) < 5, (found["silent"], seen)
+    hass.states.async_remove(neighbour)
     await verify_heard_last(hass, runtime, entry, other, row, (box, repeater, tablet), tracker)
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
     runtime.update_topology(parse_nodes(before), runtime.observer_id)
@@ -896,13 +979,12 @@ async def verify_backup_and_removal(hass, entry):
     form = await open_step("restore_settings", backup=True)
     form = await submit(form, {"yaml": "broken"})
     assert form["errors"]["base"] == "invalid_topology"
-    graph["nodes"][1]["state_entity"] = "binary_sensor.synthetic_missing"
-    form = await submit(form, {"yaml": yaml.safe_dump(graph)})
-    assert form["errors"]["base"] == "missing_references", form
-    hass.states.async_set("binary_sensor.synthetic_missing", "on", {"device_class": "motion"})
+    graph["nodes"][1]["state_entity"] = "binary_sensor.synthetic_unfit"
+    hass.states.async_set("binary_sensor.synthetic_unfit", "on", {"device_class": "motion"})
     form = await submit(form, {"yaml": yaml.safe_dump(graph)})
     assert form["errors"]["base"] == "incompatible_source", form
-    hass.states.async_remove("binary_sensor.synthetic_missing")
+    assert form["description_placeholders"]["missing"] == "binary_sensor.synthetic_unfit", form
+    hass.states.async_remove("binary_sensor.synthetic_unfit")
     del graph["nodes"][1]["state_entity"]
     form = await submit(form, {"yaml": yaml.safe_dump(graph)})
     assert form["description_placeholders"]["added"] == "2"
@@ -944,13 +1026,162 @@ async def verify_backup_and_removal(hass, entry):
     await restore(earlier)
     assert entry.options["alert_rules"] == rules and entry.options["identity_profiles"] == profiles, entry.options
     assert entry.options["thresholds"] == {"response_slow_ms": 150}, entry.options
-    # A backup that carries none removes them.
-    backup["supervision"].update(alert_rules={}, identity_profiles={}, thresholds={})
+    # A backup that says they are not set removes them.
+    backup["supervision"].update(alert_rules=None, identity_profiles=None, thresholds=None)
     await restore(backup)
-    assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
-    assert entry.options["thresholds"] == {} and entry.runtime_data.thresholds["response_slow_ms"] == 100
+    assert not {"alert_rules", "identity_profiles", "thresholds"} & entry.options.keys(), entry.options
+    assert entry.runtime_data.thresholds["response_slow_ms"] == 100
+    await verify_partial_restore(hass, entry, backup, open_step, submit)
+    await restore(backup)
+    await verify_whole_backup(hass, entry, exported, restore)
     await restore(initial)
     assert await exported("export_settings") == initial
+
+
+async def verify_partial_restore(hass, entry, backup, open_step, submit):
+    """Restore a backup that names what this Home Assistant does not hold, then let one of the entities appear."""
+    import copy
+
+    import yaml
+    root, child = [f"00000000-0000-0000-0002-{i:012d}" for i in (1, 2)]
+    before = {key: value for key, value in entry.options.items()}
+    elsewhere = copy.deepcopy(backup)
+    elsewhere["topology"] = {"schema_version": 1, "observer_node_id": None, "nodes": [
+        {"name": "Synthetic router", "node_id": root, "is_root": True, "node_type": "router"},
+        {"name": "Synthetic NAS", "node_id": child, "parent_id": root, "state_entity": "binary_sensor.synthetic_elsewhere",
+         "state_source": "entity", "service_entities": ["sensor.synthetic_elsewhere_https"], "router_tracker": "device_tracker.synthetic_elsewhere",
+         "tracker_router_id": root, "device_id": "synthetic-device-elsewhere", "area_id": "synthetic_room_elsewhere",
+         "label_ids": ["synthetic_label_elsewhere"]}]}
+    # A setting this backup does not name, as one made before it appeared, and a sensor that is not here.
+    del elsewhere["supervision"]["show_sidebar_panel"]
+    elsewhere["supervision"]["wan_latency_entity"] = "sensor.synthetic_latency_elsewhere"
+    form = await submit(await open_step("restore_settings", backup=True), {"yaml": yaml.safe_dump(elsewhere)})
+    assert form["step_id"] == "confirm_partial_restore", form
+    told = form["description_placeholders"]
+    assert told["entities"] == ("binary_sensor.synthetic_elsewhere, device_tracker.synthetic_elsewhere, sensor.synthetic_elsewhere_https, "
+                                "sensor.synthetic_latency_elsewhere"), told
+    assert (told["places"], told["devices"]) == ("synthetic_label_elsewhere, synthetic_room_elsewhere", "Synthetic NAS"), told
+    assert (told["added"], told["settings"], told["kept"]) == ("2", "1", "1"), told
+    assert entry.options == before and child not in {record["node_id"] for record in entry.data["nodes"]}, "a preview writes nothing"
+    assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["show_sidebar_panel"] is False and entry.options["wan_latency_entity"] == "sensor.synthetic_latency_elsewhere", entry.options
+
+    def stored():
+        return next(record for record in entry.data["nodes"] if record["node_id"] == child)
+
+    assert not {"state_entity", "router_tracker", "area_id"} & stored().keys() and not stored()["label_ids"], stored()
+    assert stored()["device_id"] == "synthetic-device-elsewhere"
+    runtime = entry.runtime_data
+    runtime.refresh()
+    lost = {row["node_id"]: set(row["fields"]) for row in runtime.snapshot["lost_sources"]}
+    assert lost == {child: {"state_entity", "service_entities", "router_tracker"}}, lost
+    assert runtime.snapshot["wan"]["quality"]["latency"] == "missing", runtime.snapshot["wan"]
+    # The integration that provides the entity is set up afterwards: the record reads it again by itself.
+    found = er.async_get(hass).async_get_or_create("binary_sensor", "demo", "synthetic-elsewhere", suggested_object_id="synthetic_elsewhere",
+                                                   original_device_class="connectivity")
+    for _ in range(60):
+        await hass.async_block_till_done()
+        if stored().get("state_entity"):
+            break
+        await asyncio.sleep(0.05)
+    assert (stored()["state_entity"], stored()["state_source"]) == ("binary_sensor.synthetic_elsewhere", "entity"), stored()
+    er.async_get(hass).async_remove(found.entity_id)
+    await hass.async_block_till_done()
+    print("Partial restore verified: what is missing is named, kept apart and given back once it exists")
+
+
+def watch_stored_settings(hass):
+    """Collect every option the integration really stores during the journeys, whatever code writes it."""
+    stored, write = set(), hass.config_entries.async_update_entry
+
+    def watched(item, **changes):
+        if item.domain == DOMAIN:
+            stored.update(changes.get("options") or {})
+        return write(item, **changes)
+
+    hass.config_entries.async_update_entry = watched
+    return stored
+
+
+def verify_stored_settings(stored):
+    """Every option stored during the journeys is one the full backup carries, or leaves out for a stated reason."""
+    from custom_components.ha_network_center.panel.backup import CARRIED_OPTIONS, LOCAL_OPTIONS
+
+    assert stored <= {*CARRIED_OPTIONS, *LOCAL_OPTIONS}, f"stored and unknown to the backup: {stored - {*CARRIED_OPTIONS, *LOCAL_OPTIONS}}"
+    print(f"Every stored setting is known to the backup: {len(stored)} seen")
+
+
+async def verify_whole_backup(hass, entry, exported, restore):
+    """Restore a configuration that holds every option and every field of an equipment, then restart on it."""
+    import json
+    from unittest.mock import AsyncMock, patch
+
+    from homeassistant.helpers import area_registry as ar, label_registry as lr
+
+    from custom_components.ha_network_center.panel.backup import LOCAL_OPTIONS
+    # Read by its place: the packaged integration is tested without the repository on the path.
+    samples = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tests/panel/backup_samples.py"))
+    observer = samples["OBSERVER"]
+    devices, entities, before = dr.async_get(hass), er.async_get(hass), await exported("export_settings")
+    # What the samples refer to exists here: two devices, a room, a label and each entity.
+    ids = {name: devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("synthetic", name)}, name=name).id
+           for name in ("synthetic_backup_device", "synthetic_backup_report")}
+    room, label = ar.async_get(hass).async_create("Synthetic area"), lr.async_get(hass).async_create("Synthetic label")
+    assert (room.id, label.label_id) == ("synthetic_area", "synthetic_label")
+    text = json.dumps({"nodes": samples["RECORDS"], "options": samples["OPTIONS"]})
+    for name, key in ids.items():
+        text = text.replace(f'"{name}"', f'"{key}"')
+    whole = json.loads(text)
+    monitors = ("sensor.synthetic_backup_host", "sensor.synthetic_backup_https", "sensor.synthetic_backup_dns")
+    for entity_id in monitors:
+        entities.async_get_or_create("sensor", "uptime_kuma", entity_id, suggested_object_id=entity_id.partition(".")[2], translation_key="status")
+    others = sorted({word for word in text.split('"') if word.partition(".")[2].startswith("synthetic_backup_")} - set(monitors)) + [
+        "notify.synthetic_phone"]
+    for entity_id in (*monitors, *others):
+        domain = entity_id.partition(".")[0]
+        attributes = ({"device_class": "connectivity"} if domain == "binary_sensor" else
+                      {"unit_of_measurement": {"power": "W", "latency": "ms"}.get(entity_id.rpartition("_")[2], "Mbit/s"),
+                       "device_class": {"power": "power", "latency": "duration"}.get(entity_id.rpartition("_")[2], "data_rate")}
+                      if domain == "sensor" and entity_id not in monitors else {})
+        hass.states.async_set(entity_id, "1" if attributes and domain == "sensor" else "on", attributes)
+    whole_backup = {"backup_version": 1, "supervision": whole["options"], "topology": {
+        "schema_version": 1, "observer_node_id": observer, "nodes": whole["nodes"]}}
+    # The samples turn the scheduled scans, the sweep and the probes on: nothing is scanned nor sent from here.
+    from custom_components.ha_network_center.addresses.monitor import AddressMonitor
+    from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
+    with patch.object(AddressMonitor, "tick", AsyncMock()), patch.object(InventoryMonitor, "tick", AsyncMock()):
+        await restore(whole_backup)
+
+        def same(place):
+            # What is known of this Home Assistant alone is no part of a backup, and stays through a restore.
+            found = {key: value for key, value in entry.options.items() if key not in LOCAL_OPTIONS and whole["options"].get(key) != value}
+            assert entry.options.keys() >= whole["options"].keys() and not found, (place, found, whole["options"].keys() - entry.options.keys())
+            stored = {record["node_id"]: record for record in entry.data["nodes"]}
+            wrong = {record["name"]: {key: (value, stored[record["node_id"]].get(key)) for key, value in record.items()
+                                      if stored[record["node_id"]].get(key) != value} for record in whole["nodes"]}
+            assert not any(wrong.values()) and len(stored) == len(whole["nodes"]), (place, wrong)
+            assert entry.data["observer_node_id"] == observer
+
+        same("restored")
+        again = await exported("export_settings")
+        assert again["supervision"] == whole["options"], again["supervision"]
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        same("after a restart")
+        assert await exported("export_settings") == again
+        await restore(before)
+    for entity_id in (*monitors, *others):
+        hass.states.async_remove(entity_id)
+    for entity_id in monitors:
+        entities.async_remove(entity_id)
+    for key in ids.values():
+        devices.async_remove_device(key)
+    ar.async_get(hass).async_delete(room.id)
+    lr.async_get(hass).async_delete(label.label_id)
+    await hass.async_block_till_done()
+    print(f"Whole backup restored on the exact Core: {len(whole['options'])} options, {len(whole['nodes'])} equipment, "
+          f"{len({key for record in whole['nodes'] for key in record})} fields")
 
 
 async def verify_paused_listeners(hass, entry):
@@ -1060,6 +1291,7 @@ async def main():
             assert result["type"] == FlowResultType.CREATE_ENTRY, result
             entry = result["result"]
             assert entry.state.value == "loaded", entry.state
+            stored = watch_stored_settings(hass)
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
@@ -2065,6 +2297,7 @@ nodes:
             assert async_panel_exists(hass, PANEL_PATH)
             print(f"HA Core {__version__}: config flow, local asset, WebSocket authorization, "
                   "YAML transfer, WAN monitoring, registry discovery and source repairs passed")
+            verify_stored_settings(stored)
         finally:
             await hass.async_stop(force=True)
 

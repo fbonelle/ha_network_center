@@ -258,7 +258,7 @@ class Schema(unittest.TestCase):
 class Settings(unittest.TestCase):
     def test_defaults(self) -> None:
         config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"})
-        self.assertEqual((config.mqtt_port, config.away_after, config.forget_after, config.dwell), (1883, 900.0, 604_800.0, 0.25))
+        self.assertEqual((config.mqtt_port, config.away_after, config.forget_after, config.dwell), (1883, 900.0, 604_800.0, 1.0))
         self.assertFalse(config.mqtt_tls)
 
     def test_password_file(self) -> None:

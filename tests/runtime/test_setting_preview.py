@@ -47,7 +47,7 @@ class Probe(SettingPreview):
         self.maintenance, self.switched_off = {}, {}
         self.global_maintenance, self.paused_since, self.resumed_at, self.observer_id = False, None, 0.0, None
         self.supervision = {CONNECTIVITY_DEFAULT_AGE: 300, FAILURE_GRACE: 120}
-        self.source_states = SimpleNamespace(push_class={"esphome": "local", "tuya": "cloud"}.get, get=lambda _entity: None)
+        self.source_states = SimpleNamespace(started_at=0.0, push_class={"esphome": "local", "tuya": "cloud"}.get, get=lambda _entity: None)
 
     def attached_trackers(self, node):
         """No attached report: the trackers the record declares are the only ones."""

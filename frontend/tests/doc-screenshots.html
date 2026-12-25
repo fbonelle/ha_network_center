@@ -271,6 +271,12 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
         .map(item => ({...item, report_review: {owner: "phone-router", status: "confirmed", auto: true}}))},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"], ips: ["192.0.2.31"],
         macs: ["02:00:5e:10:00:14"], trackers: [], conflict: false, publish: []}] : []),
+    // The list of new devices: a manufacturer, a name a probe obtained, and a phone under two private addresses.
+    ...(view === "inventorylist" ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
+      ["plug", "02:00:5e:10:01:41", "192.0.2.41", "02:00:5e:10:01:41", ["dhcp", "arp"], {vendor: "Synthetic Networks", probe_name: {value: "plug-demo", source: "mdns"}}],
+      ["phone-a", "phone-demo", "", "02:00:5e:10:01:71", ["registry", "wifi_listener"]], ["phone-b", "phone-demo", "", "02:00:5e:10:01:72", ["wifi_listener"]]]
+      .map(([key, name, ip, mac, sources, more]) => ({key, name, policy: "review", node: null, device: null, sources, ips: ip ? [ip] : [], macs: [mac], trackers: [],
+        conflict: false, publish: [], ...more})) : []),
     {key: "station", name: fr ? "Station météo" : "Weather station", policy: "review", node: null, device: null, sources: ["dhcp", "arp"],
      ips: ["192.0.2.30"], macs: ["02:00:00:00:00:30"], trackers: [], conflict: false, publish: []}]};
 const rules = [
@@ -402,11 +408,11 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"},
         // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
         {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
-          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", bands: [2.4, 5, 6], radios: 7, declared: 7,
+          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5, 6], radios: 7, declared: 7,
            clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
            reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
              {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
-          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", bands: [2.4, 5], radios: 6, declared: 6,
+          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
            clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
            frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]}];
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
@@ -459,6 +465,7 @@ const cardViews = {
   summary: [["network-center-summary-card", {}]],
   dashboard: [["network-center-diagram-card", {}], ["network-center-summary-card", {}]],
   constellation: [["network-center-constellation-card", {show_legend: true}]],
+  map: [["network-center-map-card", {}]],
   "explorer-card": [["network-center-explorer-card", {}]],
   "tree-card": [["network-center-tree-card", {}]],
   "tree-detail": [["network-center-tree-card", {}]],
@@ -502,6 +509,11 @@ if (cardViews[view]) {
     // The gallery shows each diagram whole: press its Fit control.
     for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector(".diagram-zoom button:nth-child(2)")?.click();
     await settle(600);
+    // With the room of a wide card, Fit shows the whole network and says nothing more.
+    if (view === "constellation" && innerWidth >= 1200) {
+      const card = gallery.querySelector("network-center-constellation-card").shadowRoot;
+      if (!card.querySelector(".constellation-partial").hidden) throw new Error("A wide constellation says that part of it is out of sight");
+    }
     // On a phone the constellation keeps its devices operable and says when Fit shows part of it.
     if (view === "constellation" && params.get("check") === "phone") {
       const card = gallery.querySelector("network-center-constellation-card").shadowRoot;
@@ -511,7 +523,7 @@ if (cardViews[view]) {
       const partial = card.querySelector(".constellation-partial");
       if (partial.hidden || !partial.offsetHeight) throw new Error("A partial view is not announced");
       if (!/· (vue partielle|partial view)$/.test(card.querySelector('[data-map-key="fit"]').getAttribute("aria-label"))) throw new Error("Fit does not say that it shows part of the network");
-      const shown = () => [...card.querySelectorAll(".constellation-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
+      const shown = () => [...card.querySelectorAll(".stage-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
       if (!shown().includes("right")) throw new Error("No edge says that the drawing goes on: " + shown());
       stage.scrollLeft = stage.scrollWidth; stage.dispatchEvent(new Event("scroll"));
       await settle(50);
@@ -614,7 +626,7 @@ if (cardViews[view]) {
     diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
     plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
     wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory"};
+    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -646,6 +658,13 @@ if (cardViews[view]) {
     await settle(200);
     // The record shows its question and answers; the technical details stay folded.
   }
+  if (view === "inventorylist") {
+    // The new devices, as the table lists them, the two addresses of the phone unfolded.
+    [...root.querySelectorAll(".inventory-page .inventory-groups button")][1].click();
+    await settle(200);
+    root.querySelector(".inventory-page .inventory-private-group button").click();
+    root.activeElement?.blur();
+  }
   if (view === "wifientities") {
     // The Wi-Fi entities Home Assistant holds, under the network sources: the block is read when it opens.
     root.querySelector('.nc-settings-list [data-section="sources"]').click();
@@ -656,10 +675,10 @@ if (cardViews[view]) {
     block.scrollIntoView({block: "start"});
   }
   if (view === "comparison") {
-    // The comparison of two days, under the inventory list, with each of its parts unfolded.
+    // The comparison of two days, in the place of the inventory list, with each of its parts unfolded.
+    [...root.querySelectorAll(".inventory-page .inventory-groups button")].at(-1).click();
     const report = root.querySelector(".inventory-page details.inventory-report");
     if (!report) throw new Error("The inventory comparison is missing");
-    report.open = true;
     await settle(400);
     for (const part of report.querySelectorAll("details")) part.open = true;
     await settle(200);
@@ -1165,24 +1184,65 @@ if (cardViews[view]) {
     }
   }
   if (params.get("check") === "place") {
-    // A list that scrolls inside its view keeps its place when a device is chosen in it, then
-    // when the state of the network changes.
+    // A list keeps its place when a device is chosen in it, then when the state of the network
+    // changes: what scrolls is the list, or the whole view on a window too short for it.
     const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
     const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
     const name = {infrastructure: ".infrastructure-rows", overview: ".overview-watch-lines"}[view];
     const list = () => find(name);
-    if (list().scrollHeight < list().clientHeight + 40) throw new Error("The list is too short to scroll: nothing is checked");
-    list().scrollTop = 40;
+    const scroller = () => [list(), list().closest(".workspace")].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
+    if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
+    const kind = scroller().className;
+    if ((innerHeight <= 700) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
+    scroller().scrollTop = 24;
     [...list().querySelectorAll("button")].at(-1).click();
     await settle(400);
-    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("Choosing a device moved the list to " + list().scrollTop);
+    if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("Choosing a device moved the list to " + scroller().scrollTop);
     const changed = snapshot.nodes.at(-1);
     changed.effective_status = changed.effective_status === "online" ? "offline" : "online";
     const before = list();
     publish({nodes: [...snapshot.nodes]});
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
-    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("A change of state moved the list to " + list().scrollTop);
+    if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "onelist") {
+    // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
+    // its scrollbar runs along the list only, and it keeps its place when a record closes.
+    const page = root.querySelector(".inventory-page");
+    for (let i = 1; i <= 24; i++) inventory.rows.push({key: "known" + i, name: "Client " + i, policy: "observe", node: "client" + ((i - 1) % 9 + 1), device: null,
+      sources: ["topology", "arp"], ips: ["198.51.100." + i], macs: ["02:00:5e:10:01:" + i.toString(16).padStart(2, "0")], trackers: [], conflict: false, publish: []});
+    page.querySelector(".inventory-toolbar button").click();
+    await settle(300);
+    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    await settle(300);
+    const list = () => page.querySelector(".inventory-results"), top = () => page.querySelector(".inventory-top").getBoundingClientRect();
+    const scrolls = zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY);
+    if (!scrolls(list()) || scrolls(page)) throw new Error("The list alone should scroll: list " + scrolls(list()) + ", page " + scrolls(page));
+    if (list().getBoundingClientRect().top < top().bottom) throw new Error("The scrollbar runs along more than the list");
+    const stood = top().top;
+    list().scrollTop = 30;
+    await settle(100);
+    if (top().top !== stood) throw new Error("What stands above the list moved with it");
+    [...list().querySelectorAll("[data-item]")].at(-1).click();
+    await settle(300);
+    root.querySelector("dialog.inventory-record .nc-dialog-close").click();
+    await settle(300);
+    if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place once the record closed: " + list().scrollTop);
+    // The comparison of two days takes the place of the list, and a category brings it back.
+    [...page.querySelectorAll(".inventory-groups button")].at(-1).click();
+    await settle(400);
+    if (list() || !page.querySelector(".inventory-report")?.open || page.querySelectorAll('.inventory-groups [aria-pressed="true"]').length !== 1) throw new Error("The comparison does not take the place of the list");
+    // A comparison longer than the page.
+    const long = document.createElement("div");
+    long.style.height = "900px";
+    page.querySelector(".inventory-report").append(long);
+    await settle(200);
+    const instead = page.querySelector(".inventory-instead");
+    if (!scrolls(instead) || scrolls(page) || instead.getBoundingClientRect().top < top().bottom) throw new Error("The comparison alone should scroll, under what stands above it");
+    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    await settle(300);
+    if (!list() || page.querySelector(".inventory-report")) throw new Error("The list did not come back from the comparison");
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

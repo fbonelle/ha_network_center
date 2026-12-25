@@ -84,6 +84,8 @@ class InventoryRecordDialog {
   private staged = new Map<string, StagedRecord>();
   private unignoring = new Set<string>();
   private warnedClose = false;
+  // The report whose line opened the record: its question is asked first.
+  private asked = "";
   // Opened from the record of an equipment: the window does not offer to open that record again.
   private fromRecord = false;
   constructor(private host: InventoryRecordHost, private parent: () => Node) {}
@@ -91,7 +93,7 @@ class InventoryRecordDialog {
   get isOpen() { return !!this.shell?.open; }
   get current() { return this.key; }
 
-  open(queue: string[], key: string, category: InventoryCategory, unignore = false, fromRecord = false) {
+  open(queue: string[], key: string, category: InventoryCategory, unignore = false, fromRecord = false, asked = "") {
     const m = this.host.messages();
     if (!m) return;
     this.queue = queue.length ? queue : [key];
@@ -102,6 +104,7 @@ class InventoryRecordDialog {
     if (unignore) this.unignoring.add(key);
     this.category = category;
     this.fromRecord = fromRecord;
+    this.asked = asked;
     this.key = key;
     this.warnedClose = false;
     const shell = this.ensureShell(m);
@@ -572,7 +575,7 @@ class InventoryRecordDialog {
   private renderReview(row: InventoryRow, m: TopologyMessages) {
     const r = m.record;
     const shell = this.shell!;
-    const report = this.pendingReports(row)[0];
+    const waiting = this.pendingReports(row), report = waiting.find(item => item.key === this.asked) ?? waiting[0];
     if (!report) { this.renderConfigured(row, m); return; }
     const title = document.createElement("h3");
     title.className = "nc-section-title";

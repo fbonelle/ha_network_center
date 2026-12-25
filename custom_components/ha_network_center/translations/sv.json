@@ -263,7 +263,7 @@
               "alert_rule_removed": "Larmregel borttagen tillsammans med sin enhet",
               "entities_withdrawn": "Entiteter indragna: inget att mäta",
               "source_relinked": "Källan skapad på nytt i Home Assistant: läses igen",
-              "source_lost": "Källan borttagen i Home Assistant: läses inte längre",
+              "source_lost": "Källan finns inte i Home Assistant: läses inte längre",
               "device_relinked": "Åter länkad till sin Home Assistant-enhet",
               "equipment_added": "Enhet tillagd",
               "equipment_removed": "Enhet borttagen",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andra enheter är beroende av den här, eller så observeras nätverket härifrån. Ta bort den i Nätverkscenter, som frågar vad som ska hända med resten."
+    },
+    "listener_version_older_one": {
+      "message": "Wi-Fi-lyssnare att uppdatera"
+    },
+    "listener_version_older_other": {
+      "message": "Wi-Fi-lyssnare att uppdatera"
+    },
+    "listener_version_newer": {
+      "message": "Nätverkscenter att uppdatera"
+    },
+    "listener_version_line": {
+      "message": "{name} har version {version}, Nätverkscenter {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wi-Fi-lyssnare"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Granska ersättningen",
-        "description": "Tillagda: {added} · Borttagna: {removed} · Uppdaterade: {updated} · Observatören ändras: {observer} · Ändrade inställningar: {settings}"
+        "description": "Tillagda: {added} · Borttagna: {removed} · Uppdaterade: {updated} · Observatören ändras: {observer} · Ändrade inställningar: {settings} · Inställningar som säkerhetskopian inte nämner, lämnas oförändrade: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Återställ trots att saker saknas",
+        "description": "Tillagda: {added} · Borttagna: {removed} · Uppdaterade: {updated} · Observatören ändras: {observer} · Ändrade inställningar: {settings} · Inställningar som säkerhetskopian inte nämner, lämnas oförändrade: {kept}\n\nFinns inte i denna Home Assistant:\n\n- Entiteter: {entities}\n- Områden och etiketter: {places}\n- Utrustning vars enhet saknas: {devices}\n\nAllt annat återställs. Den berörda utrustningen listas i Administration → Att göra: en entitet som kommer tillbaka inom 30 dagar tas i bruk igen av sig själv. Områden och etiketter som inte finns tas bort."
       },
       "dhcp_preview": {
         "title": "Granska DHCP-kopplingar",

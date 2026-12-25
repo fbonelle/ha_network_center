@@ -69,7 +69,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -84,13 +84,16 @@
       callApi:async (method,path,data)=>{
         assert(path==="config/config_entries/options/flow/demo","Incorrect native flow route");
         // The equipment form comes in sections, as the integration builds it.
-        if (method === "GET") return window.optionsTarget==="2"
+        const restoring = {type:"form",step_id:"restore_settings",data_schema:[{name:"yaml",description:{suggested_value:""}}]};
+        if (method === "GET") return window.optionsTarget==="restore_settings" ? {...restoring, description_placeholders:{missing:"—"}} : window.optionsTarget==="2"
           ? {type:"form",step_id:"node",data_schema:[{name:"identity",type:"expandable",expanded:true,
               schema:[{name:"name",description:{suggested_value:"Demo"}}]},
             {name:"presence",type:"expandable",schema:[{name:"state_entity",description:{suggested_value:"binary_sensor.old"}},
               {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        if (data?.yaml === "unfit") return {...restoring, errors:{base:"incompatible_source"}, description_placeholders:{missing:"binary_sensor.demo_motion"}};
+        if (data?.yaml === "elsewhere") return {type:"form",step_id:"confirm_partial_restore",data_schema:[],description_placeholders:{entities:"sensor.demo_elsewhere"}};
         if (data?.scope) {
           window.firstRuleAnswer = data.scope;
           return {type:"form",step_id:"edit_alert_rule",data_schema:[{name:"minutes",description:{suggested_value:5}}]};
@@ -108,6 +111,8 @@
         // The name an integration gives itself: a custom one often has no title among the translations.
         if (message.type === "manifest/list") return message.integrations.filter(domain => domain === "demo_cloud").map(domain => ({domain, name:"Demo Cloud"}));
         if (message.type==="frontend/get_translations") return {resources:{
+          "component.ha_network_center.options.step.restore_settings.description":"{missing}",
+          "component.ha_network_center.options.step.confirm_partial_restore.description":"Introuvables :\n\n- Entités : {entities}",
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
         }};
@@ -207,7 +212,7 @@
                     ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
                     : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
                         listeners:window.listenerRows ?? [
-                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
+                          {id:"020000000001",name:"Garage listener",state:"listening",version:"2026.12.3.15",version_gap:"older",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
                            reception:{good:3, fair:1, weak:1, silent:1, weak_radios:[{name:"Cellar", band_ghz:2.4}]},
                            frames_per_minute:1240, dropped_per_minute:0,
                            ...(window.listenerFollow ? {follow:window.listenerFollow,follow_state:window.listenerFollowState ?? "tuned",
@@ -282,6 +287,11 @@
           return {ports:message.ports, assignments:message.assignments ?? {}};
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_listener_versions") {
+          window.versionAck=message;
+          if (window.versionRefused) throw {code:"not_found"};
+          return null;
+        }
         if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/acknowledge_wifi_security") {
           (window.__securityReviews ??= []).push(message);
@@ -580,8 +590,8 @@
       inventory.querySelector(".inventory-toolbar button").click();
       await settle();
       if (screenshot==="inventory-report") {
-        const report=inventory.querySelector(".inventory-report");
-        report.open=true; await settle();
+        [...inventory.querySelectorAll(".inventory-groups button")].at(-1).click(); await settle();
+        const report=inventory.querySelector(".inventory-report"); await settle();
         for(const fold of report.querySelectorAll("details"))fold.open=true;
         report.scrollIntoView({block:"start"});
       } else {
@@ -613,16 +623,20 @@
       window.showMergeTarget = true;
       await visit("inventory");
       const inv = page.querySelector(".inventory-page .wifi-inventory");
-      assert(inv.open, "The Inventory tab must open the review");
+      await settle();
+      assert(inv.querySelector(".inventory-groups button"), "The Inventory tab must open the review");
+      // The comparison of two days is a category: it takes the place of the list.
+      const compared=[...inv.querySelectorAll(".inventory-groups button")].find(b=>b.textContent==="Comparaison");
+      compared.click();
       await settle();
       const comparison=inv.querySelector(".inventory-report");
-      comparison.open=true;
+      assert(comparison?.open && !inv.querySelector(".inventory-results") &&
+        [...inv.querySelectorAll('.inventory-groups [aria-pressed="true"]')].map(b=>b.textContent).join()==="Comparaison","The comparison must take the place of the list");
       await settle();
       assert(comparison.textContent.includes("Changement d’IP") && comparison.textContent.includes("Archer") &&
         comparison.textContent.includes("Exporter les différences") && comparison.querySelectorAll("select").length===2,"Missing inventory comparison");
       assert(comparison.textContent.includes("Serveur DHCP · 192.0.2.2"),"Missing DHCP identity");
       assert(comparison.scrollWidth<=comparison.clientWidth+1,"Comparison overflows on mobile");
-      comparison.open=false;
       // The configured record: its tracking, its reports and the merge.
       [...inv.querySelectorAll("button")].find(b=>/^Configurés · /.test(b.textContent)).click();
       await settle();
@@ -819,7 +833,7 @@
       assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
         "The devices of one scan must make one line with a link each: "+scan.textContent);
       assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
-        told("source_lost").textContent.includes("Source supprimée dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
+        told("source_lost").textContent.includes("Source introuvable dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
         told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
         told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
         "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
@@ -943,6 +957,7 @@
         const fold = details.querySelector(".equipment-diagnostic .diagnostic-fold");
         for (const value of ["_ipp._tcp · 631", "MediaServer", "Example Networks"]) assert(fold.textContent.includes(value), "Missing discovery detail");
         assert(!fold.open, "Technical details must initially be collapsed");
+        assert(/^(Technical details|Détails techniques)$/.test(fold.querySelector("summary").textContent), "The technical details must say what they are");
         fold.querySelector("summary").click();
         window.sourceDiagnostics.connectivity.quality = "stale";
         diagnosticNodes[2] = {...diagnosticNodes[2], power_watts: 12};
@@ -1338,11 +1353,12 @@
         inventoryTab.click();
         const inventoryPage = panelRoot.querySelector(".inventory-page");
         const networkInventory = inventoryPage.querySelector(".wifi-inventory");
-        assert(!inventoryPage.hidden && networkInventory.open && adminPage.hidden, "Inventory tab did not open its review");
+        assert(!inventoryPage.hidden && adminPage.hidden, "Inventory tab did not open its review");
         await settle();
-        assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.textContent.includes("TP-Link Router"),"Reports must stay on the configured equipment");
+        assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.querySelector("[data-item]").dataset.item === "sample"
+          && /^Même appareil que «/.test(networkInventory.querySelector(".inventory-decide").textContent),"A report must ask its question for the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
-        [...networkInventory.querySelectorAll("button")].find(b=>b.textContent==="Régler la découverte…").click();
+        networkInventory.querySelector('.inventory-toolbar button[aria-label="Régler la découverte…"]').click();
         await settle();
         // The discovery settings open as a window over the inventory, with the three discovery switches.
         const discoveryWindow = panelRoot.querySelector("dialog.settings-window");
@@ -1364,14 +1380,29 @@
         // Two waiting reports and one interface proposal ask for a decision; the report that shares
         // its address with a single equipment is already accepted and asks for nothing.
         assert(inventoryAction(/^À examiner · 3$/) &&
-          networkInventory.querySelectorAll(".inventory-results [data-item]").length===2, "Count pending decisions and omit conflict-only rows");
+          networkInventory.querySelectorAll(".inventory-results [data-item]").length===3, "One line per decision to take, as counted, and none for a mere conflict");
+        // The columns name what is compared; the last one asks the question of each line.
+        const columns = () => [...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|");
+        const cells = name => [...networkInventory.querySelectorAll(".inventory-table tbody ." + name)].map(cell => cell.textContent);
+        assert(columns() === "Appareil|Adresse IP|Adresse MAC|Fabricant|À décider", "Wrong columns to review: " + columns());
+        assert(networkInventory.querySelector('.inventory-groups.view-switch [aria-pressed="true"]')?.textContent === "À examiner · 3",
+          "The categories must read as the views of the Network tab do");
         assert(!networkInventory.querySelector(".inventory-bulk") && !inventoryAction(/^Tout valider/),
           "A match accepted by the backend must not ask for a validation");
-        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
-          /Peut-être une autre interface de (Station météo|Weather station)/.test(line.textContent)), "An interface proposal must name its equipment");
-        assert([...networkInventory.querySelectorAll(".inventory-results .inventory-facts")].some(line=>
-          /Fabricant\s:\sSynthetic Networks \(préfixe MAC\)/.test(line.textContent)),
-          "A manufacturer deduced from the MAC prefix must name that origin");
+        assert(cells("inventory-decide").some(text => /^Interface probable de «.(Station météo|Weather station).»$/.test(text)),
+          "An interface proposal must name its equipment: " + cells("inventory-decide").join(" / "));
+        assert(cells("inventory-decide").filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
+          "Each waiting report asks its own question: " + cells("inventory-decide").join(" / "));
+        // A line opens the record of its equipment on its own question, and gets the focus back.
+        const secondLine = () => networkInventory.querySelector('[data-line="secondAlias"]');
+        secondLine().click();
+        const asking = panelRoot.querySelector("dialog.inventory-record");
+        assert(asking.open && /Second alias/.test(asking.querySelector(".nc-evidence, .nc-dialog-body").textContent), "The line of a report must ask about that report: " + asking.textContent.slice(0, 300));
+        asking.querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(panelRoot.activeElement === secondLine(), "Closing the record must give the focus back to the line that opened it");
+        assert(cells("inventory-maker").includes("Synthetic Networks · préfixe MAC"),
+          "A manufacturer deduced from the MAC prefix must name that origin: " + cells("inventory-maker").join(" / "));
         assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
         networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
         const proposalDialog = panelRoot.querySelector("dialog.inventory-record");
@@ -1517,6 +1548,32 @@
         const searchBox = panelRoot.querySelector(".inventory-main input[type=search]").getBoundingClientRect();
         assert(categoryBox.top - inventoryCard.top >= 16 && categoryBox.left - inventoryCard.left >= 16 && Math.round(searchBox.top - categoryBox.bottom) >= 12,
           "The categories must not touch the frame nor the search: "+[categoryBox.top - inventoryCard.top, categoryBox.left - inventoryCard.left, searchBox.top - categoryBox.bottom]);
+        // The list of each category: its columns, a line that opens its record wherever it is pressed,
+        // and the records of one device that changes its private address under one line.
+        const listed = networkInventory.querySelector(".inventory-main") && panelRoot.host.networkInventory;
+        const keptRows = listed.data.rows;
+        const phone = (key, mac) => ({key, name:"Synthetic phone", node:null, device:null, policy:"review", sources:["dhcp"], providers:[], ips:[],
+          macs:[mac], trackers:[], conflict:false, publish:[]});
+        listed.data.rows = [...keptRows, phone("phone-a","02:00:00:00:00:a1"), phone("phone-b","02:00:00:00:00:a2")];
+        inventoryAction(/^Configurés · /).click();
+        assert([...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|") === "Appareil|Adresse IP|Adresse MAC|Fabricant|Suivi|Vu par" &&
+          networkInventory.querySelector(".inventory-table tbody .inventory-tracking").textContent === "Supervisé" &&
+          networkInventory.querySelector(".inventory-table tbody .inventory-seen").textContent === "DHCP · ARP", "A configured line must give its tracking and who sees it");
+        networkInventory.querySelector(".inventory-table tbody .inventory-ip").click();
+        await settle();
+        const pressedLine = panelRoot.querySelector("dialog.inventory-record");
+        assert(pressedLine.open, "The whole line must open the record");
+        pressedLine.querySelector(".nc-dialog-close").click();
+        await settle();
+        inventoryAction(/^Nouveaux · /).click();
+        const folded = networkInventory.querySelector(".inventory-private-group button");
+        const foldedLines = () => [...networkInventory.querySelectorAll(".inventory-line[data-grouped]")].map(row => row.hidden).join();
+        assert(folded?.textContent === "Synthetic phone · 2 adresses privées" && folded.getAttribute("aria-expanded") === "false" && foldedLines() === "true,true",
+          "Records of one device under several private addresses must share one line: " + folded?.textContent + " " + foldedLines());
+        folded.click();
+        assert(folded.getAttribute("aria-expanded") === "true" && foldedLines() === "false,false" &&
+          /02:00:00:00:00:a1 · privée/.test(networkInventory.querySelector(".inventory-line[data-grouped] .inventory-mac").textContent), "The shared line must unfold them");
+        listed.data.rows = keptRows;
         // Several new devices open their category, whatever category was in view.
         inventoryAction(/^Configurés · /).click();
         await followed(linked("", "new_devices"));
@@ -1549,7 +1606,7 @@
         // The inconsistencies category shows their review in place of the list, and another
         // category brings the list back.
         inventoryAction(/^Incohérences · /).click();
-        assert(networkInventory.querySelector(".inventory-main > .inventory-conflicts")?.open &&
+        assert(networkInventory.querySelector(".inventory-instead > .inventory-conflicts")?.open &&
           !networkInventory.querySelector(".inventory-results") &&
           inventoryAction(/^Incohérences · /).getAttribute("aria-pressed")==="true",
           "Inconsistencies must show their review in place of the list");
@@ -1816,7 +1873,6 @@
           "Inventory decision was not submitted");
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
-        networkInventory.open = false;
         // The panel opens on the overview; its first tab leads back there, the second to the topology.
         assert(panelRoot.querySelector("nav button").dataset.view === "overview", "Overview must be the first panel tab");
         panelRoot.querySelector('nav button[data-view="topology"]').click();
@@ -2497,8 +2553,65 @@
         assert(todoCard("Adresses manquantes").querySelector("p").textContent==="1 équipement répond sans adresse IP connue. "+
           "Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche.",
           "The card names the one address that lacks, and the sweep while it is off: "+todoCard("Adresses manquantes").querySelector("p").textContent);
+        // Listeners on another version than the integration: the image to install, or the integration to update.
+        const listenerVersion = (id, name, version, gap) => ({id, name, version, gap});
+        const integration = snapshot.version;
+        const versionCounts = () => Number(workshop.querySelector('[role="tab"][data-tab="todo"]').textContent.replace(/\D/g, ""));
         publishAll({...findingSnapshot, revision: 928});
         await settle();
+        const cardsBefore = versionCounts();
+        publishAll({...findingSnapshot, revision: 9281, listener_versions:[
+          listenerVersion("020000000001", "Écouteur du salon", "2026.12.3.15", "older"), listenerVersion("020000000002", "Écouteur du bureau", "2026.12.3.15", "older"),
+          listenerVersion("020000000003", "Écouteur du grenier", "2026.12.3.17", "newer")]});
+        await settle();
+        const olderCard = todoCard("2 écouteurs Wi-Fi à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
+        assert(olderCard?.dataset.tone==="warning" && versionCounts()===cardsBefore+2 &&
+          olderCard.querySelector("p").textContent==="Écouteur du bureau et Écouteur du salon sont en 2026.12.3.15, le Centre réseau en "+integration+"." &&
+          olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-listener:"+integration,
+          "The listeners to update must be named with their version and the image to install: "+olderCard?.textContent);
+        assert(newerCard?.querySelector("p").textContent==="Écouteur du grenier est en 2026.12.3.17, le Centre réseau en "+integration+"." &&
+          newerCard.querySelector("a[data-external]").getAttribute("href")==="/config/updates" && !newerCard.querySelector("code"),
+          "A listener ahead of the integration must ask to update the integration: "+newerCard?.textContent);
+        const guide = olderCard.querySelector("a[data-external]");
+        assert(guide.textContent==="Comment faire" && guide.target==="_blank" && guide.rel==="noopener noreferrer" &&
+          decodeURI(guide.href).endsWith("/listener/README.fr.md#mettre-à-jour-lécouteur"), "The guide must open apart, in the reader's language: "+guide.href);
+        // The image is copied by the browser's clipboard, or the older way on a page it does not trust.
+        const cardButton = (card, label) => [...card.querySelectorAll("button")].find(b => b.textContent===label);
+        const clipboardOf = value => Object.defineProperty(navigator, "clipboard", {value, configurable:true});
+        const toastText = () => panelRoot.querySelector(".nc-toast")?.textContent ?? "";
+        let copied = "";
+        clipboardOf({writeText:async text => { copied = text; }});
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(copied==="ghcr.io/fbonelle/ha-network-center-listener:"+integration && toastText().includes("Image copiée."),
+          "The image must be copied and said so: "+copied+" / "+toastText());
+        clipboardOf(undefined);
+        const oldCopy = document.execCommand;
+        document.execCommand = command => { copied = command+":"+panelRoot.activeElement?.value; return true; };
+        cardButton(olderCard, "Copier l’image").focus();
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(copied==="copy:ghcr.io/fbonelle/ha-network-center-listener:"+integration && !olderCard.querySelector("textarea") &&
+          panelRoot.activeElement===cardButton(olderCard, "Copier l’image"), "Without the clipboard the image is copied the older way, the focus given back: "+copied);
+        document.execCommand = () => false;
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(toastText().includes("Sélectionnez l’image pour la copier."), "A copy refused must say how to copy: "+toastText());
+        document.execCommand = oldCopy;
+        delete navigator.clipboard;
+        cardButton(olderCard, "Ne plus signaler").click();
+        await settle();
+        assert(JSON.stringify(window.versionAck)===JSON.stringify({type:"ha_network_center/acknowledge_listener_versions", listener_ids:["020000000002","020000000001"]}) &&
+          toastText().includes("Mis de côté jusqu’au prochain changement de version."), "Setting versions aside must name its listeners: "+JSON.stringify(window.versionAck)+toastText());
+        window.versionRefused = true;
+        cardButton(newerCard, "Ne plus signaler").click();
+        await settle();
+        window.versionRefused = false;
+        assert(window.versionAck.listener_ids.join()==="020000000003" && !toastText().includes("Mis de côté") &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "A refusal must be told, in To do: "+toastText());
+        publishAll({...findingSnapshot, revision: 928});
+        await settle();
+        assert(!todoCard("2 écouteurs Wi-Fi à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
         // The record of an equipment on a network Home Assistant does not see says so, without asking for anything.
         panelRoot.host.showRecord("away");
         await settle();
@@ -2536,8 +2649,8 @@
           deadCard.querySelector(".nc-link")?.textContent===findingNodes[3].name,
           "A record that lost its Home Assistant device must be listed to review: "+deadCard?.textContent);
         // A record that read an entity Home Assistant deleted is listed with what it lost, until acknowledged.
-        const lostCard = todoCard("Source supprimée dans Home Assistant");
-        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant a supprimée, et aucune entité ne la remplace avec certitude.") &&
+        const lostCard = todoCard("Source introuvable dans Home Assistant");
+        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant n’a plus, et aucune entité ne la remplace avec certitude.") &&
           lostCard.querySelector(".nc-link")?.textContent===findingNodes[2].name &&
           lostCard.querySelector("li small")?.textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
           "A record that lost a source must be listed with what it lost: "+lostCard?.textContent);
@@ -2546,6 +2659,38 @@
         assert(JSON.stringify(window.lostAck)===JSON.stringify({type:"ha_network_center/acknowledge_lost_sources", node_ids:["2"]}) &&
           workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
           "Acknowledging a lost source must name its record and stay in To do: "+JSON.stringify(window.lostAck));
+        // A sensor chosen for the Internet access that Home Assistant does not hold is told, with the way to its form.
+        const wanCard = () => todoCard("Accès Internet (WAN)");
+        const keptWan = panelRoot.host.snapshot.wan;
+        assert(!wanCard(), "Nothing is to do for an Internet access whose sensors are found");
+        panelRoot.host.snapshot.wan = {status:"unknown", quality:{connectivity:"missing", latency:"not_configured"}, metrics:{}, line_entities:[]};
+        panelRoot.host.adminWorkshop.update();
+        assert(/^Home Assistant n’a pas l’un des capteurs choisis/.test(wanCard()?.querySelector("p").textContent) &&
+          wanCard().querySelector("button").textContent === "Modifier…", "A missing Internet sensor must be told: " + wanCard()?.textContent);
+        panelRoot.host.snapshot.wan = keptWan;
+        panelRoot.host.adminWorkshop.update();
+        // Restoring a backup: a refusal names the entity that cannot serve, and the confirmation what is
+        // not found, on lines of its own.
+        const keptTarget = window.optionsTarget;
+        void panelRoot.host.openNativeOptions("restore_settings", "Restaurer");
+        await settle();
+        const restoreWindow = () => [...panelRoot.querySelectorAll("dialog[open]")].find(dialog => dialog.querySelector(".nc-step-description"));
+        const restoreText = () => restoreWindow()?.querySelector(".nc-step-description");
+        const answerRestore = async yaml => {
+          restoreWindow().querySelector("ha-form").dispatchEvent(new CustomEvent("value-changed", {detail:{value:{yaml}}}));
+          restoreWindow().querySelector('.nc-dialog-footer [data-kind="primary"]').click();
+          await settle();
+        };
+        await answerRestore("unfit");
+        assert(restoreText()?.textContent === "binary_sensor.demo_motion", "A refused restore must name the entity: " + restoreText()?.textContent);
+        await answerRestore("elsewhere");
+        assert(restoreText()?.textContent === "Introuvables :\n\n- Entités : sensor.demo_elsewhere" && restoreText().clientHeight >= 3 * 16 - 1,
+          "The confirmation must name what is not found, line by line: " + restoreText()?.textContent + " " + restoreText()?.clientHeight);
+        restoreWindow().querySelector(".nc-dialog-close").click();
+        await settle();
+        [...panelRoot.querySelectorAll("dialog[open]")].find(dialog => dialog.querySelector(".nc-step-description"))?.querySelector(".nc-dialog-close").click();
+        await settle();
+        window.optionsTarget = keptTarget;
         // The radio window: one column per radio, one row per network, the proposal shown until saved.
         [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
         await settle();
@@ -3123,7 +3268,9 @@
           {...findingNodes[3], effective_status:"unknown", silent:{cause:"unavailable", provider:"ping_entity"}},
           {node_id:"q3", name:"Aaa sans source", parent_id:"1", effective_status:"unknown", silent:{cause:"none"}},
           {node_id:"q5", name:"Ab parti", parent_id:"1", effective_status:"unknown", silent:{cause:"away", provider:"tracker"}},
-          {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}}];
+          {node_id:"q4", name:"Observé muet", parent_id:"1", effective_status:"unknown", setup:{tracking:"observe"}, silent:{cause:"none"}},
+          {node_id:"q6", name:"Téléphone parti", parent_id:"1", link:"wifi", effective_status:"unknown", own_status:"unknown", setup:{tracking:"observe"},
+            silent:{cause:"away", provider:"tracker", seen_at:Date.now()/1000-7200}}];
         publishAll({...findingSnapshot, revision: 933, nodes: quietNodes,
           lan: {status:"degraded", counts:{online:2, unknown:4, known:2, supervised:6, observe_only:1}}});
         panelRoot.querySelector('nav [data-view="overview"]').click();
@@ -3143,6 +3290,40 @@
           panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="4 sans nouvelles" &&
           !/hors ligne/.test(panelRoot.querySelector(".summary-full").textContent),
           "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
+        // An observed equipment its router says gone is away or switched off, not without news: the
+        // list, its filter and its record say so, with when it was last seen.
+        panelRoot.querySelector('nav [data-view="topology"]').click();
+        await settle();
+        panelRoot.querySelector('.view-switch [data-view-mode="topology"]').click();
+        await settle();
+        const goneList = panelRoot.querySelector("network-center-tree-card:not([data-record-window])").shadowRoot;
+        const rowOf = name => [...goneList.querySelectorAll(".device-row")].find(row => row.textContent.includes(name));
+        const pillOf = name => rowOf(name)?.querySelector(".status-pill");
+        assert(pillOf("Téléphone parti")?.textContent==="Absent ou éteint" && pillOf("Téléphone parti").dataset.health==="away" &&
+          pillOf("Ab parti")?.textContent==="Sans nouvelles" && pillOf("Observé muet")?.textContent==="Sans nouvelles",
+          "Only an observed equipment that a source says gone reads as away: "+["Téléphone parti","Ab parti","Observé muet"].map(name => pillOf(name)?.textContent).join(" / "));
+        const chipOf = text => [...goneList.querySelectorAll(".filter-chips button")].find(chip => chip.textContent.replace(/\s+/g," ").includes(text));
+        assert(/1$/.test(chipOf("Absent ou éteint")?.textContent.trim()), "The away equipment must have its filter: "+[...goneList.querySelectorAll(".filter-chips button")].map(chip => chip.textContent).join("|"));
+        chipOf("Absent ou éteint").click();
+        await settle();
+        assert(rowOf("Téléphone parti") && !rowOf("Observé muet"), "The filter must keep the away equipment alone");
+        chipOf("Absent ou éteint").click();
+        await settle();
+        rowOf("Téléphone parti").querySelector(".device-label").click();
+        await settle();
+        const sightedRow = [...goneList.querySelectorAll("dt")].find(term => term.textContent==="Vu pour la dernière fois");
+        assert(sightedRow && /\d/.test(sightedRow.nextElementSibling.textContent) && [...goneList.querySelectorAll(".status-pill")].some(pill => pill.textContent==="Absent ou éteint"),
+          "The record must say when the equipment was last seen: "+[...goneList.querySelectorAll("dt")].map(term => term.textContent).join("|"));
+        const viewsOf = new Map([["diagram","network-center-diagram-card"],["network_map","network-center-constellation-card"],["network_graph","network-center-map-card"],["explorer","network-center-explorer-card"]]);
+        for (const [mode,tag] of viewsOf) {
+          panelRoot.querySelector('.view-switch [data-view-mode="'+mode+'"]').click();
+          await settle();
+          const drawn = panelRoot.querySelector(tag).shadowRoot;
+          if (mode==="explorer" && !/Téléphone parti/.test(drawn.textContent)) continue;
+          assert(!/Téléphone parti[^A-Z]*Sans nouvelles/.test(drawn.textContent), "The "+mode+" view must not call an away equipment without news");
+        }
+        panelRoot.querySelector('.view-switch [data-view-mode="topology"]').click();
+        await settle();
         publishAll({...findingSnapshot, revision: 934, nodes: qualityNodes});
         await settle();
         panel.clearDetails();
@@ -3345,8 +3526,10 @@
         assert(listenerBlocks.length===2 && !("attention" in listenerBlocks[0].dataset) &&
           listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
           listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
-          listenerBlocks[0].querySelector("small").textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
-          "A listener must say its state, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
+          listenerBlocks[0].querySelector(".source-listener-version.source-listener-behind").textContent===
+            "Version 2026.12.3.15 · mise à jour conseillée : "+panelRoot.host.snapshot.version && !listenerBlocks[1].querySelector(".source-listener-version") &&
+          listenerBlocks[0].querySelectorAll("small")[1].textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
+          "A listener must say its state, its version, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
         // While it listens, a listener also says how well it hears the radios, which ones weakly, and its own load.
         assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
           listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
@@ -3394,7 +3577,7 @@
         const silentBlock = followList().closest(".source-listener");
         assert("attention" in silentBlock.dataset && silentBlock.querySelector(".source-listener-state").textContent==="n’entend plus la radio suivie" &&
           new RegExp(`^${nodes[0].name} · 5 GHz – 2 \\(canal 100\\) est silencieuse depuis .+\\. L’écouteur la cherche sur les autres canaux\\.$`)
-            .test(silentBlock.querySelectorAll("small")[1].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
+            .test(silentBlock.querySelectorAll("small")[2].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
           [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"))
             .querySelector("small[data-attention]").textContent==="2 écouteurs à vérifier",
           "A listener that no longer hears its radio must say so: "+silentBlock.textContent);
@@ -3960,6 +4143,7 @@
           ["network-center-wifi-card", "Wi-Fi", ".wifi-tile"],
           ["network-center-incidents-card", "Incidents", ".incident-controls:not([hidden])"],
           ["network-center-constellation-card", "Constellation du réseau", ".constellation-hub"],
+          ["network-center-map-card", "Carte du réseau", ".graph-node[data-hub]"],
         ];
         const dedicatedCards = cardTypes.map(([type]) => document.createElement(type));
         document.body.append(...dedicatedCards);
@@ -3978,7 +4162,7 @@
           document.documentElement.lang = language;
           assert(!view.querySelector("textarea"), `Panel-only YAML controls are visible in ${type}`);
         }
-        const map = dedicatedCards.at(-1);
+        const map = dedicatedCards.find(card => card.localName === "network-center-constellation-card");
         const mapRoot = map.shadowRoot;
         // A caption shown around a hub never covers a hub or another device: the devices that need
         // attention take the lower slots of their ring, and a hub's first ring clears its own name.

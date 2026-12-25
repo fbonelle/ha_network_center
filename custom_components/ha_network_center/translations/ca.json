@@ -263,7 +263,7 @@
               "alert_rule_removed": "Regla d’alerta retirada amb el seu equip",
               "entities_withdrawn": "Entitats retirades: res a mesurar",
               "source_relinked": "Font creada de nou a Home Assistant: es torna a llegir",
-              "source_lost": "Font suprimida a Home Assistant: ja no es llegeix",
+              "source_lost": "Font no trobada a Home Assistant: ja no es llegeix",
               "device_relinked": "Enllaçat de nou amb el seu dispositiu de Home Assistant",
               "equipment_added": "Equip afegit",
               "equipment_removed": "Equip retirat",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Altres equips depenen d’aquest, o la xarxa s’observa des d’ell. Elimineu-lo a Centre de xarxa, que pregunta què passa amb la resta."
+    },
+    "listener_version_older_one": {
+      "message": "Escolta Wi-Fi per actualitzar"
+    },
+    "listener_version_older_other": {
+      "message": "Escoltes Wi-Fi per actualitzar"
+    },
+    "listener_version_newer": {
+      "message": "Centre de xarxa per actualitzar"
+    },
+    "listener_version_line": {
+      "message": "{name} té la versió {version}; Centre de xarxa, la {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Escolta Wi-Fi"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Revisa la substitució",
-        "description": "Afegits: {added} · Eliminats: {removed} · Modificats: {updated} · Canvis d’observador: {observer} · Ajustos modificats: {settings}"
+        "description": "Afegits: {added} · Eliminats: {removed} · Modificats: {updated} · Canvis d’observador: {observer} · Ajustos modificats: {settings} · Ajustos que la còpia no esmenta, sense canvis: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Restaura encara que faltin elements",
+        "description": "Afegits: {added} · Eliminats: {removed} · Modificats: {updated} · Canvis d’observador: {observer} · Ajustos modificats: {settings} · Ajustos que la còpia no esmenta, sense canvis: {kept}\n\nNo trobats en aquest Home Assistant:\n\n- Entitats: {entities}\n- Àrees i etiquetes: {places}\n- Equips als quals falta el dispositiu: {devices}\n\nTota la resta es restaura. Els equips afectats figuren a Administració → Per fer: una entitat que torna en un termini de 30 dies es recupera tota sola. Les àrees i etiquetes no trobades es treuen."
       },
       "dhcp_preview": {
         "title": "Revisa les associacions DHCP",

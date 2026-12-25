@@ -263,7 +263,7 @@
               "alert_rule_removed": "Pravidlo upozornění odebráno spolu se zařízením",
               "entities_withdrawn": "Entity staženy: není co měřit",
               "source_relinked": "Zdroj v Home Assistantu znovu vytvořen: opět se čte",
-              "source_lost": "Zdroj v Home Assistantu smazán: už se nečte",
+              "source_lost": "Zdroj v Home Assistantu nenalezen: už se nečte",
               "device_relinked": "Znovu propojeno se svým zařízením v Home Assistantu",
               "equipment_added": "Zařízení přidáno",
               "equipment_removed": "Zařízení odebráno",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Na tomto zařízení závisejí další, nebo se z něj síť sleduje. Odeberte ho v Centru sítě, které se zeptá, co se stane se zbytkem."
+    },
+    "listener_version_older_one": {
+      "message": "Naslouchač Wi-Fi k aktualizaci"
+    },
+    "listener_version_older_other": {
+      "message": "Naslouchače Wi-Fi k aktualizaci"
+    },
+    "listener_version_newer": {
+      "message": "Centrum sítě k aktualizaci"
+    },
+    "listener_version_line": {
+      "message": "{name} má verzi {version}, Centrum sítě {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Naslouchač Wi-Fi"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Zkontrolovat nahrazení",
-        "description": "Přidáno: {added} · Odebráno: {removed} · Aktualizováno: {updated} · Změna pozorovatele: {observer} · Změněná nastavení: {settings}"
+        "description": "Přidáno: {added} · Odebráno: {removed} · Aktualizováno: {updated} · Změna pozorovatele: {observer} · Změněná nastavení: {settings} · Nastavení, která záloha neuvádí, beze změny: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Obnovit, i když něco chybí",
+        "description": "Přidáno: {added} · Odebráno: {removed} · Aktualizováno: {updated} · Změna pozorovatele: {observer} · Změněná nastavení: {settings} · Nastavení, která záloha neuvádí, beze změny: {kept}\n\nV tomto Home Assistantu nenalezeno:\n\n- Entity: {entities}\n- Oblasti a štítky: {places}\n- Prvky, jejichž zařízení chybí: {devices}\n\nVše ostatní se obnoví. Dotčené prvky najdete v Správa → K vyřízení: entita, která se vrátí do 30 dnů, se začne znovu používat sama. Nenalezené oblasti a štítky se odeberou."
       },
       "dhcp_preview": {
         "title": "Zkontrolovat přiřazení DHCP",

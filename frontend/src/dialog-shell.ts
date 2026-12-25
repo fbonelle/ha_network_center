@@ -411,6 +411,21 @@ function shellFacts(facts: {label: string; value: string; detail?: string; tone?
   return grid;
 }
 
+/** A fold that opens over the page closes as a menu does: with a press elsewhere, or with Escape. */
+function bindFoldAsMenu(fold: HTMLDetailsElement, asMenu: () => boolean) {
+  const elsewhere = (event: Event) => { if (!event.composedPath().includes(fold)) fold.open = false; };
+  fold.addEventListener("toggle", () => {
+    if (fold.open && asMenu()) document.addEventListener("pointerdown", elsewhere, true);
+    else document.removeEventListener("pointerdown", elsewhere, true);
+  });
+  fold.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !fold.open || !asMenu()) return;
+    event.stopPropagation();
+    fold.open = false;
+    fold.querySelector("summary")?.focus();
+  });
+}
+
 const dialogShellStyles = `
   .nc-record-links {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .nc-dialog {box-sizing:border-box;width:min(45rem,calc(100vw - 2rem));max-height:min(92dvh,56rem);padding:0;display:none;
@@ -538,6 +553,8 @@ const dialogShellStyles = `
   .yaml-changes li > span {min-width:6.5em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .yaml-changes li[data-kind=removed] > span {color:var(--error-color)}
   .yaml-changes small {flex-basis:100%;padding-inline-start:calc(6.5em + 8px);color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  /* In its own window the list scrolls with the window. */
+  .yaml-confirm .yaml-changes {max-height:none;overflow:visible}
   .yaml-confirm .yaml-changes li {display:list-item;margin-inline-start:20px;list-style:disc}
   /* The page toast: the same strip as a dialog result, fixed at the bottom of the view. */
   .nc-toast {position:fixed;z-index:8;inset-inline:16px;bottom:16px;margin-inline:auto;max-width:560px;padding:12px 12px 12px 16px;
@@ -592,6 +609,7 @@ const dialogShellStyles = `
   .nc-field textarea {padding:12px 14px;min-height:120px}
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
+  .nc-step-description {white-space:pre-line}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
   .nc-switch-row {display:flex;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--divider-color)}

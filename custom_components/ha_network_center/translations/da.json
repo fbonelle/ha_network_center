@@ -263,7 +263,7 @@
               "alert_rule_removed": "Alarmregel fjernet sammen med sin enhed",
               "entities_withdrawn": "Entiteter trukket tilbage: intet at måle",
               "source_relinked": "Kilde oprettet igen i Home Assistant: læses igen",
-              "source_lost": "Kilde slettet i Home Assistant: læses ikke længere",
+              "source_lost": "Kilde ikke fundet i Home Assistant: læses ikke længere",
               "device_relinked": "Knyttet igen til sin Home Assistant-enhed",
               "equipment_added": "Enhed tilføjet",
               "equipment_removed": "Enhed fjernet",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andre enheder afhænger af denne, eller netværket observeres herfra. Fjern den i Netværkscenter, som spørger, hvad der skal ske med resten."
+    },
+    "listener_version_older_one": {
+      "message": "Wi-Fi-lytter skal opdateres"
+    },
+    "listener_version_older_other": {
+      "message": "Wi-Fi-lyttere skal opdateres"
+    },
+    "listener_version_newer": {
+      "message": "Netværkscenter skal opdateres"
+    },
+    "listener_version_line": {
+      "message": "{name} har version {version}, Netværkscenter {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wi-Fi-lytter"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Gennemse erstatningen",
-        "description": "Tilføjet: {added} · Fjernet: {removed} · Opdateret: {updated} · Observatøren skifter: {observer} · Ændrede indstillinger: {settings}"
+        "description": "Tilføjet: {added} · Fjernet: {removed} · Opdateret: {updated} · Observatøren skifter: {observer} · Ændrede indstillinger: {settings} · Indstillinger, som sikkerhedskopien ikke nævner, uændrede: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Gendan, selv om noget mangler",
+        "description": "Tilføjet: {added} · Fjernet: {removed} · Opdateret: {updated} · Observatøren skifter: {observer} · Ændrede indstillinger: {settings} · Indstillinger, som sikkerhedskopien ikke nævner, uændrede: {kept}\n\nIkke fundet i denne Home Assistant:\n\n- Entiteter: {entities}\n- Områder og etiketter: {places}\n- Udstyr, hvis enhed mangler: {devices}\n\nAlt andet gendannes. Det berørte udstyr står i Administration → At gøre: en entitet, der vender tilbage inden for 30 dage, tages selv i brug igen. Områder og etiketter, der ikke findes, tages ud."
       },
       "dhcp_preview": {
         "title": "Gennemse DHCP-tilknytninger",

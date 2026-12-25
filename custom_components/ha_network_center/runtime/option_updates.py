@@ -41,6 +41,7 @@ from ..model.access_point_names import left_access_points
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
+from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, seen_versions
 from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -72,6 +73,7 @@ class OptionUpdates:
     appearance: str
     attachments: AttachmentTracker
     security_seen: frozenset[str]
+    versions_seen: dict[str, str]
     journal: IncidentJournal
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
@@ -180,13 +182,14 @@ class OptionUpdates:
                             if isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
                             and (item[2] is None or isinstance(item[2], str)))
         # The sources to review: those a record lost that nobody acknowledged yet.
-        lost = {key: tuple(field for field in SOURCE_FIELDS if field in memory)
+        lost = {key: tuple(field for field in (*SOURCE_FIELDS, "service_entities") if field in memory)
                 for key, memory in options.get(LOST_SOURCES, {}).items()
                 if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.
         for name, value in (("refused_proposals", refused), ("lost_sources", lost),
                             ("access_points_left", frozenset(map(tuple, left_access_points(options)))),
                             ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
+                            ("versions_seen", seen_versions(options.get(LISTENER_VERSIONS_SEEN))),
                             ("identity_profiles", options.get("identity_profiles", {}))):
             if value != getattr(self, name):
                 setattr(self, name, value)

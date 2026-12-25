@@ -124,7 +124,14 @@ class PanelOptions {
         ? localize(prefix([field.name]) + ".name") || field.name
         : localize(prefix(options?.path) + ".data." + field.name) || field.name;
       const description = document.createElement("p");
-      description.className = "nc-field-help";
+      description.className = "nc-field-help nc-step-description";
+      // The step's own description, with its placeholders, above the fields: what a refusal names is said there.
+      const describe = () => {
+        let text = localize(prefix() + ".description") || "";
+        for (const [key, value] of Object.entries(flow.description_placeholders ?? {})) text = text.replaceAll("{" + key + "}", value);
+        description.textContent = text;
+        description.hidden = !text;
+      };
       const save: ShellAction = {label:m.supervision_save,kind:"primary",onClick:()=>void submit()};
       const renderForm = () => {
         save.label = flow.step_id === "alert_rules" ? m.next_step : m.supervision_save;
@@ -171,11 +178,7 @@ class PanelOptions {
         // A field without a description gets no helper at all: an empty one still reserves its line.
         const helper = (field:OptionField, options?:{path?:string[]}) =>
           localize(prefix(options?.path) + ".data_description." + field.name) || undefined;
-        // The step's own description, with its placeholders, above the fields.
-        let text = localize(prefix() + ".description") || "";
-        for (const [key, value] of Object.entries(flow.description_placeholders ?? {})) text = text.replaceAll("{" + key + "}", value);
-        description.textContent = text;
-        description.hidden = !text;
+        describe();
         Object.assign(this.form,{hass,schema,data:session.data,computeLabel:label,computeHelper:helper});
         this.shell.setActions([close,save]);
       };
@@ -195,6 +198,8 @@ class PanelOptions {
             flow = result;
             renderForm();
           } else {
+            flow.description_placeholders = result.description_placeholders;
+            describe();
             const errors = Object.entries(result.errors ?? {}).map(([field,code])=>{
               const reason = localize("component.ha_network_center.options.error."+code) || m.setting_save_failed;
               return field === "base" ? reason : label({name:field}) + " · " + reason;

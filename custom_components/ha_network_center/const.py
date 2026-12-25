@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.15"
+VERSION = "2026.12.3.16"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -111,8 +111,8 @@ SUPERVISION_CHANGED_AT = "supervision_changed_at"
 
 
 def network_options(options: Mapping[str, Any], changes: Mapping[str, Any], now: float) -> dict[str, Any]:
-    """Preserve the pause/resume boundary across restarts and unrelated option updates."""
-    updated = {**options, **changes}
+    """Preserve the pause/resume boundary across restarts and unrelated option updates; ``None`` takes an option out."""
+    updated = {key: value for key, value in {**options, **changes}.items() if value is not None}
     if options.get(SUPERVISION_ENABLED, True) != updated.get(SUPERVISION_ENABLED, True):
         updated[SUPERVISION_CHANGED_AT] = now
     return updated

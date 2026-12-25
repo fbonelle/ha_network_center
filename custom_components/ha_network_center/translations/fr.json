@@ -263,7 +263,7 @@
               "alert_rule_removed": "Règle d’alerte retirée avec son équipement",
               "entities_withdrawn": "Entités retirées : rien à mesurer",
               "source_relinked": "Source recréée dans Home Assistant : lue de nouveau",
-              "source_lost": "Source supprimée dans Home Assistant : plus lue",
+              "source_lost": "Source introuvable dans Home Assistant : plus lue",
               "device_relinked": "Lié de nouveau à son appareil Home Assistant",
               "equipment_added": "Équipement ajouté",
               "equipment_removed": "Équipement retiré",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "D’autres équipements dépendent de celui-ci, ou le réseau est observé depuis lui. Supprimez-le dans Centre réseau, qui demande ce que devient le reste."
+    },
+    "listener_version_older_one": {
+      "message": "Écouteur Wi-Fi à mettre à jour"
+    },
+    "listener_version_older_other": {
+      "message": "Écouteurs Wi-Fi à mettre à jour"
+    },
+    "listener_version_newer": {
+      "message": "Centre réseau à mettre à jour"
+    },
+    "listener_version_line": {
+      "message": "{name} est en {version}, le Centre réseau en {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Écouteur Wi-Fi"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Vérifier le remplacement",
-        "description": "Ajouts: {added} · Retraits: {removed} · Modifications: {updated} · Changements d’observateur: {observer} · Réglages modifiés: {settings}"
+        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Restaurer malgré des éléments introuvables",
+        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}\n\nIntrouvables dans ce Home Assistant :\n\n- Entités : {entities}\n- Pièces et étiquettes : {places}\n- Équipements dont l’appareil manque : {devices}\n\nTout le reste est restauré. Les équipements concernés sont listés dans Administration → À faire : une entité qui revient dans les 30 jours est reprise toute seule. Les pièces et étiquettes introuvables sont retirées."
       },
       "dhcp_preview": {
         "title": "Examiner les associations DHCP",

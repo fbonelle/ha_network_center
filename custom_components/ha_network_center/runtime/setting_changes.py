@@ -113,7 +113,7 @@ def _shown(value: Any) -> Any:
     return str(value)[:MAX_TEXT]
 
 
-def _effective(key: str, value: Any) -> Any:
+def effective_setting(key: str, value: Any) -> Any:
     """A setting as it acts: its default when absent, and nothing for an empty value."""
     if value is None:
         value = DEFAULTS.get(key)
@@ -127,7 +127,7 @@ def watched(options: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, An
 
     The thresholds are told one by one, and so is the radio each Wi-Fi listener follows.
     """
-    found = {key: _effective(key, options.get(key)) for key in OPTION_SETTINGS}
+    found = {key: effective_setting(key, options.get(key)) for key in OPTION_SETTINGS}
     thresholds = options.get(THRESHOLDS)
     for key, value in (thresholds.items() if isinstance(thresholds, Mapping) else ()):
         found[f"{THRESHOLDS}.{key}"] = value

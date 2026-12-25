@@ -50,9 +50,9 @@ class TransferTests(unittest.TestCase):
         entry = SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT},
                                 options={**options, "unrelated_runtime_option": True})
         backup = full_backup(entry)
-        self.assertEqual(backup["supervision"], options)
+        self.assertEqual({key: value for key, value in backup["supervision"].items() if value is not None}, options)
         topology, supervision = parse_backup(export_yaml(backup))
-        self.assertEqual(supervision, options)
+        self.assertEqual(supervision, backup["supervision"])
         self.assertEqual(topology, backup["topology"])
 
     def test_full_backup_rejects_invalid_line_measurements(self):
@@ -82,20 +82,6 @@ class TransferTests(unittest.TestCase):
         backup["supervision"]["identity_profiles"]["mac:02:00:00:00:00:01"]["model"] += "x"
         with self.assertRaises(ValueError):
             parse_backup(export_yaml(backup))
-
-    def test_an_earlier_backup_keeps_the_rules_and_identities_it_could_not_carry(self):
-        from custom_components.ha_network_center.panel.backup import kept_options
-
-        rules = {"area:synthetic_area": {"minutes": 15}}
-        current = {"alert_rules": rules, "identity_profiles": {"key": {"model": "Box 2"}}, "status_animations": True}
-        # A backup always says what it holds of them, empty when there are none.
-        empty = full_backup(SimpleNamespace(data={"nodes": [self.root], "observer_node_id": ROOT}, options={}))["supervision"]
-        self.assertEqual((empty["alert_rules"], empty["identity_profiles"]), ({}, {}))
-        self.assertEqual(kept_options(current, empty), empty, "a backup that carries none removes them")
-        self.assertEqual(kept_options(current, {"status_animations": False}),
-                         {"alert_rules": rules, "identity_profiles": {"key": {"model": "Box 2"}}, "status_animations": False},
-                         "a backup made before they were carried leaves the current ones")
-        self.assertEqual(kept_options({}, {"status_animations": False}), {"status_animations": False})
 
     def test_export_round_trip_excludes_entry_metadata(self):
         document = configuration({

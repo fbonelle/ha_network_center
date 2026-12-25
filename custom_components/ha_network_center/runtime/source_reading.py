@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -18,7 +18,7 @@ from ..const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from ..model.attachment import serving_router
-from ..model.models import Node
+from ..model.models import Node, Observation
 from ..model.refresh_readings import RefreshReadings
 from ..model.thresholds import LAST_RADIO_DAYS
 from ..sources.link_quality import link_sources, read_link_from
@@ -27,6 +27,7 @@ from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
 from ..sources.presence import read_connectivity, read_trackers, tracker_silence
 from ..sources.wifi import wifi_report
+from ..storage.store_writes import GROUPED_WRITE_SECONDS
 from .setting_preview import power_switch_quality, switch_says_off
 
 if TYPE_CHECKING:
@@ -66,7 +67,8 @@ class SourceReading:
     _wired_without_candidate: int
     hass: HomeAssistant
     last_answer: dict[UUID, float]
-    maintenance_store: Any
+    last_seen: dict[UUID, float]
+    _in_sight: set[UUID]
     network_sources: NetworkSources
     observation_summary: tuple[Any, ...] | None
     observer_id: UUID | None
@@ -87,7 +89,7 @@ class SourceReading:
         def _remember_radios(self, readings: RefreshReadings, now: float) -> None: ...
         def _detect_links(self, readings: RefreshReadings, now: float) -> None: ...
         def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float, entities: Any) -> None: ...
-        def maintenance_payload(self) -> dict[str, Any]: ...
+        def save_kept(self, delay: float) -> None: ...
         def still_switched_off(self, node_id: UUID, observation: Any) -> bool: ...
 
     def _read_sources(self, entities: Any, now: float, trace: bool) -> RefreshReadings:
@@ -246,15 +248,34 @@ class SourceReading:
         owners = self._tracker_owners[1]
         return tuple(tracker for tracker in found if isinstance(tracker, str) and owners.get(tracker, node.node_id) == node.node_id)
 
+    def _date_sighting(self, node_id: UUID, observation: Observation | None, trackers: Collection[Mapping[str, Any]]) -> None:
+        """Keep when a tracker of the network last saw an equipment known through its trackers alone.
+
+        A position (GPS) says nothing of the network. The time that matters is that of the departure:
+        it is written soon, while the readings before it are grouped.
+        """
+        if observation is not None and observation.reachable:
+            if any(item.get("decides") and item["kind"] != "gps" for item in trackers):
+                self.last_seen[node_id] = max(observation.observed_at, self.last_seen.get(node_id, 0))
+                self._in_sight.add(node_id)
+                self.save_kept(GROUPED_WRITE_SECONDS)
+        elif node_id in self._in_sight:
+            self._in_sight.discard(node_id)
+            self.save_kept(300)
+
     def _read_presence(self, node: Node, readings: RefreshReadings, entities: Any, now: float,
                        observation: Any, diagnostics: dict[str, Any]) -> None:
         """Read the trackers of one equipment, and what its optional inventory entities publish."""
         tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
         if trackers:
             diagnostics["trackers"] = trackers
-        if not node.state_entity and (silent := tracker_silence(trackers)):
-            # A record known through its trackers alone is without news because they are.
-            diagnostics["presence"] = silent
+        if not node.state_entity:
+            self._date_sighting(node.node_id, tracker_observation, trackers)
+            if silent := tracker_silence(trackers, self.source_states.started_at):
+                # A record known through its trackers alone is without news because they are.
+                if (seen := self.last_seen.get(node.node_id)) is not None:
+                    silent["seen_at"] = seen
+                diagnostics["presence"] = silent
         if tracker_observation:
             readings.observations.append(tracker_observation)
             if (tracker_observation.reachable and node.link != "wired"
@@ -289,8 +310,7 @@ class SourceReading:
         if (observation is not None and observation.reachable and not observation.service
                 and observation.observed_at > self.last_answer.get(node.node_id, 0)):
             self.last_answer[node.node_id] = observation.observed_at
-            # Written at most every five minutes, and on shutdown by the store itself.
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(GROUPED_WRITE_SECONDS)
         diagnostics: dict[str, Any] = {"connectivity": connectivity_diagnostic}
         self._read_presence(node, readings, entities, now, observation, diagnostics)
         readings.node_sources[node.node_id] = diagnostics

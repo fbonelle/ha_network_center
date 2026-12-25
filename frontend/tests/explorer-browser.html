@@ -517,11 +517,11 @@ try {
   const tab=view=>panelRoot.querySelector('nav [data-view="'+view+'"]');
   const mode=view=>panelRoot.querySelector('.view-switch [data-view-mode="'+view+'"]');
   const viewSwitch=panelRoot.querySelector(".view-switch");
-  // One Network tab holds the list, the explorer, the schematic and the constellation.
+  // One Network tab holds the list, the explorer, the schematic, the constellation and the map.
   // Infrastructure is the second tab, between the overview and the network.
   check(tab("overview").nextElementSibling===tab("infrastructure") && tab("infrastructure").nextElementSibling===tab("topology") &&
     tab("topology").nextElementSibling===tab("wifi") && tab("wifi").nextElementSibling===tab("quality") &&
-    !tab("diagram") && !tab("explorer") && !tab("network_map"),"panel navigation order");
+    !tab("diagram") && !tab("explorer") && !tab("network_map") && !tab("network_graph"),"panel navigation order");
   const openMode=(group,view)=>{
     tab(group).click();
     check(viewSwitch.getClientRects().length && mode(view).getClientRects().length,"view switch for "+group);
@@ -636,15 +636,53 @@ try {
     panelRoot.querySelector('nav button[data-view="overview"]').getAttribute("aria-pressed")==="true","Back reopens the previous view");
   history.forward();await new Promise(r=>setTimeout(r,80));await settle();
   check(panelRoot.querySelector('nav button[data-view="wifi"]').getAttribute("aria-pressed")==="true","Forward reopens the next view");
+  // The tabs without a line of views hold the attachment action behind More, at every width, and open its window over the tab.
+  const attaching=fr?"Rattacher à…":"Attach to…";
+  for(const view of ["overview","infrastructure","wifi","incidents"]) {
+    const tab=panelRoot.querySelector('nav button[data-view="'+view+'"]');
+    tab.click();await settle();
+    const shown=[...panelRoot.querySelectorAll("*")].find(item=>item.recordCommands && item.getClientRects().length && !item.hidden && item.view===view);
+    await shown.selectNode(lastId);await settle();
+    check(shown.recordCommands().filter(command=>command.label===attaching).length===1,"attaching waits behind More in "+view+": "+shown.recordCommands().map(command=>command.label));
+    const more=shown.shadowRoot.querySelector(".inspector-more");
+    more.focus();more.click();
+    [...shown.shadowRoot.querySelectorAll("dialog.record-menu .nc-menu-item")].find(item=>item.textContent===attaching).click();
+    await settle();
+    const attachment=panelRoot.querySelector("dialog.workshop-dialog[open]");
+    check(attachment?.matches(":modal") && tab.getAttribute("aria-pressed")==="true","attaching opens its window over "+view);
+    attachment?.querySelector(".nc-dialog-close").click();await settle();
+    check(shown.shadowRoot.activeElement===more,"closing the attachment window gives the focus back to More in "+view);
+    shown.shadowRoot.querySelector(".inspector-close").click();await settle();
+  }
   explorerTab.click();await settle();
   check(mode("topology").textContent===(fr?"Liste":"List") && mode("explorer").textContent===(fr?"Explorateur":"Explorer"),"view switch labels");
   const embedded=panelRoot.querySelector(card.localName), tree=embedded.shadowRoot.querySelector(".explorer");
   for(const id of branch.slice(1)) {tree.querySelector('[data-explorer-node="'+id+'"]').click();await settle();}
   const barMove=panelRoot.querySelector(".subview-tools button");
   check(barMove && barMove.getClientRects().length && barMove.textContent===(fr?"Rattacher à…":"Attach to…"),"attachment action in the sub-view bar");
+  // On a narrow panel the record stands over that bar: the action then waits behind More, in the explorer as in the list.
+  for(const view of ["topology","explorer"]) {
+    if(view==="topology") {mode(view).click();await settle();}
+    const shown=[...panelRoot.querySelectorAll("*")].find(item=>item.recordCommands && item.getClientRects().length && !item.hidden && item.view===view);
+    const over=!!shown?.shadowRoot.querySelector("dialog.detail-dialog[open]");
+    check(!!shown && over===(innerWidth<740),"the record stands over the "+view+" on a narrow panel only");
+    const offered=shown.recordCommands().filter(command=>command.label===attaching);
+    check(offered.length===(over?1:0),"attaching waits behind More once the record covers the "+view+": "+shown.recordCommands().map(command=>command.label));
+    if(over) {
+      const more=shown.shadowRoot.querySelector(".inspector-more");
+      more.focus();more.click();
+      [...shown.shadowRoot.querySelectorAll("dialog.record-menu .nc-menu-item")].find(item=>item.textContent===attaching).click();
+      await settle();
+      const attachment=panelRoot.querySelector("dialog.workshop-dialog[open]");
+      check(attachment?.matches(":modal") && shown.shadowRoot.querySelector("dialog.detail-dialog[open]"),"attaching opens its window over the record of the "+view);
+      attachment?.querySelector(".nc-dialog-close").click();await settle();
+      check(shown.shadowRoot.activeElement===more,"closing the attachment window gives the focus back to More");
+    }
+    if(view==="topology") {mode("explorer").click();await settle();}
+  }
   // The details offer the same device in the other graph views.
   const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
-  check(links.join()==="diagram,network_map","details link to the schematic and the constellation");
+  check(links.join()==="diagram,network_map,network_graph","details link to the schematic, the constellation and the map");
   // In the panel the details column stays reserved: selecting never resizes the columns.
   const columnWidth=()=>[...tree.querySelectorAll(".explorer-column")].at(-1).getBoundingClientRect().width;
   const selectedWidth=columnWidth();
@@ -670,18 +708,23 @@ try {
   const clientOffset=offset();
   check(branchScroll>0,"panel fixture must scroll");
   mapTab.click();await settle();
-  // The Network tab's switch offers its four views together.
-  check(["topology","explorer","diagram","network_map"].every(view=>mode(view).getClientRects().length) &&
-    mode("network_map").textContent===(fr?"Constellation":"Constellation"),"map switch scope");
+  // The Network tab's switch offers its five views together.
+  check(["topology","explorer","diagram","network_map","network_graph"].every(view=>mode(view).getClientRects().length) &&
+    mode("network_map").textContent===(fr?"Constellation":"Constellation") && mode("network_graph").textContent===(fr?"Carte":"Map"),"map switch scope");
   const map=panelRoot.querySelector("network-center-constellation-card"), constellation=map.shadowRoot;
-  // The banner counts the clients waiting for an access point and opens one question per client.
-  const banner=constellation.querySelector(".constellation-banner button");
-  check(!!banner,"constellation banner for the waiting clients");
+  // The banner counts the clients waiting for an access point and opens one question per client;
+  // on a wide panel, a button on the line of the views does, with the whole sentence on hover.
+  const barTools=panelRoot.querySelector(".subview-tools"), onBar=innerWidth>=800;
+  const banner=onBar ? barTools.querySelector(".drawing-notice") : constellation.querySelector(".constellation-banner button");
+  check(!!banner && (!onBar || (/^2 (clients à rattacher|clients to attach)$/.test(banner.textContent) && !constellation.querySelector(".constellation-banner"))),"constellation banner for the waiting clients");
+  const bannerText=onBar ? banner.title : constellation.querySelector(".constellation-banner span")?.textContent ?? "";
+  // The controls of the constellation, wherever the panel puts them.
+  const control=key=>(onBar ? barTools : constellation).querySelector('[data-map-key="'+key+'"]');
   banner?.click();await settle();
   const grouped=constellation.querySelector("dialog.waiting-placement");
   // Only the clients that answer can be placed; the offline one is counted apart in the banner.
   check(grouped?.querySelectorAll(".nc-waiting-client").length===2,"one question per waiting client");
-  check(/1 (hors ligne|offline)/.test(constellation.querySelector(".constellation-banner span")?.textContent ?? ""),"constellation banner counts the absent client apart");
+  check(/1 (hors ligne|offline)/.test(bannerText),"constellation banner counts the absent client apart");
   grouped?.close();grouped?.remove();
   check(!embedded.getClientRects().length && !map.shadowRoot.querySelector(".card-header").getClientRects().length,"duplicate card chrome");
   // The whole network: one hub per equipment with attached devices, wires between
@@ -703,12 +746,14 @@ try {
   check(map.shadowRoot.querySelector("#lan-node-details").textContent===names[3] && hub("router") && !constellation.querySelector('[data-map-key="focus"]') &&
     [...constellation.querySelectorAll(".selection-path .selection-step")].map(b=>b.textContent).join(">")===["Internet",...names.slice(0,4)].join(">"),"constellation selection and path");
   map.shadowRoot.querySelector(".inspector-close").click();await settle();
-  constellation.querySelector('[data-map-key="zoom-in"]').click();constellation.querySelector('[data-map-key="zoom-in"]').click();
-  const mapList=constellation.querySelector(".constellation-view");
-  // Keep the short branch scrollable even when a compact header frees more space.
-  mapList.style.maxHeight="180px";
-  mapList.scrollTop=mapList.scrollHeight;
-  const mapScroll=mapList.scrollTop;
+  control("zoom-in").click();control("zoom-in").click();
+  const mapList=()=>constellation.querySelector(".constellation-view");
+  // Keep the short branch scrollable even when a compact header frees more space; on a wide
+  // panel, where the drawing takes the shape of its stage, one more step of zoom does.
+  if(onBar)control("zoom-in").click(); else mapList().style.maxHeight="180px";
+  mapList().scrollTop=mapList().scrollHeight;
+  if(onBar)await settle();
+  const mapScroll=mapList().scrollTop;
   const neighbors=()=>[...constellation.querySelectorAll(".constellation-node")].map(el=>el.dataset.mapKey).join(",");
   const page=neighbors();
   // The Network tab reopens the view used last (the constellation); the switch returns to the explorer.
@@ -736,7 +781,7 @@ try {
     tree.scrollTop=0;
     if (new URLSearchParams(location.search).get("panel")==="map") {
       mapTab.click();await settle();
-      constellation.querySelector('[data-map-key="fit"]').click();
+      control("fit").click();
       constellation.querySelector(".constellation-view").scrollTop=0;
       await settle();
     }

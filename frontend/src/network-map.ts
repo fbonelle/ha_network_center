@@ -39,22 +39,66 @@ function constellationFlowDuration(node: TopologyNode) {
   return Math.min(3, Math.max(0.6, 3 - Math.log10(rate) * 0.6)).toFixed(2) + "s";
 }
 
+/**
+ * Where a drawing puts what goes with it when the page keeps a place for it outside the stage:
+ * its controls, what asks for an answer, and the path to the selection.
+ */
+interface DrawingPlaces { tools: HTMLElement; notice: HTMLElement; path?: HTMLElement }
+
 class NetworkMap {
   private editing = false;
   private hub: string | null = null;
   private scope = "";
   private expanded = new Set<string>();
+  // How far the reader moved each hub, with its rings, from the place the layout gives it.
+  private readonly moves = new Map<string,{along:number; across:number}>();
+  // The room added before the first hub for those moved that way, as last drawn.
+  private margin = {along:0, across:0};
+  // The stage the drawing takes the shape of, as measured last (no height where it has none of its own).
+  private stage = {width:0, height:0};
+  // A drawing made again at once because its stage was not the one it had been laid out for.
+  private reshaping = false;
+  // The control that had the focus before the last drawing, which gives it back.
+  private focused?: string;
+  // Its place in the page changed since: the next drawing gives the focus back all the same.
+  private moved = false;
+  // A hub is under the finger: nothing is drawn again until it is let go.
+  private carrying = false;
   private zoom: number | null = null;
   // The card's selection: highlighted, and brought into view when it changes.
   selected?: string;
   private centred?: string;
   // The view still shows its opening: the reader has not moved it yet.
   private opening = false;
+  // The last drawing went on beyond its stage: the next one starts by saying so, since the words
+  // that say it take room from the stage, and a drawing that first left them out would be made
+  // again for the stage they leave, without end.
+  private partial = false;
+  // Where the drawing is sliding to: a drawing made again meanwhile goes on from there.
+  private heading?: {left: number; top: number};
+  // The size of the frame and the scale of the drawing as the reader last saw them.
+  private seen = {width:0, height:0, scale:1};
   private sizing?: ResizeObserver;
   private drawnWidth = 0;
   private parentVisibility?: IntersectionObserver;
 
+  /** The equipment nearest to the middle of what the reader last saw of a drawing. */
+  private inTheMiddle(view: HTMLElement) {
+    const {width, height, scale} = this.seen;
+    const x = (view.scrollLeft + width / 2) / scale, y = (view.scrollTop + height / 2) / scale;
+    const away = (node: HTMLElement) => Math.hypot(parseFloat(node.style.left) - x, parseFloat(node.style.top) - y);
+    return [...view.querySelectorAll<HTMLElement>(".constellation-node[data-map-key]")]
+      .reduce<HTMLElement | undefined>((best, node) => !best || away(node) < away(best) ? node : best, undefined)?.dataset.mapKey;
+  }
+
+  /** The controls of the constellation are about to change place: the one that has the focus keeps it. */
+  keepFocus(key: string) {
+    this.focused = key;
+    this.moved = true;
+  }
+
   disconnect() {
+    this.carrying = false;
     this.parentVisibility?.disconnect();
     this.sizing?.disconnect();
     this.sizing = undefined;
@@ -74,7 +118,8 @@ class NetworkMap {
   draw(host: HTMLElement, nodes: TopologyNode[], width: number, scope: string,
        config: CardOptions, badge: (host:HTMLElement,node:TopologyNode)=>string, locale: ReturnType<typeof topologyLocale>,
        inspect: (id: string) => void, move: (id:string,target?:string) => void, redraw: () => void,
-       attachWaiting?: (ids: string[]) => void) {
+       attachWaiting?: (ids: string[]) => void, full?: HTMLButtonElement, places?: DrawingPlaces, covered = 0) {
+    if (this.carrying) return;
     this.disconnect();
     const m = locale.messages;
     const o = m.constellation;
@@ -82,6 +127,7 @@ class NetworkMap {
     if (scope !== this.scope || (this.hub && !byId.has(this.hub))) {
       this.hub = config.root && byId.has(config.root) ? config.root : null;
       this.expanded.clear();
+      this.moves.clear();
       this.zoom = null;
       this.scope = scope;
     }
@@ -280,16 +326,53 @@ class NetworkMap {
     let cursor = constellationPadding;
     for (const tree of forest) cursor = place(tree, cursor) + constellationHubGap;
     const vertical = width < constellationNarrowWidth;
-    const lengthAlong = bandStart[deepest] + band[deepest] * 2 + constellationPadding;
-    const lengthAcross = cursor - constellationHubGap + constellationPadding;
+    let lengthAlong = bandStart[deepest] + band[deepest] * 2 + constellationPadding;
+    let lengthAcross = cursor - constellationHubGap + constellationPadding;
+    // The drawing takes the shape of its stage: the room left parts the hubs, evenly, while the
+    // rings, the icons and the names keep their size. The most it adds is one and a half times its length.
+    if (this.stage.width) {
+      const {width: wide, height: high} = this.stage, [across, down] = vertical ? [lengthAcross,lengthAlong] : [lengthAlong,lengthAcross];
+      const scale = Math.max(constellationFitFloor, Math.min(1.25, wide / across, vertical || !high ? Infinity : high / down));
+      const part = (axis: "along" | "across", length: number, room: number) => {
+        const free = Math.min(room / scale - length, length * 1.5);
+        if (free < 4) return length;
+        const places = all.map(hub => hub[axis]), first = Math.min(...places), last = Math.max(...places);
+        for (const hub of all) hub[axis] += last > first ? free * (hub[axis] - first) / (last - first) : free / 2;
+        return length + free;
+      };
+      lengthAlong = part("along",lengthAlong,vertical ? high : wide);
+      lengthAcross = part("across",lengthAcross,vertical ? wide : high);
+    }
+    // The hubs the reader moved, with their rings: the drawing grows where one goes beyond it.
+    const margin = {along:0, across:0};
+    if (this.moves.size) {
+      for (const hub of all) {
+        const by = this.moves.get(hub.id);
+        if (by) { hub.along += by.along; hub.across += by.across; }
+      }
+      for (const axis of ["along","across"] as const) {
+        margin[axis] = Math.max(0, constellationPadding - Math.min(...all.map(hub => hub[axis] - hub.extent)));
+        for (const hub of all) hub[axis] += margin[axis];
+      }
+      lengthAlong = Math.max(lengthAlong + margin.along, ...all.map(hub => hub.along + hub.extent + constellationPadding));
+      lengthAcross = Math.max(lengthAcross + margin.across, ...all.map(hub => hub.across + hub.extent + constellationPadding));
+    }
     const W = vertical ? lengthAcross : lengthAlong;
     const H = vertical ? lengthAlong : lengthAcross;
     const point = (hub: ConstellationHub) => vertical ? {x:hub.across, y:hub.along} : {x:hub.along, y:hub.across};
 
-    const active = (host.getRootNode() as ShadowRoot).activeElement as HTMLElement | null;
-    const focusKey = active?.dataset.mapKey;
+    const within = (place?: HTMLElement) => {
+      const active = (place?.getRootNode() as ShadowRoot | undefined)?.activeElement;
+      return active instanceof HTMLElement && place!.contains(active) ? active.dataset.mapKey : undefined;
+    };
+    const focusKey = within(host) ?? within(places?.tools) ?? within(places?.notice) ?? (this.reshaping || this.moved ? this.focused : undefined);
+    this.moved = false;
+    this.focused = focusKey;
     const previousView = host.querySelector<HTMLElement>(".constellation-view");
-    const scroll = previousView ? [previousView.scrollLeft, previousView.scrollTop] : [0,0];
+    const scroll = this.heading ? [this.heading.left, this.heading.top]
+      : previousView ? [previousView.scrollLeft, previousView.scrollTop] : [0,0];
+    this.heading = undefined;
+    const middle = previousView && vertical !== (this.drawnWidth < constellationNarrowWidth) ? this.inTheMiddle(previousView) : undefined;
 
     const toolbar = document.createElement("div");
     toolbar.className = "constellation-tools";
@@ -333,6 +416,11 @@ class NetworkMap {
       edit.setAttribute("aria-pressed",String(this.editing));
       toolbar.append(edit);
     }
+    if (this.moves.size) toolbar.append(tool(m.graph.physics,"tidy",() => {
+      this.moves.clear();
+      console.debug("[ha_network_center] Constellation laid out again");
+      redraw();
+    }));
     const zoom = document.createElement("div");
     zoom.className = "constellation-zoom";
     zoom.setAttribute("role","group");
@@ -370,12 +458,19 @@ class NetworkMap {
       return (giga ? node.speed_mbps / 1000 : node.speed_mbps).toLocaleString(locale.language) + (giga ? " Gbit/s" : " Mbit/s");
     };
 
+    // The line of an uplink, drawn again while a hub is moved.
+    const course = (from: {x:number; y:number}, to: {x:number; y:number}) => {
+      const middle = vertical ? `C ${from.x} ${(from.y + to.y) / 2} ${to.x} ${(from.y + to.y) / 2}` : `C ${(from.x + to.x) / 2} ${from.y} ${(from.x + to.x) / 2} ${to.y}`;
+      return `M ${from.x} ${from.y} ${middle} ${to.x} ${to.y}`;
+    };
+    // What moves with each hub, and the uplinks that follow it.
+    const carried = new Map<string,(HTMLElement | SVGElement)[]>(all.map(hub => [hub.id,[]]));
+    const uplinks: {from:ConstellationHub; to:ConstellationHub; parts:SVGElement[]}[] = [];
     // Uplinks between hubs, drawn first so that every node sits above them.
     for (const hub of all) {
       if (!hub.parent) continue;
-      const from = point(all.find(other => other.id === hub.parent)!), to = point(hub);
-      const middle = vertical ? `C ${from.x} ${(from.y + to.y) / 2} ${to.x} ${(from.y + to.y) / 2}` : `C ${(from.x + to.x) / 2} ${from.y} ${(from.x + to.x) / 2} ${to.y}`;
-      const d = `M ${from.x} ${from.y} ${middle} ${to.x} ${to.y}`;
+      const above = all.find(other => other.id === hub.parent)!, from = point(above), to = point(hub);
+      const d = course(from,to), drawn = svg.childElementCount;
       const link = hub.node?.link;
       const kind = hub.ghost ? "ghost" : link === "wifi" ? "wireless" : link === "wired" && !hub.node?.mapAssociation ? "wired" : "estimated";
       const wire = shape("path",{d},"constellation-wire " + kind);
@@ -409,11 +504,12 @@ class NetworkMap {
           label.textContent = speed;
         }
       }
+      uplinks.push({from:above, to:hub, parts:[...svg.children].slice(drawn) as SVGElement[]});
     }
     for (const hub of all) {
       const centre = point(hub);
-      for (const item of hub.rings) shape("circle",{cx:centre.x, cy:centre.y, r:item.radius},
-        "constellation-ring " + (item.medium === "wifi" ? "wireless" : item.medium) + (hub.ghost ? " ghost" : ""));
+      for (const item of hub.rings) carried.get(hub.id)!.push(shape("circle",{cx:centre.x, cy:centre.y, r:item.radius},
+        "constellation-ring " + (item.medium === "wifi" ? "wireless" : item.medium) + (hub.ghost ? " ghost" : "")));
     }
 
     const unconfirmedNames = new Map<string,string>();
@@ -474,7 +570,7 @@ class NetworkMap {
     };
 
     for (const hub of all) {
-      const centre = point(hub);
+      const centre = point(hub), drawn = plane.childElementCount;
       if (hub.ghost) {
         const owner = byId.get(hub.parent ?? "");
         const count = hub.rings.reduce((sum,item) => sum + item.members.length + item.folded,0);
@@ -531,23 +627,69 @@ class NetworkMap {
           }
         }
       });
+      const parts = [...plane.children].slice(drawn) as HTMLElement[];
+      carried.get(hub.id)!.push(...parts);
+      if (parts[0]?.classList.contains("constellation-hub")) parts[0].dataset.hub = hub.id;
     }
+    // Moving a hub: its rings and devices go with it, and the uplinks follow.
+    const carry = (id: string, dx: number, dy: number) => {
+      for (const part of carried.get(id) ?? []) part.style.translate = `${dx}px ${dy}px`;
+      for (const {from,to,parts} of uplinks) {
+        if (from.id !== id && to.id !== id) continue;
+        const shifted = (hub: ConstellationHub) => { const at = point(hub); return hub.id === id ? {x:at.x + dx, y:at.y + dy} : at; };
+        const d = course(shifted(from),shifted(to));
+        for (const part of parts) if (part instanceof SVGPathElement) part.setAttribute("d",d); else part.style.display = "none";
+      }
+    };
+    bindHubCarrying(view, () => this.zoom ?? this.seen.scale, {
+      lift: id => {
+        this.carrying = true;
+        chart.setAttribute("data-carrying","");
+        for (const part of carried.get(id) ?? []) part.setAttribute("data-carried","");
+      },
+      carry,
+      drop: (id,dx,dy) => {
+        this.carrying = false;
+        if (dx || dy) {
+          const before = this.moves.get(id) ?? {along:0, across:0};
+          this.moves.set(id,vertical ? {along:before.along + dy, across:before.across + dx} : {along:before.along + dx, across:before.across + dy});
+          console.debug("[ha_network_center] Constellation hub moved: moved_hubs=%d", this.moves.size);
+        }
+        redraw();
+      },
+    });
     for (const [id,owner] of unconfirmedNames) {
       const element = plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(id)}"]`);
       element?.setAttribute("aria-label",element.getAttribute("aria-label") + " · " +
         formatTopologyMessage(o.unconfirmed_member,locale.language,{name:byId.get(owner)?.name ?? m.local_network}));
     }
 
-    const parts: HTMLElement[] = [toolbar];
-    // The path to the selection shares the tools row with the zoom: one row above the drawing.
-    if (trail.childElementCount) toolbar.prepend(trail);
+    const parts: HTMLElement[] = places ? [] : [toolbar];
+    const notices: HTMLElement[] = [];
+    // The path to the selection stands in its record where the page keeps a place for it there;
+    // otherwise it shares the tools row with the zoom: one row above the drawing. Without a
+    // selection, it only matters as the way back from a branch.
+    if (places?.path) places.path.replaceChildren(...(trail.childElementCount ? [trail] : []));
+    else if (places) { if (this.hub) notices.push(trail); }
+    else if (trail.childElementCount) toolbar.prepend(trail);
     // Wi-Fi clients known only on their router's network: a banner says how many can be placed
     // and how many are absent, as the overview does; the grouped editor opens with the clients
     // that answer, and only when there is at least one.
     const unplaced = countUnplaced(nodes);
     const waiting = nodes.filter(isWaitingPlacement);
     const summary = unplacedSummary(m.home, locale.language, unplaced);
-    if (summary && config.editable && attachWaiting) {
+    if (places) {
+      // On the line of the views, only what asks for an answer takes room: one button that counts
+      // the clients to place, its whole sentence on hover and for a screen reader.
+      if (waiting.length && config.editable && attachWaiting) {
+        const attach = tool(formatTopologyMessage(pluralText(pluralForms(o,"to_attach"),locale.language,waiting.length),locale.language,{count:waiting.length}),
+          "attach",() => attachWaiting(waiting.map(node => node.node_id)));
+        attach.className = "drawing-notice";
+        attach.title = summary;
+        attach.setAttribute("aria-label",attach.textContent + " · " + summary);
+        notices.unshift(attach);
+      }
+    } else if (summary && config.editable && attachWaiting) {
       const banner = document.createElement("div");
       banner.className = "constellation-banner";
       banner.setAttribute("role", "status");
@@ -575,9 +717,10 @@ class NetworkMap {
     // move the stage while the reader pans or zooms within a partial view.
     const partial = document.createElement("p");
     partial.className = "constellation-partial";
-    partial.textContent = o.partial;
-    partial.hidden = true;
-    parts.push(partial);
+    partial.textContent = places ? o.partial_short : o.partial;
+    partial.title = places ? o.partial : "";
+    partial.hidden = !this.partial;
+    if (!places) parts.push(partial);
     const frame = document.createElement("div");
     frame.className = "constellation-frame";
     // The zoom controls stand in the tools row above the drawing: over it, they hid the hub
@@ -585,30 +728,11 @@ class NetworkMap {
     toolbar.append(zoom);
     frame.append(view);
     // One edge per side, shown while the drawing continues beyond it, so a partial view is
-    // never taken for the whole network. They are decoration: the line above says it in words.
-    const edges = (["top","right","bottom","left"] as const).map(side => {
-      const edge = document.createElement("span");
-      edge.className = "constellation-edge";
-      edge.dataset.edge = side;
-      edge.setAttribute("aria-hidden","true");
-      edge.hidden = true;
-      frame.append(edge);
-      return edge;
-    });
+    // never taken for the whole network: the line above says it in words.
+    const goesOn = bindStageEdges(frame,view,chart);
     const showEdges = () => {
-      // Measured on the drawing itself, against the stage's outer box: scrolled to its end, the
-      // drawing stops at that box, its last margin under the scrollbar.
-      const stage = view.getBoundingClientRect(), drawn = chart.getBoundingClientRect();
-      const beyond = {top:drawn.top < stage.top - 2, left:drawn.left < stage.left - 2,
-        bottom:drawn.bottom > stage.bottom + 2, right:drawn.right > stage.right + 2};
-      // The edges stand inside the scrollbars, over the drawing itself.
-      const [sideways, down] = [view.offsetWidth - view.clientWidth, view.offsetHeight - view.clientHeight];
-      partial.hidden = !(drawn.width > stage.width + 2 || drawn.height > stage.height + 2);
-      for (const edge of edges) {
-        edge.hidden = !beyond[edge.dataset.edge as keyof typeof beyond];
-        edge.style.right = edge.dataset.edge === "left" ? "" : sideways + "px";
-        edge.style.bottom = edge.dataset.edge === "top" ? "" : down + "px";
-      }
+      // A drawing already replaced has nothing left to say.
+      if (view.isConnected) partial.hidden = !(this.partial = goesOn());
     };
     view.addEventListener("scroll",showEdges,{passive:true});
     if (parent) {
@@ -647,6 +771,16 @@ class NetworkMap {
       for (const [state,text] of Object.entries(o.states)) if (state === "online" || states.has(state)) entry(text,"dot",state);
       parts.push(legend);
     }
+    if (places) {
+      // The legend closes the stage, in the same block, and says beside it that the view is partial.
+      const foot = document.createElement("div"), legend = parts.at(-1)!;
+      foot.className = "constellation-foot";
+      if (legend !== frame) foot.append(parts.pop()!);
+      foot.append(partial);
+      parts.push(foot);
+      places.tools.replaceChildren(toolbar);
+      places.notice.replaceChildren(...notices);
+    }
     host.replaceChildren(...parts);
     // A path longer than its row scrolls sideways; it opens on its last step, the selection.
     trail.scrollLeft = trail.scrollWidth;
@@ -654,14 +788,15 @@ class NetworkMap {
     // Fit the constellation to the space available, or apply the chosen zoom.
     // In the panel and in a card whose rows are set, the stage has a height of its own to fit to.
     const owner = (host.getRootNode() as ShadowRoot).host;
-    const sized = Boolean(owner?.hasAttribute("data-sized"));
-    const embedded = sized || Boolean(owner?.hasAttribute("data-embedded"));
-    const unframed = () => Math.max(320, Math.min(innerHeight * 0.72, 760));
+    const embedded = Boolean(owner?.hasAttribute("data-sized") || owner?.hasAttribute("data-embedded"));
+    const unframed = () => {
+      const room = Math.max(320, Math.min(innerHeight * 0.72, 760)), smallest = H * constellationFitFloor;
+      // A stage without a height of its own gives up to a tenth more rather than leave out the edge of a drawing.
+      return !vertical && smallest > room && smallest <= room * 1.1 ? smallest : room;
+    };
     const stageHeight = () => {
-      // A sized card gives its stage what is left under its header: the stage itself is the measure.
-      if (sized && view.clientHeight > 120) return view.clientHeight - 4;
-      const chrome = toolbar.offsetHeight + (parts.at(-1) === frame ? 0 : (parts.at(-1)!.offsetHeight + 8)) + 24;
-      return embedded && host.clientHeight > 200 ? host.clientHeight - chrome : unframed();
+      // In the panel and in a sized card the stage takes what is left: it is itself the measure.
+      return embedded && view.clientHeight > 120 ? view.clientHeight - 4 : unframed();
     };
     const fitScale = () => {
       // The view's own width already leaves room for its scrollbar when it scrolls.
@@ -673,7 +808,7 @@ class NetworkMap {
     };
     const apply = () => {
       const floored = this.zoom === null && fitScale() <= constellationFitFloor && (W * constellationFitFloor > view.clientWidth
-        || H * constellationFitFloor > (sized ? stageHeight() : unframed()));
+        || H * constellationFitFloor > stageHeight());
       const scrolls = this.zoom !== null || vertical || floored;
       view.style.maxHeight = scrolls && !embedded ? unframed() + "px" : "";
       view.toggleAttribute("data-zoomed",scrolls);
@@ -687,11 +822,12 @@ class NetworkMap {
       requestAnimationFrame(showEdges);
       return scale;
     };
-    const zoomTo = (next: number | null) => {
+    const zoomTo = (next: number | null, settled = true) => {
       this.zoom = next;
       const scale = apply();
+      this.seen.scale = scale;
       fit.setAttribute("aria-pressed",String(next === null));
-      console.debug("[ha_network_center] Constellation zoom: fitted=%s, scale=%s", next === null, scale.toFixed(2));
+      if (settled) console.debug("[ha_network_center] Constellation zoom: fitted=%s, scale=%s", next === null, scale.toFixed(2));
     };
     const current = () => this.zoom ?? fitScale();
     // The pointer stays over the same point while zooming; scrolling stops at the
@@ -705,13 +841,23 @@ class NetworkMap {
       tool("−","zoom-out",() => zoomTo([...constellationZoomSteps].reverse().find(step => step < current() - 0.01) ?? constellationZoomSteps[0]),o.zoom_out),
       fit,
       tool("+","zoom-in",() => zoomTo(constellationZoomSteps.find(step => step > current() + 0.01) ?? constellationZoomSteps.at(-1)!),o.zoom_in));
+    if (full) zoom.append(full);
     for (const control of zoom.children) (control as HTMLElement).title ||= control.getAttribute("aria-label") ?? "";
     const scale = apply();
+    // Room added before the first hub moves the whole drawing: the view follows it.
+    const added = {along:(margin.along - this.margin.along) * scale, across:(margin.across - this.margin.across) * scale};
+    this.margin = margin;
+    if (previousView) {
+      scroll[0] += vertical ? added.across : added.along;
+      scroll[1] += vertical ? added.along : added.across;
+    }
+    openStageRoom(view,chart,covered);
     view.scrollLeft = scroll[0];
     view.scrollTop = scroll[1];
     // Bring a new selection into view, gently, when the constellation is larger than its frame.
     const target = this.selected && this.selected !== this.centred
       ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(this.selected)}"]`) : null;
+    const centred = this.centred;
     this.centred = this.selected;
     // A first drawing larger than its frame, with nothing selected, opens on the root of
     // the network rather than on the empty corner of the plane.
@@ -727,28 +873,59 @@ class NetworkMap {
     };
     if (!target && forest.length && (!previousView || this.opening)) open(scale);
     else this.opening = false;
-    for (const moved of ["wheel", "pointerdown", "keydown"]) {
+    // A phone turned round: the drawing lies down or stands up, and what the reader had in the
+    // middle of the screen is there again.
+    const turned = middle && !target && !this.opening
+      ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(middle)}"]`) : null;
+    if (turned) view.scrollTo(parseFloat(turned.style.left) * scale - view.clientWidth / 2, parseFloat(turned.style.top) * scale - view.clientHeight / 2);
+    for (const moved of ["wheel", "pointerdown", "touchstart", "keydown"]) {
       view.addEventListener(moved, () => { this.opening = false; }, {passive:true});
     }
-    if (target && (view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight)) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches || !!(host.getRootNode() as ShadowRoot).host?.hasAttribute("data-no-animation");
+    if (target && covered) {
+      // The record stands over the drawing: it slides just enough for the equipment to stay in sight.
+      this.heading = slideIntoSight(view,target,covered,still);
+      for (const over of ["scrollend","wheel","pointerdown","touchstart","keydown"]) view.addEventListener(over,() => { this.heading = undefined; },{passive:true});
+    } else if (target && (view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight)) {
       const x = parseFloat(target.style.left) * scale, y = parseFloat(target.style.top) * scale;
-      const still = matchMedia("(prefers-reduced-motion: reduce)").matches || !!(host.getRootNode() as ShadowRoot).host?.hasAttribute("data-no-animation");
       view.scrollTo({left:x - view.clientWidth / 2, top:y - view.clientHeight / 2, behavior:still ? "auto" : "smooth"});
     }
+    this.seen = {width:view.clientWidth, height:view.clientHeight, scale};
     this.drawnWidth = width;
-    // Refit when the card changes width; redraw when the orientation must change.
+    /** The stage as it is now, when it is not the one the drawing took the shape of. */
+    const otherStage = () => {
+      const now = {width:view.offsetWidth - 2, height:embedded ? stageHeight() : 0};
+      return view.offsetWidth && (Math.abs(now.width - this.stage.width) > 6 || Math.abs(now.height - this.stage.height) > 6) ? now : undefined;
+    };
+    const stage = this.reshaping ? undefined : otherStage();
+    if (stage) {
+      this.stage = stage;
+      this.centred = centred;
+      this.reshaping = true;
+      try { this.draw(host,nodes,width,scope,config,badge,locale,inspect,move,redraw,attachWaiting,full,places,covered); }
+      finally { this.reshaping = false; }
+      return;
+    }
+    // Drawn again when its stage takes another shape, or when the orientation must change.
     this.sizing = new ResizeObserver(() => {
-      const now = host.clientWidth;
+      const now = frame.clientWidth;
       if (!now) return;
-      if ((now < constellationNarrowWidth) !== (this.drawnWidth < constellationNarrowWidth)) { redraw(); return; }
+      if ((now < constellationNarrowWidth) !== (this.drawnWidth < constellationNarrowWidth) || otherStage()) {
+        redraw();
+        return;
+      }
+      const fitted = this.zoom === null ? apply() : this.zoom;
+      this.seen = {width:view.clientWidth, height:view.clientHeight, scale:fitted};
       if (this.zoom !== null) return;
-      const fitted = apply();
       if (this.opening) open(fitted);
     });
-    this.sizing.observe(host);
+    this.sizing.observe(frame);
     // A framed stage takes its height from the card, not from the drawing: follow it too.
     if (embedded) this.sizing.observe(view);
-    if (focusKey) (host.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(focusKey)}"]`)
-      ?? toolbar.querySelector("button"))?.focus({preventScroll:true});
+    if (focusKey) {
+      const key = `[data-map-key="${CSS.escape(focusKey)}"]`;
+      (host.querySelector<HTMLElement>(key) ?? toolbar.querySelector<HTMLElement>(key)
+        ?? places?.notice.querySelector<HTMLElement>(key) ?? toolbar.querySelector("button"))?.focus({preventScroll:true});
+    }
   }
 }

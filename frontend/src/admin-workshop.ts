@@ -707,7 +707,7 @@ class AdminWorkshop {
     this.fileInput.value = "";
     if (!file) return;
     const w = this.host.messages().workshop;
-    if (file.size > 524288) { this.host.showToast(w.file_too_large); return; }
+    if (file.size > maximumDocumentBytes) { this.host.showToast(w.file_too_large); return; }
     console.debug("[ha_network_center] Read a YAML file for import: bytes=%d", file.size);
     this.host.importFile(await file.text());
   }

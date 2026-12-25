@@ -81,7 +81,6 @@ class WifiRefresh:
     radio_seen: dict[UUID, tuple[str, float]]
     _radio_seen_saved_at: float
     link_unknown_since: dict[UUID, float]
-    maintenance_store: Any
     paused_since: float | None
     source_states: SourceStates
     thresholds: dict[str, float]
@@ -89,7 +88,7 @@ class WifiRefresh:
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
-        def maintenance_payload(self) -> dict[str, Any]: ...
+        def save_kept(self, delay: float) -> None: ...
 
     def _deduce_from_networks(self, readings: RefreshReadings) -> None:
         """Complete the clients from the radios their access points declare, and the reverse.
@@ -268,7 +267,7 @@ class WifiRefresh:
                 set_aside += 1
         if changed or (self.radio_seen and now - self._radio_seen_saved_at >= 3600):
             self._radio_seen_saved_at = now
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)
         if set_aside:
             _LOGGER.debug("Cable reports read as seen through a bridge: clients=%d", set_aside)
 
@@ -304,7 +303,7 @@ class WifiRefresh:
                 changed = True
         if changed:
             _LOGGER.debug("Last observed access points updated: clients=%d", len(self.last_radio))
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)
         for node_id, (ap, at) in self.last_radio.items():
             node = self.topology.nodes.get(node_id)
             access_point = UUID(ap)
@@ -374,7 +373,7 @@ class WifiRefresh:
             self._links_saved_at = now
             _LOGGER.debug("Detected links updated: detected=%d, unknown=%d",
                           len(readings.detected_links), len(self.link_unknown_since))
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)
 
     def _track_attachments(self, readings: RefreshReadings, now: float) -> None:
         """Tell the Journal when a client's band, medium or router-named access point changes and holds.
@@ -434,7 +433,7 @@ class WifiRefresh:
             self.attachments.forget(self.topology.nodes)
         if self.attachments.dirty:
             self.attachments.dirty = False
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)
 
     def _radio_nodes(self) -> list[Node]:
         """The equipment that declare radios, in the order of the topology."""
@@ -480,4 +479,4 @@ class WifiRefresh:
                           before=change.before, after=change.after, field=change.field, count=len(members), facts=facts)
         if tracker.dirty:
             tracker.dirty = False
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)

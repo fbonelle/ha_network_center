@@ -191,7 +191,7 @@ class SettingPreview:
             node, self.source_states, entities, self.observer_id, observer_root == topology.roots[node.node_id], now,
             self.supervision[CONNECTIVITY_DEFAULT_AGE])
         tracker, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
-        if not node.state_entity and (silent := tracker_silence(trackers)):
+        if not node.state_entity and (silent := tracker_silence(trackers, self.source_states.started_at)):
             # Known through its trackers alone, the equipment is without news because they are.
             diagnostic = silent
         read = [item for item in observations if item.node_id != node.node_id]

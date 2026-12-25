@@ -24,6 +24,9 @@ try {
     const script = (await readFile(join(staging, emitted), "utf8")).replace(/^"use strict";\r?\n/, "");
     const language = /^messages-([a-z]{2}(?:-[A-Z]{2})?)\.js$/.exec(emitted)?.[1];
     if (language && language !== "en") languages.set(language, script);
+    // The minifier leaves the text of a style sheet as it is written: its comments and its
+    // indentation stay in the sources too.
+    else if (emitted.endsWith("-styles.js")) scripts.push(script.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s+/g, "\n"));
     else scripts.push(script);
   }
   // Standalone Lovelace cards do not load the integration's native options form.

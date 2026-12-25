@@ -13,13 +13,13 @@ import json
 import logging
 import ssl
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import aiomqtt
 
-from . import __version__, logs
+from . import __version__, health, logs
 from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
 from .capture import Capture, CaptureError, Event, threadsafe
 from .channels import WIDTHS, band_of, frequency_of, wide_centre
@@ -73,6 +73,9 @@ _SUMMARY_FIRST, _SUMMARY_EVERY = 60.0, 900.0
 # A radio that announced a change of channel is also listened for where it said it goes, for
 # this long after its last announcement: a switch that was called off is then forgotten.
 _SWITCH_WATCH = 120.0
+# The longest time a sweep stays on each frequency: two beacons of a radio, whatever the time
+# given to the channels of the declared radios.
+_SWEEP_DWELL = 0.25
 # The slots, as the last part of their topic: nothing else names one, whatever reads as a digit.
 _SLOT_NUMBERS = {str(n): n for n in range(1, SLOTS + 1)}
 
@@ -154,10 +157,11 @@ class Service:
         # One change is published at a time: the messages of a removal and those of an announcement
         # of the same client or radio never interleave, whichever loop asked for them.
         self._publishing = asyncio.Lock()
-        # What the log counts between two summary lines: the messages the broker received and
-        # the frames kept by the kernel filter; and when the next summary is due.
+        # What the log counts: the messages the broker received between two summary lines, and
+        # what was heard on each frequency (each frame says the one the card was on, whenever it
+        # is read); and when the next summary is due.
         self._published = 0
-        self._frames_seen = 0
+        self._heard_on: Counter[int] = Counter()
         self._summary_due = self._time.now() + _SUMMARY_FIRST
         # The numbers that name clients in the log: they mean nothing outside this run.
         self._client_numbers: dict[str, int] = {}
@@ -749,7 +753,7 @@ class Service:
         while True:
             event = await self._queue.get()
             now = self._time.now()
-            self._frames_seen += 1
+            self._heard_on[event.frequency] += 1
             if isinstance(event, ClientFrame):
                 changes = self._tracker.client_frame(event, now)
             else:
@@ -852,8 +856,8 @@ class Service:
             elif not sweep and sweep_told is not None:
                 sweep_told = None
             completed = True
-            # What this pass heard on each frequency and what its hops cost, for the DEBUG line.
-            heard_on: list[str] = []
+            # What is heard on each frequency during this pass and what its hops cost, for the DEBUG line.
+            heard_before = self._heard_on.copy()
             hops, hop_time = 0, 0.0
             widths: dict[int, int] = {}
             for frequency in cycle:
@@ -868,9 +872,7 @@ class Service:
                     continue
                 if self._tuned != tuned_before:
                     hops, hop_time = hops + 1, hop_time + self._time.now() - started
-                frames_before = self._frames_seen
                 await self._listen(sweep, following == "searching", now)
-                heard_on.append(f"{frequency}/{widths[frequency]}:{self._frames_seen - frames_before}")
                 if following == "searching" and self._followed_heard_since(now):
                     # Found: the search ends here, and the next pass stays on its frequency.
                     completed = False
@@ -888,7 +890,8 @@ class Service:
                 await self._publish_info()
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 _LOGGER.debug("Pass: sweep=%s reason=%s following=%s hops=%d hop_ms=%.1f frames=%s", sweep, reason, following, hops,
-                              1000 * hop_time / hops if hops else 0.0, ",".join(heard_on) or "-")
+                              1000 * hop_time / hops if hops else 0.0,
+                              ",".join(f"{f}/{w}:{self._heard_on[f] - heard_before[f]}" for f, w in widths.items()) or "-")
             if sweep and completed:
                 result_told = self._sweep_done(plan, now, result_told)
 
@@ -901,13 +904,16 @@ class Service:
     async def _listen(self, sweep: bool, searching: bool, since: float) -> None:
         """Stay on the frequency the card is tuned on for the time of a dwell.
 
+        Among the frequencies of the declared radios that time is long: each change of channel
+        costs some work and a moment without hearing anything. A sweep only looks for beacons,
+        which come ten times a second, and takes the card away from its radios: it is short.
         Outside a sweep, a wake-up means the plan changed: the listening ends there. In a sweep
         every frequency keeps its whole time, or the radios found first (each one wakes the plan)
         would take it from the frequencies that follow; only the followed radio heard again
         since ``since`` ends a search early. The time is counted on the clock the wait itself uses.
         """
         ticking = asyncio.get_running_loop().time
-        listen_until = ticking() + self._config.dwell
+        listen_until = ticking() + (min(self._config.dwell, _SWEEP_DWELL) if sweep else self._config.dwell)
         while (remaining := listen_until - ticking()) > 0:
             self._hop_wake.clear()
             with contextlib.suppress(TimeoutError):
@@ -1079,10 +1085,8 @@ class Service:
         return True
 
     def _write_health(self, healthy: bool) -> None:
-        path: Path = self._config.health_file
         with contextlib.suppress(OSError):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"healthy": healthy, "at": round(self._time.wall())}), encoding="ascii")
+            health.write(self._config.health_file, healthy, round(self._time.wall()))
 
     def _require_contract(self) -> Contract:
         if self._contract is None:

@@ -1,6 +1,6 @@
 const topologyMessagesSv = {
   "uses": {"title": "Dess entiteter används på andra ställen", "title_many": "Deras entiteter används på andra ställen", "automations": "Automationer: {names}", "scripts": "Skript: {names}", "scenes": "Scener: {names}", "groups": "Grupper: {names}", "dashboard": "Kontrollpanel: {name}, {cards}", "default_dashboard": "standardpanelen", "cards_one": "{count} kort", "cards_other": "{count} kort", "untouched": "Network Center rör dem inte: de kommer inte längre att hitta de här entiteterna.", "yaml_one": "{count} kontrollpanel skriven i YAML lästes inte.", "yaml_other": "{count} kontrollpaneler skrivna i YAML lästes inte.", "unread": "En del av Home Assistant kunde inte läsas: det kan finnas annan användning."},
-  "known": {"line": "Troligen {name}, redan känd", "title": "Det här är troligen en enhet du känner till", "text": "Den har samma namn som {name} och en adress den hittat på själv.", "last_seen": "Den tidigare adressen sågs senast: {when}.", "why": "Nyare telefoner byter MAC-adress av sig själva.", "question": "Är det {name}?", "same": "Ja, det är samma enhet", "same_hint": "Dess kort får den nya MAC-adressen och den tidigare försvinner. Den behåller namn, inställningar och historik.", "other": "Nej, det är en annan enhet", "other_hint": "Den stannar bland de nya enheterna, och frågan ställs inte längre för de här två.", "later": "Senare", "nothing_chosen": "Inget är valt i förväg.", "done": "{name} har fått sin nya MAC-adress.", "former": "Tidigare MAC-adress", "former_note": "inte sedd på {period}", "former_drop": "Ta bort den här adressen", "former_done": "Den tidigare adressen har tagits bort.", "former_failed": "Adressen kunde inte tas bort.", "journal_taken": "Ny MAC-adress, den tidigare borttagen", "journal_dropped": "Tidigare MAC-adress borttagen"},
+  "known": {"title": "Det här är troligen en enhet du känner till", "text": "Den har samma namn som {name} och en adress den hittat på själv.", "last_seen": "Den tidigare adressen sågs senast: {when}.", "why": "Nyare telefoner byter MAC-adress av sig själva.", "question": "Är det {name}?", "same": "Ja, det är samma enhet", "same_hint": "Dess kort får den nya MAC-adressen och den tidigare försvinner. Den behåller namn, inställningar och historik.", "other": "Nej, det är en annan enhet", "other_hint": "Den stannar bland de nya enheterna, och frågan ställs inte längre för de här två.", "later": "Senare", "nothing_chosen": "Inget är valt i förväg.", "done": "{name} har fått sin nya MAC-adress.", "former": "Tidigare MAC-adress", "former_note": "inte sedd på {period}", "former_drop": "Ta bort den här adressen", "former_done": "Den tidigare adressen har tagits bort.", "former_failed": "Adressen kunde inte tas bort.", "journal_taken": "Ny MAC-adress, den tidigare borttagen", "journal_dropped": "Tidigare MAC-adress borttagen"},
   "selection": {"actions": "Åtgärder…", "move": "byt överordnad enhet", "tracking": "övervaka, observera eller ignorera", "address": "dynamisk, reserverad eller fast", "maintenance": "pausa larmen en stund", "remove": "ta bort från Network Center"},
   "alerts": {"who_title": "Vem och när", "recipients": "Mottagare", "recipients_hint": "Utan mottagare visas larm bara i Home Assistant.", "no_entity": "Home Assistant har ännu ingen aviseringsentitet: installera appen på en telefon eller lägg till en aviseringstjänst.", "quiet": "Tysta timmar", "quiet_hint": "Inget skickas under den tiden. I slutet säger ett enda meddelande vad som fortfarande är nere.", "quiet_from": "från", "quiet_to": "till", "quiet_none": "inga", "quiet_same": "De tysta timmarna kan inte börja och sluta vid samma tid.", "outcome_unavailable": "mottagaren är inte tillgänglig", "test_missed": "Testet nådde inte {names}: det visas i Home Assistant.", "what_title": "Det som larmar utan inställning", "outage": "En viktig enhet svarar inte längre", "outage_hint_one": "{count} enhet: stomnätet och de som är märkta som kritiska. Dess återkomst meddelas också.", "outage_hint_other": "{count} enheter: stomnätet och de som är märkta som kritiska. Deras återkomst meddelas också.", "outage_none": "Stomnätet och enheter märkta som kritiska: inga just nu.", "after": "efter", "internet": "Internetåtkomsten ligger nere", "internet_hint": "Vid avbrottet om telefonen kan nås, och alltid när den är tillbaka, med varaktigheten.", "address": "IP-adressen för en enhet i stomnätet ändras", "address_hint": "Journalen antecknar det i alla fall.", "address_own": "Det här larmet går till {name}.", "address_common": "Använd de gemensamma mottagarna", "rules_title": "För de andra enheterna", "rules_hint": "En regel går före inställningarna ovan för de enheter den omfattar.", "common": "gemensamma mottagare", "summary_none": "Ingen mottagare", "todo_local_title": "Dina larm lämnar inte Home Assistant", "todo_local": "Ingen telefon är vald. Om en viktig enhet går ner ser du det bara genom att öppna Home Assistant.", "todo_local_choose": "Välj en mottagare…", "todo_local_accept": "Det duger för mig", "todo_unreached_title_one": "{name} har inte fått {count} larm", "todo_unreached_title_other": "{name} har inte fått {count} larm", "todo_unreached": "Utskick kommer inte fram sedan: {when}. Larmen finns i Home Assistant.", "todo_unreached_show": "Visa larmen…", "todo_settings": "Larminställningar…", "record_label": "Larm", "record_after": "Efter {duration}, till {names}", "record_none": "Inget", "record_edit": "Ändra…", "record_add": "Lägg till…", "reason_important": "viktig enhet", "reason_rule": "omfattas av en regel", "reason_own": "enhetens egen tidsgräns", "none_hint": "inte viktig, och ingen frånvaroregel omfattar den", "none_own": "viktig, men avstängt i dess egna inställningar", "none_rule": "viktig, men dess regel begär inget frånvarolarm", "none_off": "viktig, men det här larmet är avstängt för alla", "none_observed": "en observerad enhet larmar aldrig", "disk_title": "Home Assistant kan inte längre spara något", "disk_text": "Disken är full eller skrivskyddad, upptäckt: {when}. Larm skickas fortfarande. Inställningar och historik sparas inte längre: frigör utrymme.", "update_title": "Network Center har uppdaterats", "update_text": "Den här sidan använder fortfarande den tidigare versionen ({old} → {new}).", "update_action": "Läs in igen", "none_sleeps": "återkommande anslutning: dess tystnad är normal", "internet_none": "Ingen sensor för internetåtkomsten är vald ännu (Konfiguration › {section}): inget kan meddela ett avbrott."},
   "links": {
@@ -167,7 +167,7 @@ const topologyMessagesSv = {
       "availability": "Den gröna tillgängligheten måste ligga över den orange."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Senast sedd", 
     "group": "Inget besked",
     "header_one": "{count} utan besked",
     "header_other": "{count} utan besked",
@@ -564,9 +564,9 @@ const topologyMessagesSv = {
     "announced": "Meddelade namn",
     "announced_asked": "{source} · frågat {when}",
     "announced_changed": "{source} · ändrat {when}: var ”{previous}”; en annan enhet kan ha adressen",
-    "todo_lost_title": "Källa borttagen i Home Assistant",
-    "todo_lost_one": "{count} kort läste en entitet som Home Assistant tagit bort, och ingen entitet ersätter den säkert. Öppna det för att välja en annan källa. Om integrationen skapar entiteten på nytt tar kortet tillbaka den av sig självt.",
-    "todo_lost_other": "{count} kort läste en entitet som Home Assistant tagit bort, och ingen entitet ersätter den säkert. Öppna vart och ett för att välja en annan källa. Om integrationen skapar entiteten på nytt tar kortet tillbaka den av sig självt.",
+    "todo_lost_title": "Källan finns inte i Home Assistant",
+    "todo_lost_one": "{count} kort läste en entitet som Home Assistant inte längre har, och ingen entitet ersätter den säkert. Öppna det för att välja en annan källa. Om integrationen skapar entiteten på nytt tar kortet tillbaka den av sig självt.",
+    "todo_lost_other": "{count} kort läste en entitet som Home Assistant inte längre har, och ingen entitet ersätter den säkert. Öppna vart och ett för att välja en annan källa. Om integrationen skapar entiteten på nytt tar kortet tillbaka den av sig självt.",
     "todo_dead_title": "Home Assistant-enheten hittades inte",
     "todo_dead_one": "{count} kort är länkat till en enhet som inte längre finns i Home Assistant, och ingen enskild enhet ersätter den. Öppna det för att välja dess enhet på nytt.",
     "todo_dead_other": "{count} kort är länkade till en enhet som inte längre finns i Home Assistant, och ingen enskild enhet ersätter den. Öppna vart och ett för att välja dess enhet på nytt.",
@@ -887,7 +887,7 @@ const topologyMessagesSv = {
       "alert_rule_removed_network": "Nätverkets larmregel borttagen: inte längre en router",
       "entities_withdrawn": "Entiteter indragna: inget att mäta",
       "source_relinked": "Källan skapad på nytt i Home Assistant: läses igen",
-      "source_lost": "Källan borttagen i Home Assistant: läses inte längre",
+      "source_lost": "Källan finns inte i Home Assistant: läses inte längre",
       "device_relinked": "Åter länkad till sin Home Assistant-enhet",
       "devices_discovered_one": "{count} enhet upptäckt",
       "devices_discovered_other": "{count} enheter upptäckta",
@@ -1159,7 +1159,7 @@ const topologyMessagesSv = {
     "extended": "Underhållet förlängdes till {time}.",
     "file": "Välj en fil…",
     "file_hint": "Eller klistra in dokumentet nedan; förhandsvisningen följer.",
-    "file_too_large": "Filen är större än 512 KiB.",
+    "file_too_large": "Filen är större än 2 MiB.",
     "settings_title": "Säkerhetskopia av inställningarna",
     "settings_text": "Topologi, internetkällor, tröskelvärden, mottagare och undantag i en fil, att förvara privat.",
     "settings_download": "Ladda ned säkerhetskopian",
@@ -1357,7 +1357,7 @@ const topologyMessagesSv = {
   },
   "import_reasons": {
     "yaml": "Dokumentet är inte giltig YAML, eller använder ankare, referenser eller dubbla nycklar.",
-    "too_large": "Dokumentet är större än 512 KiB.",
+    "too_large": "Dokumentet är större än 2 MiB.",
     "too_many_nodes": "Topologin har fler än 1 000 enheter.",
     "duplicate": "Två enheter har samma identifierare.",
     "unknown_field": "Dokumentet innehåller ett fält som integrationen inte känner till.",
@@ -1429,6 +1429,7 @@ const topologyMessagesSv = {
   "unknown_view": "Adressen anger ingen vy i panelen: standardvyn är öppen.",
   "setting_save_failed": "Inställningen kunde inte sparas.",
   "listeners": {
+    "version": "Version {version}", "version_older": "Version {version} · uppdatering rekommenderas: {integration}", "version_newer": "Version {version}, nyare än Nätverkscenter ({integration})", "update_title_one": "{count} Wi-Fi-lyssnare att uppdatera", "update_title_other": "{count} Wi-Fi-lyssnare att uppdatera", "update_text_one": "{names} har version {version}, Nätverkscenter {integration}.", "update_text_other": "{names} har version {version}, Nätverkscenter {integration}.", "update_image": "Avbild att installera:", "update_copy": "Kopiera avbilden", "update_copied": "Avbilden har kopierats.", "update_copy_failed": "Markera avbilden för att kopiera den.", "update_how": "Så gör du", "update_ignore": "Säg inte till igen", "update_ignored": "Åsidosatt tills versionen ändras.", "integration_title": "Nätverkscenter att uppdatera", "integration_action": "Visa uppdateringarna",
     "followed_good": "Följd radio: hörs bra.",
     "followed_fair": "Följd radio: hörs någorlunda.",
     "followed_weak": "Följd radio: hörs svagt.",
@@ -1505,6 +1506,7 @@ const topologyMessagesSv = {
     "absent": "Inga aktuella nätverksuppgifter"
   },
   "diagnosis": {
+    "technical": "Tekniska detaljer",
     "absent_since": "Frånvaro först observerad",
     "alert_due": "Larm väntas",
     "alert_sent": "Larm utlöst",
@@ -1520,9 +1522,6 @@ const topologyMessagesSv = {
     "probe": "Adressavläsning",
     "private_addresses": "{count} privata adresser",
     "private_address": "Privat adress",
-    "proposal_line": "Förslag: {names}",
-    "interface_line": "Kanske ett annat gränssnitt på {name}",
-    "manufacturer_line": "Tillverkare: {name}",
     "manufacturer_origin": {
       "snmp": "SNMP",
       "oui": "MAC-prefix"
@@ -1531,7 +1530,6 @@ const topologyMessagesSv = {
     "excluded_line": "Undantagen från upptäckt före 2026.12.0.4, bevarad som den var",
     "ignored_note": "En ignorerad enhet varken följs eller rapporteras som ny.",
     "excluded_note": "Enheterna som tidigare undantogs från upptäckt finns i den här listan.",
-    "sources_line": "Källor: {names}",
     "same_mac": "Samma MAC-adress",
     "off": "Av",
     "retired": "Enheten borttagen",
@@ -1567,8 +1565,21 @@ const topologyMessagesSv = {
     "import_data": "Återställ eller importera",
     "today": "I dag",
   },
+  "inventory_list": {
+    "device": "Enhet",
+    "maker": "Tillverkare",
+    "seen": "Sedd av",
+    "decide": "Att avgöra",
+    "private": "privat",
+    "seen_by": "sedd av {names}",
+    "same": "Samma enhet som ”{name}”?",
+    "interface": "Troligen ett gränssnitt på ”{name}”",
+    "known": "Kanske ”{name}” med en ny adress",
+    "configure": "Ställ in…"
+  },
   "source_settings": {
     "internet": "Internetåtkomst (WAN)",
+    "missing": "Home Assistant har inte en av de valda sensorerna. Välj en annan, eller lägg till integrationen som tillhandahåller den.",
     "sensors": "Avlästa sensorer: {list}",
     "sensors_none": "Ingen sensor vald",
     "connectivity": "anslutning",
@@ -1592,7 +1603,7 @@ const topologyMessagesSv = {
     "new_short": "Nya",
     "configured": "Konfigurerade",
     "ignored": "Ignorerade",
-    "inconsistencies": "Motsägelser",
+    "inconsistencies": "Motsägelser", "comparison": "Jämförelse",
     "source_selection": "Integrationer och protokoll",
     "native": "Inbyggda nätverksfunktioner",
     "integrations": "Home Assistant-integrationer",
@@ -1865,6 +1876,7 @@ const topologyMessagesSv = {
     "overview": "Nätverkssammanfattning med sina vyer i flikar",
     "home": "Bara nätverkssammanfattningen, utan vyerna i flikar",
     "explorer": "Följ en gren, kolumn för kolumn",
+    "network_graph": "Alla enheter och deras länkar, att flytta och zooma med fingrarna",
     "network_map": "Hela nätverket på en blick, nav för nav",
     "topology": "Enheterna i sitt fysiska träd",
     "diagram": "Schema över länkar och status",
@@ -1886,6 +1898,7 @@ const topologyMessagesSv = {
   "card_controls": {
     "view_settings": "Vyinställningar och filter",
     "fullscreen": "Helskärm",
+    "fullscreen_exit": "Lämna helskärm",
     "remember_navigation": "Kom ihåg navigeringen",
     "title": "Titel",
     "density": "Täthet",
@@ -2096,6 +2109,7 @@ const topologyMessagesSv = {
     "list": "Lista",
     "explorer": "Utforskare",
     "schematic": "Schema",
+    "graph": "Karta",
     "map": "Konstellation"
   },
   "nav_parent": "Överordnad",
@@ -2122,6 +2136,8 @@ const topologyMessagesSv = {
   "constellation": {
     "legend_wire_rhythm": "Animerad länk: ju snabbare länk, desto livligare animation",
     "attach_waiting": "Anslut dem",
+    "to_attach_one": "{count} klient att ansluta",
+    "to_attach_other": "{count} klienter att ansluta",
     "zoom": "Zoom",
     "zoom_in": "Zooma in",
     "zoom_out": "Zooma ut",
@@ -2150,6 +2166,7 @@ const topologyMessagesSv = {
       "sleeping": "I viloläge",
       "maintenance": "Underhåll",
       "powered_off": "Avstängd",
+      "away": "Borta eller av",
       "unknown": "Okänd"
     }
   },
@@ -2163,6 +2180,8 @@ const topologyMessagesSv = {
   },
   "explorer_unassigned": "Ingen identifierad åtkomstpunkt",
   "network_map": "Nätverkskonstellation",
+  "network_graph": "Nätverkskarta",
+  "graph": {"show": "Visa eller dölj på kartan", "physics": "Automatisk placering", "names": "Namn"},
   "to_enable": "Att slå på",
   "source_status": "Status",
   "no_sources_found": "Inga matchande källor",
@@ -2321,6 +2340,7 @@ const topologyMessagesSv = {
   "view_in_explorer": "Visa i utforskaren",
   "view_on_diagram": "Visa i schemat",
   "view_in_constellation": "Visa i konstellationen",
+  "view_on_map": "Visa på kartan",
   "display_settings": "Visning",
   "status_animations": "Animera statusindikatorerna",
   "supervision_settings": "Övervakning",
@@ -2456,13 +2476,14 @@ const topologyMessagesSv = {
     "observed": "Giltig avläsning",
     "missing": "Entitetens status saknas",
     "disabled": "Entitet inaktiverad",
+    "unlisted": "Finns inte längre i routerns lista",
     "restored": "Väntar på en direktavläsning",
     "unavailable": "Entitet otillgänglig",
     "stale": "Avläsning utgången",
     "timestamp_ahead": "Avläsningens tid ligger i framtiden",
     "incompatible_source": "Inkompatibel källa",
     "incompatible_unit": "Inkompatibel enhet",
-    "failed_measurement": "Mätningen misslyckades (över 10 s)",
+    "failed_measurement": "Mätningen misslyckades",
     "invalid_value": "Ogiltig avläsning",
     "monitor_pending": "Övervakaren väntar på ett resultat",
     "monitor_maintenance": "Övervakaren under underhåll",
@@ -2485,6 +2506,7 @@ const topologyMessagesSv = {
     "powered_off": "Avstängd",
     "sleeping": "I viloläge",
     "maintenance": "Underhåll",
+    "away": "Borta eller av",
     "unknown": "Inget besked"
   },
   "topology": "Topologi",

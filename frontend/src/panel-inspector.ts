@@ -49,12 +49,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
   const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
   this.renderViewLinks(node);
-  // In the panel, the explorer and the constellation keep the details column even when nothing
-  // is selected, so opening details never resizes them; the schematic gives that width
-  // to the drawing until a device is chosen. The overview and the infrastructure keep the
-  // place of the record beside their blocks, in the panel and in a card, on a wide view.
+  // In the panel, the explorer keeps the details column even when nothing is selected, so opening
+  // details never resizes it; a drawing keeps the whole width, the record opening over it. The
+  // overview and the infrastructure keep the place of the record beside their blocks, in the
+  // panel and in a card, on a wide view.
   const reserved = !node && (this.view === "overview" || this.view === "infrastructure"
-    || (this.hasAttribute("data-embedded") && ["explorer","network_map"].includes(this.view)));
+    || (this.hasAttribute("data-embedded") && this.view === "explorer" && !this.fullScreen.shown));
   this.detailRegion.hidden = !node && !reserved;
   this.detailRegion.toggleAttribute("data-empty", reserved);
   this.positionInspector();
@@ -138,6 +138,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const tracking = this.recordTrackingSummary(node, trackingFacts);
   if (tracking) this.detailContent.append(tracking);
   this.diagnosticRows.replaceChildren(...Array.from(facts.technical.children));
+  this.diagnosticLabel.textContent = this.messages.diagnosis.technical;
   this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
   if (services.childElementCount) this.detailContent.append(services);
   this.equipmentDiagnostic.element.append(this.diagnosticFold);
@@ -232,6 +233,8 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
   const reasons: Record<string, string> = this.messages.reasons;
   if (node.own_status !== node.effective_status) facts.add(this.messages.own_status, node.own_status ? statuses[node.own_status] ?? node.own_status : null);
   facts.add(this.messages.reason, node.reason ? reasons[node.reason] ?? node.reason : null);
+  // Known through its trackers alone and not there now: when one of them last saw it.
+  if (node.silent?.seen_at) facts.add(this.messages.silent.seen_last, formatTopologyMoment(this.locale.language, node.silent.seen_at * 1000));
   facts.add(this.messages.confidence, node.confidence
     ? ({ confirmed: this.messages.confirmed, inferred: this.messages.inferred,
          unknown: this.messages.unknown }[node.confidence] ?? node.confidence) : null);
@@ -788,6 +791,7 @@ function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | 
     ["explorer", this.messages.view_in_explorer],
     ["diagram", this.messages.view_on_diagram],
     ["network_map", this.messages.view_in_constellation],
+    ["network_graph", this.messages.view_on_map],
   ];
   // Offered between the views of the Network tab only: from another tab or from a record
   // shown as a window, such a link would leave the tab in view.

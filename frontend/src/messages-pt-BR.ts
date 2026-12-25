@@ -1,6 +1,6 @@
 const topologyMessagesPtBr = {
   "uses": {"title": "Suas entidades são usadas em outros lugares", "title_many": "Suas entidades são usadas em outros lugares", "automations": "Automações: {names}", "scripts": "Scripts: {names}", "scenes": "Cenas: {names}", "groups": "Grupos: {names}", "dashboard": "Painel: {name}, {cards}", "default_dashboard": "o padrão", "cards_one": "{count} cartão", "cards_other": "{count} cartões", "untouched": "O Network Center não mexe neles: não encontrarão mais essas entidades.", "yaml_one": "{count} painel escrito em YAML não foi lido.", "yaml_other": "{count} painéis escritos em YAML não foram lidos.", "unread": "Uma parte do Home Assistant não pôde ser lida: podem existir outros usos."},
-  "known": {"line": "Provavelmente {name}, já conhecido", "title": "Provavelmente é um dispositivo que você conhece", "text": "Ele tem o mesmo nome que {name} e um endereço que inventou.", "last_seen": "O endereço anterior foi visto pela última vez: {when}.", "why": "Os telefones recentes mudam de endereço MAC sozinhos.", "question": "É {name}?", "same": "Sim, é o mesmo", "same_hint": "A ficha recebe o novo endereço MAC e o anterior sai. Ele mantém o nome, os ajustes e o histórico.", "other": "Não, é outro dispositivo", "other_hint": "Ele fica entre os novos, e a pergunta não é mais feita para esses dois.", "later": "Mais tarde", "nothing_chosen": "Nada é escolhido de antemão.", "done": "{name} recebeu o novo endereço MAC.", "former": "Endereço MAC anterior", "former_note": "não visto há {period}", "former_drop": "Retirar este endereço", "former_done": "O endereço anterior foi retirado.", "former_failed": "Não foi possível retirar o endereço.", "journal_taken": "Novo endereço MAC, o anterior foi retirado", "journal_dropped": "Endereço MAC anterior retirado"},
+  "known": {"title": "Provavelmente é um dispositivo que você conhece", "text": "Ele tem o mesmo nome que {name} e um endereço que inventou.", "last_seen": "O endereço anterior foi visto pela última vez: {when}.", "why": "Os telefones recentes mudam de endereço MAC sozinhos.", "question": "É {name}?", "same": "Sim, é o mesmo", "same_hint": "A ficha recebe o novo endereço MAC e o anterior sai. Ele mantém o nome, os ajustes e o histórico.", "other": "Não, é outro dispositivo", "other_hint": "Ele fica entre os novos, e a pergunta não é mais feita para esses dois.", "later": "Mais tarde", "nothing_chosen": "Nada é escolhido de antemão.", "done": "{name} recebeu o novo endereço MAC.", "former": "Endereço MAC anterior", "former_note": "não visto há {period}", "former_drop": "Retirar este endereço", "former_done": "O endereço anterior foi retirado.", "former_failed": "Não foi possível retirar o endereço.", "journal_taken": "Novo endereço MAC, o anterior foi retirado", "journal_dropped": "Endereço MAC anterior retirado"},
   "selection": {"actions": "Ações…", "move": "mudar de dispositivo superior", "tracking": "supervisionar, observar ou ignorar", "address": "dinâmico, reservado ou fixo", "maintenance": "suspender os alertas por um tempo", "remove": "retirar do Network Center"},
   "alerts": {"who_title": "Para quem e quando", "recipients": "Destinatários", "recipients_hint": "Sem destinatário, os alertas aparecem somente no Home Assistant.", "no_entity": "O Home Assistant ainda não tem nenhuma entidade de notificação: instale o aplicativo em um telefone ou adicione um serviço de notificação.", "quiet": "Horas de silêncio", "quiet_hint": "Nada é enviado nesse período. No final, uma única mensagem diz o que ainda está fora do ar.", "quiet_from": "das", "quiet_to": "às", "quiet_none": "nenhuma", "quiet_same": "As horas de silêncio não podem começar e terminar no mesmo horário.", "outcome_unavailable": "destinatário indisponível", "test_missed": "O teste não chegou a {names}: ele aparece no Home Assistant.", "what_title": "O que avisa sem configurar nada", "outage": "Um dispositivo importante não responde mais", "outage_hint_one": "{count} dispositivo: a infraestrutura e os marcados como críticos. O retorno dele também é avisado.", "outage_hint_other": "{count} dispositivos: a infraestrutura e os marcados como críticos. O retorno deles também é avisado.", "outage_none": "A infraestrutura e os dispositivos marcados como críticos: nenhum por enquanto.", "after": "após", "internet": "O acesso à Internet caiu", "internet_hint": "Na queda, se o telefone estiver acessível, e sempre no retorno, com a duração.", "address": "O endereço IP de um dispositivo da infraestrutura muda", "address_hint": "O Diário registra isso em todos os casos.", "address_own": "Este alerta vai para {name}.", "address_common": "Usar os destinatários comuns", "rules_title": "Para os outros dispositivos", "rules_hint": "Uma regra prevalece sobre os ajustes acima, para os dispositivos que ela cobre.", "common": "destinatários comuns", "summary_none": "Nenhum destinatário", "todo_local_title": "Seus alertas não saem do Home Assistant", "todo_local": "Nenhum telefone foi escolhido. Se um dispositivo importante cair, você só verá ao abrir o Home Assistant.", "todo_local_choose": "Escolher um destinatário…", "todo_local_accept": "Está bom assim", "todo_unreached_title_one": "{name} não recebeu {count} alerta", "todo_unreached_title_other": "{name} não recebeu {count} alertas", "todo_unreached": "Os envios não chegam desde: {when}. Os alertas estão no Home Assistant.", "todo_unreached_show": "Ver os alertas…", "todo_settings": "Ajustes dos alertas…", "record_label": "Alerta", "record_after": "Após {duration}, para {names}", "record_none": "Nenhum", "record_edit": "Alterar…", "record_add": "Adicionar…", "reason_important": "dispositivo importante", "reason_rule": "coberto por uma regra", "reason_own": "prazo próprio do dispositivo", "none_hint": "nem importante, nem coberto por uma regra de ausência", "none_own": "importante, mas desativado nos próprios ajustes", "none_rule": "importante, mas a regra não pede alerta de ausência", "none_off": "importante, mas este alerta está desativado para todos", "none_observed": "um dispositivo observado nunca avisa", "disk_title": "O Home Assistant não consegue mais salvar nada", "disk_text": "O disco está cheio ou protegido contra gravação, detectado: {when}. Os alertas continuam saindo. Os ajustes e o histórico não são mais guardados: libere espaço.", "update_title": "O Network Center foi atualizado", "update_text": "Esta página ainda usa a versão anterior ({old} → {new}).", "update_action": "Recarregar", "none_sleeps": "conexão intermitente: o silêncio dele é normal", "internet_none": "Nenhum sensor do acesso à Internet foi escolhido ainda (Configuração › {section}): nada pode avisar de uma queda."},
   "links": {
@@ -167,7 +167,7 @@ const topologyMessagesPtBr = {
       "availability": "A disponibilidade verde deve ficar acima da laranja."
     }
   },
-  "silent": {
+  "silent": {"seen_last": "Visto pela última vez", 
     "group": "Sem notícias",
     "header_one": "{count} sem notícias",
     "header_other": "{count} sem notícias",
@@ -564,9 +564,9 @@ const topologyMessagesPtBr = {
     "announced": "Nomes anunciados",
     "announced_asked": "{source} · consultado {when}",
     "announced_changed": "{source} · mudou {when}: era “{previous}”; outro dispositivo pode estar com o endereço",
-    "todo_lost_title": "Fonte excluída no Home Assistant",
-    "todo_lost_one": "{count} ficha lia uma entidade que o Home Assistant excluiu, e nenhuma entidade a substitui com certeza. Abra-a para escolher outra fonte. Se a integração criar a entidade de novo, a ficha a retoma sozinha.",
-    "todo_lost_other": "{count} fichas liam uma entidade que o Home Assistant excluiu, e nenhuma entidade a substitui com certeza. Abra cada uma para escolher outra fonte. Se a integração criar a entidade de novo, a ficha a retoma sozinha.",
+    "todo_lost_title": "Fonte não encontrada no Home Assistant",
+    "todo_lost_one": "{count} ficha lia uma entidade que o Home Assistant não tem mais, e nenhuma entidade a substitui com certeza. Abra-a para escolher outra fonte. Se a integração criar a entidade de novo, a ficha a retoma sozinha.",
+    "todo_lost_other": "{count} fichas liam uma entidade que o Home Assistant não tem mais, e nenhuma entidade a substitui com certeza. Abra cada uma para escolher outra fonte. Se a integração criar a entidade de novo, a ficha a retoma sozinha.",
     "todo_dead_title": "Dispositivo do Home Assistant não encontrado",
     "todo_dead_one": "{count} ficha está vinculada a um dispositivo que o Home Assistant não tem mais, e nenhum dispositivo único o substitui. Abra-a para escolher o dispositivo novamente.",
     "todo_dead_other": "{count} fichas estão vinculadas a um dispositivo que o Home Assistant não tem mais, e nenhum dispositivo único o substitui. Abra cada uma para escolher o dispositivo novamente.",
@@ -887,7 +887,7 @@ const topologyMessagesPtBr = {
       "alert_rule_removed_network": "Regra de alerta de rede removida: não é mais um roteador",
       "entities_withdrawn": "Entidades retiradas: nada a medir",
       "source_relinked": "Fonte criada de novo no Home Assistant: lida novamente",
-      "source_lost": "Fonte excluída no Home Assistant: não é mais lida",
+      "source_lost": "Fonte não encontrada no Home Assistant: não é mais lida",
       "device_relinked": "Vinculado novamente ao seu dispositivo do Home Assistant",
       "devices_discovered_one": "{count} dispositivo descoberto",
       "devices_discovered_other": "{count} dispositivos descobertos",
@@ -1159,7 +1159,7 @@ const topologyMessagesPtBr = {
     "extended": "Manutenção prolongada até {time}.",
     "file": "Escolher um arquivo…",
     "file_hint": "Ou cole o documento abaixo; a prévia aparece em seguida.",
-    "file_too_large": "Este arquivo tem mais de 512 KiB.",
+    "file_too_large": "Este arquivo tem mais de 2 MiB.",
     "settings_title": "Backup dos ajustes",
     "settings_text": "Topologia, fontes da Internet, limites, destinatários e exclusões em um único arquivo, a guardar em local privado.",
     "settings_download": "Baixar o backup",
@@ -1357,7 +1357,7 @@ const topologyMessagesPtBr = {
   },
   "import_reasons": {
     "yaml": "O documento não é um YAML válido ou usa âncoras, referências ou chaves duplicadas.",
-    "too_large": "O documento tem mais de 512 KiB.",
+    "too_large": "O documento tem mais de 2 MiB.",
     "too_many_nodes": "A topologia tem mais de 1.000 dispositivos.",
     "duplicate": "Dois dispositivos têm o mesmo identificador.",
     "unknown_field": "O documento contém um campo que a integração não conhece.",
@@ -1429,6 +1429,7 @@ const topologyMessagesPtBr = {
   "unknown_view": "Este endereço não indica nenhuma visualização do painel: a visualização padrão está aberta.",
   "setting_save_failed": "Não foi possível salvar este ajuste.",
   "listeners": {
+    "version": "Versão {version}", "version_older": "Versão {version} · atualização recomendada: {integration}", "version_newer": "Versão {version}, mais recente que a Central de rede ({integration})", "update_title_one": "{count} ouvinte Wi-Fi para atualizar", "update_title_other": "{count} ouvintes Wi-Fi para atualizar", "update_text_one": "{names} está na versão {version}; Central de rede, na {integration}.", "update_text_other": "{names} estão na versão {version}; Central de rede, na {integration}.", "update_image": "Imagem para instalar:", "update_copy": "Copiar a imagem", "update_copied": "Imagem copiada.", "update_copy_failed": "Selecione a imagem para copiá-la.", "update_how": "Como fazer", "update_ignore": "Não avisar mais", "update_ignored": "Deixado de lado até a próxima mudança de versão.", "integration_title": "Central de rede para atualizar", "integration_action": "Ver as atualizações",
     "followed_good": "Rádio seguido: bem ouvido.",
     "followed_fair": "Rádio seguido: ouvido razoavelmente.",
     "followed_weak": "Rádio seguido: mal ouvido.",
@@ -1505,6 +1506,7 @@ const topologyMessagesPtBr = {
     "absent": "Nenhum indício de rede atual"
   },
   "diagnosis": {
+    "technical": "Detalhes técnicos",
     "absent_since": "Primeira ausência observada",
     "alert_due": "Alerta previsto",
     "alert_sent": "Alerta disparado",
@@ -1520,9 +1522,6 @@ const topologyMessagesPtBr = {
     "probe": "Leitura de endereços",
     "private_addresses": "{count} endereços privados",
     "private_address": "Endereço privado",
-    "proposal_line": "Sugestão: {names}",
-    "interface_line": "Talvez outra interface de {name}",
-    "manufacturer_line": "Fabricante: {name}",
     "manufacturer_origin": {
       "snmp": "SNMP",
       "oui": "prefixo MAC"
@@ -1531,7 +1530,6 @@ const topologyMessagesPtBr = {
     "excluded_line": "Excluído da descoberta antes da 2026.12.0.4, mantido como estava",
     "ignored_note": "Um dispositivo ignorado não é acompanhado nem informado como novo.",
     "excluded_note": "Os dispositivos antes excluídos da descoberta estão nesta lista.",
-    "sources_line": "Fontes: {names}",
     "same_mac": "Mesmo endereço MAC",
     "off": "Desativado",
     "retired": "Dispositivo removido",
@@ -1567,8 +1565,21 @@ const topologyMessagesPtBr = {
     "import_data": "Restaurar ou importar",
     "today": "Hoje",
   },
+  "inventory_list": {
+    "device": "Dispositivo",
+    "maker": "Fabricante",
+    "seen": "Visto por",
+    "decide": "A decidir",
+    "private": "privado",
+    "seen_by": "visto por {names}",
+    "same": "O mesmo dispositivo que “{name}”?",
+    "interface": "Provável interface de “{name}”",
+    "known": "Talvez “{name}” com um novo endereço",
+    "configure": "Ajustar…"
+  },
   "source_settings": {
     "internet": "Acesso à Internet (WAN)",
+    "missing": "O Home Assistant não tem um dos sensores escolhidos. Escolha outro, ou adicione a integração que o fornece.",
     "sensors": "Sensores lidos: {list}",
     "sensors_none": "Nenhum sensor escolhido",
     "connectivity": "conexão",
@@ -1592,7 +1603,7 @@ const topologyMessagesPtBr = {
     "new_short": "Novos",
     "configured": "Configurados",
     "ignored": "Ignorados",
-    "inconsistencies": "Inconsistências",
+    "inconsistencies": "Inconsistências", "comparison": "Comparação",
     "source_selection": "Integrações e protocolos de rede",
     "native": "Funções de rede nativas",
     "integrations": "Integrações do Home Assistant",
@@ -1865,6 +1876,7 @@ const topologyMessagesPtBr = {
     "overview": "Resumo da rede com suas visualizações em abas",
     "home": "Somente o resumo da rede, sem as visualizações em abas",
     "explorer": "Seguir um ramo, coluna por coluna",
+    "network_graph": "Todos os dispositivos e suas conexões, para mover e ampliar com os dedos",
     "network_map": "Toda a rede de relance, nó por nó",
     "topology": "Os dispositivos em sua árvore física",
     "diagram": "Esquema das conexões e dos estados",
@@ -1886,6 +1898,7 @@ const topologyMessagesPtBr = {
   "card_controls": {
     "view_settings": "Ajustes da visualização e filtros",
     "fullscreen": "Tela cheia",
+    "fullscreen_exit": "Sair da tela cheia",
     "remember_navigation": "Lembrar a navegação",
     "title": "Título",
     "density": "Densidade",
@@ -2096,6 +2109,7 @@ const topologyMessagesPtBr = {
     "list": "Lista",
     "explorer": "Explorador",
     "schematic": "Esquema",
+    "graph": "Mapa",
     "map": "Constelação"
   },
   "nav_parent": "Pai",
@@ -2122,6 +2136,8 @@ const topologyMessagesPtBr = {
   "constellation": {
     "legend_wire_rhythm": "Conexão animada: quanto mais rápida, mais viva a animação",
     "attach_waiting": "Conectá-los",
+    "to_attach_one": "{count} cliente a conectar",
+    "to_attach_other": "{count} clientes a conectar",
     "zoom": "Zoom",
     "zoom_in": "Ampliar",
     "zoom_out": "Reduzir",
@@ -2150,6 +2166,7 @@ const topologyMessagesPtBr = {
       "sleeping": "Dormindo",
       "maintenance": "Manutenção",
       "powered_off": "Desligado",
+      "away": "Ausente ou desligado",
       "unknown": "Desconhecido"
     }
   },
@@ -2163,6 +2180,8 @@ const topologyMessagesPtBr = {
   },
   "explorer_unassigned": "Nenhum ponto de acesso identificado",
   "network_map": "Constelação da rede",
+  "network_graph": "Mapa da rede",
+  "graph": {"show": "Mostrar ou ocultar no mapa", "physics": "Disposição automática", "names": "Nomes"},
   "to_enable": "A ativar",
   "source_status": "Estado",
   "no_sources_found": "Nenhuma fonte correspondente",
@@ -2321,6 +2340,7 @@ const topologyMessagesPtBr = {
   "view_in_explorer": "Mostrar no explorador",
   "view_on_diagram": "Mostrar no esquema",
   "view_in_constellation": "Mostrar na constelação",
+  "view_on_map": "Ver no mapa",
   "display_settings": "Exibição",
   "status_animations": "Animar os indicadores de estado",
   "supervision_settings": "Supervisão",
@@ -2456,13 +2476,14 @@ const topologyMessagesPtBr = {
     "observed": "Leitura válida",
     "missing": "Estado da entidade ausente",
     "disabled": "Entidade desativada",
+    "unlisted": "Não está mais na lista do roteador",
     "restored": "Aguardando uma leitura ao vivo",
     "unavailable": "Entidade indisponível",
     "stale": "Leitura vencida",
     "timestamp_ahead": "Data da leitura no futuro",
     "incompatible_source": "Fonte incompatível",
     "incompatible_unit": "Unidade incompatível",
-    "failed_measurement": "A medição falhou (mais de 10 s)",
+    "failed_measurement": "A medição falhou",
     "invalid_value": "Leitura inválida",
     "monitor_pending": "Monitor aguardando um resultado",
     "monitor_maintenance": "Monitor em manutenção",
@@ -2485,6 +2506,7 @@ const topologyMessagesPtBr = {
     "powered_off": "Desligado",
     "sleeping": "Dormindo",
     "maintenance": "Manutenção",
+    "away": "Ausente ou desligado",
     "unknown": "Sem notícias"
   },
   "topology": "Topologia",

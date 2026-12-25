@@ -7,8 +7,9 @@ import logging
 import re
 from asyncio import Task
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 from time import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.core import Event, callback
 from homeassistant.helpers import area_registry as ar
@@ -16,7 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
-from ..const import ACCESS_POINTS_LEFT, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
 from ..sources.registry import is_own_device
@@ -34,8 +35,8 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
-ENTITY_FIELDS = ("absence_notify_target", "state_entity", "power_sensor", "power_switch", "traffic_sensor",
-                 "router_tracker", "inventory_tracker", "ssid_entity", "bssid_entity")
+# The recipient a record names for its own absence: an entity too, but not one the record reads.
+RECIPIENT_FIELD = "absence_notify_target"
 # What a lost source took away with it from its record, and comes back with it.
 DEPENDENTS = {"state_entity": ("state_source", "kuma_mode"), "router_tracker": ("tracker_router_id",)}
 DEPENDENT_FIELDS = tuple(key for keys in DEPENDENTS.values() for key in keys)
@@ -44,6 +45,37 @@ LOST_KEEP_SECONDS = 30 * 86400
 IDENTITIES = "source_registry_ids"
 # How long the registry changes that follow a reconciliation are gathered before the next one.
 SETTLE_SECONDS = 1
+
+
+class Configured(Protocol):
+    """What a reconciliation reads: a configuration entry, or a configuration about to be written in it."""
+
+    @property
+    def entry_id(self) -> str: ...
+    @property
+    def data(self) -> Mapping[str, Any]: ...
+    @property
+    def options(self) -> Mapping[str, Any]: ...
+
+
+@dataclass(frozen=True)
+class Restored:
+    """The configuration of a backup, before it is written in the entry."""
+
+    entry_id: str
+    data: Mapping[str, Any]
+    options: Mapping[str, Any]
+
+
+class Missing:
+    """What a backup names and this Home Assistant does not hold."""
+
+    def __init__(self) -> None:
+        self.entities: set[str] = set()
+        # The rooms and the labels.
+        self.places: set[str] = set()
+        # The names of the equipment linked to a device that is not here.
+        self.devices: set[str] = set()
 
 
 def _follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
@@ -87,14 +119,15 @@ def replacement_entity(registry: er.EntityRegistry, lost: Mapping[str, Any], dev
     integration under the same name replaces it, or the single one under that name followed
     by a number (created while the old one still held the name) that no record reads yet;
     several of those are told apart by the device the record is linked to. Without a single
-    candidate nothing is guessed.
+    candidate nothing is guessed. Only the name is known of an entity a restored backup reads
+    and this Home Assistant never held: the entity that takes that very name is the one.
     """
     if (key := lost.get("id")) and (restored := registry.entities.get_entry(key)) is not None:
         return restored
     name, platform = lost["entity_id"], lost.get("platform")
-    if not platform:
-        return None
     same = registry.async_get(name)
+    if not platform:
+        return same if not key and same is not None and same.platform != DOMAIN and not same.disabled_by else None
     if same is not None and same.platform == platform and not same.disabled_by:
         return same
     domain, _, object_id = name.partition(".")
@@ -159,10 +192,17 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
 
 
 class _Sources:
-    """Answer each entity a record names with its current identifier, a certain replacement, or nothing."""
+    """Answer each entity a record names with its current identifier, a certain replacement, or nothing.
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    A name nobody holds proves nothing by itself: an entity without a registry entry has no
+    state yet while Home Assistant starts. ``restoring`` says that the records come from a
+    backup, read once Home Assistant runs: such a name is then one this Home Assistant does
+    not hold, and what the record reads there is kept apart until an entity takes that name.
+    """
+
+    def __init__(self, hass: HomeAssistant, entry: Configured, restoring: bool = False) -> None:
         self.hass = hass
+        self.restoring = restoring
         self.registry = er.async_get(hass)
         self.known: Mapping[str, str] = entry.data.get(IDENTITIES, {})
         self.identities: dict[str, str] = {}
@@ -175,6 +215,8 @@ class _Sources:
         self.replaced: set[str] = set()
         # What is known of each deleted entity nothing replaces yet, by its former name.
         self.lost: dict[str, dict[str, Any]] = {}
+        # Among them, those a restored backup names and this Home Assistant never held.
+        self.unseen: set[str] = set()
         # The records that can still be the router of a tracker.
         self.routers = {source.get("node_id") for source in entry.data.get("nodes", [])
                         if source.get("node_type") in ("gateway", "router")}
@@ -191,7 +233,7 @@ class _Sources:
         if current:
             replacement = current.entity_id
             self.identities[replacement] = current.id
-        elif previous_id or self._tombstone(name) is not None:
+        elif previous_id or self._tombstone(name) is not None or (self.restoring and self.hass.states.get(name) is None):
             # Deleted: the entity that certainly took its place is followed, else the reference goes.
             gone = self._tombstone(name, previous_id)
             lost = {"entity_id": name, **({"id": previous_id} if previous_id else {}),
@@ -199,17 +241,32 @@ class _Sources:
             replacement = self.restore(lost, device_id)
             if replacement is None:
                 self.lost[name] = lost
+                if lost.keys() == {"entity_id"} and self.restoring:
+                    self.unseen.add(name)
         else:
             # A source outside the registry can still supply valid HA states.
             replacement = name
         self.changes[name] = replacement
         return replacement
 
+    def setting(self, name: str) -> str | None:
+        """The identifier an option or a recipient holds from now on: one this Home Assistant never held stays as written.
+
+        Nothing keeps it apart to give it back, as the memory of a record does for what it
+        reads: only a deletion takes it out.
+        """
+        return self.entity(name) or (name if name in self.unseen else None)
+
     def restore(self, lost: Mapping[str, Any], device_id: str | None) -> str | None:
         """Follow the entity that replaces a deleted one, when one certainly does."""
         found = replacement_entity(self.registry, lost, device_id, self.taken)
         if found is None:
-            return None
+            # An entity Home Assistant reads from a file has a state and no registry entry: its name is all there is.
+            name: str = lost["entity_id"]
+            if lost.get("id") or lost.get("platform") or self.registry.async_get(name) is not None or self.hass.states.get(name) is None:
+                return None
+            self.replaced.add(name)
+            return name
         self.replaced.add(lost["entity_id"])
         self.taken.add(found.entity_id)
         self.identities[found.entity_id] = found.id
@@ -243,7 +300,8 @@ class _Sources:
         relinked = self._restore_fields(record, memory, device_id)
         before = {field: record[field] for field in SOURCE_FIELDS if record.get(field)}
         depended = {field: record[field] for field in DEPENDENT_FIELDS if record.get(field)}
-        _follow_fields(record, ENTITY_FIELDS, resolve)
+        _follow_fields(record, SOURCE_FIELDS, resolve)
+        _follow_fields(record, (RECIPIENT_FIELD,), self.setting)
         relinked += sorted(field for field, old in before.items() if old in self.replaced and field not in relinked)
         lost = sorted(field for field in before if not record.get(field))
         for field in lost:
@@ -256,7 +314,9 @@ class _Sources:
             if any(old in self.replaced for old in services) and "service_entities" not in relinked:
                 relinked.append("service_entities")
             if gone := [self.lost.get(old, {"entity_id": old}) for old in services if self.changes[old] is None]:
-                memory["service_entities"] = [*memory.get("service_entities", ()), *gone]
+                # A restored backup may name again a service this record had lost before it: once is enough.
+                again = {item["entity_id"] for item in gone}
+                memory["service_entities"] = [*(item for item in memory.get("service_entities", ()) if item["entity_id"] not in again), *gone]
                 lost.append("service_entities")
         return relinked, lost
 
@@ -290,8 +350,8 @@ class _Sources:
         return relinked
 
 
-def reconcile(hass: HomeAssistant, entry: ConfigEntry, notes: list[dict[str, Any]] | None = None, now: float | None = None,
-              given: Mapping[UUID, Given] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]] | None = None, now: float | None = None,
+              given: Mapping[UUID, Given] | None = None, missing: Missing | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Resolve renames by identity and drop confirmed deletions, never based on sensor state.
 
     A record that loses an entity or its device keeps, apart from itself (``LOST_SOURCES``),
@@ -303,11 +363,16 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry, notes: list[dict[str, Any
     A record also takes the name and the room a user chose on the page of its own device.
     ``given`` is what the devices last received from the records, by equipment; nothing is
     known of it at a start.
+
+    ``missing`` is given for a configuration read back from a backup, and receives what it
+    names and this Home Assistant does not hold. A record then loses such an entity as it
+    loses a deleted one, and gets it back the same way; it keeps its link to a device, which
+    is followed by a MAC address or listed to review, and leaves a room or a label nobody has.
     """
     now = time() if now is None else now
     devices = dr.async_get(hass)
     linked = {source.get("device_id") for source in entry.data.get("nodes", [])}
-    sources = _Sources(hass, entry)
+    sources = _Sources(hass, entry, restoring=missing is not None)
     known_objects = entry.data.get("bound_registry_objects", {})
     objects: dict[str, set[str]] = {}
     # Each kind of registry object looked up by its identifier.
@@ -319,6 +384,9 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry, notes: list[dict[str, Any
         if methods[kind](key) is not None:
             objects.setdefault(kind, set()).add(key)
             return True
+        if missing is not None and kind != "device":
+            missing.places.add(key)
+            return False
         return key not in known_objects.get(kind, ())
 
     records = []
@@ -357,12 +425,17 @@ def reconcile(hass: HomeAssistant, entry: ConfigEntry, notes: list[dict[str, Any
             remembered[record["node_id"]] = memory
         else:
             remembered.pop(record.get("node_id", ""), None)
+        if missing is not None and record.get("device_id") and methods["device"](record["device_id"]) is None:
+            missing.devices.add(record.get("name", ""))
         records.append(record)
     adopted = sum(adopt_router_tracker(hass, records, record) for record in records)
-    if adopted:
+    if adopted and notes is not None:
+        # Nobody is told of a reconciliation that is only previewed.
         _LOGGER.info("Declared adopted router trackers: records=%d", adopted)
-    options = _reconciled_options(entry.options, records, sources.entity, exists,
+    options = _reconciled_options(entry.options, records, sources.setting, exists,
                                   lambda key: methods["device"](key) is not None, notes, remembered)
+    if missing is not None:
+        missing.entities.update(sources.lost)
     data = dict(entry.data)
     if records != entry.data.get("nodes", []):
         data["nodes"] = records

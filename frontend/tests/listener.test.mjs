@@ -8,10 +8,11 @@ import { bundle, languages } from "./bundle-source.mjs";
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
   listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel, learnIntegrationNames,
-  journalOrigins} = runInNewContext(
+  journalOrigins, listenersOff, listenerVersionText, listenerVersionLine, listenerUpdateGuide} = runInNewContext(
   bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,listenersToCheck,lanTopologySourcesSummary,"
     + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
-    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins})",
+    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins,"
+    + "listenersOff,listenerVersionText,listenerVersionLine,listenerUpdateGuide})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: {debug() {}}});
 
 test("an access point a listener places a client under names the listener", () => {
@@ -200,4 +201,21 @@ test("the Journal names the integrations its lines and its settings cite", () =>
   const entries = [{detail: {sources: ["demo_box", "device_tracker.phone"]}}, {detail: {}},
     {detail: {settings: [{key: "disabled_network_sources", before: [], after: ["demo_mesh"]}, {key: "alert_targets", after: ["notify.phone"]}]}}];
   assert.deepEqual([...journalOrigins(entries)], ["demo_box", "device_tracker.phone", "demo_mesh"]);
+});
+
+test("the listeners on another version are told by version, and the network sources show each one's", () => {
+  const m = topologyMessagesEn, listener = (id, name, version, gap) => ({id, name, version, gap});
+  const versions = [listener("2", "Hall", "2026.12.3.15", "older"), listener("1", "Attic", "2026.12.3.15", "older"),
+    listener("3", null, "2026.12.3.9", "older"), listener("4", "Cellar", "2026.12.3.17", "newer")];
+  const older = listenersOff({listener_versions: versions}, "older", "en");
+  assert.equal(listenerVersionText(m, "en", older, "2026.12.3.16"),
+    "Wi-Fi listener is on 2026.12.3.9, Network Center on 2026.12.3.16. Attic and Hall are on 2026.12.3.15, Network Center on 2026.12.3.16.");
+  assert.equal(listenersOff({listener_versions: versions}, "newer", "en").map(item => item.name).join(), "Cellar");
+  assert.equal(listenersOff({}, "older", "en").length, 0, "a snapshot of an earlier version lists none");
+  assert.equal(listenerVersionText(m, "en", [listener("1", "$& {version}", "2026.12.3.15", "older")], "2026.12.3.16"),
+    "$& {version} is on 2026.12.3.15, Network Center on 2026.12.3.16.", "a name is written as it is");
+  assert.equal(listenerVersionLine(m, "2026.12.3.16", undefined, "2026.12.3.16"), "Version 2026.12.3.16");
+  assert.equal(listenerVersionLine(m, "2026.12.3.15", "older", "2026.12.3.16"), "Version 2026.12.3.15 · update advised: 2026.12.3.16");
+  assert.equal(listenerVersionLine(m, "2026.12.3.17", "newer", "2026.12.3.16"), "Version 2026.12.3.17, newer than Network Center (2026.12.3.16)");
+  assert.equal(listenerVersionLine(m, undefined, undefined, "2026.12.3.16"), "");
 });

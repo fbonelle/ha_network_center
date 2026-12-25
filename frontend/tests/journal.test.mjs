@@ -182,7 +182,7 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   // A branch that supervises nothing loses its sensor; a source Home Assistant deleted is told lost, then read again.
   assert.equal(wording.action(line("entities_withdrawn",{entities:["branch"]})),"Entities withdrawn: nothing to measure · Branch");
   assert.equal(wording.action(line("source_lost",{fields:["state_entity","power_sensor"]})),
-    "Source deleted in Home Assistant: no longer read · Connectivity source, Power sensor");
+    "Source not found in Home Assistant: no longer read · Connectivity source, Power sensor");
   assert.equal(wording.action(line("source_relinked",{fields:["router_tracker","inventory_tracker"]})),
     "Source created again in Home Assistant: read again · Client tracker reported by the router");
   assert.equal(wording.action(line("device_relinked",{})),"Linked again to its Home Assistant device");

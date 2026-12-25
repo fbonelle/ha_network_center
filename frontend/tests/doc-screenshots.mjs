@@ -13,7 +13,7 @@ const output = process.argv[2] ?? new URL("../../docs/screenshots/", import.meta
 // suffix and viewport height.
 const only = process.env.SHOTS?.split(",");
 const allShots = [["overview", "panel-overview", "png"], ["infrastructure", "panel-infrastructure", "png"], ["quality", "network-quality", "png", 1280, "", 1180],
-  ["inventory", "inventory", "png"], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
+  ["inventory", "inventory", "png"], ["inventorylist", "inventory-list", "png", 1180, "", 700], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
   ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"],
   ["controls", "network-controls", "png"], ["placement", "waiting-placement", "png"], ["pasted", "client-placement", "png", 948, "", 1180],
   ["comparison", "inventory-report", "png"], ["wifientities", "wifi-sources", "jpeg"], ["discovery", "discovery-settings", "png"], ["providers", "providers", "png"],

@@ -18,6 +18,7 @@ from custom_components.ha_network_center.inventory.network_inventory import (
 )
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.sources.presence import inventory_observation, read_trackers, silence, tracker_silence
+from custom_components.ha_network_center.sources.provider_settings import SourceStates
 
 
 class InventoryTests(TestCase):
@@ -611,6 +612,78 @@ class InventoryTests(TestCase):
         self.assertEqual(read_trackers(node, Obj(get=states.get), Obj(async_get=entries.get), 400, ("device_tracker.ble",)),
                          (None, []), "a Bluetooth tracker says nothing of the network")
         self.assertIsNone(tracker_silence([]))
+
+    def test_an_equipment_its_router_no_longer_lists_is_away_and_a_source_that_stopped_leaves_it_without_news(self):
+        # A router that names the clients it sees only: after a start, an absent one keeps a restored tracker.
+        listener = {"domain": "device_tracker", "platform": "mqtt", "disabled_by": None, "device_id": "listener"}
+        entries = {"device_tracker.box": Obj(platform="synthetic_box", disabled_by=None, device_id="box", config_entry_id="box"),
+                   "device_tracker.mesh": Obj(platform="synthetic_mesh", disabled_by=None, device_id="mesh", config_entry_id="mesh"),
+                   "device_tracker.position": Obj(platform="mobile_app", disabled_by=None, device_id="phone", config_entry_id="app"),
+                   "device_tracker.heard": Obj(unique_id="hnc_listener_020000000001_client_020000000001", entity_id="device_tracker.heard", **listener)}
+        states, listing = {}, {"box"}
+
+        def tracker(entity_id, value, at=990.0, **attributes):
+            states[entity_id] = Obj(state=value, last_reported=Obj(timestamp=lambda: at), attributes=attributes)
+
+        def read(*trackers, started_at=0.0):
+            node = Node(UUID(self.node), "TV box", network_max_age=300)
+            registry = Obj(async_get=entries.get)
+            source = Obj(get=states.get, disabled=(), lists_clients=lambda entry_id, _now, _age: entry_id in listing)
+            with patch("custom_components.ha_network_center.sources.presence.listener_listens", return_value="listener" not in listing):
+                observation, listed = read_trackers(node, source, registry, 1000.0, trackers)
+            return observation, [item["quality"] for item in listed], silence(tracker_silence(listed, started_at))
+
+        away = {"cause": "away", "provider": "tracker"}
+        tracker("device_tracker.box", "unavailable", restored=True)
+        self.assertEqual(read("device_tracker.box"), (None, ["unlisted"], away), "the router answers and lists the others")
+        # The listener heard it leave long ago: it says the same.
+        tracker("device_tracker.heard", "not_home", 100.0)
+        self.assertEqual(read("device_tracker.box", "device_tracker.heard"), (None, ["unlisted", "stale"], away))
+        self.assertEqual(read("device_tracker.heard"), (None, ["stale"], away), "a client the listener alone knows")
+        # Its position proves nothing either way.
+        tracker("device_tracker.position", "home", 100.0, source_type="gps")
+        self.assertEqual(read("device_tracker.box", "device_tracker.position")[2], away)
+        # A second router that stopped answering could still have it: nothing is known then.
+        tracker("device_tracker.mesh", "unavailable")
+        self.assertEqual(read("device_tracker.box", "device_tracker.mesh")[2]["cause"], "unavailable")
+        self.assertEqual(read("device_tracker.mesh", "device_tracker.heard")[2]["cause"], "stale",
+                         "what the listener heard does not speak for a router out of reach")
+        # The box itself stopped answering, or the listener no longer listens.
+        listing.clear()
+        self.assertEqual(read("device_tracker.box"), (None, ["restored"], {"cause": "unavailable", "provider": "tracker"}))
+        listing.add("listener")
+        self.assertEqual(read("device_tracker.heard")[2]["cause"], "unavailable")
+        listing.clear()
+        # A report Home Assistant brought back at its start says nothing of when the equipment was last read.
+        tracker("device_tracker.box", "home", 500.0, source_type="router")
+        self.assertEqual(read("device_tracker.box")[2], {"cause": "stale", "provider": "tracker", "since": 500.0})
+        self.assertEqual(read("device_tracker.box", started_at=600.0)[2], {"cause": "stale", "provider": "tracker"})
+        self.assertEqual(read("device_tracker.box", started_at=None)[2], {"cause": "stale", "provider": "tracker"})
+        self.assertEqual(silence({"provider": "tracker", "quality": "away", "seen_at": 400.0}), {**away, "seen_at": 400.0})
+
+    def test_a_router_integration_lists_its_clients_when_one_of_them_was_just_read(self):
+        def state(value="home", at=990.0, **attributes):
+            return Obj(state=value, last_reported=Obj(timestamp=lambda: at), attributes=attributes)
+
+        states = {"device_tracker.gone": state("unavailable", restored=True), "sensor.box": state("12", source_type="router")}
+        hass = Obj(state=None, states=Obj(get=states.get), config=Obj(components=set()))
+        rows = [Obj(entity_id=entity_id, domain=entity_id.split(".")[0]) for entity_id in
+                ("sensor.box", "device_tracker.gone", "device_tracker.other")]
+        with patch("custom_components.ha_network_center.sources.provider_settings.er") as registry:
+            registry.async_entries_for_config_entry.return_value = rows
+            source = SourceStates(hass, set())
+            self.assertFalse(source.lists_clients("box", 1000.0, 300.0), "no client was read")
+            for said, listed in ((state(source_type="gps"), False), (state(at=10.0, source_type="router"), False),
+                                 (state("unavailable"), False), (state("not_home", source_type="router"), True)):
+                states["device_tracker.other"] = said
+                self.assertEqual(SourceStates(hass, set()).lists_clients("box", 1000.0, 300.0), listed)
+            # One reading serves every client of the refresh.
+            source = SourceStates(hass, set())
+            registry.async_entries_for_config_entry.reset_mock()
+            self.assertTrue(source.lists_clients("box", 1000.0, 300.0) and source.lists_clients("box", 1000.0, 300.0))
+            self.assertEqual(registry.async_entries_for_config_entry.call_count, 1)
+            source.lists_clients("box", 1005.0, 300.0)
+            self.assertEqual(registry.async_entries_for_config_entry.call_count, 2)
 
     def test_two_trackers_of_one_kind_that_disagree_do_not_take_turns(self):
         # Two routers polled in turn, each listing its own clients only; two scans; two positions.

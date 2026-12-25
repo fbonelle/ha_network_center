@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from .health import DEFAULT_HEALTH_FILE
 from .strings import LANGUAGES
 
 _INTERFACE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
@@ -127,6 +128,6 @@ def load(env: Mapping[str, str] | None = None) -> Config:
         discovery_prefix=prefix,
         away_after=float(away),
         forget_after=float(forget),
-        dwell=number("DWELL_MS", 250, 120, 5_000) / 1000,
-        health_file=Path(text("HEALTH_FILE", "/run/hnc-listener/health") or "/run/hnc-listener/health"),
+        dwell=number("DWELL_MS", 1_000, 120, 5_000) / 1000,
+        health_file=Path(text("HEALTH_FILE") or DEFAULT_HEALTH_FILE),
     )

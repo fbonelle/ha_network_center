@@ -47,11 +47,11 @@ function lanTopologyShowDiagramScale(this: LanTopologyView, scale: number) {
   this.diagramMore.disabled = scale >= 2;
 }
 
-function lanTopologySetZoom(this: LanTopologyView, scale: number) {
+function lanTopologySetZoom(this: LanTopologyView, scale: number, settled = true) {
   // Zooming leaves the fitted view; it may go below the fitted scale down to a tenth.
   this.diagramFit = false;
   this.zoom = Math.min(2, Math.max(0.1, scale));
-  console.debug("[ha_network_center] Diagram zoom changed", this.zoom);
+  if (settled) console.debug("[ha_network_center] Diagram zoom changed", this.zoom);
   this.render();
 }
 
@@ -140,6 +140,7 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
     }, node.node_id === this.selection, outside);
   }
   this.diagramTrail.hidden = this.diagramViewport.hidden || !this.diagramTrail.childElementCount;
+  this.placeDiagramTrail();
   // A path longer than its row scrolls sideways; it opens on its last step, the selection.
   this.diagramTrail.scrollLeft = this.diagramTrail.scrollWidth;
 }

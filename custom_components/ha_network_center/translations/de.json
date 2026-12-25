@@ -263,7 +263,7 @@
               "alert_rule_removed": "Alarmregel mit ihrem Gerät entfernt",
               "entities_withdrawn": "Entitäten zurückgezogen: nichts zu messen",
               "source_relinked": "Quelle in Home Assistant neu angelegt: wird wieder gelesen",
-              "source_lost": "Quelle in Home Assistant gelöscht: wird nicht mehr gelesen",
+              "source_lost": "Quelle in Home Assistant nicht gefunden: wird nicht mehr gelesen",
               "device_relinked": "Wieder mit seinem Home-Assistant-Gerät verknüpft",
               "equipment_added": "Gerät hinzugefügt",
               "equipment_removed": "Gerät entfernt",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andere Geräte hängen von diesem ab, oder das Netzwerk wird von ihm aus beobachtet. Entfernen Sie es in Netzwerkzentrale: Dort wird gefragt, was mit dem Rest geschieht."
+    },
+    "listener_version_older_one": {
+      "message": "WLAN-Mithörer aktualisieren"
+    },
+    "listener_version_older_other": {
+      "message": "WLAN-Mithörer aktualisieren"
+    },
+    "listener_version_newer": {
+      "message": "Netzwerkzentrale aktualisieren"
+    },
+    "listener_version_line": {
+      "message": "{name} hat Version {version}, Netzwerkzentrale {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "WLAN-Mithörer"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Ersetzung prüfen",
-        "description": "Hinzugefügt: {added} · Entfernt: {removed} · Geändert: {updated} · Beobachteränderungen: {observer} · Geänderte Einstellungen: {settings}"
+        "description": "Hinzugefügt: {added} · Entfernt: {removed} · Geändert: {updated} · Beobachteränderungen: {observer} · Geänderte Einstellungen: {settings} · Einstellungen, die die Sicherung nicht nennt, unverändert: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Trotz fehlender Elemente wiederherstellen",
+        "description": "Hinzugefügt: {added} · Entfernt: {removed} · Geändert: {updated} · Beobachteränderungen: {observer} · Geänderte Einstellungen: {settings} · Einstellungen, die die Sicherung nicht nennt, unverändert: {kept}\n\nIn diesem Home Assistant nicht gefunden:\n\n- Entitäten: {entities}\n- Bereiche und Labels: {places}\n- Geräte, deren Home-Assistant-Gerät fehlt: {devices}\n\nAlles andere wird wiederhergestellt. Die betroffenen Geräte stehen unter Verwaltung → Zu erledigen: Eine Entität, die innerhalb von 30 Tagen zurückkommt, wird von selbst wieder übernommen. Nicht gefundene Bereiche und Labels werden entfernt."
       },
       "dhcp_preview": {
         "title": "DHCP-Zuordnungen prüfen",

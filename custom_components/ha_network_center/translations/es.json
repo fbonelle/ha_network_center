@@ -263,7 +263,7 @@
               "alert_rule_removed": "Regla de alerta retirada con su equipo",
               "entities_withdrawn": "Entidades retiradas: nada que medir",
               "source_relinked": "Fuente creada de nuevo en Home Assistant: se lee de nuevo",
-              "source_lost": "Fuente eliminada en Home Assistant: ya no se lee",
+              "source_lost": "Fuente no encontrada en Home Assistant: ya no se lee",
               "device_relinked": "Vinculado de nuevo a su dispositivo de Home Assistant",
               "equipment_added": "Equipo añadido",
               "equipment_removed": "Equipo quitado",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Otros equipos dependen de este, o la red se observa desde él. Elimínelo en Centro de red, que pregunta qué ocurre con el resto."
+    },
+    "listener_version_older_one": {
+      "message": "Escucha Wi-Fi por actualizar"
+    },
+    "listener_version_older_other": {
+      "message": "Escuchas Wi-Fi por actualizar"
+    },
+    "listener_version_newer": {
+      "message": "Centro de red por actualizar"
+    },
+    "listener_version_line": {
+      "message": "{name} tiene la versión {version}; Centro de red, la {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Escucha Wi-Fi"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "Revisar reemplazo",
-        "description": "Añadidos: {added} · Eliminados: {removed} · Modificados: {updated} · Cambios de observador: {observer} · Ajustes modificados: {settings}"
+        "description": "Añadidos: {added} · Eliminados: {removed} · Modificados: {updated} · Cambios de observador: {observer} · Ajustes modificados: {settings} · Ajustes que la copia no menciona, sin cambios: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Restaurar aunque falten elementos",
+        "description": "Añadidos: {added} · Eliminados: {removed} · Modificados: {updated} · Cambios de observador: {observer} · Ajustes modificados: {settings} · Ajustes que la copia no menciona, sin cambios: {kept}\n\nNo encontrados en este Home Assistant:\n\n- Entidades: {entities}\n- Áreas y etiquetas: {places}\n- Equipos cuyo dispositivo falta: {devices}\n\nTodo lo demás se restaura. Los equipos afectados figuran en Administración → Pendiente: una entidad que vuelve en un plazo de 30 días se recupera sola. Las áreas y etiquetas no encontradas se quitan."
       },
       "dhcp_preview": {
         "title": "Revisar asociaciones DHCP",

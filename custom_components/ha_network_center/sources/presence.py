@@ -225,13 +225,18 @@ SILENT_CAUSES = {"stale": "stale", "unavailable": "unavailable", "missing": "una
 
 
 def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
-    """What an equipment without a known state lacks: the cause, its source, and since when a stale source is silent."""
+    """What an equipment without a known state lacks: the cause, its source, and since when a stale source is silent.
+
+    An equipment known through its trackers alone also says when one last saw it (``seen_at``).
+    """
     cause = SILENT_CAUSES.get(str(diagnostic.get("quality")), "other")
     found: dict[str, Any] = {"cause": cause}
     if diagnostic.get("provider") and cause != "none":
         found["provider"] = diagnostic["provider"]
     if cause == "stale" and diagnostic.get("reported_at") is not None:
         found["since"] = diagnostic["reported_at"]
+    if diagnostic.get("seen_at") is not None:
+        found["seen_at"] = diagnostic["seen_at"]
     return found
 
 
@@ -304,6 +309,14 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
             item["quality"], item["current"] = "observed", True
         else:
             item["quality"] = observation_issue(state, now, node.network_max_age) or "observed"
+            if (item["quality"] == "restored" and kind == "router"
+                    and lists_clients(states, entry.config_entry_id, now, node.network_max_age)):
+                # Some routers name only the clients they see: after a Home Assistant start, an absent one
+                # has no tracker any more although the router answers and lists the others.
+                item["quality"], item["gone"] = "unlisted", True
+            elif item["quality"] == "stale" and is_listener_tracker(entry) and state is not None and state.state == "not_home":
+                # Its listener listens, and told once that the client left.
+                item["gone"] = True
         if state is not None and item["quality"] not in ("missing", "disabled"):
             item["at"] = state.last_reported.timestamp()
         if item["quality"] == "observed" and state is not None:
@@ -328,21 +341,38 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float,
                        seen, seen + node.network_max_age, chosen["home"], entity_id=chosen["entity_id"]), listed
 
 
-def tracker_silence(listed: Collection[Mapping[str, Any]]) -> dict[str, Any] | None:
+def lists_clients(states: SourceStates, entry_id: str | None, now: float, max_age: float) -> bool:
+    """Whether an integration names now the clients it sees (see ``SourceStates.lists_clients``)."""
+    asked = getattr(states, "lists_clients", None)
+    return bool(asked and entry_id and asked(entry_id, now, max_age))
+
+
+def tracker_silence(listed: Collection[Mapping[str, Any]], started_at: float | None = 0.0) -> dict[str, Any] | None:
     """Why the trackers of a record without a presence entity leave it without news, as a connectivity diagnostic.
 
     A tracker that decides and says away is weak evidence: the record stays without news,
     and the reason is that its tracker reports it absent, not that nothing is configured.
+    The same reason holds when no tracker counts and every tracker of the most direct kind
+    says that the equipment left (``gone``): its router answers and no longer lists it, or a
+    listening Wi-Fi listener heard it leave. One that is silent for another reason leaves the
+    question open. ``started_at`` is when Home Assistant finished starting: a report older than
+    that is one it brought back, whose time says nothing of the equipment.
     """
     if any(item.get("decides") and item.get("home") is False for item in listed):
         return {"provider": "tracker", "quality": "away"}
     if not listed or any("home" in item for item in listed):
         return None
+    asked = [item for item in listed if item["quality"] != "disabled"]
+    direct = min((TRACKER_RANK[item["kind"]] for item in asked), default=None)
+    if asked and all(item.get("gone") for item in asked if TRACKER_RANK[item["kind"]] == direct):
+        return {"provider": "tracker", "quality": "away"}
     qualities = {item["quality"] for item in listed}
     quality = "stale" if "stale" in qualities else "disabled" if qualities == {"disabled"} else "unavailable"
     found: dict[str, Any] = {"provider": "tracker", "quality": quality}
     if quality == "stale":
-        found["reported_at"] = max(item["at"] for item in listed if item["quality"] == "stale")
+        reported = max(item["at"] for item in listed if item["quality"] == "stale")
+        if started_at is not None and reported > started_at:
+            found["reported_at"] = reported
     return found
 
 

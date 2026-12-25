@@ -205,10 +205,16 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       const button = this.viewModeButtons.get(view)!;
       button.hidden = group !== activeGroup;
       button.textContent = this.messages.view_modes[label];
-      button.setAttribute("aria-pressed", String(view === this.view));
+      const active = view === this.view;
+      // Where the switch slides, the view it opens is brought into sight, without moving the page.
+      if (active && button.getAttribute("aria-pressed") !== "true") requestAnimationFrame(() => {
+        const strip = this.viewSwitch;
+        if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = button.offsetLeft - strip.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2;
+      });
+      button.setAttribute("aria-pressed", String(active));
     }
   }
-  // A selection is shared by the views of one tab, List, Explorer, Schematic and Constellation:
+  // A selection is shared by the views of one tab, List, Explorer, Schematic, Constellation and Map:
   // leaving a tab closes its record, and another tab never opens one by itself.
   let carried: string | undefined;
   for (const [view,card] of this.embeddedCards) {
@@ -216,6 +222,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       if (activeGroup && panelViewGroup(view) === activeGroup) carried = card.selection;
       card.embeddedScroll = (view === "diagram" ? card.diagramViewport : card.list).scrollTop;
       card.hidden = true;
+      if (card.drawingOutside) card.viewSettings.open = false;
       card.clearDetails();
       card.positionInspector();
     }
@@ -248,10 +255,18 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     if (this.inventoryPage.hidden) this.conflictSection.open = false;
     this.adminButton.setAttribute("aria-pressed","false");
     this.positionInspector();
-    let card = this.embeddedCards.get(embedded.view);
-    if (!card) {
-      card = document.createElement(embedded.type) as LanTopologyView;
+    const known = this.embeddedCards.get(embedded.view);
+    const card = known ?? document.createElement(embedded.type) as LanTopologyView;
+    // What goes with a drawing, or the attachment action of the other views, ends the line of the
+    // views. It stands there before the view draws, which takes the shape of the stage it leaves;
+    // left in place when it is there already: a search being typed keeps its focus.
+    const tools = !activeGroup ? undefined : drawingViews.has(embedded.view) ? card.drawingTools : card.moveButton;
+    if (this.subviewTools.firstElementChild !== (tools ?? null)) this.subviewTools.replaceChildren(...(tools ? [tools] : []));
+    if (!known) {
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
+      // Outside the Network tab no line of views holds the attachment command: it waits behind
+      // More, in the record, at every width.
+      if (!activeGroup) card.detailExtras.append(card.moveButton);
       this.wireEmbeddedView(card);
       card.setConfig({show_header:false,editable:true});
       card.hass = this.current;
@@ -264,8 +279,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       (embedded.view === "diagram" ? card.diagramViewport : card.list).scrollTop = card.embeddedScroll;
       card.adoptSelection(carried);
     }
-    // The attachment action of the visible view sits at the end of the sub-view bar.
-    this.subviewTools.replaceChildren(...(activeGroup ? [card.moveButton] : []));
     if (embedded.view !== "conflicts") return;
   }
   const conflictsOpen = this.view === "conflicts";
@@ -290,7 +303,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.administration.hidden = !admin || !this.snapshot;
   this.inventoryPage.hidden = !inventory || !this.snapshot;
   this.qualityPage.hidden = !quality || !this.snapshot;
-  if (inventory && !this.networkInventory.element.open) this.networkInventory.element.open = true;
+  if (inventory) this.networkInventory.open = true;
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.
     // The equipment compared in the report opens its record over the report.

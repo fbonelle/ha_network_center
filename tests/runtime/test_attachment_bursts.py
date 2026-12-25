@@ -26,9 +26,11 @@ LONE = Node(UUID(int=30), "Lone client", link="wifi", router_tracker="device_tra
 
 
 def runtime():
-    return SimpleNamespace(topology=Topology((ROUTER, UPSTAIRS, *CLIENTS, LONE)), paused_since=None, hass=MagicMock(),
+    fake = SimpleNamespace(topology=Topology((ROUTER, UPSTAIRS, *CLIENTS, LONE)), paused_since=None, hass=MagicMock(),
                            entry_id="entry", attachments=AttachmentTracker(), maintenance_store=MagicMock(),
-                           maintenance_payload=dict, source_states={}, _attachments_topology=None)
+                           source_states={}, _attachments_topology=None)
+    fake.save_kept = lambda delay: fake.maintenance_store.async_delay_save(dict, delay)
+    return fake
 
 
 def readings(where):

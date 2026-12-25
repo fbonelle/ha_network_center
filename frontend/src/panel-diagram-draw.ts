@@ -103,6 +103,9 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     grouping = {slots: result.slots, packed: result.packed};
     base = layoutTopology(nodes, wide, 120, 145, grouping);
   }
+  // The schematic of the panel takes the shape of its stage, as the other drawings do.
+  const spread = stage > 0 && this.hasAttribute("data-embedded") ? diagramSpread(base, {width: available, height: stage}) : undefined;
+  if (spread && spread.scale > 1) base = layoutTopology(nodes, wide, 120, spread.row, grouping, spread.column);
   const foldable = [...groupInfo.keys()];
   const allUnfolded = foldable.length > 0 && foldable.every(id => grouping!.packed.has(id));
   this.diagramFoldAll.hidden = !foldable.length || !!matching;
@@ -150,19 +153,18 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   const labels = this.diagramLabels.value;
   const key = JSON.stringify([this.locale.language, query, this.statusFilter.value, this.linkFilter.value,
     grouped, [...grouping?.packed ?? []], [...groupInfo.values()].map(info => [info.silent, info.members.length]),
-    this.selection, upstream?.node_id, snapshot.observer_node_id, this.showObserverPath, labels, mobileBranches, orientation, rows ? available : 0, compactWidth, [...branches.descendants], nodes.map((node) => [
+    this.selection, upstream?.node_id, snapshot.observer_node_id, this.showObserverPath, labels, mobileBranches, orientation, rows ? available : 0, compactWidth, Math.round(spread?.row ?? 0), Math.round(spread?.column ?? 0), [...branches.descendants], nodes.map((node) => [
     node.node_id, node.parent_id, node.network_router_id, node.observed_wifi_parent_id, node.wifi_band_ghz, node.estimated_wifi_parent_id, node.estimated_wifi_source, node.last_wifi_parent_id, node.name, node.link, node.speed_mbps, this.config.show_link_speed, node.wifi_issues, node.effective_status, node.ip, node.family, node.is_root, node.node_type, node.icon, (node.traffic_mbps ?? 0) > 0,
   ])]);
   const anchor = this.selection ?? nodes.find(node => node.is_root)?.node_id ?? nodes[0]?.node_id;
   const positionFrame = (): number => {
     const fit = folded && this.diagramContentWidth > available ? available / this.diagramContentWidth : 1;
-    // Fitted: the whole drawing in the stage, never enlarged beyond its natural size.
-    const reserved = parseFloat(getComputedStyle(this.diagramFrame).marginTop) || 0;
-    const room = Math.max(0, stageHeight() - reserved);
+    // Fitted: the whole drawing in the stage, enlarged beyond its natural size only where the
+    // panel gives its schematic the room.
     // Fitting never shrinks the labels below a readable size: a drawing still larger
     // than the stage at that floor scrolls instead.
     const widthFit = available / Math.max(1, this.diagramContentWidth);
-    const whole = Math.max(diagramMinimumScale, Math.min(1, widthFit));
+    const whole = Math.max(diagramMinimumScale, Math.min(spread?.scale ?? 1, widthFit));
     const scale = rows ? fit * this.zoom : this.diagramFit ? whole : this.zoom;
     this.diagramScaleNow = scale;
     this.diagramRows = rows;
@@ -170,9 +172,21 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     this.diagramSurface.style.transform = `scale(${scale})`;
     this.diagramFrame.style.width = `${this.diagramContentWidth * scale}px`;
     this.diagramFrame.style.height = `${height * scale}px`;
+    // The margin left above the drawing, read once the drawing has its size: a smaller one is centred by it.
+    const reserved = parseFloat(getComputedStyle(this.diagramFrame).marginTop) || 0;
+    const room = Math.max(0, stageHeight() - reserved);
+    const covered = this.stageCover();
+    openStageRoom(this.diagramViewport, this.diagramFrame, covered);
+    requestAnimationFrame(() => this.diagramEdges?.());
     const focusKey = JSON.stringify([rows ? "rows" : anchor, available, horizontal, scale]);
     const fitsWhole = this.diagramContentWidth * scale <= available + 1 && height * scale <= room + 1;
-    if (this.diagramFit && !rows && fitsWhole) {
+    const selected = covered && this.selection
+      ? this.diagramSurface.querySelector<HTMLElement>(`[data-diagram-node="${CSS.escape(this.selection)}"]`) : null;
+    if (covered) {
+      // The record stands over the drawing: it slides just enough for the equipment to stay in sight.
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches || this.hasAttribute("data-no-animation");
+      if (selected && focusKey !== this.diagramFocusKey) slideIntoSight(this.diagramViewport, selected, covered, still);
+    } else if (this.diagramFit && !rows && fitsWhole) {
       // The whole drawing is in view: nothing to scroll to.
       this.diagramViewport.scrollTo(0, 0);
     } else if (available && focusKey !== this.diagramFocusKey) {

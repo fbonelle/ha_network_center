@@ -3,7 +3,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
-const {inventoryAddress, inventoryProbeLine} = runInNewContext(bundle+"\n({inventoryAddress,inventoryProbeLine})", {
+const {inventoryAddress, inventoryEntries, inventoryMaker, inventoryProbeLine, topologyMessagesEn} = runInNewContext(
+  bundle+"\n({inventoryAddress,inventoryEntries,inventoryMaker,inventoryProbeLine,topologyMessagesEn})", {
   HTMLElement: class {}, customElements:{get(){},define(){}}
 });
 
@@ -20,4 +21,27 @@ test("A name a probe obtained is proposed with its probe for a device known by i
   assert.equal(line({name:"02:00:00:00:00:10", probe_name:{value:"nas-salon", source:"mdns"}}), "Nom proposé : nas-salon (mDNS)");
   assert.equal(line({name:"NAS", probe_name:{value:"nas-salon", source:"mdns"}}), "", "a device a source names is not offered another name");
   assert.equal(line({name:"02:00:00:00:00:10"}), "");
+});
+
+test("What waits for an answer takes one line per question, as its category counts them",()=>{
+  const report = (key, name, review) => ({key, name, ...(review ? {report_review:{owner:"nas", status:review}} : {})});
+  const nas = {key:"nas", name:"NAS", node:"nas", reports:[report("lan2","nas-lan2"), report("dlna","nas-dlna"), report("old","nas-old","confirmed")]};
+  const radio = {key:"radio", name:"Hall 5G", suggested_owner:"hall"}, hall = {key:"hall", name:"Hall", node:"hall"};
+  const phone = {key:"new", name:"Android", known_as:"nas"};
+  const lines = inventoryEntries([nas, radio, phone], "duplicates", [nas, radio, hall, phone], topologyMessagesEn);
+  // A report shows itself, and its name opens the equipment it concerns.
+  assert.deepEqual([...lines].map(({item, shown, question}) => [item.key, shown.name, question]), [
+    ["nas", "nas-lan2", "The same device as “NAS”?"], ["nas", "nas-dlna", "The same device as “NAS”?"],
+    ["radio", "Hall 5G", "Probably an interface of “Hall”"], ["new", "Android", "Perhaps “NAS” under a new address"]]);
+  // The other categories list the records themselves.
+  assert.deepEqual([...inventoryEntries([nas, hall], "known", [nas, hall], topologyMessagesEn)].map(({item, shown, question}) => [item.key, shown.key, question]),
+    [["nas", "nas", undefined], ["hall", "hall", undefined]]);
+});
+
+test("A manufacturer no source reports names where it comes from",()=>{
+  const maker = row => ({...inventoryMaker(row, topologyMessagesEn)});
+  assert.deepEqual(maker({identity:[{field:"manufacturer", value:"Synthetic Co.", source:"registry"}], vendor:"Other"}), {name:"Synthetic Co.", origin:""});
+  assert.deepEqual(maker({identity:[{field:"manufacturer", value:"Synthetic Co.", source:"snmp"}]}), {name:"Synthetic Co.", origin:"SNMP"});
+  assert.deepEqual(maker({vendor:"Synthetic Networks"}), {name:"Synthetic Networks", origin:"MAC prefix"});
+  assert.deepEqual(maker({}), {name:"", origin:""});
 });

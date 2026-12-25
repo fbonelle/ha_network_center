@@ -6,7 +6,7 @@ Open **Network Center → Inventory** with an administrator account. Open the in
 
 HomeKit bridge services and registry devices with only GPS trackers are hidden initially. Select **Show HomeKit bridges and GPS-only trackers** to include them. Configured equipment remains visible. When all reported MAC addresses belong to a single configured device, open **Also reported by** on its row to inspect the other names, integrations, addresses and trackers. A new device that several integrations report is listed once, with all its sources, and one answer is for all its reports. Records whose addresses overlap without telling a single device are grouped by shared MAC and remain individually selectable. This view does not change registry records.
 
-The inventory opens on five categories, each with its count: **To review**, **New**, **Configured**, **Ignored** and **Inconsistencies**. **To review** holds the matches that need a decision; **Inconsistencies** opens the network inconsistencies below the list. A report that shares a MAC with a single possible equipment asks for nothing: it is accepted on its own and shows under that equipment, where **Dissociate** rejects it and returns it to the list. A new address one or two steps from that of a configured gateway, router, switch or access point, or ending like a BSSID one of its radios declares (same last five octets), waits in **To review**, not in **New**, as a probable second interface of it: **Attach to it** joins it to that equipment, and adding it as its own device answers that it is not. A privately made-up address proposes nothing.
+The inventory opens on five categories, each with its count, **To review**, **New**, **Configured**, **Ignored** and **Inconsistencies**, and on **Comparison**, which shows what changed between two days. **To review** holds the matches that need a decision; **Inconsistencies** shows the network inconsistencies in place of the list. A report that shares a MAC with a single possible equipment asks for nothing: it is accepted on its own and shows under that equipment, where **Dissociate** rejects it and returns it to the list. A new address one or two steps from that of a configured gateway, router, switch or access point, or ending like a BSSID one of its radios declares (same last five octets), waits in **To review**, not in **New**, as a probable second interface of it: **Attach to it** joins it to that equipment, and adding it as its own device answers that it is not. A privately made-up address proposes nothing.
 
 Under **Also reported by**, confirm a match to retain it on that equipment, or reject it to return the report to the inventory as a separate candidate. Rejection alone creates no equipment. Select **Create** and save a supervision or observation policy to create a separate record. You can undo the rejection before creating the equipment.
 
@@ -30,7 +30,7 @@ Open **Settings → Devices & services → Network Center → Configure → Netw
 | New device notifications | Off | Groups newly discovered devices from each scan into one message that says what is known of them: see [New device notifications](#new-device-notifications). Choose notification entities as recipients or leave them empty for a Home Assistant persistent notification. |
 | Network supervision | On | Suspends or resumes health evaluation and incident changes. External monitors operate independently. The header shows when supervision was suspended. |
 
-The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning does not raise an alert. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
+The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning is not a new device. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
 
 ### New device notifications
 
@@ -123,7 +123,7 @@ Reachability, status and maintenance already belong to each active topology node
 
 The Wi-Fi band and the observed access point are offered to equipment that can be on Wi-Fi: not to a switch nor behind a declared wired link, unless a source sees the equipment on Wi-Fi. One of them already published for wired equipment keeps its switch, so that you can withdraw it.
 
-For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
+For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Equipment → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
 
 ## Troubleshooting
 
@@ -133,7 +133,7 @@ For a supervised candidate with only an ARP entry, configure an appropriate host
 | A tracker is listed but silent | Check the entity in Home Assistant, its enabled state and last report. An existing disabled tracker is still listed to avoid duplicating it. |
 | The presence entity is unknown | Check the age and scope of the source. Service availability, an unanswered ping and an ARP entry cannot independently establish whether someone is away. |
 | A device cannot be ignored | Review its children, its role as a reporting router and the configured observer. Reassign them before hiding the equipment. |
-| An AP or band is unknown | Inspect the client’s BSSID and its age under technical details. Declare the radios of the access point in its **Radios and Wi-Fi networks** window. |
+| An AP or band is unknown | Inspect the client’s BSSID and its age in its record, under **Diagnostics → Technical details**. Declare the radios of the access point in its **Radios and Wi-Fi networks** window. |
 
 Topology YAML and backups include private addresses and registry references. Use synthetic values when sharing an example.
 
@@ -175,7 +175,7 @@ To merge two configured topology records, open the equipment you want to keep an
 
 Under **Inventory**, open a device and expand **Identity and attachment**. The report lists each manufacturer, model, hostname or advertised service alongside its source. A MAC vendor describes the network interface. In the list, a manufacturer read over SNMP or deduced from the MAC prefix names that origin beside it, for example **Manufacturer: Exemplar (SNMP)**. A service can suggest a role. Conflicting descriptions remain visible. Confirmed secondary reports contribute evidence to their owner; pending matches keep their review buttons. The router, access point and Wi-Fi band are independent. A known router can have an unknown access point.
 
-Open **Inventory comparison → Since yesterday**, or choose two saved dates. Discovery keeps its last successful scan per local calendar day for 31 days. The two displayed timestamps are the actual scan times. On the first day, or when discovery was off, the report identifies missing dates. Run discovery to establish today's baseline or enable automatic discovery for future days.
+Open **Inventory → Comparison → Since yesterday**, or choose two saved dates. Discovery keeps its last successful scan per local calendar day for 31 days. The two displayed timestamps are the actual scan times. On the first day, or when discovery was off, the report identifies missing dates. Run discovery to establish today's baseline or enable automatic discovery for future days.
 
 **Network coverage** lists each configured router, declared LAN ranges, tracker timestamps and address-cache evidence. Missing observations indicate a coverage gap. Under **Changes to review**, inspect unexpected BSSIDs on a known SSID, possible shared IPs, changed network routers and changed gateway MACs observed through ARP. Recognizing a change and returning it to review only affect that finding. The two CSV downloads export the selected end-of-day inventory or the differences, including sources. They contain private network data.
 

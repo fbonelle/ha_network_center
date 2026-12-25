@@ -298,7 +298,7 @@ every session.
 
 | Field | Meaning |
 | --- | --- |
-| `contract`, `version` | Contract version, listener version. |
+| `contract`, `version` | Contract version, listener version. Network Center shows it, and compares it with its own only for the model `Wi-Fi listener (Docker)`, released with it under the same number (four numbers separated by dots). Another listener numbers its versions its own way. |
 | `state` | `listening`, `idle` (no BSSID declared) or `error`: the capture stopped and is being opened again (see below), or the card accepts none of the frequencies to listen on. |
 | `interface` | The listening interface. |
 | `bands` | Bands of the frequencies listened to now. |
@@ -376,8 +376,8 @@ What a client said it can do (`capabilities`) is shown on its record, as a fact 
 
 One card hears one channel at a time. While a declared BSSID has not been found, or its
 beacons stopped where it was, the listener goes through every usable 2.4 and 5 GHz frequency;
-otherwise it stays on the frequencies of the declared radios, 250 ms each (`DWELL_MS`). A
-BSSID a sweep did not find is looked for again after one minute, then twice as long after each sweep that misses it again, up to 30 minutes; every frequency keeps its whole time in a sweep, whatever is found meanwhile; and every frequency is swept
+otherwise it stays on the frequencies of the declared radios, one second each (`DWELL_MS`). A
+sweep stays 250 ms at most on each frequency: it only looks for beacons. A BSSID a sweep did not find is looked for again after one minute, then twice as long after each sweep that misses it again, up to 30 minutes; every frequency keeps its whole time in a sweep, whatever is found meanwhile; and every frequency is swept
 every six hours. With a radio to follow (see above) the listener stays on that radio instead,
 and searches it once it falls silent. A 2.4 GHz beacon is also received one or two channels
 away from its own: the listener goes by the channel the beacon announces. The listener

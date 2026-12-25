@@ -31,12 +31,14 @@ from ..alerts.alert_delivery import AlertQueue
 from ..alerts.alert_messages import WORDS, Writer
 from ..alerts.alert_outages import LOCAL, Outage, Reach, decode_outage, decode_reach, from_former
 from ..alerts.alert_settings import AlertSettings
+from ..alerts.version_notice import VERSION_WORDS, VersionNotices
 from ..const import (
     DOMAIN,
     FAILURE_GRACE,
     NETWORK_CONTROLS,
     SCHEMA_VERSION,
     SUPERVISION_DEFAULTS,
+    VERSION,
 )
 from ..inventory.source_repairs import SourceRepairs
 from ..model.address_plan import address_plans
@@ -52,6 +54,7 @@ from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
+from ..sources.listener_versions import ListenerVersion, listener_versions, to_update
 from ..sources.listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import SourceStates
@@ -202,6 +205,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.switched_off: dict[UUID, float] = {}
         # Time of the last host answer per equipment, shown on its incident as its last sign of life.
         self.last_answer: dict[UUID, float] = {}
+        # Time a tracker of the network last saw each equipment known through its trackers alone,
+        # and the equipment they see now, whose time is not written yet.
+        self.last_seen: dict[UUID, float] = {}
+        self._in_sight: set[UUID] = set()
         # Last access point observed for each Wi-Fi client, with the time it was last seen
         # there: a client that sleeps or is switched off keeps it until a new observation.
         self.last_radio: dict[UUID, tuple[str, float]] = {}
@@ -231,6 +238,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Time of the last YAML export, shown in Administration so a backup is not forgotten.
         self.last_export: float | None = None
         self.maintenance_store = maintenance_store(hass, entry_id)
+        self._write_due: float | None = None
         self.global_maintenance = False
         self.global_maintenance_until: float | None = None
         self.unsubscribe: list[Callable[[], None]] = []
@@ -301,6 +309,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.alerts_unreached: list[dict[str, Any]] = []
         # Since when Home Assistant can no longer write to its disk, as the last check found it.
         self.storage_failed_at: float | None = None
+        # The versions of the listeners, the differences told, and those an administrator set aside.
+        self.listener_versions: list[ListenerVersion] = []
+        self.version_notices = VersionNotices()
+        self.version_text = dict(VERSION_WORDS)
+        self.versions_seen: dict[str, str] = {}
         self.address_alert_text = {"changed": "IP address changed", "dependents": "Equipment that depends on it: {count}",
                                    "reserve": "The address is in the DHCP range: reserve one on the router so that it stops changing"}
 
@@ -364,6 +377,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.pending_notices[token] = former_notice(intent)
             else:
                 self.outages.append(from_former(token, intent))
+        self.version_notices.restore(saved.get("versions"))
         since = saved.get("internet_since")
         self.internet_since = float(since) if since is not None and is_finite(since) and since >= 0 else None
         rejected += sum(value is not None and not isinstance(value, kind) for value, kind in
@@ -387,6 +401,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         }
         self.rule_text = {key: labels.get(f"component.{DOMAIN}.options.step.edit_alert_rule.data.{key}", key)
                           for key in ("connected", "recovery", "minutes", "digest")}
+        self.version_text = {key: messages.get(f"component.{DOMAIN}.exceptions.listener_version_{key}.message", text)
+                             for key, text in VERSION_WORDS.items()}
         self.digests.restore(await self.digests.store.async_load())
         saved = await self.absence_store.async_load()
         if isinstance(saved, dict):
@@ -449,20 +465,27 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.refresh()
 
     async def seed_last_answers(self) -> None:
-        """Date the last answer of equipment already silent before the integration kept one.
+        """Date the last answer, or the last sighting, of equipment already silent before the integration kept one.
 
         It runs once Home Assistant has started, while silent equipment is still within its
         failure grace and reads as unknown: every equipment without a known last answer is
         read, whatever its current state. Recorder dates only a silence (the last answering
-        state followed by another one), so an equipment still answering gets nothing.
+        state followed by another one), so an equipment still answering gets nothing. An
+        equipment known through its trackers alone, and away now, is dated by the last of the
+        trackers of the network that saw it.
         """
-        entities = {
-            node_id: node.state_entity
+        entities: dict[UUID, tuple[str, ...]] = {
+            node_id: (node.state_entity,)
             for node_id, node in self.topology.nodes.items()
             if node.state_entity and node_id not in self.last_answer
             # An Uptime Kuma status sensor is a service probe unless declared as host reachability.
             and not (node.state_entity.startswith("sensor.") and node.kuma_mode != "reachability")
         }
+        for key, evidence in self.node_evidence.items():
+            read = evidence["source_diagnostics"]
+            if "presence" in read and UUID(key) not in self.last_seen and (trackers := tuple(
+                    item["entity_id"] for item in read.get("trackers", ()) if item["kind"] != "gps" and item["quality"] != "disabled")):
+                entities[UUID(key)] = trackers
         try:
             answers = await recorded_last_answers(self.hass, entities)
         except (HomeAssistantError, SQLAlchemyError) as err:
@@ -470,12 +493,15 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             return
         seeded = 0
         for node_id, at in answers.items():
-            if node_id in self.topology.nodes and node_id not in self.last_answer:
-                self.last_answer[node_id] = at
+            if (node := self.topology.nodes.get(node_id)) is None:
+                continue
+            held = self.last_answer if node.state_entity else self.last_seen
+            if node_id not in held:
+                held[node_id] = at
                 seeded += 1
         if seeded:
             _LOGGER.debug("Dated last answers from Recorder: equipment=%d", seeded)
-            self.maintenance_store.async_delay_save(self.maintenance_payload, 300)
+            self.save_kept(300)
             self.refresh()
 
     @callback
@@ -590,6 +616,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
                          self.topology, LISTENER_SOURCE not in self.source_states.disabled, now, self.listener_radios)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
+        self.effects.run("listener_versions", self.tell_listener_versions, now)
         if payload == self.snapshot:
             return
         if trace:
@@ -715,6 +742,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                                      readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
             annotate_row(row, inventory_values, node_sources)
             rows.append(held if (held := published.get(row["node_id"])) == row else row)
+        self.listener_versions = listener_versions(
+            self.hass, self.listener_cache.get(entities), dr.async_get(self.hass), VERSION, self.versions_seen,
+        ) if LISTENER_SOURCE not in self.source_states.disabled else []
         payload = build_snapshot(SnapshotInputs(
             schema_version=SCHEMA_VERSION, configuration_revision=self.configuration_revision,
             lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
@@ -730,6 +760,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
+            listener_versions=to_update(self.listener_versions),
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),

@@ -263,7 +263,7 @@
               "alert_rule_removed": "Riasztási szabály eltávolítva az eszközével együtt",
               "entities_withdrawn": "Entitások visszavonva: nincs mit mérni",
               "source_relinked": "A forrás újra létrejött a Home Assistantban: ismét olvasva",
-              "source_lost": "A forrás törölve a Home Assistantban: már nincs olvasva",
+              "source_lost": "A forrás nem található a Home Assistantban: már nincs olvasva",
               "device_relinked": "Újra összekapcsolva a Home Assistant-eszközével",
               "equipment_added": "Eszköz hozzáadva",
               "equipment_removed": "Eszköz eltávolítva",
@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Más eszközök függnek ettől, vagy innen figyelik a hálózatot. Távolítsa el a Hálózati központban, amely megkérdezi, mi legyen a többivel."
+    },
+    "listener_version_older_one": {
+      "message": "Frissítendő Wi-Fi-figyelő"
+    },
+    "listener_version_older_other": {
+      "message": "Frissítendő Wi-Fi-figyelők"
+    },
+    "listener_version_newer": {
+      "message": "Frissítendő: Hálózati központ"
+    },
+    "listener_version_line": {
+      "message": "{name} verziója {version}, a Hálózati központé {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wi-Fi-figyelő"
     }
   },
   "options": {
@@ -668,7 +683,11 @@
       },
       "confirm_restore": {
         "title": "A csere ellenőrzése",
-        "description": "Hozzáadva: {added} · Eltávolítva: {removed} · Frissítve: {updated} · Megfigyelő változik: {observer} · Módosított beállítások: {settings}"
+        "description": "Hozzáadva: {added} · Eltávolítva: {removed} · Frissítve: {updated} · Megfigyelő változik: {observer} · Módosított beállítások: {settings} · A mentésben nem szereplő, változatlanul hagyott beállítások: {kept}"
+      },
+      "confirm_partial_restore": {
+        "title": "Visszaállítás hiányzó elemek ellenére",
+        "description": "Hozzáadva: {added} · Eltávolítva: {removed} · Frissítve: {updated} · Megfigyelő változik: {observer} · Módosított beállítások: {settings} · A mentésben nem szereplő, változatlanul hagyott beállítások: {kept}\n\nNem található ebben a Home Assistantban:\n\n- Entitások: {entities}\n- Területek és címkék: {places}\n- Berendezések, amelyek eszköze hiányzik: {devices}\n\nMinden más visszaáll. Az érintett berendezések az Adminisztráció → Teendő alatt szerepelnek: a 30 napon belül visszatérő entitást a rendszer magától újra használja. A nem található területek és címkék kikerülnek."
       },
       "dhcp_preview": {
         "title": "DHCP-társítások ellenőrzése",
