@@ -311,6 +311,12 @@ class MainBranchJob(TestCase):
         start = text.index("- name: Measure the supervision under load against the runner's budgets")
         self.compare = text[start:text.index("- name: Calibrate the load budgets of the runner")]
         self.calibrate = text[text.index("- name: Calibrate the load budgets of the runner"):text.index("core-and-frontend:")]
+        self.heavy = text[text.index("  heavy:\n"):start]
+
+    def test_only_the_frontend_part_leaves_the_machine_of_the_budgets(self) -> None:
+        self.assertIn("fromJSON(matrix.part == 'frontend' && '[\"self-hosted\", \"nas\"]' "
+                      "|| '[\"self-hosted\", \"trigkey\"]')", self.heavy)
+        self.assertEqual(self.heavy.count("runs-on:"), 1)
 
     def test_the_comparison_requires_the_budgets_of_the_runner(self) -> None:
         self.assertIn("--budgets benchmarks/budgets/trigkey.json --require-budgets", self.compare)

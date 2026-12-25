@@ -56,20 +56,21 @@ jobs:
           fi
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
   heavy:
-    # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, one
-    # after the other on the self-hosted runner, so that its measurements are never shared with
-    # another job and no part waits beyond its time limit. The Chrome bench is the longest
-    # part: about 17 minutes on the self-hosted runner, which also hosts other services and is
-    # slower while they work, hence 30 minutes. A calibration run keeps the performance part
-    # alone, with the time five runs of the load bench take.
+    # The heavy checks, in five parts: in parallel on the hosted runners of a pull request, on
+    # the two self-hosted runners otherwise. The Chrome bench is the longest part and the only
+    # one that needs no Docker daemon: it runs on the "nas" runner, which has none, beside the
+    # four others. Those run one after the other on the "trigkey" runner, which takes one job
+    # at a time: its measurements are never shared with another job. Both machines also host
+    # other services and are slower while they work: the bench took about 19 minutes on
+    # "trigkey", hence 30 minutes. A calibration run keeps the performance part alone, with
+    # the time five runs of the load bench take.
     needs: changes
     if: ${{ needs.changes.outputs.heavy == 'true' }}
     name: ${{ matrix.part }}
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "trigkey"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON(matrix.part == 'frontend' && '["self-hosted", "nas"]' || '["self-hosted", "trigkey"]') }}
     timeout-minutes: ${{ inputs.calibrate_load_budgets && 60 || 30 }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'pull_request' && 5 || 1 }}
       matrix:
         part: ${{ fromJSON(inputs.calibrate_load_budgets && '["performance"]' || '["frontend", "dependencies", "backend", "package", "performance"]') }}
     steps:
