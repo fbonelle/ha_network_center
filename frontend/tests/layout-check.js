@@ -1,14 +1,22 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Five rules, each named in its report:
+// otherwise. Six rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map);
 // - no word is cut in the middle to fit its line;
 // - every control offers a target of at least 24 × 24 px;
 // - a window that says why its action waits (the note of its footer) shows that sentence;
 // - text reads at a contrast of 4.5:1 against what stands behind it (3:1 for large text),
-//   disabled controls excepted, as WCAG 1.4.3 asks.
+//   disabled controls excepted, as WCAG 1.4.3 asks;
+// - no zone scrolls inside another one, but the few listed below with their reason.
 const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend';
+
+/**
+ * What may scroll inside a zone that scrolls: a drawing, moved under its finger without any
+ * scrollbar; the devices below a removed one and the changes of an import, whose question or
+ * command follows them; a text being typed; a menu open over the page.
+ */
+const NESTED_SCROLLERS = ".constellation-view, .diagram-viewport, .nc-removal-list, .yaml-changes, textarea, .fold-menu-body";
 
 function deepAll(root, found = []) {
   for (const element of root.querySelectorAll("*")) {
@@ -94,6 +102,18 @@ function textProblem(element, style, problems) {
   }
 }
 
+/** The zones that scroll inside another one, each named with the one around it. */
+export function nestedScrollers(scope = deepAll(document).filter(shown)) {
+  const scrolls = element => element.scrollHeight > element.clientHeight + 1 && element.clientHeight > 0
+    && /auto|scroll/.test(getComputedStyle(element).overflowY);
+  return scope.filter(element => scrolls(element) && !element.matches(NESTED_SCROLLERS)).flatMap(element => {
+    for (let at = parentOf(element); at && at !== document.body && at.tagName !== "DIALOG"; at = parentOf(at)) {
+      if (scrolls(at)) return [named(element) + " inside " + named(at)];
+    }
+    return [];
+  });
+}
+
 /**
  * The problems of the screen in view, each as a short sentence; empty when the layout holds.
  * `contrastOnly` keeps the contrast of text alone, for a drawing made to scroll in its stage
@@ -133,6 +153,7 @@ export function layoutProblems({contrastOnly = false} = {}) {
       }
     }
   }
+  if (!contrastOnly) for (const nested of nestedScrollers(scope)) problems.add("scrolls inside a scrolling zone: " + nested);
   // The note of a window's footer says why a button stays greyed: it must be read, at any width.
   if (dialog) {
     for (const note of deepAll(dialog).filter(element => element.classList?.contains("nc-dialog-note"))) {

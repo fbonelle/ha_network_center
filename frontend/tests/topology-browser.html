@@ -580,8 +580,8 @@
       inventory.querySelector(".inventory-toolbar button").click();
       await settle();
       if (screenshot==="inventory-report") {
-        const report=inventory.querySelector(".inventory-report");
-        report.open=true; await settle();
+        [...inventory.querySelectorAll(".inventory-groups button")].at(-1).click(); await settle();
+        const report=inventory.querySelector(".inventory-report"); await settle();
         for(const fold of report.querySelectorAll("details"))fold.open=true;
         report.scrollIntoView({block:"start"});
       } else {
@@ -613,16 +613,20 @@
       window.showMergeTarget = true;
       await visit("inventory");
       const inv = page.querySelector(".inventory-page .wifi-inventory");
-      assert(inv.open, "The Inventory tab must open the review");
+      await settle();
+      assert(inv.querySelector(".inventory-groups button"), "The Inventory tab must open the review");
+      // The comparison of two days is a category: it takes the place of the list.
+      const compared=[...inv.querySelectorAll(".inventory-groups button")].find(b=>b.textContent==="Comparaison");
+      compared.click();
       await settle();
       const comparison=inv.querySelector(".inventory-report");
-      comparison.open=true;
+      assert(comparison?.open && !inv.querySelector(".inventory-results") &&
+        [...inv.querySelectorAll('.inventory-groups [aria-pressed="true"]')].map(b=>b.textContent).join()==="Comparaison","The comparison must take the place of the list");
       await settle();
       assert(comparison.textContent.includes("Changement d’IP") && comparison.textContent.includes("Archer") &&
         comparison.textContent.includes("Exporter les différences") && comparison.querySelectorAll("select").length===2,"Missing inventory comparison");
       assert(comparison.textContent.includes("Serveur DHCP · 192.0.2.2"),"Missing DHCP identity");
       assert(comparison.scrollWidth<=comparison.clientWidth+1,"Comparison overflows on mobile");
-      comparison.open=false;
       // The configured record: its tracking, its reports and the merge.
       [...inv.querySelectorAll("button")].find(b=>/^Configurés · /.test(b.textContent)).click();
       await settle();
@@ -1338,7 +1342,7 @@
         inventoryTab.click();
         const inventoryPage = panelRoot.querySelector(".inventory-page");
         const networkInventory = inventoryPage.querySelector(".wifi-inventory");
-        assert(!inventoryPage.hidden && networkInventory.open && adminPage.hidden, "Inventory tab did not open its review");
+        assert(!inventoryPage.hidden && adminPage.hidden, "Inventory tab did not open its review");
         await settle();
         assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.textContent.includes("TP-Link Router"),"Reports must stay on the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
@@ -1549,7 +1553,7 @@
         // The inconsistencies category shows their review in place of the list, and another
         // category brings the list back.
         inventoryAction(/^Incohérences · /).click();
-        assert(networkInventory.querySelector(".inventory-main > .inventory-conflicts")?.open &&
+        assert(networkInventory.querySelector(".inventory-instead > .inventory-conflicts")?.open &&
           !networkInventory.querySelector(".inventory-results") &&
           inventoryAction(/^Incohérences · /).getAttribute("aria-pressed")==="true",
           "Inconsistencies must show their review in place of the list");
@@ -1816,7 +1820,6 @@
           "Inventory decision was not submitted");
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
-        networkInventory.open = false;
         // The panel opens on the overview; its first tab leads back there, the second to the topology.
         assert(panelRoot.querySelector("nav button").dataset.view === "overview", "Overview must be the first panel tab");
         panelRoot.querySelector('nav button[data-view="topology"]').click();

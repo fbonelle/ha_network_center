@@ -1724,7 +1724,7 @@ const topologyMessagesUk = {
     "new_short": "Нові",
     "configured": "Налаштовані",
     "ignored": "Проігноровані",
-    "inconsistencies": "Невідповідності",
+    "inconsistencies": "Невідповідності", "comparison": "Порівняння",
     "source_selection": "Інтеграції та мережеві протоколи",
     "native": "Вбудовані мережеві функції",
     "integrations": "Інтеграції Home Assistant",
@@ -2292,6 +2292,9 @@ const topologyMessagesUk = {
   "constellation": {
     "legend_wire_rhythm": "Анімоване з’єднання: що воно швидше, то жвавіша анімація",
     "attach_waiting": "Під’єднати їх",
+    "to_attach_one": "{count} клієнт для під’єднання",
+    "to_attach_few": "{count} клієнти для під’єднання",
+    "to_attach_other": "{count} клієнтів для під’єднання",
     "zoom": "Масштаб",
     "zoom_in": "Збільшити",
     "zoom_out": "Зменшити",

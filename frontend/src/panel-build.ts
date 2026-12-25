@@ -338,7 +338,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     this.recordGoingBack = true;
     this.detailClose.click();
   });
-  this.detailRegion.append(this.detailBack, header, this.recordTabs, this.detailContent, this.detailActions);
+  this.recordPath.className = "record-path";
+  this.detailRegion.append(this.detailBack, header, this.recordPath, this.recordTabs, this.detailContent, this.detailActions);
 }
 
 function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: HTMLStyleElement, heading: HTMLHeadingElement, nav: HTMLElement) : void {
@@ -379,19 +380,27 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   content.append(this.fullView);
   if (this.fixedView === "network_map" || this.fixedView === "diagram") {
     this.viewSettings.className = "view-settings";
-    this.viewSettings.append(this.viewSettingsLabel,this.deviceControls,this.diagramTools);
+    const settings = document.createElement("div");
+    settings.className = "fold-menu-body";
+    settings.append(this.deviceControls,this.diagramTools);
+    this.viewSettings.append(this.viewSettingsLabel,settings);
+    bindFoldAsMenu(this.viewSettings, () => this.drawingOutside);
     content.append(this.viewSettings);
   } else content.append(this.deviceControls,this.diagramTools);
   // The map has its own legend to show and hide: only the search stands above it.
   this.deviceControls.toggleAttribute("data-search-only", this.fixedView === "network_graph");
-  // Where the details column is kept beside the drawing, the search and the settings stand in it (see the styles).
-  workspace.toggleAttribute("data-side-tools", this.fixedView === "network_graph" || this.fixedView === "network_map");
+  // On a wide panel the record opens over a drawing, which keeps the whole width (see the styles).
+  workspace.toggleAttribute("data-drawing", drawingViews.has(this.fixedView ?? ""));
+  this.drawingTools.className = "drawing-tools";
+  this.drawingNotice.className = "drawing-notices";
+  this.drawingControls.className = "drawing-controls";
   this.diagramTrail.className = "selection-path";
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";
   this.diagramLegend.className = "constellation-legend diagram-legend";
   this.diagramBar.append(this.diagramTrail, this.diagramFoldAll, this.diagramZoom);
   this.diagramStage.append(this.diagramBar, this.diagramViewport, this.diagramLegend);
+  this.diagramEdges = bindStageEdges(this.diagramStage, this.diagramViewport, this.diagramFrame);
   content.append(this.diagramStage,this.detached,this.incidentControls,this.list);
   workspace.append(content, this.detailRegion);
   root.append(workspace, this.detailDialog, this.panelOptions.dialog);

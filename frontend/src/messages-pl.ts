@@ -1724,7 +1724,7 @@ const topologyMessagesPl = {
     "new_short": "Nowe",
     "configured": "Skonfigurowane",
     "ignored": "Ignorowane",
-    "inconsistencies": "Niespójności",
+    "inconsistencies": "Niespójności", "comparison": "Porównanie",
     "source_selection": "Integracje i protokoły sieciowe",
     "native": "Natywne funkcje sieciowe",
     "integrations": "Integracje Home Assistant",
@@ -2292,6 +2292,9 @@ const topologyMessagesPl = {
   "constellation": {
     "legend_wire_rhythm": "Animowane połączenie: im szybsze, tym żywsza animacja",
     "attach_waiting": "Przyłącz ich",
+    "to_attach_one": "{count} klient do przyłączenia",
+    "to_attach_few": "{count} klienci do przyłączenia",
+    "to_attach_other": "{count} klientów do przyłączenia",
     "zoom": "Powiększenie",
     "zoom_in": "Powiększ",
     "zoom_out": "Pomniejsz",

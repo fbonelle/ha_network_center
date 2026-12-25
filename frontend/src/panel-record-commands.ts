@@ -23,7 +23,7 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
   if (this.detailActions.hasAttribute("data-narrow") && this.deviceMaintenance.parentElement === this.detailActions && !this.deviceMaintenance.hidden) {
     commands.push({label: this.deviceMaintenance.textContent ?? "", run: () => this.deviceMaintenance.click()});
   }
-  if (offered(this.moveButton)) commands.push({label: this.moveButton.textContent + "…", run: () => this.moveButton.click()});
+  if (offered(this.moveButton)) commands.push({label: this.moveButton.textContent ?? "", run: () => this.moveButton.click()});
   // Switched off on purpose: declared while the equipment does not answer, withdrawn afterwards.
   if (offered(this.deviceSwitchedOff)) commands.push({label: this.deviceSwitchedOff.textContent ?? "", run: () => this.deviceSwitchedOff.click()});
   else if ((this.manage || this.hasAttribute("data-embedded")) && !node.switched_off && (node.own_status ?? node.effective_status) === "offline"

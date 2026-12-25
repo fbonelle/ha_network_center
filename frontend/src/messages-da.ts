@@ -1592,7 +1592,7 @@ const topologyMessagesDa = {
     "new_short": "Nye",
     "configured": "Konfigurerede",
     "ignored": "Ignorerede",
-    "inconsistencies": "Uoverensstemmelser",
+    "inconsistencies": "Uoverensstemmelser", "comparison": "Sammenligning",
     "source_selection": "Integrationer og protokoller",
     "native": "Indbyggede netværksfunktioner",
     "integrations": "Home Assistant-integrationer",
@@ -2125,6 +2125,8 @@ const topologyMessagesDa = {
   "constellation": {
     "legend_wire_rhythm": "Animeret forbindelse: jo hurtigere, desto livligere animation",
     "attach_waiting": "Tilslut dem",
+    "to_attach_one": "{count} klient at tilslutte",
+    "to_attach_other": "{count} klienter at tilslutte",
     "zoom": "Zoom",
     "zoom_in": "Zoom ind",
     "zoom_out": "Zoom ud",

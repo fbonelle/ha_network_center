@@ -146,6 +146,13 @@ class LanTopologyView extends HTMLElement {
   readonly subviewTools = document.createElement("div");
   // Set by the panel on its embedded explorer so the path joins the sub-view bar.
   explorerPathHost?: HTMLElement;
+  // A drawing of the panel puts what goes with it here on a wide screen (panel-drawing.ts): the
+  // panel shows it at the end of the line of the views. The path to the selection then stands in its record.
+  readonly drawingTools = document.createElement("div");
+  readonly drawingNotice = document.createElement("div");
+  readonly drawingControls = document.createElement("div");
+  readonly recordPath = document.createElement("div");
+  drawingOutside = false;
   readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
   readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
   embeddedScroll = 0;
@@ -280,7 +287,12 @@ class LanTopologyView extends HTMLElement {
     }
     this.diagramShown = shown;
     if (this.diagramFit && shown) this.diagramReposition?.();
+    // The columns and the rows of the panel's schematic spread over its stage: drawn again for another one.
+    if (shown && this.hasAttribute("data-embedded") && !this.hidden) this.render();
+    else this.diagramEdges?.();
   });
+  /** Shows on which sides the schematic goes on beyond its stage. */
+  diagramEdges?: () => boolean;
   diagramLegend = document.createElement("ul");
   diagramLegendKey = "";
   diagramViewport = document.createElement("div");
@@ -398,6 +410,7 @@ class LanTopologyView extends HTMLElement {
     this.buildInspector();
     this.buildHeader(root, style, heading, nav);
     this.buildWorkspace(root);
+    bindScrollbars(root);
     this.buildPanelPages(root);
   }
 

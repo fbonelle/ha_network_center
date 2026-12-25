@@ -1592,7 +1592,7 @@ const topologyMessagesFi = {
     "new_short": "Uudet",
     "configured": "Määritetyt",
     "ignored": "Ohitetut",
-    "inconsistencies": "Ristiriidat",
+    "inconsistencies": "Ristiriidat", "comparison": "Vertailu",
     "source_selection": "Integraatiot ja protokollat",
     "native": "Sisäiset verkkotoiminnot",
     "integrations": "Home Assistant -integraatiot",
@@ -2125,6 +2125,8 @@ const topologyMessagesFi = {
   "constellation": {
     "legend_wire_rhythm": "Animoitu yhteys: mitä nopeampi yhteys, sitä vilkkaampi animaatio",
     "attach_waiting": "Liitä ne",
+    "to_attach_one": "{count} liitettävä asiakas",
+    "to_attach_other": "{count} liitettävää asiakasta",
     "zoom": "Zoomaus",
     "zoom_in": "Lähennä",
     "zoom_out": "Loitonna",

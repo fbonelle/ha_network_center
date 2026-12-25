@@ -60,6 +60,10 @@ class NetworkGraph {
   private readonly hidden = new Set<string>();
   private shown: TopologyNode[] = [];
   private brought?: string;
+  // The width at the right of the stage under the record of the selection, and how far the map
+  // slid to keep the equipment in sight: it slides back once the record closes.
+  private covered = 0;
+  private slid = 0;
   private searched = "";
   private frame = 0;
   private glide?: {from: {x: number; y: number; zoom: number}; to: {x: number; y: number; zoom: number}; start: number};
@@ -92,10 +96,10 @@ class NetworkGraph {
   }
 
   draw(host: HTMLElement, nodes: TopologyNode[], found: ReadonlySet<string> | null, search: string, config: CardOptions,
-       locale: ReturnType<typeof topologyLocale>, handlers: NetworkGraphHandlers, full?: HTMLButtonElement) {
+       locale: ReturnType<typeof topologyLocale>, handlers: NetworkGraphHandlers, full?: HTMLButtonElement, covered = 0) {
     const m = locale.messages;
     this.words = m;
-    this.redraw = () => this.draw(host, nodes, found, search, config, locale, handlers, full);
+    this.redraw = () => this.draw(host, nodes, found, search, config, locale, handlers, full, this.covered);
     if (this.element.parentElement !== host || host.childNodes.length !== 1) host.replaceChildren(this.element);
     this.stage.setAttribute("aria-label", m.network_graph);
     const children = topologyChildren(nodes);
@@ -138,6 +142,7 @@ class NetworkGraph {
       this.sizing.observe(this.stage);
     }
     this.resize();
+    this.cover(covered);
     // A search shows what it found, and a selection made elsewhere the equipment it names.
     if (found && search !== this.searched) this.bring([...found]);
     this.searched = found ? search : "";
@@ -288,7 +293,7 @@ class NetworkGraph {
       button.onclick = run;
       this.tools.append(button);
     };
-    tool("fit", "mdi:image-filter-center-focus", () => { this.moved = false; this.fit(true); this.wake(); });
+    tool("fit", "mdi:image-filter-center-focus", () => this.showAll());
     tool("physics", "mdi:graph-outline", () => {
       this.automatic = !this.automatic;
       this.layout.release();
@@ -370,7 +375,27 @@ class NetworkGraph {
 
   private fit(gently: boolean) {
     const to = this.framing();
-    if (to) this.go(to, gently);
+    if (to) this.go({...to, x: to.x + this.slid}, gently);
+  }
+
+  /** The whole map again, its selection clear of its own record. */
+  private showAll() {
+    this.moved = false;
+    this.slid = 0;
+    this.fit(true);
+    if (this.covered && this.selected) this.bring([this.selected]);
+    this.wake();
+  }
+
+  /** What opens over the right side of the stage: the tools stand clear of it, and the map slides back once it closes. */
+  private cover(width: number) {
+    if (width === this.covered) return;
+    this.covered = width;
+    this.stage.style.setProperty("--graph-covered", width + "px");
+    if (width || !this.slid) return;
+    const from = this.glide?.to ?? this.view, back = this.slid;
+    this.slid = 0;
+    this.go({...from, x: from.x - back}, true);
   }
 
   private go(to: {x: number; y: number; zoom: number}, gently: boolean) {
@@ -381,26 +406,35 @@ class NetworkGraph {
     }
   }
 
-  /** Bring equipment on the stage when none of them is on it. */
+  /** Bring equipment in sight when none of them is: just clear of what covers the stage, or on the stage at all. */
   private bring(ids: string[]) {
-    const on = ids.some(id => {
+    const view = this.glide?.to ?? this.view, room = this.size.width - this.covered;
+    const places = ids.flatMap(id => {
       const point = this.layout.points.get(id);
-      if (!point) return false;
-      const x = point.x * this.view.zoom + this.view.x, y = point.y * this.view.zoom + this.view.y;
-      return x > 20 && y > 20 && x < this.size.width - 20 && y < this.size.height - 20;
-    });
-    const to = on ? undefined : this.framing(ids.filter(id => this.layout.points.has(id)));
+      return point ? [{x: point.x * view.zoom + view.x, y: point.y * view.zoom + view.y}] : [];
+    }).filter(({x, y}) => x > 20 && y > 20 && x < this.size.width - 20 && y < this.size.height - 20);
+    if (places.some(({x}) => x < room - (this.covered ? 60 : 20))) return;
+    if (places.length) {
+      // On the stage, but under the record: the map slides just enough.
+      const by = room - 76 - Math.min(...places.map(({x}) => x));
+      this.slid += by;
+      this.go({...view, x: view.x + by}, true);
+      return;
+    }
+    const to = this.framing(ids.filter(id => this.layout.points.has(id)));
     if (!to) return;
     this.moved = true;
-    const zoom = Math.min(to.zoom, Math.max(this.view.zoom, graphNamesLength / this.spread()));
+    this.slid = 0;
+    const zoom = Math.min(to.zoom, Math.max(view.zoom, graphNamesLength / this.spread()));
     const middle = {x: (this.size.width / 2 - to.x) / to.zoom, y: (this.size.height / 2 - to.y) / to.zoom};
-    this.go({zoom, x: this.size.width / 2 - middle.x * zoom, y: this.size.height / 2 - middle.y * zoom}, true);
+    this.go({zoom, x: room / 2 - middle.x * zoom, y: this.size.height / 2 - middle.y * zoom}, true);
   }
 
   /** Zoom around a point of the stage, or its middle: what stands there stays there. */
   private zoomBy(factor: number, x = this.size.width / 2, y = this.size.height / 2, gently = true) {
     const zoom = Math.min(graphNearestZoom, Math.max(graphFarthestZoom, this.view.zoom * factor)), ratio = zoom / this.view.zoom;
     this.moved = true;
+    this.slid = 0;
     this.go({zoom, x: x - (x - this.view.x) * ratio, y: y - (y - this.view.y) * ratio}, gently);
     this.wake();
   }
@@ -563,6 +597,7 @@ class NetworkGraph {
         if (!other) return;
         const zoom = Math.min(graphNearestZoom, Math.max(graphFarthestZoom, this.pinch.zoom * Math.hypot(one.x - other.x, one.y - other.y) / this.pinch.spread));
         this.moved = true;
+        this.slid = 0;
         this.view = {zoom, x: (one.x + other.x) / 2 - this.pinch.place.x * zoom, y: (one.y + other.y) / 2 - this.pinch.place.y * zoom};
         this.wake();
         return;
@@ -587,6 +622,7 @@ class NetworkGraph {
         this.dragged.y = this.dragged.fromY = (now.y - y) / zoom;
         if (this.automatic) this.layout.warm();
       } else {
+        this.slid = 0;
         this.view.x += now.x - before.x;
         this.view.y += now.y - before.y;
       }
@@ -663,7 +699,7 @@ class NetworkGraph {
     const zoom = {"+": 1.4, "=": 1.4, "-": 1 / 1.4}[event.key];
     const way = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]}[event.key];
     if (zoom) this.zoomBy(zoom);
-    else if (event.key === "0") { this.moved = false; this.fit(true); this.wake(); }
+    else if (event.key === "0") this.showAll();
     else if (way) {
       const from = this.layout.points.get((event.target as HTMLElement).dataset.mapKey ?? "");
       if (!from) return;

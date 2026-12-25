@@ -1592,7 +1592,7 @@ const topologyMessagesHu = {
     "new_short": "Új",
     "configured": "Beállított",
     "ignored": "Mellőzött",
-    "inconsistencies": "Ellentmondások",
+    "inconsistencies": "Ellentmondások", "comparison": "Összehasonlítás",
     "source_selection": "Integrációk és hálózati protokollok",
     "native": "Natív hálózati funkciók",
     "integrations": "Home Assistant-integrációk",
@@ -2125,6 +2125,8 @@ const topologyMessagesHu = {
   "constellation": {
     "legend_wire_rhythm": "Animált kapcsolat: minél gyorsabb, annál élénkebb az animáció",
     "attach_waiting": "Csatolásuk",
+    "to_attach_one": "{count} csatolandó kliens",
+    "to_attach_other": "{count} csatolandó kliens",
     "zoom": "Nagyítás",
     "zoom_in": "Nagyítás növelése",
     "zoom_out": "Nagyítás csökkentése",

@@ -1592,7 +1592,7 @@ const topologyMessagesSv = {
     "new_short": "Nya",
     "configured": "Konfigurerade",
     "ignored": "Ignorerade",
-    "inconsistencies": "Motsägelser",
+    "inconsistencies": "Motsägelser", "comparison": "Jämförelse",
     "source_selection": "Integrationer och protokoll",
     "native": "Inbyggda nätverksfunktioner",
     "integrations": "Home Assistant-integrationer",
@@ -2125,6 +2125,8 @@ const topologyMessagesSv = {
   "constellation": {
     "legend_wire_rhythm": "Animerad länk: ju snabbare länk, desto livligare animation",
     "attach_waiting": "Anslut dem",
+    "to_attach_one": "{count} klient att ansluta",
+    "to_attach_other": "{count} klienter att ansluta",
     "zoom": "Zoom",
     "zoom_in": "Zooma in",
     "zoom_out": "Zooma ut",

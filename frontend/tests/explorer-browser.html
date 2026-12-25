@@ -674,14 +674,19 @@ try {
   check(["topology","explorer","diagram","network_map","network_graph"].every(view=>mode(view).getClientRects().length) &&
     mode("network_map").textContent===(fr?"Constellation":"Constellation") && mode("network_graph").textContent===(fr?"Carte":"Map"),"map switch scope");
   const map=panelRoot.querySelector("network-center-constellation-card"), constellation=map.shadowRoot;
-  // The banner counts the clients waiting for an access point and opens one question per client.
-  const banner=constellation.querySelector(".constellation-banner button");
-  check(!!banner,"constellation banner for the waiting clients");
+  // The banner counts the clients waiting for an access point and opens one question per client;
+  // on a wide panel, a button on the line of the views does, with the whole sentence on hover.
+  const barTools=panelRoot.querySelector(".subview-tools"), onBar=innerWidth>=800;
+  const banner=onBar ? barTools.querySelector(".drawing-notice") : constellation.querySelector(".constellation-banner button");
+  check(!!banner && (!onBar || (/^2 (clients à rattacher|clients to attach)$/.test(banner.textContent) && !constellation.querySelector(".constellation-banner"))),"constellation banner for the waiting clients");
+  const bannerText=onBar ? banner.title : constellation.querySelector(".constellation-banner span")?.textContent ?? "";
+  // The controls of the constellation, wherever the panel puts them.
+  const control=key=>(onBar ? barTools : constellation).querySelector('[data-map-key="'+key+'"]');
   banner?.click();await settle();
   const grouped=constellation.querySelector("dialog.waiting-placement");
   // Only the clients that answer can be placed; the offline one is counted apart in the banner.
   check(grouped?.querySelectorAll(".nc-waiting-client").length===2,"one question per waiting client");
-  check(/1 (hors ligne|offline)/.test(constellation.querySelector(".constellation-banner span")?.textContent ?? ""),"constellation banner counts the absent client apart");
+  check(/1 (hors ligne|offline)/.test(bannerText),"constellation banner counts the absent client apart");
   grouped?.close();grouped?.remove();
   check(!embedded.getClientRects().length && !map.shadowRoot.querySelector(".card-header").getClientRects().length,"duplicate card chrome");
   // The whole network: one hub per equipment with attached devices, wires between
@@ -703,12 +708,14 @@ try {
   check(map.shadowRoot.querySelector("#lan-node-details").textContent===names[3] && hub("router") && !constellation.querySelector('[data-map-key="focus"]') &&
     [...constellation.querySelectorAll(".selection-path .selection-step")].map(b=>b.textContent).join(">")===["Internet",...names.slice(0,4)].join(">"),"constellation selection and path");
   map.shadowRoot.querySelector(".inspector-close").click();await settle();
-  constellation.querySelector('[data-map-key="zoom-in"]').click();constellation.querySelector('[data-map-key="zoom-in"]').click();
-  const mapList=constellation.querySelector(".constellation-view");
-  // Keep the short branch scrollable even when a compact header frees more space.
-  mapList.style.maxHeight="180px";
-  mapList.scrollTop=mapList.scrollHeight;
-  const mapScroll=mapList.scrollTop;
+  control("zoom-in").click();control("zoom-in").click();
+  const mapList=()=>constellation.querySelector(".constellation-view");
+  // Keep the short branch scrollable even when a compact header frees more space; on a wide
+  // panel, where the drawing takes the shape of its stage, one more step of zoom does.
+  if(onBar)control("zoom-in").click(); else mapList().style.maxHeight="180px";
+  mapList().scrollTop=mapList().scrollHeight;
+  if(onBar)await settle();
+  const mapScroll=mapList().scrollTop;
   const neighbors=()=>[...constellation.querySelectorAll(".constellation-node")].map(el=>el.dataset.mapKey).join(",");
   const page=neighbors();
   // The Network tab reopens the view used last (the constellation); the switch returns to the explorer.
@@ -736,7 +743,7 @@ try {
     tree.scrollTop=0;
     if (new URLSearchParams(location.search).get("panel")==="map") {
       mapTab.click();await settle();
-      constellation.querySelector('[data-map-key="fit"]').click();
+      control("fit").click();
       constellation.querySelector(".constellation-view").scrollTop=0;
       await settle();
     }

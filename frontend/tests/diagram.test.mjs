@@ -164,3 +164,22 @@ test("a folded group is one handle; unfolded, its members are packed under it in
   const columns = new Set(wide.clusters.get("group:ap:wifi").map(id => wide.positions.get(id).x));
   assert.equal(columns.size, 3, "eight clients stand in three columns");
 });
+
+const spread = runInNewContext(bundle + "\ndiagramSpread;", { HTMLElement: class {}, customElements: { get() {}, define() {} } });
+
+test("a left-to-right drawing spreads over a stage with room to spare, and keeps its steps without it", () => {
+  const nodes = [{ node_id: "root", parent_id: null }, ...["a", "b", "c"].map(node_id => ({ node_id, parent_id: "root" }))];
+  const own = layout(nodes, true), size = { width: own.width, height: own.height };
+  // No room to spare: its own steps, at its natural size.
+  assert.deepEqual({ ...spread(size, { width: own.width, height: 2000 }) }, { row: 145, column: 100, scale: 1 });
+  assert.deepEqual({ ...spread(size, { width: 2000, height: own.height }) }, { row: 145, column: 100, scale: 1 });
+  // Room on both sides: larger by a quarter at most, and at most one and a half times as far apart.
+  const large = spread(size, { width: 5000, height: 5000 });
+  assert.deepEqual([large.row, large.column, large.scale], [145 * 1.5, 150, 1.25]);
+  // Whatever the stage, the drawing it gives holds in it.
+  for (const stage of [{ width: 700, height: 420 }, { width: 420, height: 900 }, { width: 1332, height: 553 }]) {
+    const { row, column, scale } = spread(size, stage), drawn = layout(nodes, true, 120, row, undefined, column);
+    assert.ok(row >= 145 && column >= 100 && scale >= 1, JSON.stringify(stage));
+    assert.ok(drawn.width * scale <= stage.width && drawn.height * scale <= stage.height, JSON.stringify([stage, drawn.width * scale, drawn.height * scale]));
+  }
+});

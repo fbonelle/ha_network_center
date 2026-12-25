@@ -539,7 +539,7 @@ const topologyMessagesFr = {
     "new_short": "Nouveaux",
     "configured": "Configurés",
     "ignored": "Ignorés",
-    "inconsistencies": "Incohérences",
+    "inconsistencies": "Incohérences", "comparison": "Comparaison",
     "source_selection": "Intégrations et protocoles réseau",
     "native": "Fonctions réseau natives",
     "integrations": "Intégrations Home Assistant",
@@ -981,6 +981,8 @@ const topologyMessagesFr = {
   "constellation": {
     "legend_wire_rhythm": "Liaison animée : plus elle est rapide, plus l’animation est vive",
     "attach_waiting": "Les rattacher",
+    "to_attach_one": "{count} client à rattacher",
+    "to_attach_other": "{count} clients à rattacher",
     "zoom": "Zoom",
     "zoom_in": "Zoom avant",
     "zoom_out": "Zoom arrière",

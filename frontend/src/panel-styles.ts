@@ -46,9 +46,22 @@ const panelStyleSheet = `
         .filter-group-label {flex:none}
         .filter-chip-group + .filter-chip-group {padding-inline-start:0; border-inline-start:0; padding-block-start:10px; border-block-start:1px solid var(--divider-color)}
       }
-      .inventory-page > .wifi-inventory > summary, .quality-page > details > summary {display:none}
-      /* Without its title, the inventory starts with its categories: they keep clear of the edges of the card. */
-      .administration.inventory-page > .wifi-inventory {padding:16px}
+      .quality-page > details > summary {display:none}
+      .inventory-page > .wifi-inventory {box-sizing:border-box;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
+      /* On a screen with the room, what stands above the list stays in place and the list alone
+         scrolls, or what takes its place: its scrollbar runs along it only. Elsewhere, on a phone, the whole page
+         scrolls, the list keeping no height of its own. */
+      @media (min-height:560px) {
+        @container (min-width:740px) {
+          .administration.inventory-page:has(.inventory-results,.inventory-instead):not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
+          .inventory-page:has(.inventory-results,.inventory-instead) > .wifi-inventory {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .inventory-page:has(.inventory-results,.inventory-instead) :is(.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .inventory-page .inventory-top {flex:none}
+          .inventory-page :is(.inventory-results,.inventory-instead) {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline-end:-10px;padding-inline-end:10px}
+          /* Room for the outline of a command that has the focus, at the edge of what scrolls. */
+          .inventory-page .inventory-instead {margin-inline-start:-4px;padding:4px 10px 4px 4px}
+        }
+      }
       /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */
       .administration.quality-page > details.quality {padding:0;background:none}
       .administration.quality-page > details.quality > summary {display:none}
@@ -132,7 +145,6 @@ const panelStyleSheet = `
       .changes-area {padding:8px 16px}
       .changes-area[hidden] {display:none}
       .discovery-settings fieldset {margin:10px 0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;min-width:0;overflow-wrap:anywhere}
-      .discovery-settings fieldset > div {max-height:16rem;overflow:auto}
       .display-switch {display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
       /* The network sources: the settings that have one value, then each list in its own block, closed or open. */
       .source-block {margin:0;border:1px solid var(--divider-color);border-radius:12px;padding:0 16px}
@@ -203,7 +215,7 @@ const panelStyleSheet = `
         :host(:not([data-no-animation])) .tab-alert {animation:lt-alert 2.4s ease-out infinite}
       }
       .diagram-tools {display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:8px}
-      .diagram-viewport {overflow:auto; max-height:60vh; border:1px solid var(--divider-color); border-radius:8px}
+      .diagram-viewport {position:relative; overflow:auto; max-height:60vh; border:1px solid var(--divider-color); border-radius:8px}
       .diagram-frame, .diagram-surface {position:relative; transform-origin:top left}
       .diagram-frame {overflow:clip;margin-inline:auto}
       .diagram-node {position:absolute; transform:translateX(-50%); width:var(--diagram-node-width,108px); min-height:38px;
@@ -238,7 +250,8 @@ const panelStyleSheet = `
       .diagram-chip[aria-pressed="true"] {border-color:var(--topology-accent); box-shadow:0 0 0 1px var(--topology-accent)}
       .diagram-chip.parent-highlight {border-radius:16px}
       .diagram-node strong,.diagram-node small {max-width:100%;overflow:hidden; text-overflow:ellipsis;white-space:nowrap;
-        background:var(--topology-surface);font-size:var(--nc-font-s)}
+        background:var(--topology-ground,var(--topology-surface));font-size:var(--nc-font-s)}
+      .diagram-node:is(.diagram-group,.diagram-chip) :is(strong,small) {background:none}
       .diagram-node {border:0;padding:0}
       .diagram-node strong {white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.12}
       .diagram-toggle {position:absolute;z-index:3;border-radius:12px;min-width:22px;min-height:22px;padding:1px 5px}
@@ -340,7 +353,9 @@ const panelStyleSheet = `
         .wifi-inventory td:first-child {flex:1 1 100%;min-width:0;overflow-wrap:anywhere}
         .wifi-inventory td:nth-child(2) {flex:1 1 auto}
       }
-      .scroll-list {max-block-size:clamp(12rem,48dvh,48rem);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+      .scroll-list {max-block-size:clamp(12rem,48dvh,48rem);overflow:auto;overscroll-behavior:contain}
+      /* The table of the Wi-Fi entities reads with its page: its header stays at the top of it. */
+      .wifi-inventory .scroll-list {max-block-size:none;overflow:visible}
       /* On a phone the overview reads as one page: its blocks follow the page scroll instead of
          scrolling inside it. Lists of equipment keep their own scroll. */
       @media (max-width:600px) {.scroll-list.overview-list {max-block-size:none;overflow:visible}}
@@ -510,11 +525,11 @@ const panelStyleSheet = `
       /* On a phone the details rise from the bottom of the screen, actions kept in reach. */
       @media (max-width:600px) {
         .detail-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:24px 24px 0 0;border-bottom:0}
-        .detail-dialog .inspector-body {max-block-size:62dvh}
         .detail-dialog .inspector-actions > button {height:44px;min-height:44px}
       }
-      .detail-dialog .inspector {margin:0;border:0}
-      .detail-dialog .inspector-body {max-block-size:58dvh}
+      .detail-dialog[open] {display:flex;flex-direction:column}
+      .detail-dialog .inspector {margin:0;border:0;min-height:0;display:flex;flex-direction:column}
+      .detail-dialog .inspector-body {flex:0 1 auto;min-height:5rem;max-block-size:none}
       .network-group summary {cursor:pointer;color:var(--secondary-text-color);padding:6px}
       #lan-node-details {scroll-margin-block:80px}
       @container(max-width:739px) {.inspector[data-empty] {display:none}}
@@ -547,6 +562,11 @@ const panelStyleSheet = `
         /* A view with a height of its own: the list of each block scrolls inside it. */
         :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch,.infrastructure) {max-height:100%;display:flex;flex-direction:column;min-height:0}
         :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+        /* On a window too short for a list of its own, the blocks follow the scroll of the view. */
+        @media (max-height:700px) {
+          :host([data-embedded]) .workspace :is(.overview-watch,.infrastructure) {max-height:none}
+          :host([data-embedded]) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:none;overflow:visible}
+        }
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector:not([hidden]) {max-height:100%;
           display:flex;flex-direction:column;overflow:hidden}
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector .inspector-body {flex:1 1 auto;min-height:0;max-block-size:none}
@@ -565,40 +585,47 @@ const panelStyleSheet = `
       .workspace .view-content > .view-settings {flex:none;overflow:visible}
       :host([data-embedded]) .workspace:has(.view-settings[open]) {overflow:auto}
       :host([data-embedded]) .view-content:has(.view-settings[open]) {min-height:min-content}
-      :host([data-sized]) .workspace .inspector:not([hidden]) {max-height:100%;display:flex;flex-direction:column;overflow:auto}
-      :host([data-sized]) .workspace .inspector-body {min-height:0;max-height:none}
       :host(ha-network-center-panel) {height:var(--panel-height,100dvh);max-height:100dvh;display:flex;flex-direction:column;overflow:hidden}
       :host(ha-network-center-panel) > nav,:host(ha-network-center-panel) > .card-header {flex:none}
       :host(ha-network-center-panel) > :is(.administration,.changes-area) {flex:1;min-height:0;overflow:auto}
       :host([data-embedded]) {height:auto;min-height:0;flex:1;border:none;padding:0;overflow:hidden}
       :host([data-embedded]) .workspace :is(.scroll-list,.diagram-viewport) {max-block-size:none}
-      :host([data-embedded]) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
       /* In the panel a drawing keeps a useful height on a short window: the view then
          scrolls as a whole instead of squeezing the drawing into what is left. */
-      :host([data-embedded]) .workspace:has(.constellation-view,.graph-stage,.diagram-viewport:not([hidden])) {overflow:auto}
+      :host([data-embedded]) .workspace[data-drawing] {overflow:auto}
       :host([data-embedded]) .workspace :is(.constellation-view,.diagram-viewport) {flex:1 0 min(30rem,62dvh)}
       :host([data-embedded]) .workspace .graph-stage {flex:1 0 min(18rem,44dvh)}
       :host([data-embedded]) .workspace :is(.scroll-list:has(> :is(.constellation-frame,.graph-frame)),.constellation-frame,.graph-frame,.diagram-stage) {flex:1 0 auto}
-      /* On a wide panel what goes with the constellation and with the map (the path, the zoom, the
-         search, the filters, the clients to place) stands above the record, in the column kept for
-         it: the drawing has the whole height on its left, and its legend under it. */
+      /* On a wide panel a drawing has the whole width and all the height: its controls stand on the
+         line of the views (panel-drawing.ts), its legend closes the same block, and the record of
+         the selection opens over its right side. */
       @container(min-width:740px) {
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) {grid-template-rows:repeat(5,auto) 1fr auto;gap:0 16px;align-items:stretch}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) > .view-content,
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .scroll-list:has(> .constellation-frame) {display:contents}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .diagram-stage {display:none}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .scroll-list {grid-area:1 / 1 / 8 / 2;min-height:min(20rem,52dvh)}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-frame {grid-area:1 / 1 / 7 / 2;min-height:min(24rem,56dvh)}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-view {flex:1 1 0;min-height:0}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-legend {grid-area:7 / 1}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-tools {grid-area:1 / 2;position:static;margin-bottom:6px}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) :is(.device-controls,.view-content > .view-settings) {grid-area:2 / 2;margin:0 0 10px}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .view-settings .device-controls {margin:6px 0 0}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-banner {grid-area:3 / 2}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-hint {grid-area:4 / 2}
-        :host([data-embedded]) .workspace[data-side-tools]:has(> .inspector:not([hidden])) .constellation-partial {grid-area:5 / 2}
-        :host([data-embedded]) .workspace[data-side-tools] > .inspector:not([hidden]) {grid-area:6 / 2 / 8 / 3;align-self:start}
+        :host([data-embedded]) .workspace[data-drawing] {display:block;position:relative}
+        :host([data-embedded]) .workspace[data-drawing] :is(.constellation-view,.graph-stage) {flex:1 0 min(16rem,44dvh);background:none}
+        :host([data-embedded]) .workspace[data-drawing] .diagram-viewport {flex:1 0 min(16rem,44dvh);display:flex;border-radius:0}
+        :host([data-embedded]) .workspace[data-drawing] .diagram-viewport[hidden] {display:none}
+        :host([data-embedded]) .workspace[data-drawing] .diagram-frame {flex:none;margin:auto}
+        :host([data-embedded]) .workspace[data-drawing] :is(.scroll-list:has(> .constellation-frame),.graph-frame,.diagram-stage) {gap:0;overflow:hidden;
+          border-radius:var(--lt-radius);background:var(--lt-raised)}
+        :host([data-embedded]) .workspace[data-drawing] .diagram-stage {--topology-ground:var(--lt-raised)}
+        :host([data-embedded]) .workspace[data-drawing] .diagram-stage > .stage-edge {--stage-ground:var(--lt-raised)}
+        :host([data-embedded]) .workspace[data-drawing] :is(.constellation-foot,.diagram-legend) {flex:none;margin:0;padding:8px 14px 10px}
+        .constellation-foot {display:flex;align-items:flex-end;gap:16px}
+        :host([data-embedded]) .workspace[data-drawing] .constellation-foot > :is(.constellation-legend,.constellation-partial) {margin:0;padding:0;background:none}
+        .constellation-foot > .constellation-legend {flex:1 1 auto;min-width:0}
+        .constellation-foot > .constellation-partial {flex:none;margin-inline-start:auto;color:var(--lt-accent-ink)}
+        .constellation-foot > .constellation-partial::first-letter {text-transform:uppercase}
+        :host([data-embedded]) .workspace[data-drawing] .graph-legend {padding:8px 12px 10px}
+        :host([data-embedded]) .workspace[data-drawing] :is(.constellation-tools,.diagram-bar) {margin:0;padding:8px 12px;background:none}
+        :host([data-embedded]) .workspace[data-drawing] > .inspector:not([hidden]) {position:absolute;z-index:8;inset:12px 12px auto auto;width:min(23.75rem,calc(100% - 24px));
+          max-height:calc(100% - 24px);box-shadow:0 8px 30px rgb(0 0 0 / .2)}
       }
+      /* Only what a record says scrolls: its header, its tabs and its commands stay in place. The
+         record scrolls as a whole only where the window is too short for them and a few lines. */
+      :host(:is([data-embedded],[data-sized])) .workspace .inspector:not([hidden]) {max-height:100%;overflow:auto}
+      :host(:is([data-embedded],[data-sized])) .workspace .inspector:not([hidden],[data-empty]) {display:flex;flex-direction:column}
+      :host(:is([data-embedded],[data-sized])) .workspace .inspector-body {flex:0 1 auto;min-height:5rem;max-block-size:none}
+      .inspector > :not(.inspector-body) {flex:none}
       /* The overview is a stack of blocks, not one long list: a card without a set height
          grows with it, as Lovelace cards do, and scrolls inside only once its rows are
          fixed. Lists and drawings keep their own scrolling under a fixed header. */
@@ -654,6 +681,7 @@ const panelStyleSheet = `
       @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}
       :host([data-no-status]) :is(.device-dot,.diagram-dot),:host([data-no-traffic]) .diagram-edge {animation:none!important}
       button[data-tree-control^="branch:"] {padding-inline:7px; min-width:2em}
+      ${scrollbarStyles}
       ${designStyles}
       ${dialogShellStyles}
       ${workshopStyles}

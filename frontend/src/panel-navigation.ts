@@ -222,6 +222,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       if (activeGroup && panelViewGroup(view) === activeGroup) carried = card.selection;
       card.embeddedScroll = (view === "diagram" ? card.diagramViewport : card.list).scrollTop;
       card.hidden = true;
+      if (card.drawingOutside) card.viewSettings.open = false;
       card.clearDetails();
       card.positionInspector();
     }
@@ -254,9 +255,14 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     if (this.inventoryPage.hidden) this.conflictSection.open = false;
     this.adminButton.setAttribute("aria-pressed","false");
     this.positionInspector();
-    let card = this.embeddedCards.get(embedded.view);
-    if (!card) {
-      card = document.createElement(embedded.type) as LanTopologyView;
+    const known = this.embeddedCards.get(embedded.view);
+    const card = known ?? document.createElement(embedded.type) as LanTopologyView;
+    // What goes with a drawing, or the attachment action of the other views, ends the line of the
+    // views. It stands there before the view draws, which takes the shape of the stage it leaves;
+    // left in place when it is there already: a search being typed keeps its focus.
+    const tools = !activeGroup ? undefined : drawingViews.has(embedded.view) ? card.drawingTools : card.moveButton;
+    if (this.subviewTools.firstElementChild !== (tools ?? null)) this.subviewTools.replaceChildren(...(tools ? [tools] : []));
+    if (!known) {
       if (embedded.view === "explorer") card.explorerPathHost = this.subviewPath;
       this.wireEmbeddedView(card);
       card.setConfig({show_header:false,editable:true});
@@ -270,8 +276,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       (embedded.view === "diagram" ? card.diagramViewport : card.list).scrollTop = card.embeddedScroll;
       card.adoptSelection(carried);
     }
-    // The attachment action of the visible view sits at the end of the sub-view bar.
-    this.subviewTools.replaceChildren(...(activeGroup ? [card.moveButton] : []));
     if (embedded.view !== "conflicts") return;
   }
   const conflictsOpen = this.view === "conflicts";
@@ -296,7 +300,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.administration.hidden = !admin || !this.snapshot;
   this.inventoryPage.hidden = !inventory || !this.snapshot;
   this.qualityPage.hidden = !quality || !this.snapshot;
-  if (inventory && !this.networkInventory.element.open) this.networkInventory.element.open = true;
+  if (inventory) this.networkInventory.open = true;
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.
     // The equipment compared in the report opens its record over the report.

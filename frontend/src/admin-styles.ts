@@ -33,7 +33,7 @@ const workshopStyles = `
   .nc-todo-card[data-tone=info] h3 {color:var(--lt-accent-ink,var(--topology-accent))}
   .nc-todo-card p {margin:0;flex:1;font-size:var(--nc-font-m);line-height:20px}
   .nc-todo-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .nc-todo-list {margin:0;padding:0;list-style:none;display:grid;gap:4px;max-height:16rem;overflow:auto}
+  .nc-todo-list {margin:0;padding:0;list-style:none;display:grid;gap:4px}
   .nc-todo-list[hidden] {display:none}
   .nc-todo-list li {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
   .nc-todo-list li small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}

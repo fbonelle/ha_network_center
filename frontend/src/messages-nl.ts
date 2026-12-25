@@ -539,7 +539,7 @@ const topologyMessagesNl = {
     "new_short": "Nieuw",
     "configured": "Geconfigureerd",
     "ignored": "Genegeerd",
-    "inconsistencies": "Inconsistenties",
+    "inconsistencies": "Inconsistenties", "comparison": "Vergelijking",
     "source_selection": "Integraties en netwerkprotocollen",
     "native": "Ingebouwde netwerkfuncties",
     "integrations": "Home Assistant-integraties",
@@ -981,6 +981,8 @@ const topologyMessagesNl = {
   "constellation": {
     "legend_wire_rhythm": "Geanimeerde verbinding: hoe sneller, hoe levendiger de animatie",
     "attach_waiting": "Toewijzen",
+    "to_attach_one": "{count} client toe te wijzen",
+    "to_attach_other": "{count} clients toe te wijzen",
     "zoom": "Zoom",
     "zoom_in": "Inzoomen",
     "zoom_out": "Uitzoomen",

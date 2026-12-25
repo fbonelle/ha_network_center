@@ -1592,7 +1592,7 @@ const topologyMessagesNb = {
     "new_short": "Nye",
     "configured": "Konfigurerte",
     "ignored": "Ignorerte",
-    "inconsistencies": "Avvik",
+    "inconsistencies": "Avvik", "comparison": "Sammenligning",
     "source_selection": "Integrasjoner og protokoller",
     "native": "Innebygde nettverksfunksjoner",
     "integrations": "Home Assistant-integrasjoner",
@@ -2125,6 +2125,8 @@ const topologyMessagesNb = {
   "constellation": {
     "legend_wire_rhythm": "Animert tilkobling: jo raskere, desto livligere animasjon",
     "attach_waiting": "Koble dem til",
+    "to_attach_one": "{count} klient å koble til",
+    "to_attach_other": "{count} klienter å koble til",
     "zoom": "Zoom",
     "zoom_in": "Zoom inn",
     "zoom_out": "Zoom ut",

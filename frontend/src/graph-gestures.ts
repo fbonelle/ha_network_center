@@ -87,6 +87,77 @@ function bindGraphGestures(view: HTMLElement, plane: HTMLElement, zoom: () => nu
   view.addEventListener("lostpointercapture", () => { drag = undefined; view.style.cursor = ""; });
 }
 
+/**
+ * The edges of a stage, which stand in for scrollbars: each one fades, with an arrow, while the
+ * drawing goes on beyond it. They stand in `frame`, the positioned element around the stage, and
+ * are decoration. The function returned draws them for the place the drawing has now, and says
+ * whether the drawing is larger than its stage.
+ */
+function bindStageEdges(frame: HTMLElement, view: HTMLElement, drawn: HTMLElement) {
+  const edges = (["top", "right", "bottom", "left"] as const).map(side => {
+    const edge = document.createElement("span");
+    edge.className = "stage-edge";
+    edge.dataset.edge = side;
+    edge.setAttribute("aria-hidden", "true");
+    edge.hidden = true;
+    frame.append(edge);
+    return edge;
+  });
+  const show = () => {
+    const stage = view.getBoundingClientRect(), box = drawn.getBoundingClientRect();
+    // A stage out of the page, or whose drawing is not there yet, goes on nowhere.
+    const there = stage.width > 0 && box.width > 0;
+    const beyond = {top: box.top < stage.top - 2, left: box.left < stage.left - 2,
+      bottom: box.bottom > stage.bottom + 2, right: box.right > stage.right + 2};
+    for (const edge of edges) {
+      const side = edge.dataset.edge as keyof typeof beyond, across = side === "left" || side === "right";
+      edge.hidden = !there || !beyond[side];
+      if (edge.hidden) continue;
+      const depth = 32;
+      edge.style.left = view.offsetLeft + (side === "right" ? view.offsetWidth - depth : 0) + "px";
+      edge.style.top = view.offsetTop + (side === "bottom" ? view.offsetHeight - depth : 0) + "px";
+      edge.style.width = (across ? depth : view.offsetWidth) + "px";
+      edge.style.height = (across ? view.offsetHeight : depth) + "px";
+    }
+    return there && (box.width > stage.width + 2 || box.height > stage.height + 2);
+  };
+  view.addEventListener("scroll", show, {passive: true});
+  return show;
+}
+
+/**
+ * Room to slide a drawing clear of what stands over the right side of its stage (`covered`, in
+ * pixels): the drawing itself keeps its size and its place, and nothing is added without a cover.
+ */
+function openStageRoom(view: HTMLElement, drawn: HTMLElement, covered: number) {
+  let room = view.querySelector<HTMLElement>(":scope > .stage-room");
+  if (!covered) { room?.remove(); return; }
+  if (!room) {
+    room = document.createElement("span");
+    room.className = "stage-room";
+    room.setAttribute("aria-hidden", "true");
+    view.append(room);
+  }
+  const end = drawn.getBoundingClientRect().right - view.getBoundingClientRect().left + view.scrollLeft;
+  room.style.left = Math.max(view.clientWidth, end) + covered - 1 + "px";
+}
+
+/**
+ * Slide a drawing just enough for one of its equipment to stand in sight, clear of what covers its
+ * stage. The function returns where the drawing goes, or nothing when it stays.
+ */
+function slideIntoSight(view: HTMLElement, target: HTMLElement, covered: number, still: boolean) {
+  const stage = view.getBoundingClientRect(), box = target.getBoundingClientRect();
+  const x = box.left + box.width / 2 - stage.left, y = box.top + box.height / 2 - stage.top;
+  // Room for its icon, and for its name, which is wider than it.
+  const into = (at: number, room: number, margin: number) => at < margin ? at - margin : at > room - margin ? at - (room - margin) : 0;
+  const left = into(x, view.clientWidth - covered, 76), top = into(y, view.clientHeight, 48);
+  if (!left && !top) return undefined;
+  const goal = {left: view.scrollLeft + left, top: view.scrollTop + top};
+  view.scrollTo({...goal, behavior: still ? "auto" : "smooth"});
+  return goal;
+}
+
 /** What a drawing does with the hub the reader carries: distances are those of the drawing, before its zoom. */
 interface HubCarrying {
   lift(id: string): void;

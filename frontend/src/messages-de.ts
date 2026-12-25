@@ -539,7 +539,7 @@ const topologyMessagesDe = {
     "new_short": "Neu",
     "configured": "Konfiguriert",
     "ignored": "Ignoriert",
-    "inconsistencies": "Unstimmigkeiten",
+    "inconsistencies": "Unstimmigkeiten", "comparison": "Vergleich",
     "source_selection": "Integrationen und Netzwerkprotokolle",
     "native": "Native Netzwerkfunktionen",
     "integrations": "Home-Assistant-Integrationen",
@@ -981,6 +981,8 @@ const topologyMessagesDe = {
   "constellation": {
     "legend_wire_rhythm": "Animierte Verbindung: je schneller, desto lebhafter die Animation",
     "attach_waiting": "Zuordnen",
+    "to_attach_one": "{count} Client zuzuordnen",
+    "to_attach_other": "{count} Clients zuzuordnen",
     "zoom": "Zoom",
     "zoom_in": "Vergrößern",
     "zoom_out": "Verkleinern",

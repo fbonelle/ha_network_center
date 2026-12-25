@@ -1592,7 +1592,7 @@ const topologyMessagesPtBr = {
     "new_short": "Novos",
     "configured": "Configurados",
     "ignored": "Ignorados",
-    "inconsistencies": "Inconsistências",
+    "inconsistencies": "Inconsistências", "comparison": "Comparação",
     "source_selection": "Integrações e protocolos de rede",
     "native": "Funções de rede nativas",
     "integrations": "Integrações do Home Assistant",
@@ -2125,6 +2125,8 @@ const topologyMessagesPtBr = {
   "constellation": {
     "legend_wire_rhythm": "Conexão animada: quanto mais rápida, mais viva a animação",
     "attach_waiting": "Conectá-los",
+    "to_attach_one": "{count} cliente a conectar",
+    "to_attach_other": "{count} clientes a conectar",
     "zoom": "Zoom",
     "zoom_in": "Ampliar",
     "zoom_out": "Reduzir",

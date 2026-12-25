@@ -73,6 +73,7 @@ function lanTopologyRender(this: LanTopologyView) {
       : this.messages.network_title);
   }
   this.viewSettingsLabel.textContent = this.messages.card_controls.view_settings;
+  this.arrangeDrawing();
   this.viewSettings.hidden = this.fixedView==="diagram" && !!this.config.compact;
   this.renderFullView();
   this.renderOverview();
@@ -80,7 +81,7 @@ function lanTopologyRender(this: LanTopologyView) {
   const searchLabel = this.messages.find_a_device;
   this.search.placeholder = searchLabel;
   this.search.setAttribute("aria-label", searchLabel);
-  this.deviceControls.hidden = this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
+  this.deviceControls.hidden = (this.view === "network_graph" && this.drawingOutside) || this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
   this.linkFilter.hidden = this.view === "wifi";
   const statuses: Record<string, string> = this.messages.statuses;
   const links: Record<string, string> = this.messages.link_options;
@@ -144,6 +145,8 @@ function lanTopologyRender(this: LanTopologyView) {
   this.incidentsButton.setAttribute("aria-pressed", String(this.view === "incidents"));
   this.wifiButton.setAttribute("aria-pressed", String(this.view === "wifi"));
 
+  // Where the window is too short for a list of its own, the whole view scrolls: it keeps its place too.
+  const place = this.workspace.scrollTop;
   this.renderDetails(statuses);
   // A record shown as a window is all this view draws.
   if (this.recordWindow) return;
@@ -179,6 +182,7 @@ function lanTopologyRender(this: LanTopologyView) {
       this.networkQuality.update(this.locale,nodes,inspect,this.snapshot?.thresholds);
       this.list.append(this.networkQuality.element);
     }
+    if (place) this.workspace.scrollTop = place;
     return;
   }
   if (this.view === "infrastructure") {
@@ -197,6 +201,7 @@ function lanTopologyRender(this: LanTopologyView) {
         },
       } : {}),
     });
+    if (place) this.workspace.scrollTop = place;
     return;
   }
   if (this.view === "explorer") {
@@ -210,11 +215,12 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.view === "network_map") {
     const displayed = this.withInternet(visible ? nodes.filter(node => visible.has(node.node_id)) : nodes);
     this.networkMap.selected = this.selection;
-    // On a wide panel the frame of the drawing stands in the place of the list, which then has no box of its own.
-    const across = this.list.clientWidth || this.list.querySelector(".constellation-frame")?.clientWidth || this.diagramHostWidth;
-    if (displayed.length) this.networkMap.draw(this.list, displayed, across,
+    const places = this.drawingPlaces();
+    // Nothing to draw leaves nothing to zoom, to edit or to place.
+    if (places && !displayed.length) for (const place of [places.tools, places.notice, this.recordPath]) place.replaceChildren();
+    if (displayed.length) this.networkMap.draw(this.list, displayed, this.list.clientWidth || this.diagramHostWidth,
       JSON.stringify([query,statusFilter,linkFilter,this.config.root,this.config.family]), this.config, (target,node)=>this.appendBand(target,node), this.locale, id => void this.selectNode(id), (id,target) => this.openPlacement(id,target), () => this.render(),
-      ids => this.openWaitingPlacement(ids), this.fullView.hidden ? undefined : this.fullView);
+      ids => this.openWaitingPlacement(ids), this.fullView.hidden ? undefined : this.fullView, places, this.stageCover());
     else this.list.textContent = this.messages.no_devices_to_display;
     return;
   }
@@ -223,7 +229,7 @@ function lanTopologyRender(this: LanTopologyView) {
     this.networkGraph.selected = this.selection;
     if (displayed.length) this.networkGraph.draw(this.list, displayed, lit ? new Set(displayed.filter(named).map(node => node.node_id)) : null, lit,
       this.config, this.locale, {inspect: id => void this.selectNode(id), medium: node => this.linkMedium(node)},
-      this.fullView.hidden ? undefined : this.fullView);
+      this.fullView.hidden ? undefined : this.fullView, this.stageCover());
     else this.list.textContent = this.messages.no_devices_to_display;
     return;
   }

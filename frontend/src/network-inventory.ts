@@ -73,8 +73,8 @@ function privateAddresses(item: {macs: string[]}): boolean {
 }
 
 class NetworkInventory {
-  readonly element = document.createElement("details");
-  private title = document.createElement("summary");
+  readonly element = document.createElement("div");
+  private opened = false;
   private body = document.createElement("div");
   private status = document.createElement("p");
   private data?: NetworkInventoryResult;
@@ -83,9 +83,12 @@ class NetworkInventory {
   private category: InventoryCategory|undefined;
   // The network inconsistencies are a category too: their review then takes the place of the list.
   private inconsistent = false;
+  // So is the comparison of two days: it keeps the days chosen while it is in view.
+  private comparison?: HTMLDetailsElement;
   private query = "";
   private filtersExpanded = false;
-  private returnScroll = 0;
+  // The category whose list was drawn last: drawn again, that list keeps its place.
+  private drawnCategory?: InventoryCategory;
   private lastError = "";
   private includeOptional = false;
   // A record opened from a review list opens in a dialog above that list, a bottom
@@ -101,6 +104,8 @@ class NetworkInventory {
               private removal: (request: RemovalRequest) => void = () => {},
               private told: (text: string) => void = () => {}) {
     this.element.className = "wifi-inventory";
+    this.element.setAttribute("role","region");
+    this.body.className = "inventory-body";
     this.status.setAttribute("role","status");
     this.record = new InventoryRecordDialog({
       rows: () => this.data?.rows ?? [],
@@ -130,11 +135,15 @@ class NetworkInventory {
           ?? this.body.querySelector<HTMLElement>('[aria-pressed="true"]'))?.focus({preventScroll:true});
       },
     }, () => this.dialogHost());
-    this.element.append(this.title, this.body, this.status);
-    this.element.ontoggle = () => {
-      if (this.element.open) void this.load();
-      else this.closeDialog();
-    };
+    this.element.append(this.body, this.status);
+  }
+  /** Whether the inventory is in view: it is read each time it comes back into it. */
+  get open() { return this.opened; }
+  set open(open: boolean) {
+    if (open === this.opened) return;
+    this.opened = open;
+    if (open) void this.load();
+    else this.closeDialog();
   }
   /** Whether another record can take the place of the one in view, whose unsaved changes warn once. */
   leaveRecord() { return this.record.leave(); }
@@ -172,8 +181,9 @@ class NetworkInventory {
     const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
     if (this.element.getClientRects().length) {
       this.category = category;
+      this.comparison = undefined;
       this.selected = row.key;
-      this.element.open = true;
+      this.open = true;
       this.draw();
       this.element.scrollIntoView({block:"nearest"});
     }
@@ -288,18 +298,32 @@ class NetworkInventory {
   showCategory(category: InventoryCategory) {
     this.closeDialog();
     this.leaveInconsistencies(false);
+    this.comparison = undefined;
     this.category = category;
     this.query = "";
-    this.element.open = true;
+    this.open = true;
     if (this.data) this.draw();
   }
   /** Shows the network inconsistencies in place of the list, as their category does. */
   showInconsistencies() {
     this.closeDialog();
     this.inconsistent = true;
-    this.element.open = true;
+    this.comparison = undefined;
+    this.open = true;
     if (this.data) this.draw();
     this.inconsistencies().show(true);
+  }
+  /** Shows what changed between two days in place of the list, as its category does. */
+  private showComparison() {
+    const hass = this.hass();
+    if (!hass || !this.messages || this.comparison) return;
+    this.closeDialog();
+    this.leaveInconsistencies(false);
+    this.comparison = inventoryReport(hass, this.messages, key => void this.openEquipment(key).then(found => {
+      if (!found) this.status.textContent = this.messages?.panel_tasks.removed ?? "";
+    }));
+    this.comparison.open = true;
+    this.draw();
   }
   /** Leaves the inconsistencies for the list of a category; `redraw` when the list must come back at once. */
   leaveInconsistencies(redraw = true) {
@@ -321,19 +345,21 @@ class NetworkInventory {
   reset() {
     this.closeDialog();
     this.inconsistent = false;
+    this.comparison = undefined;
     this.category = undefined;
     this.query = "";
     this.generation++;
     this.data = undefined;
     this.selected = "";
-    this.element.open = false;
+    this.open = false;
     this.body.replaceChildren();
     this.status.textContent = "";
   }
   localize(m: TopologyMessages) {
     if (m === this.messages) return;
     this.messages = m;
-    this.title.textContent = m.inventory.title;
+    this.element.setAttribute("aria-label",m.inventory.title);
+    this.comparison = undefined;
     this.draw();
   }
   // A read superseded by a newer one (opening the section while a device is being
@@ -406,6 +432,17 @@ class NetworkInventory {
       scan.last ? (scan.changes ? pluralText(pluralForms(m, "changes"), language, scan.changes).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
   }
+  /** What a category shows in the place of the list: it scrolls as the list does, under what stands above it. */
+  private instead(content: HTMLElement) {
+    const place = document.createElement("div");
+    place.className = "inventory-instead";
+    place.append(content);
+    return place;
+  }
+  /** What scrolls the list: the list itself, or the whole page where it has no height of its own (a phone). */
+  private scroller(list: HTMLElement) {
+    return getComputedStyle(list).overflowY === "auto" ? list : this.element.parentElement ?? list;
+  }
   private draw() {
     const labels = this.messages;
     if (!labels) return;
@@ -413,15 +450,20 @@ class NetworkInventory {
     // A configured row names its tracking as the equipment table does: a state, not an action.
     const tracked = {supervise: labels.workshop.tracking_supervise, observe: labels.workshop.tracking_observe,
       ignore: labels.workshop.tracking_ignore};
+    const before = this.body.querySelector<HTMLElement>(".inventory-results");
+    const place = before && this.drawnCategory === this.category ? this.scroller(before).scrollTop : undefined;
+    this.drawnCategory = this.category;
     this.body.replaceChildren();
-    // The review comes first: categories, then the list and the open record. Discovery and
-    // the day-to-day comparison follow in their own blocks, below the list.
-    const main = document.createElement("div");
+    // What stands above the list stays in view: the categories, the search with its filters, then
+    // the last discovery. The list takes the rest of the page and is all that scrolls.
+    const main = document.createElement("div"), top = document.createElement("div");
     main.className = "inventory-main";
-    const discovery = document.createElement("section");
-    discovery.className = "inventory-block inventory-discovery";
-    const discoveryTitle = document.createElement("h4");
-    discoveryTitle.textContent = m.discovery_title;
+    top.className = "inventory-top";
+    main.append(top);
+    const discovery = document.createElement("div");
+    discovery.className = "inventory-discovery";
+    discovery.setAttribute("role","group");
+    discovery.setAttribute("aria-label",m.discovery_title);
     const scanLine = document.createElement("p");
     scanLine.className = "inventory-scan-status";
     scanLine.textContent = this.scanSentence(labels);
@@ -434,12 +476,9 @@ class NetworkInventory {
     const toolbar = document.createElement("div");
     toolbar.className = "inventory-toolbar";
     toolbar.append(refresh, settings);
-    discovery.append(discoveryTitle, scanLine, toolbar);
-    this.body.append(main, discovery);
-    const hass=this.hass();
-    if(hass && this.data)this.body.append(inventoryReport(hass,labels,key=>void this.openEquipment(key).then(found=>{
-      if(!found)this.status.textContent=labels.panel_tasks.removed;
-    })));
+    discovery.append(scanLine, toolbar);
+    top.append(discovery);
+    this.body.append(main);
     const optional = document.createElement("input");
     optional.type = "checkbox";
     optional.checked = this.includeOptional;
@@ -450,8 +489,12 @@ class NetworkInventory {
     filterTitle.textContent = labels.panel_tasks.filters;
     const optionalLabel = document.createElement("label");
     optionalLabel.append(optional,m.show_optional);
-    filters.append(filterTitle,optionalLabel);
-    filters.className = "inventory-filters";
+    const filterBody = document.createElement("div");
+    filterBody.className = "fold-menu-body";
+    filterBody.append(optionalLabel);
+    filters.append(filterTitle,filterBody);
+    filters.className = "inventory-filters fold-menu";
+    bindFoldAsMenu(filters,() => true);
     if (!this.data?.rows.length) {
       // Without a list the filters stay where the records would appear.
       main.append(filters);
@@ -476,11 +519,12 @@ class NetworkInventory {
       const button = inventoryButton(names[key] + " · " + number(count),()=>{
         this.closeDialog();
         this.leaveInconsistencies(false);
+        this.comparison = undefined;
         this.category = key;
         this.query = "";
         this.draw();
       });
-      button.setAttribute("aria-pressed",String(!this.inconsistent && this.category === key));
+      button.setAttribute("aria-pressed",String(!this.inconsistent && !this.comparison && this.category === key));
       actions.append(button);
     }
     // The network inconsistencies are a category of their own: their review takes the place
@@ -488,11 +532,14 @@ class NetworkInventory {
     const inconsistencies = this.inconsistencies();
     const conflicts = inventoryButton(labels.workflow.inconsistencies + " · " + number(inconsistencies.count),()=>this.showInconsistencies());
     conflicts.setAttribute("aria-pressed",String(this.inconsistent));
-    actions.append(conflicts);
-    main.prepend(actions);
+    const compared = inventoryButton(labels.workflow.comparison,()=>this.showComparison());
+    compared.setAttribute("aria-pressed",String(!!this.comparison));
+    actions.append(conflicts,compared);
+    top.prepend(actions);
     const category = this.category;
-    if (this.inconsistent) {
-      if (inconsistencies.element) main.append(inconsistencies.element);
+    if (this.comparison) main.append(this.instead(this.comparison));
+    else if (this.inconsistent) {
+      if (inconsistencies.element) main.append(this.instead(inconsistencies.element));
     } else if (category) {
       const search = document.createElement("input"), list = document.createElement("div");
       search.type = "search";
@@ -511,7 +558,6 @@ class NetworkInventory {
           const line = document.createElement("section");
           const open=inventoryButton(item.name,()=>{
             console.debug("[ha_network_center] Opened an inventory record from", category);
-            this.returnScroll = list.scrollTop;
             this.selected = item.key;
             this.record.open(this.visible.slice(), item.key, category);
           });
@@ -527,11 +573,9 @@ class NetworkInventory {
           first.append(open, address);
           // An ignored device comes back from its line: the record opens on that question.
           if (category === "ignored") first.append(inventoryButton(labels.record.unignore, () => {
-            this.returnScroll = list.scrollTop;
             this.selected = item.key;
             this.record.open(this.visible.slice(), item.key, category, true);
           }), inventoryButton(labels.removal.menu, () => {
-            this.returnScroll = list.scrollTop;
             this.selected = item.key;
             this.remove(item);
           }));
@@ -596,19 +640,21 @@ class NetworkInventory {
       list.className = "inventory-results";
       search.oninput = populate;
       populate();
-      const master = document.createElement("div");
       // The list filters sit with the search, above the records they act on.
-      master.append(search,filters,list);
+      const finding = document.createElement("div");
+      finding.className = "inventory-search";
+      finding.append(search,filters);
+      actions.after(finding);
+      main.append(list);
       if (category === "ignored" && categories.ignored.length) {
         // One list of ignored devices: those excluded from discovery in earlier versions are in it.
         const note = document.createElement("p");
         note.className = "inventory-note";
         note.textContent = [labels.panel_tasks.ignored_note,
           categories.ignored.some(item => !item.node) ? labels.panel_tasks.excluded_note : ""].filter(Boolean).join(" ");
-        master.append(note);
+        finding.after(note);
       }
-      main.append(master);
-      list.scrollTop = this.returnScroll;
+      if (place !== undefined) this.scroller(list).scrollTop = place;
     }
     this.record.refresh();
   }

@@ -313,19 +313,21 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
-    // A list that scrolls inside its view keeps its place when a device is chosen and when the
-    // network changes, on a window short enough for it to scroll.
-    for (const [language,shot] of [["fr","infrastructure"],["en","overview"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width:1300,height:520,deviceScaleFactor:1,mobile:false});
+    // A list keeps its place when a device is chosen and when the network changes: the list itself
+    // where it scrolls, the whole view on a window too short for it. In the inventory, the list
+    // alone scrolls under what stands above it.
+    for (const [language,shot,height,check] of [["en","overview",720,"place"],["fr","infrastructure",520,"place"],["en","overview",520,"place"],
+      ["fr","inventory",600,"onelist"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
       url.searchParams.set("language",language);
       url.searchParams.set("shot",shot);
-      url.searchParams.set("check","place");
+      url.searchParams.set("check",check);
       await command("Page.navigate",{url:url.href});
       const result = await untilReady(async () => (await command("Runtime.evaluate",{
         expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
         returnByValue:true})).result.value,"place of a list",60_000);
-      assert.equal(result,"passed",`Place kept in ${shot} (${language}): ${result}`);
+      assert.equal(result,"passed",`Place kept in ${shot} (${language}, ${height} px high): ${result}`);
     }
     // A click inside a tab never leaves it: every command of each tab is clicked, with the
     // commands of the windows it opens, at desktop and at phone width.
@@ -652,6 +654,95 @@ try {
       await command("Target.closeTarget",{targetId:touched},null);
       console.log(`Touch on the network map: ${Object.keys(start.at).length} equipment, ${start.names.length} names at first, ${larger.names.length} once enlarged`);
     }
+    // On a wide panel a drawing has the whole width: its controls stand on the line of the views,
+    // the record opens over it, and the drawing slides just enough for the equipment to stay in
+    // sight. Nothing is drawn again at rest, whatever the size of the window.
+    for (const [width,height] of [[1366,768],[1024,700],[1920,1000],[800,640]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","fr");
+      url.searchParams.set("shot","diagram");
+      await command("Page.navigate",{url:url.href});
+      const run = async (expression) => {
+        const answer = await command("Runtime.evaluate",{expression:`(async () => { ${expression} })()`,returnByValue:true,awaitPromise:true,userGesture:true});
+        assert.ok(!answer.exceptionDetails,"Wide drawing: " + JSON.stringify(answer.exceptionDetails));
+        return answer.result.value;
+      };
+      await untilReady(() => run(`return document.body?.dataset.shot === "fr:diagram" && (document.body.dataset.failure || document.body.dataset.result)`),"panel for the wide drawings",60_000);
+      await run(`window.deep = (root,selector) => { for (const element of root.querySelectorAll("*")) {
+          if (element.matches(selector) && element.getClientRects().length) return element;
+          const inner = element.shadowRoot && deep(element.shadowRoot,selector);
+          if (inner) return inner;
+        } };
+        window.settle = (time = 450) => new Promise(done => setTimeout(done,time));
+        window.stageOf = () => deep(document,".graph-stage,.constellation-view,.diagram-viewport");
+        window.rounded = box => [box.left,box.top,box.width,box.height].map(Math.round);`);
+      const press = async ([x,y]) => {
+        for (const type of ["mouseMoved","mousePressed","mouseReleased"]) await command("Input.dispatchMouseEvent",{type,x,y,button:type === "mouseMoved" ? "none" : "left",clickCount:1});
+      };
+      for (const view of ["diagram","network_map","network_graph"]) {
+        const where = `${view} (${width} × ${height} px)`;
+        const open = await run(`deep(document,'.view-switch [data-view-mode="${view}"]').click(); await settle(700);
+          const stage = stageOf(), root = stage.getRootNode(), bar = deep(document,".subview-bar"), search = bar.querySelector('input[type="search"]');
+          let drawn = 0;
+          const watch = new MutationObserver(list => { drawn += list.filter(change => change.addedNodes.length).length; });
+          watch.observe(root,{childList:true,subtree:true}); watch.observe(bar,{childList:true,subtree:true});
+          await settle(500); watch.disconnect();
+          const at = search?.getBoundingClientRect(), box = stage.getBoundingClientRect(), work = root.querySelector(".workspace").getBoundingClientRect();
+          return {drawn,search:!!at && at.width > 90 && at.bottom <= box.top,wide:Math.round(work.width - box.width),stage:rounded(box),
+            bars:stage.matches(".graph-stage") || getComputedStyle(stage).scrollbarWidth === "none",whole:root.querySelector(".workspace").scrollHeight - root.querySelector(".workspace").clientHeight,
+            filters:!!bar.querySelector(".view-settings summary"),sideways:document.documentElement.scrollWidth > innerWidth,beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.getBoundingClientRect().right > innerWidth).length};`);
+        assert.equal(open.drawn,0,`${where} is drawn again at rest: ${open.drawn}`);
+        assert.ok(open.search && open.wide <= 4 && open.bars && open.whole <= 1 && !open.sideways && !open.beyond,`${where} does not have the whole width under its controls: ${JSON.stringify(open)}`);
+        assert.equal(open.filters,view !== "network_graph",`${where}: filters on the line of the views`);
+        // The equipment farthest to the right would stand under the record: it comes beside it.
+        const target = await run(`const stage = stageOf(), frame = stage.getBoundingClientRect();
+          const nodes = [...stage.querySelectorAll(".graph-node,.constellation-hub[data-map-key],.constellation-leaf[data-map-key]:not(.constellation-fold),.diagram-node[data-diagram-node]:not(.diagram-group)")]
+            .map(node => ({id:node.dataset.mapKey ?? node.dataset.diagramNode,box:(node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect()}))
+            .filter(({id,box}) => id !== "wan" && box.left > frame.left + 8 && box.right < frame.right - 8 && box.top > frame.top + 8 && box.bottom < frame.bottom - 8
+              && stage.contains(stage.getRootNode().elementFromPoint((box.left + box.right) / 2,(box.top + box.bottom) / 2)));
+          const last = nodes.sort((one,other) => other.box.right - one.box.right)[0];
+          return {id:last.id,at:[(last.box.left + last.box.right) / 2,(last.box.top + last.box.bottom) / 2]};`);
+        await press(target.at);
+        const chosen = await run(`await settle(700); const stage = stageOf(), root = stage.getRootNode(), record = root.querySelector(".inspector"), over = record.getBoundingClientRect();
+          const node = stage.querySelector('[data-map-key="${target.id}"],[data-diagram-node="${target.id}"]'), dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect();
+          const body = record.querySelector(".inspector-body"), scrolling = [record,...record.querySelectorAll("*")].filter(part => part.scrollHeight > part.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(part).overflowY));
+          return {open:!record.hidden && record.parentElement === root.querySelector(".workspace"),stage:rounded(stage.getBoundingClientRect()),clear:Math.round(over.left - dot.right),left:Math.round(dot.left - stage.getBoundingClientRect().left),
+            inside:over.bottom <= stage.closest(".workspace").getBoundingClientRect().bottom + 1,scrolling:scrolling.map(part => part.className),body:body.clientHeight,
+            steps:root.querySelectorAll(".record-path .selection-step").length,attach:!!deep(document,".subview-tools > button"),more:root.host.recordCommands().map(({label}) => label),
+            top:!!root.host.snapshot.nodes.find(node => node.node_id === root.host.selection)?.is_root};`);
+        assert.ok(chosen.open && chosen.inside,`${where}: the record does not open over the drawing: ${JSON.stringify(chosen)}`);
+        assert.deepEqual(chosen.stage,open.stage,`${where}: opening a record moved or resized the drawing's stage`);
+        assert.ok(chosen.clear >= 0 && chosen.left >= 0,`${where}: the equipment pressed stands under its record: ${JSON.stringify(chosen)}`);
+        assert.ok(chosen.scrolling.length <= 1 && chosen.body > 60,`${where}: more than one zone of the record scrolls: ${chosen.scrolling.join(", ")}`);
+        assert.ok(!chosen.attach && chosen.more.some(label => /^(Attach to|Rattacher à)…$/.test(label)) !== chosen.top,`${where}: attaching the selection waits behind More, not on the line of the views: ${chosen.more.join(", ")}`);
+        assert.equal(chosen.steps > 0,view !== "network_graph",`${where}: the path to the selection stands in its record`);
+        // The pointer over the record shows its scrollbar alone.
+        const bar = await run(`const body = stageOf().getRootNode().querySelector(".inspector-body").getBoundingClientRect(); return [body.left + 40,body.top + 30];`);
+        await command("Input.dispatchMouseEvent",{type:"mouseMoved",x:bar[0],y:bar[1]});
+        const shown = await run(`const found = [], walk = root => { for (const element of root.querySelectorAll("*")) { if (element.hasAttribute("data-scroll-shown")) found.push(element.className); if (element.shadowRoot) walk(element.shadowRoot); } }; walk(document); return found;`);
+        assert.ok(shown.length <= 1 && shown.every(name => name.includes("inspector-body")),`${where}: scrollbars shown at once: ${shown.join(", ")}`);
+        const closed = await run(`stageOf().getRootNode().querySelector(".inspector-close").click(); await settle(); const stage = stageOf(), node = stage.querySelector('[data-map-key="${target.id}"],[data-diagram-node="${target.id}"]');
+          const dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect(); return {record:stage.getRootNode().querySelector(".inspector").hidden,room:!!stage.querySelector(".stage-room"),x:Math.round((dot.left + dot.right) / 2)};`);
+        assert.ok(closed.record && !closed.room,`${where}: the record left room behind it`);
+        if (view === "network_graph") assert.ok(Math.abs(closed.x - target.at[0]) <= 2,`${where}: the map did not slide back once its record closed`);
+        if (view !== "network_graph") {
+          // The filters open as a menu: Escape closes them and gives the focus back, a press elsewhere closes them too.
+          const menu = await run(`const fold = deep(document,".subview-bar .view-settings"), title = fold.querySelector("summary"); title.focus(); title.click(); await settle(150);
+            const body = fold.querySelector(".fold-menu-body").getBoundingClientRect(), inside = body.width > 100 && body.left >= 0 && body.right <= innerWidth;
+            fold.querySelector("button").focus(); fold.querySelector("button").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,composed:true,cancelable:true})); await settle(100);
+            const escaped = !fold.open && fold.getRootNode().activeElement === title; title.click(); await settle(100); const again = fold.open; return {inside,escaped,again};`);
+          assert.deepEqual(menu,{inside:true,escaped:true,again:true},`${where}: the filters do not open as a menu`);
+          await press([open.stage[0] + open.stage[2] - 6,open.stage[1] + open.stage[3] - 6]);
+          assert.ok(await run(`await settle(100); return !deep(document,".subview-bar .view-settings").open;`),`${where}: a press elsewhere left the filters open`);
+        }
+        // What is typed keeps its focus through the drawings it makes, and is counted nowhere else.
+        const typed = await run(`const search = deep(document,'.subview-bar input[type="search"]'); search.focus(); search.value = "zzz"; search.dispatchEvent(new Event("input",{bubbles:true})); await settle(200);
+          const kept = search.getRootNode().activeElement === search; search.value = ""; search.dispatchEvent(new Event("input",{bubbles:true})); await settle(200); return kept && search.getRootNode().activeElement === search && !!stageOf();`);
+        assert.ok(typed,`${where}: the search lost its focus`);
+      }
+    }
     // The drawings of the panel take the whole screen, by the browser's own full screen or,
     // where a page is not given it (an iPhone), by covering the page: the drawing gains room, the
     // button keeps the focus and says the way back, and Escape brings the page back as it was.
@@ -688,7 +779,8 @@ try {
         const full = await run(`deep(document,".full-view").click(); await settle(); return drawn();`);
         assert.deepEqual([full.label,full.focused,full.size,full.native,full.covering,full.sideways],["Quitter le plein écran",true,[width,height],native,!native,false],
           `${view} on the whole screen (${width} px)`);
-        assert.ok(full.area > page.area * 1.2,`${view} gained no room on the whole screen (${width} px): ${page.area} then ${full.area}`);
+        // On a wide panel a drawing already has the whole width: the window's edges are left to gain.
+        assert.ok(full.area > page.area * (width < 740 ? 1.2 : 1.1),`${view} gained no room on the whole screen (${width} px): ${page.area} then ${full.area}`);
         // A phone turned while the drawing takes its screen, then back: the drawing follows at once,
         // upright or lying down, fitted again, with its start in view and nothing beyond the window.
         if (width === 390 && view === "network_graph") {

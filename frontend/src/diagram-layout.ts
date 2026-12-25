@@ -41,8 +41,8 @@ const diagramLoneGroupSlot = 0.8;
  * parents whose leaves are always packed, in at most three columns.
  */
 function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn = 120, horizontalRow = 145,
-                        grouping?: {slots: ReadonlyMap<string, number>; packed: ReadonlySet<string>}) {
-  const column = horizontal ? 100 : verticalColumn;
+                        grouping?: {slots: ReadonlyMap<string, number>; packed: ReadonlySet<string>}, horizontalColumn = 100) {
+  const column = horizontal ? horizontalColumn : verticalColumn;
   const row = horizontal ? horizontalRow : 108;
   const byId = new Map(nodes.map((node) => [node.node_id, node]));
   const children = new Map<string, string[]>();
@@ -127,6 +127,22 @@ function layoutTopology(nodes: DiagramNode[], horizontal = false, verticalColumn
     return { positions, width: 126 + maxDepth * row, height: cursor * column + rise, clusters, row };
   }
   return { positions, width: cursor * column, height: 108 + maxDepth * row, clusters, row };
+}
+
+/**
+ * The steps, along and across, that spread a left-to-right drawing over a stage with room to
+ * spare, and the scale it is then drawn at: the devices keep their proportions, grow by a quarter
+ * at most, and stand up to one and a half times as far apart. A drawing without room to spare
+ * keeps its own steps and its natural size.
+ */
+function diagramSpread(size: {width: number; height: number}, stage: {width: number; height: number}, row = 145, column = 100) {
+  // What the last devices, wider than a step, and the names under them take beyond the layout.
+  const beyond = 76, room = {width: stage.width - beyond, height: stage.height - 12};
+  const scale = Math.min(1.25, room.width / size.width, room.height / size.height);
+  if (!(scale > 1)) return {row, column, scale: 1};
+  // The first device and the last one keep their margins: only the steps between them grow.
+  const ends = 126, along = (room.width / scale - ends) / Math.max(1, size.width - ends), across = room.height / scale / size.height;
+  return {row: row * Math.min(1.5, Math.max(1, along)), column: column * Math.min(1.5, Math.max(1, across)), scale};
 }
 
 function observerPath(nodes: DiagramNode[], observer: string, target: string): Set<string> | null {

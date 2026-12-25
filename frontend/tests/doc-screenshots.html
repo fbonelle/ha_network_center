@@ -503,6 +503,11 @@ if (cardViews[view]) {
     // The gallery shows each diagram whole: press its Fit control.
     for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector(".diagram-zoom button:nth-child(2)")?.click();
     await settle(600);
+    // With the room of a wide card, Fit shows the whole network and says nothing more.
+    if (view === "constellation" && innerWidth >= 1200) {
+      const card = gallery.querySelector("network-center-constellation-card").shadowRoot;
+      if (!card.querySelector(".constellation-partial").hidden) throw new Error("A wide constellation says that part of it is out of sight");
+    }
     // On a phone the constellation keeps its devices operable and says when Fit shows part of it.
     if (view === "constellation" && params.get("check") === "phone") {
       const card = gallery.querySelector("network-center-constellation-card").shadowRoot;
@@ -512,7 +517,7 @@ if (cardViews[view]) {
       const partial = card.querySelector(".constellation-partial");
       if (partial.hidden || !partial.offsetHeight) throw new Error("A partial view is not announced");
       if (!/· (vue partielle|partial view)$/.test(card.querySelector('[data-map-key="fit"]').getAttribute("aria-label"))) throw new Error("Fit does not say that it shows part of the network");
-      const shown = () => [...card.querySelectorAll(".constellation-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
+      const shown = () => [...card.querySelectorAll(".stage-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
       if (!shown().includes("right")) throw new Error("No edge says that the drawing goes on: " + shown());
       stage.scrollLeft = stage.scrollWidth; stage.dispatchEvent(new Event("scroll"));
       await settle(50);
@@ -657,10 +662,10 @@ if (cardViews[view]) {
     block.scrollIntoView({block: "start"});
   }
   if (view === "comparison") {
-    // The comparison of two days, under the inventory list, with each of its parts unfolded.
+    // The comparison of two days, in the place of the inventory list, with each of its parts unfolded.
+    [...root.querySelectorAll(".inventory-page .inventory-groups button")].at(-1).click();
     const report = root.querySelector(".inventory-page details.inventory-report");
     if (!report) throw new Error("The inventory comparison is missing");
-    report.open = true;
     await settle(400);
     for (const part of report.querySelectorAll("details")) part.open = true;
     await settle(200);
@@ -1166,24 +1171,65 @@ if (cardViews[view]) {
     }
   }
   if (params.get("check") === "place") {
-    // A list that scrolls inside its view keeps its place when a device is chosen in it, then
-    // when the state of the network changes.
+    // A list keeps its place when a device is chosen in it, then when the state of the network
+    // changes: what scrolls is the list, or the whole view on a window too short for it.
     const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
     const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
     const name = {infrastructure: ".infrastructure-rows", overview: ".overview-watch-lines"}[view];
     const list = () => find(name);
-    if (list().scrollHeight < list().clientHeight + 40) throw new Error("The list is too short to scroll: nothing is checked");
-    list().scrollTop = 40;
+    const scroller = () => [list(), list().closest(".workspace")].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
+    if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
+    const kind = scroller().className;
+    if ((innerHeight <= 700) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
+    scroller().scrollTop = 24;
     [...list().querySelectorAll("button")].at(-1).click();
     await settle(400);
-    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("Choosing a device moved the list to " + list().scrollTop);
+    if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("Choosing a device moved the list to " + scroller().scrollTop);
     const changed = snapshot.nodes.at(-1);
     changed.effective_status = changed.effective_status === "online" ? "offline" : "online";
     const before = list();
     publish({nodes: [...snapshot.nodes]});
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
-    if (Math.abs(list().scrollTop - 40) > 1) throw new Error("A change of state moved the list to " + list().scrollTop);
+    if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "onelist") {
+    // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
+    // its scrollbar runs along the list only, and it keeps its place when a record closes.
+    const page = root.querySelector(".inventory-page");
+    for (let i = 1; i <= 24; i++) inventory.rows.push({key: "known" + i, name: "Client " + i, policy: "observe", node: "client" + ((i - 1) % 9 + 1), device: null,
+      sources: ["topology", "arp"], ips: ["198.51.100." + i], macs: ["02:00:5e:10:01:" + i.toString(16).padStart(2, "0")], trackers: [], conflict: false, publish: []});
+    page.querySelector(".inventory-toolbar button").click();
+    await settle(300);
+    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    await settle(300);
+    const list = () => page.querySelector(".inventory-results"), top = () => page.querySelector(".inventory-top").getBoundingClientRect();
+    const scrolls = zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY);
+    if (!scrolls(list()) || scrolls(page)) throw new Error("The list alone should scroll: list " + scrolls(list()) + ", page " + scrolls(page));
+    if (list().getBoundingClientRect().top < top().bottom) throw new Error("The scrollbar runs along more than the list");
+    const stood = top().top;
+    list().scrollTop = 30;
+    await settle(100);
+    if (top().top !== stood) throw new Error("What stands above the list moved with it");
+    [...list().querySelectorAll("[data-item]")].at(-1).click();
+    await settle(300);
+    root.querySelector("dialog.inventory-record .nc-dialog-close").click();
+    await settle(300);
+    if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place once the record closed: " + list().scrollTop);
+    // The comparison of two days takes the place of the list, and a category brings it back.
+    [...page.querySelectorAll(".inventory-groups button")].at(-1).click();
+    await settle(400);
+    if (list() || !page.querySelector(".inventory-report")?.open || page.querySelectorAll('.inventory-groups [aria-pressed="true"]').length !== 1) throw new Error("The comparison does not take the place of the list");
+    // A comparison longer than the page.
+    const long = document.createElement("div");
+    long.style.height = "900px";
+    page.querySelector(".inventory-report").append(long);
+    await settle(200);
+    const instead = page.querySelector(".inventory-instead");
+    if (!scrolls(instead) || scrolls(page) || instead.getBoundingClientRect().top < top().bottom) throw new Error("The comparison alone should scroll, under what stands above it");
+    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    await settle(300);
+    if (!list() || page.querySelector(".inventory-report")) throw new Error("The list did not come back from the comparison");
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

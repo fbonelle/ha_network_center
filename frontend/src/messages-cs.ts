@@ -1724,7 +1724,7 @@ const topologyMessagesCs = {
     "new_short": "Nová",
     "configured": "Nakonfigurovaná",
     "ignored": "Ignorovaná",
-    "inconsistencies": "Nesrovnalosti",
+    "inconsistencies": "Nesrovnalosti", "comparison": "Porovnání",
     "source_selection": "Integrace a síťové protokoly",
     "native": "Nativní síťové funkce",
     "integrations": "Integrace Home Assistantu",
@@ -2292,6 +2292,9 @@ const topologyMessagesCs = {
   "constellation": {
     "legend_wire_rhythm": "Animované spojení: čím rychlejší, tím živější animace",
     "attach_waiting": "Připojit je",
+    "to_attach_one": "{count} klient k připojení",
+    "to_attach_few": "{count} klienti k připojení",
+    "to_attach_other": "{count} klientů k připojení",
     "zoom": "Přiblížení",
     "zoom_in": "Přiblížit",
     "zoom_out": "Oddálit",

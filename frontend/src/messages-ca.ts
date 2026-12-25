@@ -539,7 +539,7 @@ const topologyMessagesCa = {
     "new_short": "Nous",
     "configured": "Configurats",
     "ignored": "Ignorats",
-    "inconsistencies": "Incoherències",
+    "inconsistencies": "Incoherències", "comparison": "Comparació",
     "source_selection": "Integracions i protocols de xarxa",
     "native": "Funcions de xarxa natives",
     "integrations": "Integracions de Home Assistant",
@@ -981,6 +981,8 @@ const topologyMessagesCa = {
   "constellation": {
     "legend_wire_rhythm": "Enllaç animat: com més ràpid, més viva l’animació",
     "attach_waiting": "Assigna’ls",
+    "to_attach_one": "{count} client per assignar",
+    "to_attach_other": "{count} clients per assignar",
     "zoom": "Zoom",
     "zoom_in": "Apropa",
     "zoom_out": "Allunya",

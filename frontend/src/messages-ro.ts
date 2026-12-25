@@ -1724,7 +1724,7 @@ const topologyMessagesRo = {
     "new_short": "Noi",
     "configured": "Configurate",
     "ignored": "Ignorate",
-    "inconsistencies": "Neconcordanțe",
+    "inconsistencies": "Neconcordanțe", "comparison": "Comparație",
     "source_selection": "Integrări și protocoale de rețea",
     "native": "Funcții de rețea native",
     "integrations": "Integrări Home Assistant",
@@ -2292,6 +2292,9 @@ const topologyMessagesRo = {
   "constellation": {
     "legend_wire_rhythm": "Legătură animată: cu cât este mai rapidă, cu atât animația este mai vie",
     "attach_waiting": "Conectați-i",
+    "to_attach_one": "{count} client de conectat",
+    "to_attach_few": "{count} clienți de conectat",
+    "to_attach_other": "{count} de clienți de conectat",
     "zoom": "Zoom",
     "zoom_in": "Măriți",
     "zoom_out": "Micșorați",

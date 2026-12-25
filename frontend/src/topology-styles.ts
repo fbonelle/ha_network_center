@@ -472,23 +472,27 @@ const designStyles = `
   .constellation-banner button:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
   .constellation-partial {margin:2px 0 6px;padding:6px 12px;border-radius:12px;font-size:var(--nc-font-s);
     background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
-  .constellation-partial[hidden],.constellation-edge[hidden] {display:none}
-  /* The edges of the frame fade where the drawing goes on, with an arrow towards it. */
-  .constellation-edge {position:absolute;z-index:2;display:grid;place-items:center;pointer-events:none;
-    color:var(--topology-accent,var(--primary-color));font-size:var(--nc-font-l);line-height:1}
-  .constellation-edge:is([data-edge=left],[data-edge=right]) {top:0;bottom:0;width:32px}
-  .constellation-edge:is([data-edge=top],[data-edge=bottom]) {left:0;right:0;height:32px}
-  .constellation-edge[data-edge=right] {right:0;background:linear-gradient(to right,transparent,var(--lt-raised));border-radius:0 var(--lt-radius) var(--lt-radius) 0}
-  .constellation-edge[data-edge=left] {left:0;background:linear-gradient(to left,transparent,var(--lt-raised));border-radius:var(--lt-radius) 0 0 var(--lt-radius)}
-  .constellation-edge[data-edge=bottom] {bottom:0;background:linear-gradient(to bottom,transparent,var(--lt-raised));border-radius:0 0 var(--lt-radius) var(--lt-radius)}
-  .constellation-edge[data-edge=top] {top:0;background:linear-gradient(to top,transparent,var(--lt-raised));border-radius:var(--lt-radius) var(--lt-radius) 0 0}
-  .constellation-edge[data-edge=right]::after {content:"›"}
-  .constellation-edge[data-edge=left]::after {content:"‹"}
-  .constellation-edge[data-edge=bottom]::after {content:"⌄"}
-  .constellation-edge[data-edge=top]::after {content:"⌃"}
+  .constellation-partial[hidden] {display:none}
+  /* A drawing has no scrollbar: it is dragged, and the edges of its stage fade where it goes on,
+     with an arrow towards it (bindStageEdges in graph-gestures.ts). */
+  :is(.constellation-view,.diagram-viewport) {scrollbar-width:none}
+  :is(.constellation-view,.diagram-viewport)::-webkit-scrollbar {display:none}
+  .stage-edge {position:absolute;z-index:2;display:grid;place-items:center;pointer-events:none;
+    color:var(--topology-accent,var(--primary-color));font-size:var(--nc-font-l);line-height:1;--stage-ground:var(--lt-raised)}
+  .stage-edge[hidden] {display:none}
+  .diagram-stage > .stage-edge {--stage-ground:var(--topology-surface)}
+  .stage-edge[data-edge=right] {background:linear-gradient(to right,transparent,var(--stage-ground));border-radius:0 var(--lt-radius) var(--lt-radius) 0}
+  .stage-edge[data-edge=left] {background:linear-gradient(to left,transparent,var(--stage-ground));border-radius:var(--lt-radius) 0 0 var(--lt-radius)}
+  .stage-edge[data-edge=bottom] {background:linear-gradient(to bottom,transparent,var(--stage-ground));border-radius:0 0 var(--lt-radius) var(--lt-radius)}
+  .stage-edge[data-edge=top] {background:linear-gradient(to top,transparent,var(--stage-ground));border-radius:var(--lt-radius) var(--lt-radius) 0 0}
+  .stage-edge[data-edge=right]::after {content:"›"}
+  .stage-edge[data-edge=left]::after {content:"‹"}
+  .stage-edge[data-edge=bottom]::after {content:"⌄"}
+  .stage-edge[data-edge=top]::after {content:"⌃"}
+  .stage-room {position:absolute;top:0;width:1px;height:1px;pointer-events:none}
   .constellation-hint {margin:2px 0 6px;padding:8px 12px;border-radius:12px;font-size:var(--nc-font-s);
     background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
-  .constellation-view {overflow:hidden;border-radius:var(--lt-radius);background:var(--lt-raised)}
+  .constellation-view {position:relative;overflow:hidden;border-radius:var(--lt-radius);background:var(--lt-raised)}
   /* One finger scrolls a drawing as the browser does; two fingers zoom it (graph-gestures.ts), not the page. */
   :is(.constellation-view,.diagram-viewport) {touch-action:pan-x pan-y}
   .scroll-list:has(> .constellation-frame) {max-block-size:none;overflow:visible}
@@ -501,7 +505,7 @@ const designStyles = `
   /* A card too short for its header and a drawing keeps a usable stage and scrolls as a whole. */
   :host([data-sized]) .constellation-view {flex:1 0 14rem}
   :host([data-sized]) :is(.scroll-list:has(> .constellation-frame),.constellation-frame) {flex:1 0 auto}
-  .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+  .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain}
   .constellation {position:relative;margin-inline:auto;overflow:hidden}
   .constellation-plane {position:absolute;inset-block-start:0;inset-inline-start:0;transform-origin:0 0}
   .constellation-plane > svg {position:absolute;inset:0;overflow:visible;pointer-events:none;fill:none}
@@ -672,7 +676,7 @@ const designStyles = `
   .graph-node[aria-current] .graph-dot {box-shadow:0 0 0 3px var(--lt-raised),0 0 0 5px var(--topology-accent)}
   /* One column at the right, and a second one beside it on a stage too short for them all; the
      map answers between the buttons. */
-  .graph-tools {position:absolute;z-index:6;inset:8px 8px 8px auto;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,40px);
+  .graph-tools {position:absolute;z-index:6;inset:8px calc(8px + var(--graph-covered,0px)) 8px auto;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,40px);
     justify-content:start;gap:6px;direction:rtl;pointer-events:none}
   .graph-tools button {pointer-events:auto;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--divider-color,#8884);border-radius:12px;cursor:pointer;
     color:var(--lt-accent-ink);background:var(--topology-surface);--mdc-icon-size:20px}
@@ -745,13 +749,46 @@ const designStyles = `
   .subview-path .explorer-path {position:static;padding:0;background:transparent;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .subview-path .explorer-path::-webkit-scrollbar {display:none}
   .subview-path .explorer-path button {flex:none;max-width:14rem}
-  .subview-tools {display:flex;gap:6px;margin-inline-start:auto}
-  .subview-tools:not(:has(button:not([hidden]))) {display:none}
-  .subview-tools button {border:1px solid var(--divider-color);border-radius:16px;padding:5px 14px;min-height:30px;
+  .subview-tools {display:flex;gap:6px;margin-inline-start:auto;min-width:0}
+  .subview-tools:not(:has(button:not([hidden]),.drawing-tools[data-shown])) {display:none}
+  .subview-tools > button {border:1px solid var(--divider-color);border-radius:16px;padding:5px 14px;min-height:30px;
     font:inherit;font-size:var(--nc-font-s);background:transparent;color:var(--primary-text-color,CanvasText);cursor:pointer}
-  .subview-tools button:hover {background:var(--lt-raised)}
-  .subview-tools button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
-  .subview-tools button[hidden] {display:none}
+  .subview-tools > button:hover {background:var(--lt-raised)}
+  .subview-tools > button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .subview-tools > button[hidden] {display:none}
+  /* On a wide panel, what goes with a drawing stands on the line of the views (panel-drawing.ts):
+     what asks for an answer, the search, the filters, then the controls of the drawing. */
+  .subview-tools:has(> .drawing-tools[data-shown]) {flex:1 1 auto}
+  .drawing-tools:not([data-shown]) {display:none}
+  .drawing-tools[data-shown] {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 8px;flex:1 1 auto;min-width:0}
+  .drawing-tools[data-shown] > input[type="search"] {flex:1 1 10rem;width:10rem;max-width:18rem;min-width:0;height:36px;min-height:36px;margin:0;padding:0 14px;box-sizing:border-box;border-radius:18px;font-size:var(--nc-font-s)}
+  :is(.drawing-notices,.drawing-controls) {display:flex;align-items:center;gap:6px;min-width:0}
+  :is(.drawing-notices,.drawing-controls):empty {display:none}
+  .drawing-notices > .selection-path {flex-wrap:nowrap;padding-block:0}
+  .drawing-notice {min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer;white-space:nowrap;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--warning-color,#b17822) 20%,var(--topology-surface))}
+  .drawing-notice:hover {background:color-mix(in srgb,var(--warning-color,#b17822) 30%,var(--topology-surface))}
+  .drawing-tools :is(.drawing-notice,.diagram-fold-all):focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .drawing-controls > .constellation-tools {position:static;padding:0;background:none;flex-wrap:nowrap}
+  .drawing-controls > .diagram-bar {margin:0}
+  .drawing-controls > [hidden] {display:none}
+  /* A fold that opens over the page, as a menu under its button (bindFoldAsMenu): the filters of a drawing, those of the inventory. */
+  details.fold-menu {position:relative;flex:none;margin:0;padding:0}
+  details.fold-menu > summary {box-sizing:border-box;min-height:36px;padding:0 14px;border-radius:18px;font-size:var(--nc-font-s);color:var(--primary-text-color);background:var(--lt-raised);white-space:nowrap}
+  details.fold-menu > summary:hover {background:var(--lt-raised-hover)}
+  details.fold-menu > summary:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  details.fold-menu[data-used] > summary {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
+  .fold-menu > .fold-menu-body {position:absolute;z-index:12;inset-block-start:calc(100% + 6px);inset-inline-end:0;box-sizing:border-box;
+    width:max-content;max-width:min(26rem,80vw);max-height:60dvh;overflow:auto;padding:14px;border:1px solid var(--divider-color);border-radius:14px;
+    background:var(--topology-surface);box-shadow:0 8px 24px rgb(0 0 0 / .18)}
+  .fold-menu > .fold-menu-body > :not([hidden]) {margin:0}
+  .fold-menu > .fold-menu-body > :not([hidden]) ~ :not([hidden]) {margin-block-start:12px}
+  /* The path to the selection of a drawing, in its record. */
+  .record-path:empty {display:none}
+  .record-path {flex:none;padding:6px 10px 0}
+  .record-path > .selection-path {flex-wrap:nowrap;padding-block:0;overflow-x:auto;scrollbar-width:none}
+  .record-path > .selection-path::-webkit-scrollbar {display:none}
+  .record-path .selection-step {flex:none}
   :host([data-no-animation]) .view-switch button {transition:none}
 
   /* Incidents and administration: raised cards with chevron disclosures. */
@@ -798,7 +835,9 @@ const designStyles = `
   .inventory-report > div {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
   .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
   .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
-  .inventory-report ul {max-height:22rem;overflow:auto;padding-inline-start:1.25rem}
+  .inventory-report ul {padding-inline-start:1.25rem}
+  .inventory-instead > * {margin-block:0}
+  .inventory-instead > .inventory-report > summary {display:none}
   .inventory-report li {margin-block:.35rem}
   .inventory-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-block:.6rem}
   .inventory-toolbar p {color:var(--secondary-text-color);font-size:var(--nc-font-s);margin:0}
@@ -810,7 +849,6 @@ const designStyles = `
   @container(max-width:640px){
     .inventory-toolbar p {flex-basis:100%}
   }
-  .inventory-results {max-block-size:55dvh;overflow:auto;overscroll-behavior:contain}
   .inventory-results section {padding:.6rem;border-bottom:1px solid var(--divider-color)}
   .inventory-groups {display:flex;flex-wrap:wrap;gap:.5rem}
   /* The categories, the search, the filters and the list keep the same distance from one another. */
@@ -1324,10 +1362,18 @@ const designStyles = `
   .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--nc-on-accent,var(--text-primary-color,#fff))}
   /* The device whose record is shown is marked wherever the overview names it. */
   :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
-  /* Inventory: the review list first, then discovery and the day comparison in their own blocks. */
-  .inventory-block {margin-block-start:12px;padding:10px 12px;border-radius:12px;background:var(--lt-raised)}
-  .inventory-block h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
-  .inventory-scan-status {margin:.35rem 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* Inventory: the categories, the search with its filters and the last discovery stand above the list. */
+  .inventory-top {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .inventory-search {display:flex;align-items:center;gap:8px}
+  .inventory-search > input {flex:1 1 8rem;min-width:0;margin:0}
+  .inventory-top > .inventory-note {margin:0}
+  .inventory-filters.fold-menu > summary {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
+  .inventory-filters.fold-menu > summary:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
+  .wifi-inventory > [role=status] {margin:12px 0 0}
+  .wifi-inventory > [role=status]:empty {display:none}
+  .inventory-discovery {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px}
+  .inventory-discovery > .inventory-toolbar {margin:0}
+  .inventory-scan-status {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .inventory-line {display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
   .inventory-address {flex:none;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .inventory-results .inventory-facts {margin-block:.15rem 0}
@@ -1337,7 +1383,6 @@ const designStyles = `
   /* Records of one device with changing private addresses, gathered under one line. */
   .inventory-private-group > summary {padding:8px 0;font-weight:500}
   .inventory-private-group > section {margin-inline-start:16px}
-  .inventory-filters {margin:6px 0}
   /* Administration and Configuration: a closed section says what it holds or whether something needs doing there. */
   .operation > h3 .section-name::after {content:" ·"}
   /* On a phone the state goes under the title rather than wrapping beside it. */
