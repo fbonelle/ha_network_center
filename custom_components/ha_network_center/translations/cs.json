@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Naslouchač Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centrum sítě: váš týden"
+    },
+    "week_figures": {
+      "message": "Poruchy: {faults} · výpadky internetu: {outages} · krátké nepřítomnosti: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Doba bez internetu: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Neodpovídají: {names}"
+    },
+    "week_sources": {
+      "message": "Zdroje, které už neodpovídají: {names}"
+    },
+    "week_latency": {
+      "message": "Vysoká latence od {start} do {end}: {median} ms, oproti {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Výpadky internetu od {start} do {end}, několik dní"
+    },
+    "week_recurring_lan": {
+      "message": "Potíže místní sítě od {start} do {end}, několik dní"
+    },
+    "week_unstable": {
+      "message": "Často mění stav: {names}"
+    },
+    "week_weak": {
+      "message": "Slabý signál Wi-Fi: {names}"
+    },
+    "week_wifi": {
+      "message": "Rady k Wi-Fi k přečtení: {count}"
+    },
+    "week_waiting": {
+      "message": "Nová zařízení k zařazení: {count}"
+    },
+    "week_more": {
+      "message": "{names} a dalších {count}"
     }
   },
   "options": {

@@ -208,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", week: "journal"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -232,7 +232,7 @@ const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addre
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
-    internet: true, internet_minutes: 2, accepted: false, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
+    internet: true, internet_minutes: 2, accepted: false, week: false, week_day: 6, week_hour: 18, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
   alerts_unreached: view === "administration" ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
   address_alert: {enabled: false, target: null},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
@@ -262,6 +262,23 @@ if (["weakpoints", "impact"].includes(view)) {
   snapshot.observer_node_id = "nas";
   nodes.find(node => node.node_id === "nas").parent_id = "hall";
 }
+// The summary of a week as the backend gives it (its rules and their tests are those of history/week_summary.py).
+const weekDay = back => new Date(Date.now() - back * 86400000).toLocaleDateString("sv-SE");
+const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: weekDay(0), partial: false, unmeasured: 5400,
+  internet: {outages: 0, seconds: 0, measured: true},
+  faults: {count: 1, items: [{node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, at: now - 5400, severity: "normal", duration: null}]},
+  absences: {count: 2, seconds: 360, devices: 2, items: ["hall", "cellar-ap"].map((id, place) => ({node_id: id, name: nodes.find(node => node.node_id === id).name, count: 1, seconds: 240 - 120 * place}))},
+  discovered: 18, latency: 33,
+  look: [{kind: "fault_open", node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, since: now - 5400},
+    {kind: "recurring", what: "latency", hour: 12, dates: [weekDay(6), weekDay(3), weekDay(1)], median: 147, baseline: 33},
+    {kind: "unstable", node_id: "client4", name: nodes.find(node => node.node_id === "client4").name, count: 9},
+    {kind: "weak", clients: ["client9", "client6"], names: ["client9", "client6"].map(id => nodes.find(node => node.node_id === id).name), signal_dbm: -91},
+    {kind: "wifi", count: 1}, {kind: "waiting", count: 3}],
+  changes: [{kind: "equipment", added: 3, removed: 12},
+    {kind: "channel", node_id: "cellar-ap", name: nodes.find(node => node.node_id === "cellar-ap").name, dates: [weekDay(2), weekDay(1)], band_ghz: 2.4, path: [1, 11, 6]},
+    {kind: "security", node_id: "hall", name: nodes.find(node => node.node_id === "hall").name, dates: [weekDay(2)], ssid: "Demo-Home", before: "wpa2", after: "wpa2_wpa3"},
+    {kind: "address", node_id: "ap", name: nodes.find(node => node.node_id === "ap").name, dates: [weekDay(4)], before: "192.0.2.10", after: "192.0.2.11"},
+    {kind: "addresses", count: 2}, {kind: "settings", count: 4}]};
 // Wi-Fi advice as the backend gives it for a small network: 40 MHz over the next channel, two networks on one wide channel,
 // weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
 const demoAdvice = {
@@ -387,6 +404,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       // Each answer to an alert setting comes back through the snapshot, as from the backend.
       case "ha_network_center/set_alerts": {
         (window.sent ??= []).push(message);
+        if (window.refuseAlerts) throw {code: "unavailable"};
         const {type, quiet, ...changed} = message;
         snapshot.alert_settings = {...snapshot.alert_settings, ...changed, ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})};
         publish({});
@@ -465,6 +483,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
+      case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
       case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
         if (message.change) {
@@ -829,6 +848,13 @@ if (cardViews[view]) {
     deep('[data-wifi-mode="advice"]').click();
     await settle(400);
     if (!deep(".advice-card")) throw new Error("The advice is not shown");
+    root.activeElement?.blur();
+  }
+  if (view === "week") {
+    // The second view of the Journal: the last seven days in a page.
+    deep('[data-journal-mode="week"]').click();
+    await settle(400);
+    if (!deep(".week-figures")) throw new Error("The week is not shown");
     root.activeElement?.blur();
   }
   if (view === "sourcedetail") {
@@ -1302,6 +1328,54 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "week") {
+    // The week beside the day: its figures and lists, a record opened over the Journal, the switch
+    // that sends it with its day and hour, a refusal, an unreadable history, then the day again.
+    const host = deep(".week-summary").getRootNode(), week = () => host.querySelector(".week-summary");
+    const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
+    const lines = name => [...week().querySelectorAll('[data-week="' + name + '"] li')];
+    const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
+    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 ms:warn") throw new Error("The figures read " + figures());
+    if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
+    if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
+    if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
+    lines("look")[2].querySelector("a").click();
+    await settle(400);
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, dialog = record?.querySelector("dialog.detail-dialog");
+    if (!dialog?.open || record.querySelector("#lan-node-details").textContent !== nodes.find(node => node.node_id === "client4").name
+      || root.querySelector('nav [aria-pressed="true"]').dataset.view !== "journal") throw new Error("The record did not open over the Journal");
+    record.querySelector(".inspector-close").click();
+    await settle(200);
+    if (dialog.open || !shown(week())) throw new Error("The week is not back once the record is closed");
+    const control = name => week().querySelector('[data-control="' + name + '"]');
+    if (!control("week-day").disabled || control("week-day").options.length !== 7 || control("week-hour").options.length !== 24) throw new Error("The day and the hour are offered before the summary is on");
+    window.sent = [];
+    control("week").focus();
+    control("week").click();
+    await settle(200);
+    if (JSON.stringify(window.sent) !== '[{"type":"ha_network_center/set_alerts","week":true}]' || control("week").getAttribute("aria-checked") !== "true" || host.activeElement !== control("week")) throw new Error("The switch was not saved in place: " + JSON.stringify(window.sent));
+    if (control("week-day").disabled || control("week-day").value !== "6") throw new Error("The day is not Sunday once on");
+    control("week-hour").value = "8";
+    control("week-hour").dispatchEvent(new Event("change"));
+    await settle(200);
+    if (snapshot.alert_settings.week_hour !== 8 || control("week-hour").value !== "8") throw new Error("The hour was not saved");
+    window.refuseAlerts = true;
+    control("week-day").value = "0";
+    control("week-day").dispatchEvent(new Event("change"));
+    await settle(200);
+    window.refuseAlerts = false;
+    if (control("week-day").value !== "6" || !root.querySelector(".toast,.panel-toast,[role=alert]")) throw new Error("A refusal leaves the day chosen: " + control("week-day").value);
+    window.refuseWeek = true;
+    [...host.querySelectorAll(".network-changes > header > button")].find(shown).click();
+    await settle(200);
+    if (week().querySelector(".week-figures") || !week().querySelector("[role=status]").textContent) throw new Error("An unreadable history is not told");
+    window.refuseWeek = false;
+    mode("day").focus();
+    mode("day").click();
+    await settle(300);
+    if (shown(week()) || !host.querySelector(".network-changes > ol > li") || mode("day").getAttribute("aria-pressed") !== "true" || host.activeElement !== mode("day")) throw new Error("The day did not come back");
+    if (window.weekAsked.length !== 2) throw new Error("The week was asked " + window.weekAsked.length + " times");
   }
   if (params.get("check") === "advice") {
     // The advice beside the clients: how many ask for something, one set aside then taken back,

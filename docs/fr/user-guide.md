@@ -27,6 +27,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Qualité du réseau](#qualité-du-réseau)
 - [Dégradations récurrentes et changements d’infrastructure](#dégradations-récurrentes-et-changements-dinfrastructure)
 - [Journal](#journal)
+- [La semaine en une page](#la-semaine-en-une-page)
 - [Diagnostic et historique d’un équipement](#diagnostic-et-historique-dun-équipement)
 - [Diagnostic à la demande et identification assistée](#diagnostic-à-la-demande-et-identification-assistée)
 - [Découverte réseau dans les détails d’un équipement](#découverte-réseau-dans-les-détails-dun-équipement)
@@ -774,8 +775,9 @@ Quatre paires gardent leur ordre, et la rubrique dit laquelle ne va pas : un bon
 - **Un équipement important ne répond plus.** L’ossature (routeurs, switchs, bornes, et tout ce qui porte d’autres équipements) et les équipements marqués critiques, après 5 minutes. Le retour est signalé aussi, avec la durée de l’absence. **Voir les N** en donne la liste. Un équipement observé ne prévient jamais : supervisez-le d’abord. Un équipement déclaré à connexion intermittente non plus, sauf s’il manque une connexion attendue : son silence est normal.
 - **Internet est coupé**, après 2 minutes : à la coupure si votre téléphone est encore joignable, et toujours au retour, avec la durée.
 - **L’adresse IP d’un équipement de l’ossature change**, éteinte par défaut (voir [Adresses](#adresses--mac-ip-et-balayage)).
+- **Le résumé de la semaine**, éteint par défaut (voir [La semaine en une page](#la-semaine-en-une-page)).
 
-Chacune a son interrupteur, et les deux premières leur délai, de 1 à 1 440 minutes. Quand un routeur en entraîne d’autres dans sa panne, vous êtes prévenu pour le routeur, avec le nombre d’équipements derrière lui, pas pour chacun d’eux.
+Chacune a son interrupteur, les deux premières leur délai, de 1 à 1 440 minutes, et la dernière son jour et son heure. Quand un routeur en entraîne d’autres dans sa panne, vous êtes prévenu pour le routeur, avec le nombre d’équipements derrière lui, pas pour chacun d’eux.
 
 ### Qui est prévenu, et quand
 
@@ -838,6 +840,23 @@ La première recherche établit la référence. Les suivantes consignent les cha
 ## Journal
 
 Dans **Journal**, utilisez les commandes de date pour parcourir les journées, revenir à **Aujourd’hui** ou actualiser. La journée s’ouvre sur ce qui était déjà en cours à minuit (une panne, une maintenance, un appareil éteint exprès), puis des tuiles comptent ses lignes par famille : **Pannes**, **Disponibilité**, **Internet**, **Interventions**, **Wi-Fi et adresses**, **Découverte**, **Tendances** et **Système** ; choisissez une tuile pour ne garder que ses lignes, cherchez dans la journée, ou choisissez l’un des appareils que nomme la journée pour ne garder que ses lignes. Chaque ligne indique l’heure, le sujet (un lien qui ouvre la fiche de l’équipement dans une fenêtre par-dessus le Journal), ce qui s’est passé et ses détails : sa durée, ce qu’il a touché d’autre et qui l’a signalé. Un fait donne une ligne : une panne nomme les appareils derrière elle, un départ et un retour le même jour forment une ligne avec la durée, et les démarrages de Home Assistant une ligne **Système**. La routine (les mises en veille d’un appareil qui dort volontairement, un appareil qui change souvent d’état) reste repliée sous **Afficher N lignes de routine**. Une journée sans panne dit combien d’équipements supervisés sont restés en ligne toute la journée et si l’accès Internet est resté disponible. Une journée sans changement indique le dernier jour qui en compte, dans le mois précédent, et l’ouvre. Le Journal raconte aussi les changements faits à la main (un appareil ajouté, retiré, déplacé, fusionné, son suivi, un import, une extinction exprès) et les changements Wi-Fi durables d’un client (bande, connexion ou borne indiquée par le routeur, après dix minutes stables) et, là où un [écouteur Wi-Fi](#écouteurs-wi-fi) les entend, une radio qui change de canal et un réseau dont la sécurité change. Quand un routeur indique le même changement pour trois clients ou plus d’un coup, en général parce qu’il a redémarré ou changé ses propres réglages, le Journal le raconte comme un seul événement sous le routeur, avec un début, une progression et une fin : « 21 clients indiqués d’un coup en Wi-Fi » (ou « sur 5 GHz » pour une bande, « sous Borne du hall » pour une borne), puis l’étiquette **En cours** et « 8 sur 21 encore indiqués ainsi » tant que cela dure, puis une ligne de fin avec sa durée et ce que sont devenus les clients. Aucun de ces clients n’a sa propre ligne, et un client qui revient à ce qu’il tenait avant n’est jamais raconté, quel que soit le temps que cela a pris ; celui qui finit ailleurs est raconté à partir de la valeur qu’il tenait réellement avant. Un client éteint ou retiré ne retient pas la fin. Les appareils qu’une même découverte trouve ensemble partagent une ligne qui les compte et les nomme. Un changement fait par un administrateur porte la marque **Action** après son sujet. Sur téléphone, la journée tient sur une ligne, puis viennent la recherche, **Filtres** et l’actualisation : les tuiles des familles et le choix de l’appareil se replient derrière **Filtres**, qui compte les filtres actifs, et une ligne en dessous les nomme, compte les lignes affichées et propose **Tout afficher**. La famille **Système** raconte aussi chaque enregistrement de réglages, sur une ligne qui nomme le réglage, ou la rubrique de Configuration quand un enregistrement en change plusieurs, avec chaque valeur avant et après et la provenance du changement : le panneau, les options de l’intégration ou un interrupteur de Home Assistant ; une découverte lancée à la main, avec les appareils lus et trouvés ; et un passage de découverte ou de lecture des adresses en échec, avec l’étape qui a échoué. Les passages automatiques (découverte automatique, lecture des adresses et son balayage, sondes d’identification et DNS inverse) tiennent sur une ligne de routine par mécanisme et par jour, marquée **jour**, qui compte les passages et résume ce qu’ils ont trouvé. Ce que chaque client tenait en dernier, et une annonce groupée encore en cours, survivent à un redémarrage de Home Assistant.
+
+## La semaine en une page
+
+[English](../user-guide.md#the-week-in-a-page)
+
+![Les sept derniers jours en une page](../screenshots/week-fr.png)
+
+Dans **Journal**, le bouton **Semaine** résume les sept derniers jours, aujourd’hui compris :
+
+- **Une phrase et cinq chiffres** : coupures Internet, pannes, courtes absences, appareils découverts, latence médiane.
+- **À regarder** : seulement ce qui est encore vrai. Un équipement qui ne répond pas, une source en panne, une latence qui monte aux mêmes heures, un équipement qui change souvent d’état, un signal faible, des conseils ou de nouveaux appareils qui vous attendent. Ce qui est terminé n’y figure pas.
+- **Ce qui a changé** : équipements ajoutés ou supprimés, une radio qui a changé de canal (avec tous les canaux par où elle est passée), un réseau protégé autrement, une adresse de l’ossature, les réglages enregistrés.
+- **Pannes de la semaine**, quand il y en a eu, avec leur durée.
+
+Un équipement ouvre sa fiche par-dessus la page. Rien n’est mesuré ni enregistré pour cette page : elle lit ce que le Journal et le rapport de qualité savent déjà, aussi longtemps que Home Assistant garde son historique (dix jours par défaut).
+
+**Le recevoir chaque semaine.** Sous le résumé, ou dans **Configuration → Alertes**, activez **Recevoir ce résumé** et choisissez le jour et l’heure. Il part vers les [destinataires des alertes](#qui-est-prévenu-et-quand), après leurs heures silencieuses, ou reste dans Home Assistant si vous n’en avez choisi aucun. Il est éteint tant que vous ne l’activez pas, et **une semaine sans rien à signaler n’envoie rien** : aucune panne, aucune coupure Internet, rien à regarder.
 
 ## Diagnostic et historique d’un équipement
 

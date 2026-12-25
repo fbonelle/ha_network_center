@@ -706,6 +706,7 @@ const panelStyleSheet = `
       ${workshopStyles}
       ${settingsStyles}
       ${alertStyles}
+      ${weekStyles}
       /* What concerns the whole panel stands above every tab. */
       .panel-notices {display:grid;gap:8px;margin:0 0 12px;flex:none}
       .panel-notices[hidden] {display:none}

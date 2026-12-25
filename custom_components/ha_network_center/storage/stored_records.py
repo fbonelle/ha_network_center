@@ -44,7 +44,7 @@ class Notice(TypedDict):
     """A notification of an alert rule, or of the backbone address alert, waiting to be sent."""
 
     notification_id: str
-    purpose: Literal["group", "address", "version"]
+    purpose: Literal["group", "address", "version", "week"]
     title: str
     message: str
     at: float
@@ -105,7 +105,7 @@ def decode_notice(raw: Any) -> Notice | None:
     and Home Assistant shows it.
     """
     if not (isinstance(raw, Mapping) and all(_text(raw.get(key)) for key in ("notification_id", "title", "message", "origin"))
-            and raw.get("purpose") in ("group", "address", "version") and _number(raw.get("at")) and isinstance(raw.get("shown", False), bool)
+            and raw.get("purpose") in ("group", "address", "version", "week") and _number(raw.get("at")) and isinstance(raw.get("shown", False), bool)
             and all(isinstance(raw.get(key, []), list) and all(map(_text, raw.get(key, []))) for key in ("told", "failed", "sending"))):
         return None
     sending = list(raw.get("sending", []))

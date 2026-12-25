@@ -25,6 +25,7 @@ from .alerts.absence_alerts import absence_store
 from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .history.quality_monitor import pattern_store, schedule_quality
+from .history.week_report import schedule_week_report, week_store
 from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
 from .inventory.own_devices import register_network_device
 from .inventory.source_repairs import SourceRepairs
@@ -169,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(addresses.stop)
     addresses.configure()
     entry.async_on_unload(schedule_quality(hass, entry))
+    entry.async_on_unload(schedule_week_report(hass, entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
@@ -284,6 +286,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     journal = IncidentJournal(hass, entry.entry_id)
     await pattern_store(hass, entry.entry_id).async_remove()
+    await week_store(hass, entry.entry_id).async_remove()
     await digest_store(hass, entry.entry_id).async_remove()
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()

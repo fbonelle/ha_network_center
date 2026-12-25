@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Ouvinte Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centro de rede: sua semana"
+    },
+    "week_figures": {
+      "message": "Falhas: {faults} · quedas da Internet: {outages} · ausências curtas: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Tempo sem Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Não respondem: {names}"
+    },
+    "week_sources": {
+      "message": "Fontes que não respondem mais: {names}"
+    },
+    "week_latency": {
+      "message": "Latência alta das {start} às {end}: {median} ms, contra {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Quedas da Internet das {start} às {end}, em vários dias"
+    },
+    "week_recurring_lan": {
+      "message": "Rede local com problemas das {start} às {end}, em vários dias"
+    },
+    "week_unstable": {
+      "message": "Mudam de estado com frequência: {names}"
+    },
+    "week_weak": {
+      "message": "Sinal Wi-Fi fraco: {names}"
+    },
+    "week_wifi": {
+      "message": "Conselhos de Wi-Fi para ler: {count}"
+    },
+    "week_waiting": {
+      "message": "Dispositivos novos para classificar: {count}"
+    },
+    "week_more": {
+      "message": "{names} e mais {count}"
     }
   },
   "options": {

@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wifi-luisteraar"
+    },
+    "week_title": {
+      "message": "Netwerkcentrum: uw week"
+    },
+    "week_figures": {
+      "message": "Storingen: {faults} · internetuitval: {outages} · korte afwezigheden: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Tijd zonder internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Antwoorden niet: {names}"
+    },
+    "week_sources": {
+      "message": "Bronnen die niet meer antwoorden: {names}"
+    },
+    "week_latency": {
+      "message": "Hoge latentie van {start} tot {end}: {median} ms, tegen {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetuitval van {start} tot {end}, op meerdere dagen"
+    },
+    "week_recurring_lan": {
+      "message": "Lokaal netwerk verstoord van {start} tot {end}, op meerdere dagen"
+    },
+    "week_unstable": {
+      "message": "Veranderen vaak van status: {names}"
+    },
+    "week_weak": {
+      "message": "Zwak wifi-signaal: {names}"
+    },
+    "week_wifi": {
+      "message": "Te lezen wifi-advies: {count}"
+    },
+    "week_waiting": {
+      "message": "Nieuwe apparaten om in te delen: {count}"
+    },
+    "week_more": {
+      "message": "{names} en nog {count}"
     }
   },
   "options": {

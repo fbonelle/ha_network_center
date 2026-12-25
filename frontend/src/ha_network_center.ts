@@ -198,7 +198,7 @@ class LanTopologyView extends HTMLElement {
     if (!subject.key) return false;
     this.networkInventory.localize(this.messages);
     return await this.networkInventory.openEquipment(subject.key) ?? false;
-  });
+  }, () => this.snapshot?.alert_settings, change => this.alertSettings.save(change));
   discoverySettings = new DiscoverySettings(() => this.current);
   // The discovery settings shown as a window: a second set of the same controls.
   discoveryWindowSettings?: DiscoverySettings;

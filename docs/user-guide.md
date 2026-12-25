@@ -27,6 +27,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Network quality](#network-quality)
 - [Recurring degradation and infrastructure changes](#recurring-degradation-and-infrastructure-changes)
 - [Journal](#journal)
+- [The week in a page](#the-week-in-a-page)
 - [Equipment diagnostics and history](#equipment-diagnostics-and-history)
 - [On-demand diagnostics and assisted identification](#on-demand-diagnostics-and-assisted-identification)
 - [Network discovery in device details](#network-discovery-in-device-details)
@@ -773,8 +774,9 @@ Four pairs keep their order, and the section says which one is wrong: a good sig
 - **An important device no longer answers.** The backbone (routers, switches, access points, and whatever carries other equipment) and the equipment marked critical, after 5 minutes. Its return is told too, with how long it was away. **Show the N** lists them. An observed equipment never alerts: supervise it first. Nor does one declared with an intermittent connection, unless it misses an expected check-in: its silence is normal.
 - **The Internet access is down**, after 2 minutes: when it goes down if your phone can still be reached, and always when it comes back, with how long it lasted.
 - **The IP address of a backbone equipment changes**, turned off by default (see [Addresses](#addresses-mac-ip-and-the-address-sweep)).
+- **The summary of the week**, turned off by default (see [The week in a page](#the-week-in-a-page)).
 
-Each has its switch, and the first two their delay, from 1 to 1,440 minutes. When a router takes others down with it, you are told of the router, with how many devices are behind it, not of each of them.
+Each has its switch, the first two their delay, from 1 to 1,440 minutes, and the last one its day and its hour. When a router takes others down with it, you are told of the router, with how many devices are behind it, not of each of them.
 
 ### Who is told, and when
 
@@ -837,6 +839,23 @@ The first inventory scan establishes the baseline. Subsequent manual or schedule
 ## Journal
 
 In **Journal**, use the date controls to browse a day, return to **Today**, or refresh. The day opens with what was already open at midnight (a fault, a maintenance, a device switched off on purpose), then tiles count its lines by family: **Faults**, **Availability**, **Internet**, **Interventions**, **Wi-Fi and addresses**, **Discovery**, **Trends** and **System**; select a tile to keep its lines, search the day, or choose one of the devices the day names to keep only its lines. Each line gives the time, the subject (a link that opens the equipment's record in a window over the Journal), what happened and its details: how long it lasted, what else it affected, and who reported it. One fact makes one line: a fault tells the devices behind it, a departure and return the same day make one line with the duration, and Home Assistant starts make one **System** line. Routine (the sleeps of a device that sleeps on purpose, a device that changes state many times) stays folded under **Show N routine lines**. A day without a fault says how many supervised devices stayed online all day and whether the Internet access stayed available. A day without changes names the last earlier day that has some, within a month, and opens it. The Journal also tells the changes made by hand (a device added, removed, moved, merged, its tracking, an import, a switch-off on purpose) and a client's held Wi-Fi changes (band, connection or access point named by the router, after ten stable minutes) and, where a [Wi-Fi listener](#wi-fi-listeners) hears them, a radio that moves to another channel and a network whose protection changes. When one router reports the same change for three clients or more at once, usually because it restarted or changed its own settings, the Journal tells it as one event under the router, with a start, a progress and an end: “21 clients reported at once as Wi-Fi” (or “on 5 GHz” for a band, “under Hall access point” for an access point), then the label **In progress** and “8 of 21 still reported that way” while it lasts, then one closing line with its duration and what became of the clients. None of these clients gets a line of its own, and a client that comes back to what it held before is never told, however long it took; one that ends up elsewhere is told from the value it really held before. A client switched off or removed does not hold the end. The devices one discovery scan finds together share one line that counts and names them. A change made by an administrator carries the mark **Action** after its subject. On a phone the day stays on one line, then the search, **Filters** and the refresh: the family tiles and the choice of device fold behind **Filters**, which counts the filters in use, and a line under it names them, counts the lines shown and offers **Show all**. The **System** family also tells each save of settings, on one line that names the setting, or the Configuration section when a save changes several, with each value before and after and whether the change came from the panel, the integration options or a Home Assistant switch; a discovery you run by hand, with the devices it read and found; and a pass of discovery or address reading that fails, with the step that failed. The automatic passes (automatic discovery, address reading and its sweep, the identification probes and reverse DNS) make one routine line per mechanism and per day, marked **day**, that counts the passes and sums up what they found. What each client held last, and a group report still in progress, survive a restart of Home Assistant.
+
+## The week in a page
+
+[Français](fr/user-guide.md#la-semaine-en-une-page)
+
+![The last seven days in a page](screenshots/week-en.png)
+
+In **Journal**, the **Week** button sums up the last seven days, today included:
+
+- **One sentence and five figures**: Internet outages, failures, short absences, devices discovered, median latency.
+- **To look at**: only what still holds. An equipment that does not answer, a source that fails, a latency that rises at the same hours, an equipment that often changes state, a weak signal, advice or new devices that wait for you. What is over is not there.
+- **What changed**: equipment added or removed, a radio that changed channel (with every channel it went through), a network protected in another way, a backbone address, settings saved.
+- **Failures of the week**, when there were some, with how long each one lasted.
+
+An equipment opens its record over the page. Nothing is measured or recorded for this page: it reads what the Journal and the quality report already know, for as long as Home Assistant keeps its history (ten days by default).
+
+**Receive it every week.** Under the summary, or in **Configuration → Alerts**, turn on **Receive this summary** and choose the day and the hour. It goes to the [recipients of the alerts](#who-is-told-and-when), after their silent hours, or stays in Home Assistant if you chose none. It is off until you turn it on, and **a week with nothing to report sends nothing**: no failure, no Internet outage, nothing to look at.
 
 ## Equipment diagnostics and history
 

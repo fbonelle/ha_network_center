@@ -36,6 +36,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Améliorer mon Wi-Fi : canaux, largeurs, appareils qui captent mal | [Conseils Wi-Fi](user-guide.md#conseils-wi-fi) |
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau](user-guide.md#qualité-du-réseau) |
+| Résumer ma semaine, et la recevoir sur mon téléphone | [La semaine en une page](user-guide.md#la-semaine-en-une-page) |
 
 ## Fonctionnalités
 

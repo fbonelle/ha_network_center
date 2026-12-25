@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wi-Fi listener"
+    },
+    "week_title": {
+      "message": "Network Center: your week"
+    },
+    "week_figures": {
+      "message": "Failures: {faults} · Internet outages: {outages} · short absences: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Time without Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Not answering: {names}"
+    },
+    "week_sources": {
+      "message": "Sources that no longer answer: {names}"
+    },
+    "week_latency": {
+      "message": "High latency from {start} to {end}: {median} ms, against {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internet outages from {start} to {end}, on several days"
+    },
+    "week_recurring_lan": {
+      "message": "Local network trouble from {start} to {end}, on several days"
+    },
+    "week_unstable": {
+      "message": "Often change state: {names}"
+    },
+    "week_weak": {
+      "message": "Weak Wi-Fi signal: {names}"
+    },
+    "week_wifi": {
+      "message": "Wi-Fi advice to read: {count}"
+    },
+    "week_waiting": {
+      "message": "New devices to sort: {count}"
+    },
+    "week_more": {
+      "message": "{names} and {count} more"
     }
   },
   "options": {

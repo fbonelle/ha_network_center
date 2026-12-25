@@ -69,7 +69,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, week:false, week_day:6, week_hour:18, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -314,7 +314,7 @@
           window.alertWrites = [...(window.alertWrites ?? []), message];
           if (window.alertRefusal) throw {code:"unknown_recipient"};
           const {quiet, ...changed} = message, current = {...snapshot.alert_settings};
-          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted"]) if (key in changed) current[key] = changed[key];
+          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted", "week", "week_day", "week_hour"]) if (key in changed) current[key] = changed[key];
           if (quiet !== undefined) [current.quiet_start, current.quiet_end] = quiet ?? [null, null];
           snapshot.alert_settings = current;
           publishAll({...snapshot, revision:++snapshot.revision});

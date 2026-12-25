@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "WLAN-Mithörer"
+    },
+    "week_title": {
+      "message": "Netzwerkzentrale: Ihre Woche"
+    },
+    "week_figures": {
+      "message": "Ausfälle: {faults} · Internetstörungen: {outages} · kurze Abwesenheiten: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Zeit ohne Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Antworten nicht: {names}"
+    },
+    "week_sources": {
+      "message": "Quellen, die nicht mehr antworten: {names}"
+    },
+    "week_latency": {
+      "message": "Hohe Latenz von {start} bis {end}: {median} ms statt {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetstörungen von {start} bis {end}, an mehreren Tagen"
+    },
+    "week_recurring_lan": {
+      "message": "Lokales Netzwerk gestört von {start} bis {end}, an mehreren Tagen"
+    },
+    "week_unstable": {
+      "message": "Wechseln oft den Zustand: {names}"
+    },
+    "week_weak": {
+      "message": "Schwaches WLAN-Signal: {names}"
+    },
+    "week_wifi": {
+      "message": "Ungelesene WLAN-Empfehlungen: {count}"
+    },
+    "week_waiting": {
+      "message": "Neue Geräte einzuordnen: {count}"
+    },
+    "week_more": {
+      "message": "{names} und {count} weitere"
     }
   },
   "options": {

@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wi-Fi-kuuntelija"
+    },
+    "week_title": {
+      "message": "Verkkokeskus: viikkosi"
+    },
+    "week_figures": {
+      "message": "Viat: {faults} · internetkatkokset: {outages} · lyhyet poissaolot: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Aika ilman internetiä: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Eivät vastaa: {names}"
+    },
+    "week_sources": {
+      "message": "Lähteet, jotka eivät enää vastaa: {names}"
+    },
+    "week_latency": {
+      "message": "Suuri viive klo {start}–{end}: {median} ms, muuten {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetkatkoksia klo {start}–{end}, useana päivänä"
+    },
+    "week_recurring_lan": {
+      "message": "Lähiverkon häiriöitä klo {start}–{end}, useana päivänä"
+    },
+    "week_unstable": {
+      "message": "Vaihtavat usein tilaa: {names}"
+    },
+    "week_weak": {
+      "message": "Heikko Wi-Fi-signaali: {names}"
+    },
+    "week_wifi": {
+      "message": "Luettavia Wi-Fi-neuvoja: {count}"
+    },
+    "week_waiting": {
+      "message": "Lajiteltavia uusia laitteita: {count}"
+    },
+    "week_more": {
+      "message": "{names} ja vielä {count}"
     }
   },
   "options": {

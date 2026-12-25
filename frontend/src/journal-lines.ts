@@ -36,6 +36,7 @@ const journalSettingGroups: Record<string, "operation" | "supervision" | "alerts
   probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "alerts",
   alert_targets: "alerts", alert_quiet_start: "alerts", alert_quiet_end: "alerts", outage_alert: "alerts",
   outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
+  week_report: "alerts", week_report_day: "alerts", week_report_hour: "alerts",
   backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
   inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
@@ -302,8 +303,10 @@ class JournalWording {
       if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
       if (key === "address_sweep_minutes" || key === "outage_alert_minutes" || key === "internet_alert_minutes") return this.exactDuration(raw * 60);
       if (key === "probe_interval_hours") return this.exactDuration(raw * 3600);
-      // The hour a cycle opens at, in the reader's notation.
-      if (key === "probe_start_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
+      // The day of the weekly summary, Monday being 0: 1 January 2024 was one.
+      if (key === "week_report_day") return new Date(Date.UTC(2024, 0, 1 + raw, 12)).toLocaleDateString(language, {weekday: "long", timeZone: "UTC"});
+      // The hour a cycle opens at, or a summary leaves at, in the reader's notation.
+      if (key === "probe_start_hour" || key === "week_report_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
       if (journalDaySettings.includes(key)) return raw.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
       return raw.toLocaleString(language);
     }

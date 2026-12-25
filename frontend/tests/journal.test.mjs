@@ -33,7 +33,7 @@ test("Today rolls over at HA midnight while a manually selected day stays fixed"
   };
   const {NetworkChanges, topologyMessagesEn} = runInNewContext(bundle+"\n({NetworkChanges,topologyMessagesEn})", {
     HTMLElement: class {}, customElements:{get(){},define(){}}, Date:Clock,
-    document:{createElement:()=>({append(){}, setAttribute(){}, replaceChildren(){}})},
+    document:{createElement:()=>({append(){}, setAttribute(){}, replaceChildren(){}, dataset:{}, children:[]})},
     window:{setTimeout(action) { onMidnight = action; return 1; }},
     clearTimeout() { onMidnight = undefined; }
   });

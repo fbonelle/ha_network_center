@@ -5,6 +5,8 @@
 interface AlertValues {
   targets: string[]; quiet_start: string | null; quiet_end: string | null; outage: boolean; outage_minutes: number;
   internet: boolean; internet_minutes: number; accepted: boolean;
+  /** The summary sent every week: whether, on which day (Monday is 0) and at which hour. */
+  week: boolean; week_day: number; week_hour: number;
   /** The equipment told without a rule: the backbone and the critical ones. */
   important: string[];
 }
@@ -103,8 +105,9 @@ class AlertSettingsSection {
       .sort((a, b) => a[1].localeCompare(b[1], this.host.language()) || a[0].localeCompare(b[0]));
   }
 
-  private async save(change: Partial<{targets: string[]; quiet: string[] | null; outage: boolean; outage_minutes: number;
-    internet: boolean; internet_minutes: number}>, command = "set_alerts") {
+  /** Saves what changed; a refusal is told and the section shows the values in force again. */
+  async save(change: Partial<{targets: string[]; quiet: string[] | null; outage: boolean; outage_minutes: number;
+    internet: boolean; internet_minutes: number; week: boolean; week_day: number; week_hour: number}>, command = "set_alerts") {
     const hass = this.host.hass();
     if (!hass) return;
     try {
@@ -280,6 +283,9 @@ class AlertSettingsSection {
     this.what.append(this.alertRow(a.internet, internetWatched(this.host.snapshot()) ? a.internet_hint
       : a.internet_none.replace("{section}", m.settings.sections.sources), "internet", alerts.internet, alerts.internet_minutes).row);
     this.what.append(this.addressRow());
+    // The same setting as under the summary itself, in the Journal.
+    this.what.append(weekReportRow(m.journal.system.names.week_report, m.week.send_hint.replace("{names}", recipientNames(this.host.hass(), language, alerts.targets)),
+      m, language, alerts, change => void this.save(change)));
   }
 
   /** The names behind the count of important equipment, each opening its record. */

@@ -36,6 +36,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Improve my Wi-Fi: channels, widths, weak devices | [Wi-Fi advice](docs/user-guide.md#wi-fi-advice) |
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality](docs/user-guide.md#network-quality) |
+| Sum up the week, and receive it on my phone | [The week in a page](docs/user-guide.md#the-week-in-a-page) |
 
 ## Features
 

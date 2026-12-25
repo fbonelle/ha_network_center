@@ -314,9 +314,9 @@ try {
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
     // What stops with an equipment: the weak points of the network, then the record of one of them.
-    // Then the Wi-Fi advice beside the clients.
+    // Then the Wi-Fi advice beside the clients, and the week beside the day of the Journal.
     for (const [language,width,shot,check] of [["en",1300,"weakpoints","impact"],["fr",390,"weakpoints","impact"],["uk",360,"weakpoints","impact"],
-      ["en",1300,"advice","advice"],["fr",390,"advice","advice"]]) {
+      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
       url.searchParams.set("language",language);
@@ -378,7 +378,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","wifi","quality","incidents","journal","inventory","administration","configuration",
+    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","wifi","quality","incidents","journal","week","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -887,7 +887,7 @@ try {
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["sourcefailure","sourcedetail","weakpoints","impact","advice","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
+      for (const screen of ["sourcefailure","sourcedetail","weakpoints","impact","advice","week","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

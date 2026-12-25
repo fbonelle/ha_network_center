@@ -664,6 +664,14 @@ async def verify_insights(request, entry):
     assert refused["error"]["code"] == "not_found", refused
     assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False))["result"] == advice
     print("Wi-Fi advice verified: read, refused for advice nobody gives, taken back", flush=True)
+    week = (await request("week_summary"))["result"]
+    assert {"internet", "faults", "absences", "look", "changes"} <= set(week) and week["end"] > week["start"], week
+    turned = (await request("set_alerts", week=True, week_day=0, week_hour=7))["result"]
+    assert (turned["week"], turned["week_day"], turned["week_hour"]) == (True, 0, 7), turned
+    assert not (await request("set_alerts", week=False, week_day=6, week_hour=18))["result"]["week"]
+    # The day it read is kept half a minute for the Journal, whose own lines are checked next.
+    entry.runtime_data.journal_recent.clear()
+    print("Week summary verified: read from Recorder, its schedule saved", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

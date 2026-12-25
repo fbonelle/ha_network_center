@@ -457,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Ascultător Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centru de rețea: săptămâna dvs."
+    },
+    "week_figures": {
+      "message": "Defecțiuni: {faults} · întreruperi de Internet: {outages} · absențe scurte: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Timp fără Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Nu răspund: {names}"
+    },
+    "week_sources": {
+      "message": "Surse care nu mai răspund: {names}"
+    },
+    "week_latency": {
+      "message": "Latență mare între {start} și {end}: {median} ms, față de {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Întreruperi de Internet între {start} și {end}, în mai multe zile"
+    },
+    "week_recurring_lan": {
+      "message": "Rețea locală perturbată între {start} și {end}, în mai multe zile"
+    },
+    "week_unstable": {
+      "message": "Își schimbă des starea: {names}"
+    },
+    "week_weak": {
+      "message": "Semnal Wi-Fi slab: {names}"
+    },
+    "week_wifi": {
+      "message": "Sfaturi Wi-Fi de citit: {count}"
+    },
+    "week_waiting": {
+      "message": "Dispozitive noi de sortat: {count}"
+    },
+    "week_more": {
+      "message": "{names} și încă {count}"
     }
   },
   "options": {
