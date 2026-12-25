@@ -76,19 +76,21 @@ class NetworkMap {
   private partial = false;
   // Where the drawing is sliding to: a drawing made again meanwhile goes on from there.
   private heading?: {left: number; top: number};
-  // The size of the frame and the scale of the drawing as the reader last saw them.
-  private seen = {width:0, height:0, scale:1};
+  // The size and the scroll of the frame, and the scale of the drawing, as the reader last saw
+  // them: a frame that changes size moves its scroll by itself before anything is drawn again.
+  private seen = {width:0, height:0, left:0, top:0, scale:1};
   private sizing?: ResizeObserver;
   private drawnWidth = 0;
   private parentVisibility?: IntersectionObserver;
 
-  /** The equipment nearest to the middle of what the reader last saw of a drawing. */
+  /** The equipment nearest to the middle of what the reader last saw of a drawing, and how far from that middle it stood. */
   private inTheMiddle(view: HTMLElement) {
-    const {width, height, scale} = this.seen;
-    const x = (view.scrollLeft + width / 2) / scale, y = (view.scrollTop + height / 2) / scale;
+    const {width, height, left, top, scale} = this.seen;
+    const x = (left + width / 2) / scale, y = (top + height / 2) / scale;
     const away = (node: HTMLElement) => Math.hypot(parseFloat(node.style.left) - x, parseFloat(node.style.top) - y);
-    return [...view.querySelectorAll<HTMLElement>(".constellation-node[data-map-key]")]
-      .reduce<HTMLElement | undefined>((best, node) => !best || away(node) < away(best) ? node : best, undefined)?.dataset.mapKey;
+    const nearest = [...view.querySelectorAll<HTMLElement>(".constellation-node[data-map-key]")]
+      .reduce<HTMLElement | undefined>((best, node) => !best || away(node) < away(best) ? node : best, undefined);
+    return nearest && {key:nearest.dataset.mapKey!, x:(parseFloat(nearest.style.left) - x) * scale, y:(parseFloat(nearest.style.top) - y) * scale};
   }
 
   /** The controls of the constellation are about to change place: the one that has the focus keeps it. */
@@ -372,7 +374,10 @@ class NetworkMap {
     const scroll = this.heading ? [this.heading.left, this.heading.top]
       : previousView ? [previousView.scrollLeft, previousView.scrollTop] : [0,0];
     this.heading = undefined;
-    const middle = previousView && vertical !== (this.drawnWidth < constellationNarrowWidth) ? this.inTheMiddle(previousView) : undefined;
+    // Its equipment moves when the drawing turns round, and when it takes the shape of another stage.
+    const turning = vertical !== (this.drawnWidth < constellationNarrowWidth);
+    const resized = !!previousView?.clientWidth && (previousView.clientWidth !== this.seen.width || previousView.clientHeight !== this.seen.height);
+    const middle = previousView && this.seen.width && (turning || resized || this.reshaping) ? this.inTheMiddle(previousView) : undefined;
 
     const toolbar = document.createElement("div");
     toolbar.className = "constellation-tools";
@@ -874,10 +879,14 @@ class NetworkMap {
     if (!target && forest.length && (!previousView || this.opening)) open(scale);
     else this.opening = false;
     // A phone turned round: the drawing lies down or stands up, and what the reader had in the
-    // middle of the screen is there again.
-    const turned = middle && !target && !this.opening
-      ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(middle)}"]`) : null;
-    if (turned) view.scrollTo(parseFloat(turned.style.left) * scale - view.clientWidth / 2, parseFloat(turned.style.top) * scale - view.clientHeight / 2);
+    // middle of the screen is there again. A drawing that takes the shape of another stage keeps
+    // it at the place it had from the middle.
+    const held = middle && !target && !this.opening
+      ? plane.querySelector<HTMLElement>(`[data-map-key="${CSS.escape(middle.key)}"]`) : null;
+    if (held) {
+      view.scrollTo(parseFloat(held.style.left) * scale - view.clientWidth / 2 - (turning ? 0 : middle!.x),
+        parseFloat(held.style.top) * scale - view.clientHeight / 2 - (turning ? 0 : middle!.y));
+    }
     for (const moved of ["wheel", "pointerdown", "touchstart", "keydown"]) {
       view.addEventListener(moved, () => { this.opening = false; }, {passive:true});
     }
@@ -890,7 +899,11 @@ class NetworkMap {
       const x = parseFloat(target.style.left) * scale, y = parseFloat(target.style.top) * scale;
       view.scrollTo({left:x - view.clientWidth / 2, top:y - view.clientHeight / 2, behavior:still ? "auto" : "smooth"});
     }
-    this.seen = {width:view.clientWidth, height:view.clientHeight, scale};
+    const look = (at: number) => { this.seen = {width:view.clientWidth, height:view.clientHeight, left:view.scrollLeft, top:view.scrollTop, scale:at}; };
+    look(scale);
+    view.addEventListener("scroll", () => {
+      if (view.clientWidth === this.seen.width && view.clientHeight === this.seen.height) look(this.seen.scale);
+    }, {passive:true});
     this.drawnWidth = width;
     /** The stage as it is now, when it is not the one the drawing took the shape of. */
     const otherStage = () => {
@@ -915,7 +928,7 @@ class NetworkMap {
         return;
       }
       const fitted = this.zoom === null ? apply() : this.zoom;
-      this.seen = {width:view.clientWidth, height:view.clientHeight, scale:fitted};
+      look(fitted);
       if (this.zoom !== null) return;
       if (this.opening) open(fitted);
     });

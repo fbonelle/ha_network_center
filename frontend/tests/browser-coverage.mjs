@@ -830,6 +830,17 @@ try {
               return {scale:parseFloat(root.querySelector(".constellation-plane").style.getPropertyValue("--constellation-scale")),
                 shown:hub.left >= frame.left && hub.right <= frame.right && hub.top >= frame.top && hub.bottom <= frame.bottom};`);
             assert.deepEqual(seen,{scale:held.scale,shown:true},"The constellation lost its place when the phone turned");
+            // The drawing takes the shape of a stage that changes again (a bar of the browser that
+            // comes or goes): its hubs move apart or closer, and what the reader looks at stays put.
+            const place = `const root = deep(document,".full-view").getRootNode(), at = root.querySelector('.constellation-node[data-map-key="${held.key}"] .constellation-icon').getBoundingClientRect(),
+              frame = root.querySelector(".constellation-view").getBoundingClientRect();
+              return [(at.left + at.right - frame.left - frame.right) / 2,(at.top + at.bottom - frame.top - frame.bottom) / 2].map(Math.round);`;
+            const before = await run(place);
+            for (const high of [330,390]) {
+              await turned(780,high);
+              const after = await run(place);
+              assert.ok(Math.hypot(after[0] - before[0],after[1] - before[1]) <= 24,`The constellation lost its place when its stage became ${high} px high: ${before} then ${after}`);
+            }
             await turned(390,780);
             await run(`deep(document,".full-view").getRootNode().querySelector('[data-map-key="fit"]').click(); await settle();`);
           }
