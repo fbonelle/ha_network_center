@@ -43,6 +43,8 @@ interface AdviceItem {
   home?: HomeRadioNetwork[];
   home_channel?: number;
   quiet?: {channel: number; utilization: number};
+  /** The home broadcasts on 5 or 6 GHz, where the devices that can are better off. */
+  faster?: boolean;
   clients?: {node_id: string; signal_dbm: number; band_ghz?: number}[];
   network?: string;
 }
@@ -146,7 +148,7 @@ function adviceWords(m: TopologyMessages, language: string, item: AdviceItem, na
     case "loaded": return {...told, title: say(w.loaded_title, {band}), text: say(w.loaded_text, {channel: item.channel ?? "", radios, load}), lead: w.do,
       todo: moves.length ? w.move_do : item.quiet ? say(w.loaded_quiet, {channel: item.quiet.channel, load: percentText(language, item.quiet.utilization)})
         : item.channels ? say(w.loaded_try, {channels: new Intl.ListFormat(language, {type: "disjunction"}).format(item.channels.map(String))})
-          : item.band_ghz === 2.4 ? w.loaded_none : w.loaded_do};
+          : item.band_ghz === 2.4 ? [w.loaded_none, ...(item.faster ? [w.loaded_faster] : [])].join(" ") : w.loaded_do};
     case "idle": return {...told, title: say(w.idle_title, {name: radios}), text: say(w.idle_text, {channel: item.channel ?? "", load}), lead: "", todo: ""};
     case "weak": {
       const count = item.clients?.length ?? 0;

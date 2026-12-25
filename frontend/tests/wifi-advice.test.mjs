@@ -11,12 +11,12 @@ const panel = runInNewContext(bundle + "\n({adviceWords, adviceToDo, adviceSigna
 const {adviceWords, adviceToDo, adviceSignature, channelBars, channelScale, topologyLocale} = panel;
 const plain = value => JSON.parse(JSON.stringify(value));
 const spaces = text => text.replace(/[\u00a0\u202f]/g, " ");
-const names = {box: "Livebox", router: "Routeur", hall: "Hall", speaker: "Enceinte"}, limits = {radio_loaded_percent: 70, signal_fair_dbm: -70};
+const names = {box: "Passerelle", router: "Routeur", hall: "Hall", speaker: "Enceinte"}, limits = {radio_loaded_percent: 70, signal_fair_dbm: -70};
 const say = (item, language = "fr") => plain(adviceWords(topologyLocale(language).messages, language, {level: "act", aside: false, ...item}, id => names[id], limits));
 
 test("a wide channel names its radios, those it covers, and promises nothing", () => {
   const told = say({kind: "wide", band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "hall"}], others: [{node_id: "box"}]});
-  assert.equal(told.text, "Canal de 40 MHz sur Routeur et Hall. Il prend la place de deux canaux et recouvre en partie celui d’à côté, pris par Livebox.");
+  assert.equal(told.text, "Canal de 40 MHz sur Routeur et Hall. Il prend la place de deux canaux et recouvre en partie celui d’à côté, pris par Passerelle.");
   assert.equal(told.todo, "passer le 2,4 GHz en 20 MHz sur Routeur et Hall. Rien à changer sur vos appareils.");
   assert.equal(told.basis, "Le chevauchement est certain ; la gêne réelle n’est pas mesurée.");
   assert.match(say({kind: "wide", either: true, band_ghz: 2.4, radios: [{node_id: "router"}], others: [{node_id: "box"}]}).text, /au moins une/);
@@ -25,10 +25,10 @@ test("a wide channel names its radios, those it covers, and promises nothing", (
 test("two networks in one place: what each one could take, now or only if it slows down", () => {
   const item = {kind: "shared", level: "info", band_ghz: 5, radios: [{node_id: "box"}, {node_id: "router", index: 2}], utilization: [18, 27]};
   const both = say({...item, split: {width: 80, channels: [100, 116]}});
-  assert.equal(spaces(both.text), "Livebox et Routeur (5 GHz – 2) utilisent les mêmes fréquences et parlent chacun leur tour. Canal occupé 18 % – 27 % du temps, sous le seuil de 70 %.");
+  assert.equal(spaces(both.text), "Passerelle et Routeur (5 GHz – 2) utilisent les mêmes fréquences et parlent chacun leur tour. Canal occupé 18 % – 27 % du temps, sous le seuil de 70 %.");
   assert.deepEqual([both.lead, both.todo], ["Si ça ralentit :", "passer les deux réseaux en 80 MHz, l’un sur le canal 100, l’autre sur le canal 116."]);
   const free = say({...item, to: [{radios: [{node_id: "box"}], channel: 36, width: 160, free: true, radar: true}]});
-  assert.deepEqual([free.todo, free.moves.map(spaces)], ["changer de canal :", ["Livebox → canal 36 · 160 MHz"]]);
+  assert.deepEqual([free.todo, free.moves.map(spaces)], ["changer de canal :", ["Passerelle → canal 36 · 160 MHz"]]);
   assert.match(free.notes, /^Aucune de vos bornes n’y est entendue.*radars/);
   const busy = say({...item, level: "act", utilization: [82, 82]});
   assert.equal(busy.lead, "À faire :");
@@ -39,14 +39,15 @@ test("two networks in one place: what each one could take, now or only if it slo
 test("another channel is named with what is known of it, a line per network", () => {
   const item = {kind: "crowded", band_ghz: 2.4, radios: [{node_id: "hall"}], others: [{node_id: "box"}], channel: 6, utilization: [30, 65]};
   const quiet = say({...item, to: [{radios: [{node_id: "hall"}], channel: 11, free: false, utilization: 29}]});
-  assert.equal(spaces(quiet.text), "Hall et Livebox partagent le canal 6. Canal occupé 30 % – 65 % du temps, sous le seuil de 70 %.");
+  assert.equal(spaces(quiet.text), "Hall et Passerelle partagent le canal 6. Canal occupé 30 % – 65 % du temps, sous le seuil de 70 %.");
   assert.deepEqual([quiet.lead, quiet.todo, quiet.moves.map(spaces), spaces(quiet.notes)],
     ["À faire :", "changer de canal :", ["Hall → canal 11 · 20 MHz"], "Ce canal est occupé 29 % du temps là où il est entendu."]);
   const between = say({kind: "between", band_ghz: 2.4, radios: [{node_id: "hall"}], others: [{node_id: "box"}], to: [
     {radios: [{node_id: "hall"}], channel: 1, free: true}, {radios: [{node_id: "router"}], channel: 11, free: true}]});
   assert.deepEqual(between.moves.map(spaces), ["Hall → canal 1 · 20 MHz", "Routeur → canal 11 · 20 MHz"]);
   assert.equal(say({kind: "loaded", band_ghz: 2.4, radios: [{node_id: "box"}], channel: 6, utilization: [80, 80], channels: [1, 11]}).todo, "essayer le canal 1 ou 11.");
-  assert.match(say({kind: "loaded", band_ghz: 2.4, radios: [{node_id: "box"}], channel: 6, utilization: [80, 80]}).todo, /^aucun autre canal/);
+  assert.match(say({kind: "loaded", band_ghz: 2.4, radios: [{node_id: "box"}], channel: 6, utilization: [80, 80]}).todo, /^aucun autre canal[^.]*\.$/);
+  assert.match(say({kind: "loaded", band_ghz: 2.4, radios: [{node_id: "box"}], channel: 6, utilization: [80, 80], faster: true}).todo, /^aucun autre canal[^.]*\. Connectez au 5 GHz/);
 });
 
 test("Zigbee and Thread under a Wi-Fi channel: which side moves", () => {
@@ -95,7 +96,7 @@ test("the radios of one network on one channel make one line, marked while some 
   const answer = {home: [{name: "Thread", channel: 20, low: 2449, high: 2451}], radios: [radio("box", 0, 6, 2427, 2447), radio("router", 1, 1, 2402, 2442, {utilization: 30}), radio("hall", 1, 1, 2402, 2442, {utilization: 35})],
     advice: [{kind: "wide", band_ghz: 2.4, aside: false, radios: [{node_id: "router"}], home: [{name: "Thread", channel: 20}]}]};
   const bars = plain(channelBars(answer, 2.4, id => names[id]));
-  assert.deepEqual(bars.map(bar => [bar.name, bar.utilization ?? null, bar.told]), [["Routeur + 1", 35, true], ["Livebox", null, false], ["Thread", null, true]]);
+  assert.deepEqual(bars.map(bar => [bar.name, bar.utilization ?? null, bar.told]), [["Routeur + 1", 35, true], ["Passerelle", null, false], ["Thread", null, true]]);
   assert.equal(bars[2].nodeId, undefined, "Thread opens no record");
   answer.advice[0].aside = true;
   assert.equal(channelBars(answer, 2.4, id => names[id]).some(bar => bar.told), false);

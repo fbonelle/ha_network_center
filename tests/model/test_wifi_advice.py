@@ -304,7 +304,10 @@ class LoadTests(unittest.TestCase):
         self.assertEqual((item["channels"], "quiet" in item), ([11], False), "nobody of the home is on 11: it is to try")
         answer = read(gateway((2.4, 1, 20, "Demo", {"utilization": 80})), access_point("hall", (2.4, 6, 20, "One", {"utilization": 55})),
                       access_point("garden", (2.4, 11, 20, "Two", {"utilization": 60})))
-        self.assertFalse(told(answer, "loaded")[0].keys() & {"quiet", "channels", "to"})
+        self.assertFalse(told(answer, "loaded")[0].keys() & {"quiet", "channels", "to", "faster"}, "a home without 5 GHz is not sent to it")
+        answer = read(gateway((2.4, 1, 20, "Demo", {"utilization": 80}), (5, 36, 80, "Demo", {})), access_point("hall", (2.4, 6, 20, "One", {"utilization": 55})),
+                      access_point("garden", (2.4, 11, 20, "Two", {"utilization": 60})))
+        self.assertTrue(told(answer, "loaded")[0]["faster"])
 
     def test_a_busy_mesh_is_told_once_with_its_place_on_5_ghz(self):
         [item] = read(gateway((5, 36, 80, "Demo", {"utilization": 75})), access_point("hall", (5, 36, 80, "Demo", {"utilization": 82})))["advice"]

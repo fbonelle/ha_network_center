@@ -916,8 +916,9 @@
         // The record reads in tabs; a card names no tracking, which belongs to the panel. Diagnostics are read when
         // their tab is first shown, and each tab shows its own parts.
         const recordTab = name => details.querySelector('.record-tabs [data-tab="'+name+'"]');
-        assert(details.querySelectorAll('.record-tabs [role="tab"]').length===3 && recordTab("overview").getAttribute("aria-selected")==="true" &&
-          !diagnosis.getClientRects().length && !details.querySelector(".record-tracking-summary"), "A record must open on its overview, diagnostics apart");
+        const named = [...details.querySelectorAll('.record-tabs [role="tab"]')].map(tab => tab.dataset.tab).join();
+        assert(named==="overview,diagnostic,history,life" && recordTab("overview").getAttribute("aria-selected")==="true" &&
+          !diagnosis.getClientRects().length && !details.querySelector(".record-tracking-summary"), "A record must open on its overview, diagnostics apart: "+named);
         recordTab("diagnostic").click();
         await settle();
         assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
@@ -1721,14 +1722,14 @@
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
           "Saving the window must send the tracking and the entities of that equipment");
         // The window offers the equipment's record over the inventory: it takes the place of the
-        // tracking window in the same window, with three tabs and the way back to the tracking.
+        // tracking window in the same window, with its tabs and the way back to the tracking.
         recordAction(/^Ouvrir la fiche$/).click();
         await settle();
         await settle();
         const overInventory = panelRoot.querySelector("network-center-tree-card[data-record-window]");
         assert(recordDialog.open && !inventoryPage.hidden && panelRoot.querySelector('nav [data-view="inventory"]').getAttribute("aria-pressed")==="true" &&
           overInventory?.selection==="3" && overInventory.shadowRoot.querySelector("dialog.detail-dialog").open &&
-          [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           overInventory.shadowRoot.querySelector(".record-tracking-summary strong").textContent==="Supervisé" &&
           !overInventory.shadowRoot.querySelector(".record-tracking-open") && !overInventory.shadowRoot.querySelector("[data-view-link]"),
           "The record of a configured equipment must open over the inventory, in the place of its tracking window");
@@ -1773,7 +1774,7 @@
           "A record whose equipment was removed must close the tracking window under it");
         publishAll({...snapshot, revision: 79, nodes});
         await settle();
-        // The same record in the Network tab, reached through the tab bar: three tabs.
+        // The same record in the Network tab, reached through the tab bar: the same tabs.
         panelRoot.querySelector('nav [data-view="topology"]').click();
         await settle();
         const recordCardHost = panelRoot.querySelector("network-center-tree-card:not([data-record-window])");
@@ -1783,17 +1784,17 @@
         const recordCard = recordCardHost.shadowRoot;
         const recordTab = name => recordCard.querySelector('.record-tabs [data-tab="'+name+'"]');
         assert(!recordDialog.open && recordCardHost.selection==="3" && inventoryPage.hidden &&
-          [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           recordTab("overview").getAttribute("aria-selected")==="true",
-          "The record of a configured equipment must open on its overview, with three tabs");
+          "The record of a configured equipment must open on its overview, with its tabs");
         // Each tab names the panel it shows; Home and End reach the first and the last tab.
         assert(recordTab("history").getAttribute("aria-controls")==="lan-record-panel" &&
           recordCard.querySelector("#lan-record-panel").getAttribute("role")==="tabpanel" &&
           recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("overview").id, "Each record tab must name its panel");
         recordTab("overview").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));
-        assert(recordTab("history").getAttribute("aria-selected")==="true" &&
-          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("history").id, "End must reach the last tab");
-        recordTab("history").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
+        assert(recordTab("life").getAttribute("aria-selected")==="true" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("life").id, "End must reach the last tab");
+        recordTab("life").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
         assert(recordTab("overview").getAttribute("aria-selected")==="true", "Home must reach the first tab");
         // The record names its tracking and what the inventory holds for it, and opens the same
         // window over the view in use: no change of tab.
@@ -3723,8 +3724,9 @@
         }
         assert(window.controlWrites === 9, "Expected nine independent writes");
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
+        // Its last questions are a minute old: from yesterday when these checks run just after midnight.
         const probeText = key => configPage.querySelector(`[data-control="${key}"]`).closest("label").textContent;
-        assert(/ · dernière interrogation aujourd’hui à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
+        assert(/ · dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
           && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
           && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
           "The identification probes must say when they last asked and what: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));

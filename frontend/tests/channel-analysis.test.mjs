@@ -9,7 +9,7 @@ import { bundle, languages } from "./bundle-source.mjs";
 const {wideWords, narrowLines, adviceWords, adviceSignature, topologyLocale} = runInNewContext(
   bundle + "\n({wideWords, narrowLines, adviceWords, adviceSignature, topologyLocale})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 const plain = value => JSON.parse(JSON.stringify(value)), spaces = text => text.replace(/[\u00a0\u202f]/g, " ");
-const names = {box: "Livebox", router: "Routeur", hall: "Hall"}, name = id => names[id];
+const names = {box: "Passerelle", router: "Routeur", hall: "Hall"}, name = id => names[id];
 const main = [{node_id: "router"}, {node_id: "hall"}];
 const say = (verdict, language = "fr") => {
   const told = plain(wideWords(topologyLocale(language).messages, language, verdict, name));
@@ -30,7 +30,7 @@ test("a neighbour in the way is told with its channels and the rule of the stand
 
 test("the channels that would allow it, and what they cost", () => {
   const told = say({answer: "moves", radios: main, channel: 1, left: 11, shared: 2, neighbours: 2, to: [{radios: [{node_id: "box"}], channel: 11, width: 20}]});
-  assert.deepEqual(told.lines, ["Routeur et Hall · canal 1 · 40 MHz · inchangé", "Livebox → canal 11 · 20 MHz"]);
+  assert.deepEqual(told.lines, ["Routeur et Hall · canal 1 · 40 MHz · inchangé", "Passerelle → canal 11 · 20 MHz"]);
   assert.deepEqual(told.notes, ["En échange, vos réseaux se partageraient le canal 11 (2).", "Réseaux voisins entendus sur le canal 11 : 2."]);
   // A wide network that has to move itself is told among the moves, and a channel that is not shared costs nothing.
   const moved = say({answer: "moves", radios: main, channel: 11, left: 1, shared: 1, to: [{radios: main, channel: 11, width: 40}]});
@@ -40,7 +40,7 @@ test("the channels that would allow it, and what they cost", () => {
 test("everything at 20 MHz, with what does not change", () => {
   const lines = plain(narrowLines(topologyLocale("fr").messages, "fr", [{radios: main, channel: 1, moved: false, narrower: true},
     {radios: [{node_id: "box"}], channel: 6, moved: false, narrower: false}], name)).map(spaces);
-  assert.deepEqual(lines, ["Routeur et Hall → canal 1 · 20 MHz", "Livebox · canal 6 · 20 MHz · inchangé"]);
+  assert.deepEqual(lines, ["Routeur et Hall → canal 1 · 20 MHz", "Passerelle · canal 6 · 20 MHz · inchangé"]);
 });
 
 test("the neighbours of the channel to take are counted once an analysis heard them", () => {

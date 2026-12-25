@@ -243,12 +243,13 @@ def _shared(radios: list[HeardRadio], loaded: float, usage: Channels) -> list[Ad
     return found
 
 
-def _loads(radios: list[HeardRadio], loaded: float, told: list[HeardRadio], usage: Channels) -> list[Advice]:
+def _loads(radios: list[HeardRadio], loaded: float, told: list[HeardRadio], usage: Channels, faster: bool) -> list[Advice]:
     """A channel that is nearly always busy, and a radio whose channel is busy though it serves nobody.
 
     The radios of one network on one channel make one advice. The channel to take is named: on
     2.4 GHz the clear one that is announced as much quieter, else those left to try; on 5 and 6 GHz
-    one where no radio of the home is heard.
+    one where no radio of the home is heard. ``faster`` says that the home broadcasts on these
+    bands: without a better channel on 2.4 GHz, the devices that can are better there.
     """
     found: list[Advice] = []
     for band in (2.4, 5, 6):
@@ -267,6 +268,8 @@ def _loads(radios: list[HeardRadio], loaded: float, told: list[HeardRadio], usag
                     elif left := [channel for channel in CLEAR_24 if channel not in loads and channel != unit.channel]:
                         # No load is known there: they are to try, nothing more.
                         facts["channels"] = left
+                    elif faster:
+                        facts["faster"] = True
                 elif move := _move(unit.radios, radios, usage):
                     facts["to"] = [move]
                 found.append(Advice("loaded", "act", busy, [], facts))
@@ -317,7 +320,8 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     shared = _shared(radios, loaded, usage)
     told = [item for advice in (*shared, *changes) if advice.kind == "crowded" or advice.kind == "shared" and advice.level == "act"
             for item in (*advice.radios, *advice.others)]
-    loads = _loads(radios, loaded, told, usage)
+    faster = any(radio.get("band_ghz") in (5, 6) and radio.get("networks") for row in network.rows.values() for radio in row.get("wifi_radios") or ())
+    loads = _loads(radios, loaded, told, usage, faster)
     advice = [*changes, *shared, *_weak(network, thresholds[SIGNAL_FAIR_DBM]), *loads]
     advice.sort(key=lambda item: item.level != "act")
     marked = frozenset(aside)

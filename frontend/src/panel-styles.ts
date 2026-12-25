@@ -382,9 +382,9 @@ const panelStyleSheet = `
       .inspector-body {padding:0 14px 12px}
       .inspector-body[hidden] {display:none}
       /* The record's tabs, under its header: they wrap in a narrow column, so none waits out of sight. */
-      .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 6px;border-bottom:1px solid var(--divider-color)}
+      .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 4px;border-bottom:1px solid var(--divider-color)}
       .record-tabs[hidden] {display:none}
-      .record-tabs button {flex:none;min-height:40px;padding:0 8px;border:0;border-bottom:2px solid transparent;border-radius:0;
+      .record-tabs button {flex:none;min-height:40px;padding:0 6px;border:0;border-bottom:2px solid transparent;border-radius:0;
         background:transparent;color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-m);cursor:pointer}
       .record-tabs button[aria-selected=true] {color:var(--primary-text-color);border-bottom-color:var(--topology-accent);font-weight:500}
       .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}

@@ -41,7 +41,7 @@ test("what asks for a look, line by line", () => {
   assert.deepEqual(point({kind: "recurring", what: "latency", hour: 20, dates: ["2026-12-19", "2026-12-22"], median: 147, baseline: 33}),
     ["Latence élevée de 20:00 à 00:00", "147 ms, contre 33 ms · 19 déc., 22 déc."]);
   assert.deepEqual(point({kind: "recurring", what: "degraded", hour: 0, dates: []}), ["Réseau local perturbé de 00:00 à 04:00", ""]);
-  assert.deepEqual(point({kind: "sources", names: ["Ping", "Livebox"]}), ["Ne répondent plus : Ping et Livebox", ""]);
+  assert.deepEqual(point({kind: "sources", names: ["Ping", "Passerelle"]}), ["Ne répondent plus : Ping et Passerelle", ""]);
   assert.deepEqual(point({kind: "unstable", node_id: "a", name: "Hall", count: 9}), ["Hall · change souvent d’état", "9 fois"]);
   assert.deepEqual(point({kind: "weak", clients: ["a", "b"], names: ["Enceinte", "Prise"], signal_dbm: -91}), ["Signal Wi-Fi faible : Enceinte, Prise", "-91 dBm"]);
   assert.deepEqual(point({kind: "wifi", count: 2}), ["Conseils Wi-Fi à lire : 2", "Wi-Fi › Conseils"]);
