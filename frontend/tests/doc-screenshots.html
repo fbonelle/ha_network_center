@@ -208,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -262,6 +262,14 @@ if (["weakpoints", "impact"].includes(view)) {
   snapshot.observer_node_id = "nas";
   nodes.find(node => node.node_id === "nas").parent_id = "hall";
 }
+// The updates Home Assistant knows of, as the backend gives them (sources/equipment_updates.py): one to install, one being installed among two, one skipped.
+const demoUpdates = [
+  {node_id: "camera", updates: [{entity_id: "update.demo_camera", state: "available", title: "Demo camera firmware", installed: "3.0.0.2356", latest: "3.1.0.1643"}]},
+  {node_id: "nas", updates: [{entity_id: "update.demo_nas_apps", state: "current", title: fr ? "Applications" : "Apps", installed: "24", latest: "24"},
+    {entity_id: "update.demo_nas_system", state: "installing", title: fr ? "Système" : "System", installed: "25.10.0", latest: "25.10.1", auto: true}]},
+  ...["ap", "cellar-ap", "sensor", "client1"].map(id => ({node_id: id, updates: [{entity_id: "update.demo_" + id.replace("-", "_"), state: "current", installed: "1.4", latest: "1.4"}]})),
+  {node_id: "client2", updates: [{entity_id: "update.demo_client2", state: "skipped", installed: "2.0", latest: "2.1"}]},
+  {node_id: "router", updates: [], version: "1.2.0 Build 20260610"}, {node_id: "hall", updates: [], version: "7.1"}];
 // The summary of a week as the backend gives it (its rules and their tests are those of history/week_summary.py).
 const weekDay = back => new Date(Date.now() - back * 86400000).toLocaleDateString("sv-SE");
 const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: weekDay(0), partial: false, unmeasured: 5400,
@@ -422,6 +430,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         (window.impactAsked ??= []).push(message.node_id ?? "network");
         if (window.refuseImpact) throw {code: "not_loaded", message: "refused"};
         return demoFailureImpact(snapshot.nodes, snapshot.observer_node_id, message.node_id);
+      case "ha_network_center/equipment_updates":
+        window.updatesAsked = (window.updatesAsked ?? 0) + 1;
+        if (window.refuseUpdates) throw {code: "not_loaded", message: "refused"};
+        return {equipment: structuredClone(demoUpdates)};
       case "ha_network_center/network_inventory": return inventory;
       // What a removal changes: every device below at each level, those that answer coming back at once.
       case "ha_network_center/removal_preview": {
@@ -1286,6 +1298,15 @@ if (cardViews[view]) {
       await settle(300);
     } else root.querySelector('[data-action="print-network"]').scrollIntoView({block: "center"});
   }
+  if (view === "updates") {
+    // The second view of the equipment of Administration: what is to install, up to date, and not known.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+    await settle(200);
+    root.querySelector('.equipment-modes [data-kept="mode-updates"]').click();
+    await settle(200);
+    if (!root.querySelector(".update-row [data-kept^=open-]")) throw new Error("The updates are not shown");
+    root.activeElement?.blur();
+  }
   if (view === "removal" || view === "removebranch") {
     // One device that carries others is removed from the selection of the equipment table: its
     // branch is attached elsewhere, or removed with it.
@@ -1491,6 +1512,64 @@ if (cardViews[view]) {
     mode("clients").click();
     await settle(200);
     if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
+  }
+  if (params.get("check") === "updates") {
+    // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
+    const w = panel.messages.updates, all = selector => [...root.querySelectorAll(selector)], mode = name => root.querySelector('.equipment-modes [data-kept="mode-' + name + '"]');
+    const groups = () => all(".update-group h4").map(title => title.textContent), rows = () => all(".update-row:not(.update-head)");
+    const waiting = nodes.length - 7;
+    const expected = [w.available_one.replace("{count}", "1"), w.current + " · 5", w.unknown + " · " + waiting];
+    if (JSON.stringify(groups()) !== JSON.stringify(expected)) throw new Error("The groups read " + JSON.stringify(groups()) + ", not " + JSON.stringify(expected));
+    if (mode("updates").textContent !== w.mode + " (1)" || mode("updates").getAttribute("aria-pressed") !== "true") throw new Error("The switch reads " + mode("updates").textContent);
+    if (rows().length !== 2 || !rows()[1].textContent.includes(w.installing) || !rows()[1].textContent.includes(w.auto) || rows()[0].textContent.includes("Demo camera firmware")) {
+      throw new Error("The updates to install read " + rows().map(row => row.textContent));
+    }
+    const opened = [];
+    panel.addEventListener("hass-more-info", event => opened.push(event.detail.entityId));
+    rows()[0].querySelector("[data-kept^=open-]").click();
+    if (opened[0] !== "update.demo_camera" || panel.view !== "administration") throw new Error("The update does not open its entity over the tab: " + opened);
+    // The devices nobody speaks of: those with a version first, the others on demand, the focus kept.
+    const devices = () => all('[data-group="unknown"] .update-device');
+    if (!devices()[0].textContent.match(/7\.1|1\.2\.0/)) throw new Error("A known version does not come first: " + devices()[0].textContent);
+    const more = root.querySelector("[data-update-more]");
+    if (!!more !== waiting > 13) throw new Error("The other devices are not counted");
+    if (more) {
+      more.click();
+      await settle(100);
+      if (devices().length !== waiting || root.activeElement !== devices()[12]) throw new Error("Every device is not shown, or the focus is lost");
+    }
+    // A name opens its record over the tab.
+    devices()[0].focus();
+    devices()[0].click();
+    await settle(400);
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+    if (panel.view !== "administration" || !record?.querySelector("dialog.detail-dialog[open]")) throw new Error("A device does not open its record over Administration");
+    record.querySelector(".inspector-close").click();
+    await settle(200);
+    if (root.activeElement !== devices()[0]) throw new Error("The closed record does not give the focus back");
+    // The entity that says something new is read again at once, the control in hand keeping the focus; a download that goes on asks for nothing.
+    const state = (installed, percentage) => ({...panel.current, states: {...panel.current.states,
+      "update.demo_camera": {state: installed === "3.1.0.1643" ? "off" : "on", attributes: {installed_version: installed, latest_version: "3.1.0.1643", in_progress: percentage !== null, update_percentage: percentage}}}});
+    let asked = window.updatesAsked;
+    mode("updates").focus();
+    panel.hass = state("3.0.0.2356", 10);
+    await settle(150);
+    panel.hass = state("3.0.0.2356", 60);
+    await settle(150);
+    if (window.updatesAsked !== asked + 1) throw new Error("A download asked " + (window.updatesAsked - asked) + " times");
+    Object.assign(demoUpdates[0].updates[0], {state: "current", installed: "3.1.0.1643"});
+    panel.hass = state("3.1.0.1643", null);
+    await settle(200);
+    if (window.updatesAsked !== asked + 2 || groups()[0] !== w.installing || root.activeElement !== mode("updates")) throw new Error("The end of the installation is not told: " + groups());
+    // A refusal is told in the place of the lists, and the table of the equipment comes back.
+    window.refuseUpdates = true;
+    panel.hass = state("3.0.0.2356", 5);
+    await settle(200);
+    if (!root.querySelector(".equipment-updates").textContent.includes(w.failed) || root.querySelector(".update-group")) throw new Error("A refusal is not told");
+    mode("list").focus();
+    mode("list").click();
+    await settle(100);
+    if (!root.querySelector(".nc-table .nc-row") || root.querySelector(".equipment-updates") || root.activeElement !== mode("list")) throw new Error("The table of the equipment does not come back");
   }
   if (params.get("check") === "networkfile") {
     // The network on paper is made in a page apart, printed once and taken away; the companion app, which prints nothing, gets a file.

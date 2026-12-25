@@ -770,6 +770,18 @@ async def verify_source_health(request, hass, entry):
         (node,) = [node for node in snapshot["nodes"] if node["node_id"] == printer]
         return row, node
 
+    # The updates of an equipment are those of the devices that carry its address, by Home Assistant's own update entity.
+    from homeassistant.components.update import UpdateEntity
+    firmware = UpdateEntity()
+    firmware.hass, firmware._attr_installed_version, firmware._attr_latest_version = hass, "1.0", "1.1"
+    update = entities.async_get_or_create("update", domain, "printer", config_entry=other, device_id=device.id, suggested_object_id="synthetic_printer_firmware").entity_id
+    hass.states.async_set(update, firmware.state, firmware.state_attributes)
+    (found,) = [item for item in (await request("equipment_updates"))["result"]["equipment"] if item["node_id"] == printer]
+    (told,) = found["updates"]
+    assert (told["entity_id"], told["state"], told["installed"], told["latest"]) == (update, "available", "1.0", "1.1"), found
+    entities.async_remove(update)
+    hass.states.async_remove(update)
+    print("Equipment updates verified: an update entity of Home Assistant, read for the equipment that carries its address", flush=True)
     row, node = await read()
     assert (row["state"], node["effective_status"]) == ("active", "online"), (row, node)
     (listed,) = [source for source in (await request("network_sources"))["result"] if source["key"] == domain]

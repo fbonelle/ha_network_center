@@ -29,6 +29,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Savoir ce qui s’arrête si un switch ou une borne tombe en panne | [Ce qui s’arrête avec un équipement](user-guide.md#ce-qui-sarrête-avec-un-équipement) |
 | Parcourir tout le réseau avec les doigts | [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues) |
 | Imprimer mon réseau, pour le jour d’une panne | [Le réseau sur papier](user-guide.md#dossier-du-reseau) |
+| Savoir quel équipement attend une mise à jour | [Mises à jour des équipements](user-guide.md#mises-à-jour-des-équipements) |
 | Supprimer un appareil pour de bon | [Supprimer un équipement](user-guide.md#supprimer-un-équipement) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
@@ -47,6 +48,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 - **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Une liaison laissée non déclarée est détectée d’après ce que disent le routeur et les lectures radio, et gardée pendant l’absence de l’appareil. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
 - **Bornes et switches.** Déclarez ce que diffuse une borne (radios, bandes, normes Wi-Fi, noms de réseau et BSSID, place dans le maillage) et les ports d’un switch. La fiche d’un équipement donne alors son **débit de bout en bout** : la plus petite capacité déclarée sur son chemin. [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch et débit de bout en bout](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
 - **Import, export et sauvegarde.** Prévisualisez un arbre YAML avant de le fusionner ou de remplacer le vôtre, exportez-le, téléchargez ou restaurez la sauvegarde complète des réglages.
+- **Mises à jour des équipements.** Au même endroit, quels équipements ont une version plus récente, d’après les entités de mise à jour de Home Assistant. Rien ne s’installe d’ici. [Mises à jour des équipements](user-guide.md#mises-à-jour-des-équipements)
 - **Le réseau sur papier.** Imprimez un dossier, ou partagez-le en PDF depuis un téléphone : dans quel ordre redémarrer, ce qui est branché où, les réseaux Wi-Fi et les adresses, jamais un mot de passe. [Le réseau sur papier](user-guide.md#dossier-du-reseau)
 
 **Trouver et identifier les appareils**

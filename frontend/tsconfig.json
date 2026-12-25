@@ -33,6 +33,7 @@
     "src/discovery-settings.ts",
     "src/yaml-transfer.ts",
     "src/admin-styles.ts",
+    "src/equipment-updates.ts",
     "src/admin-workshop.ts",
     "src/admin-todo.ts",
     "src/admin-maintenance.ts",

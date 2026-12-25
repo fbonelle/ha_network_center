@@ -311,6 +311,20 @@ Les appareils ignorés ont une seule liste, **Inventaire → Ignorés** : elle c
 
 L’éditeur d’équipement range ses champs par sections, identité et place dans le réseau d’abord, et ne montre les radios Wi-Fi, la section du client Wi-Fi et les alertes que là où elles s’appliquent : pas de client Wi-Fi pour un switch ou une liaison filaire, pas d’alertes pour un équipement observé.
 
+### Mises à jour des équipements
+
+![Les mises à jour des équipements : une à installer, une en cours, ce qui est à jour et ce que Home Assistant ne sait pas](../screenshots/equipment-updates-fr.png)
+
+**Administration → Équipements → Mises à jour** rassemble les mises à jour de vos équipements :
+
+- **ce qui est à installer**, avec la version installée et la version disponible ; **Voir dans Home Assistant** ouvre la mise à jour, d’où vous la lancez ;
+- **ce qui est à jour**, en nommant une version que vous avez choisi d’ignorer dans Home Assistant ;
+- **ce que Home Assistant ne sait pas**, avec la version quand elle est connue.
+
+Centre réseau lit les entités de mise à jour de Home Assistant, quelle que soit l’intégration d’où elles viennent : beaucoup de caméras, de serveurs de stockage, de passerelles Zigbee et de bornes en ont une. Il regarde l’appareil relié à la fiche et les autres appareils qui portent la même adresse MAC. Un équipement sans entité de ce genre est rangé parmi ceux qu’on ne connaît pas : Centre réseau ne cherche aucune version sur Internet et ne devine rien. Si votre intégration a une entité de mise à jour désactivée, activez-la dans Home Assistant pour la voir ici.
+
+Rien ne s’installe depuis Centre réseau, et il n’envoie aucune notification à ce sujet : Home Assistant annonce déjà les mises à jour dans ses propres paramètres.
+
 <a id="dossier-du-reseau"></a>
 
 ### Le réseau sur papier

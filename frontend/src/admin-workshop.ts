@@ -93,6 +93,8 @@ class AdminWorkshop {
   expandedLists = new Set<string>();
   private selected = new Set<string>();
   private query = "";
+  private equipmentMode: "list" | "updates" = "list";
+  private readonly updates: EquipmentUpdates;
   expandedStale = false;
   maintenanceScope: "device" | "network" = "device";
   maintenanceNode = "";
@@ -106,6 +108,9 @@ class AdminWorkshop {
 
   constructor(readonly host: AdminWorkshopHost) {
     this.element.className = "nc-workshop";
+    this.updates = new EquipmentUpdates(host, () => this.renderEquipment());
+    this.updates.focusDevice = index => this.panels.get("equipment")!
+      .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
     this.nav.className = "nc-workshop-nav";
     this.nav.setAttribute("role", "tablist");
     for (const tab of workshopTabs) {
@@ -233,6 +238,35 @@ class AdminWorkshop {
 
   // ── Equipment ──────────────────────────────────────────────────────────────────
 
+  /** Home Assistant told something new: the updates in view follow it. */
+  followStates() {
+    if (this.tab === "equipment") this.updates.follow();
+  }
+
+  /** The records or their updates, with how many wait to be installed. */
+  private equipmentSwitch(): HTMLElement {
+    const m = this.host.messages(), waiting = this.updates.waiting, modes = document.createElement("div");
+    modes.className = "view-switch equipment-modes";
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", m.plan.mode_label);
+    for (const [mode, label] of [["list", m.workshop.tabs.equipment],
+      ["updates", m.updates.mode + (waiting ? " (" + waiting.toLocaleString(this.host.language()) + ")" : "")]] as const) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.dataset.kept = "mode-" + mode;
+      choice.textContent = label;
+      choice.setAttribute("aria-pressed", String(this.equipmentMode === mode));
+      choice.onclick = () => {
+        if (this.equipmentMode === mode) return;
+        this.equipmentMode = mode;
+        console.debug("[ha_network_center] Equipment view changed: mode=%s", mode);
+        this.renderEquipment();
+      };
+      modes.append(choice);
+    }
+    return modes;
+  }
+
   private trackingLabel(tracking: string | undefined) {
     const w = this.host.messages().workshop;
     return tracking === "ignore" ? w.tracking_ignore : tracking === "observe" ? w.tracking_observe : w.tracking_supervise;
@@ -296,6 +330,18 @@ class AdminWorkshop {
     const panel = this.panels.get("equipment")!;
     const snapshot = this.host.snapshot();
     if (!snapshot || this.tab !== "equipment") return;
+    this.updates.read();
+    // A control redrawn under the reader keeps the focus.
+    const root = this.element.getRootNode();
+    const kept = root instanceof ShadowRoot && panel.contains(root.activeElement) ? (root.activeElement as HTMLElement).dataset.kept : undefined;
+    const refocus = () => {
+      if (kept) [...panel.querySelectorAll<HTMLElement>("[data-kept]")].find(control => control.dataset.kept === kept)?.focus();
+    };
+    if (this.equipmentMode === "updates") {
+      panel.replaceChildren(this.equipmentSwitch(), this.updates.draw());
+      refocus();
+      return;
+    }
     const m = this.host.messages();
     const w = m.workshop;
     const language = this.host.language();
@@ -427,8 +473,9 @@ class AdminWorkshop {
     // Keep the search field focused while it filters.
     const typing = this.element.getRootNode() instanceof ShadowRoot
       && (this.element.getRootNode() as ShadowRoot).activeElement === this.searchInput;
-    panel.replaceChildren(box);
+    panel.replaceChildren(this.equipmentSwitch(), box);
     if (typing) this.searchInput.focus();
+    else refocus();
   }
 
   /** The starting points of a new record, each with the source it comes from. */

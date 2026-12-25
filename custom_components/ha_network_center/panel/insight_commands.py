@@ -1,10 +1,10 @@
 """Panel commands that draw conclusions from the network as it is published.
 
 All are for administrators: they work on the rows of the current snapshot, ask
-nothing of the network and change nothing on it. The channels of Zigbee and Thread come from what
-Home Assistant holds. What is written is which advice an administrator set aside, and whether the
-listeners analyse the channels every hour; an analysis is asked of the Wi-Fi listeners, which
-only listen. They are registered with the other commands of the `ha_network_center/`
+nothing of the network and change nothing on it. The channels of Zigbee and Thread, and the
+updates of the equipment, come from what Home Assistant holds. What is written is which advice
+an administrator set aside, and whether the listeners analyse the channels every hour; an
+analysis is asked of the Wi-Fi listeners, which only listen. They are registered with the other commands of the `ha_network_center/`
 namespace.
 """
 
@@ -18,13 +18,15 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
-from ..const import CHANNEL_ANALYSIS_HOURLY, WIFI_ADVICE_ASIDE
+from ..const import CHANNEL_ANALYSIS_HOURLY, REPORT_REVIEWS, WIFI_ADVICE_ASIDE
 from ..model.document import _uuid
 from ..model.impact import node_impact, weak_points
 from ..model.wifi_advice import MAX_ASIDE
 from ..model.wifi_advice import wifi_advice as read_advice
 from ..runtime.radio_changes import seen_tokens_in_order
+from ..sources.equipment_updates import equipment_updates as read_updates
 from ..sources.home_radios import read_home_networks
+from ..sources.provider_settings import DISABLED_SOURCES
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -58,6 +60,20 @@ def failure_impact(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
         _LOGGER.debug("Weak points read: carriers=%d, unplaced=%d, network_only=%d, duration_ms=%d",
                       len(found["carriers"]), found["unplaced"], found["network_only"], (monotonic() - started) * 1000)
     connection.send_result(msg["id"], found)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/equipment_updates"})
+@websocket_api.require_admin
+@callback
+def equipment_updates(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The updates Home Assistant knows of for each equipment; nothing is installed from here."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    found = read_updates(hass, tuple(entry.runtime_data.topology.nodes.values()), entry.options.get(REPORT_REVIEWS, {}),
+                         frozenset(entry.options.get(DISABLED_SOURCES, ())))
+    _LOGGER.debug("Equipment updates read: followed=%d, available=%d, version_only=%d", sum(bool(item["updates"]) for item in found),
+                  sum(any(update["state"] == "available" for update in item["updates"]) for item in found), sum(not item["updates"] for item in found))
+    connection.send_result(msg["id"], {"equipment": found})
 
 
 async def _advice(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:

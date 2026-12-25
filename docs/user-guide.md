@@ -310,6 +310,20 @@ Ignored devices have one list, **Inventory → Ignored**: it includes the device
 
 The equipment editor groups its fields in sections, identity and position first, and shows the Wi-Fi radios, the Wi-Fi client section and the alerts only where they apply: no Wi-Fi client section for a switch or a wired link, no alerts for observed equipment.
 
+### Equipment updates
+
+![The updates of the equipment: one to install, one being installed, what is up to date and what Home Assistant does not know](screenshots/equipment-updates-en.png)
+
+**Administration → Equipment → Updates** gathers the updates of your equipment in one place:
+
+- **what is to install**, with the version installed and the one available; **See in Home Assistant** opens the update, from which you start it;
+- **what is up to date**, a version you chose to skip in Home Assistant being named;
+- **what Home Assistant does not know**, with the version when it is known.
+
+Network Center reads the update entities of Home Assistant, whatever the integration they come from: many cameras, storage servers, Zigbee gateways and access points have one. It looks at the device linked to the record and at the others that carry the same MAC address. An equipment without such an entity is listed as not known: Network Center does not search the web for a version and guesses nothing. If your integration has an update entity that is turned off, turn it on in Home Assistant to see it here.
+
+Nothing is installed from Network Center, and it sends no notification about updates: Home Assistant already tells them in its own settings.
+
 <a id="network-file"></a>
 
 ### The network on paper

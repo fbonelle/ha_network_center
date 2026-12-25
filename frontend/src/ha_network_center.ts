@@ -563,6 +563,7 @@ class LanTopologyView extends HTMLElement {
     }
     for (const card of this.embeddedCards.values()) card.hass = value;
     if (this.recordHost) this.recordHost.hass = value;
+    if (this.view === "administration") this.adminWorkshop.followStates();
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();
