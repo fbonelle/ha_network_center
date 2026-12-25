@@ -132,7 +132,7 @@ version s'affiche sous **Configuration → Sources réseau → Écouteurs Wi-Fi*
 | `DISCOVERY_PREFIX` | `homeassistant` | Préfixe de découverte MQTT de Home Assistant. |
 | `AWAY_AFTER_SECONDS` | `900` | Un client non entendu depuis ce délai est absent (30 à 86 400). La carte écoute chaque canal tour à tour et beaucoup d'appareils ne parlent que toutes les quelques minutes : un délai plus court les déclare absents alors qu'ils sont là. |
 | `FORGET_AFTER_DAYS` | `7` | Un client non entendu depuis ce délai est retiré de Home Assistant (1 à 365). L'écouteur garde au plus 512 clients : au-delà, celui qui est absent depuis le plus longtemps part le premier. |
-| `DWELL_MS` | `250` | Temps passé sur chaque canal quand il y en a plusieurs (120 à 5 000). |
+| `DWELL_MS` | `1000` | Temps passé sur chaque canal des radios déclarées, quand elles en utilisent plusieurs (120 à 5 000). Plus court, un appareil qui change de borne est vu plus tôt, et l'écouteur consomme plus. Un balayage de tous les canaux reste 250 ms au plus sur chacun. |
 | `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. L'entité **Niveau de journal** de l'écouteur le change pendant qu'il tourne. Voir [Lire le journal](#lire-le-journal). |
 
 ## Lire le journal
@@ -151,7 +151,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=fr away_after=900s dwell=250ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=fr away_after=900s dwell=1000ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -291,6 +291,13 @@ les clients qu'il entend, et consomme environ 6 % d'un cœur de processeur et 50
 Avec la version 2026.12.3.11, la même carte a aussi écouté des canaux de 80 MHz. Elle a refusé
 le 160 MHz, et l'écouteur a continué en 80 MHz, comme pour toute largeur qu'une carte refuse.
 Il a consommé environ 2 % d'un cœur de processeur et 35 Mo de mémoire, sans perdre de trame.
+
+Depuis la version 2026.12.3.16, l'écouteur relève les trames ensemble dix fois par seconde,
+change de canal quatre fois moins souvent, et le contrôle de son conteneur ne charge rien du
+service. Sur une vraie interface réseau alimentée en trames synthétiques, lire 100 trames par
+seconde prend 0,9 % d'un cœur de processeur au lieu de 3,1 %, et 240 trames par seconde 1,0 %
+au lieu de 5,8 %, sans en perdre. Sa consommation avec une vraie carte n'a pas encore été mesurée
+de nouveau.
 
 Pas encore vérifié sur une vraie carte : le suivi d'un changement de canal annoncé, les clients
 multi-liens, les réseaux hébergés par une autre balise, le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si

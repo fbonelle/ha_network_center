@@ -2,8 +2,8 @@
 
 A raw packet socket receives the radiotap frames of the interface. The kernel filter is
 attached before the socket is bound to the interface and starts receiving, so that no frame
-outside the declared BSSIDs is ever queued, and it is replaced in place when the declared list changes. A reader thread waits
-on the socket, decodes each frame and hands what it says to the event loop.
+outside the declared BSSIDs is ever queued, and it is replaced in place when the declared list changes. A reader thread takes
+what the socket holds about ten times a second, decodes each frame and hands what they say to the event loop in one go.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import logging
+import select
 import socket
 import threading
 from collections.abc import Callable
@@ -23,7 +24,20 @@ _ETH_P_ALL = 0x0003
 # Linux socket option that attaches a classic BPF program (asm-generic/socket.h).
 _SO_ATTACH_FILTER = 26
 _SNAPLEN = 4096
+# What the socket may hold between two readings. The host bounds what a program may ask with
+# SO_RCVBUF (often far below this); SO_RCVBUFFORCE (asm-generic/socket.h) goes past that bound
+# with the NET_ADMIN capability, which the listener holds to drive the card.
 _RECEIVE_BUFFER = 4 * 1024 * 1024
+_SO_RCVBUFFORCE = 33
+# The pause between two readings, in seconds. Waking the reader and the event loop costs far
+# more than decoding a frame: frames taken together cost several times less than one by one,
+# and nothing the listener tells is a tenth of a second apart.
+_GATHER = 0.1
+# The frames decoded before they are handed over: a burst is taken in several parts, which
+# follow each other without a pause.
+_BATCH = 512
+# How often an idle reader looks whether it is asked to stop, in milliseconds.
+_IDLE_WAIT = 1000
 # Linux packet socket statistics (linux/if_packet.h): frames received and frames dropped
 # because the socket buffer was full, both counted since the option was last read.
 _SOL_PACKET, _PACKET_STATISTICS = 263, 6
@@ -42,7 +56,7 @@ class _SockFprog(ctypes.Structure):
 class Capture:
     """Frames of the declared BSSIDs, read on one interface."""
 
-    def __init__(self, interface: str, deliver: Callable[[Event], None]) -> None:
+    def __init__(self, interface: str, deliver: Callable[[list[Event]], None]) -> None:
         self._interface = interface
         self._deliver = deliver
         self._socket: socket.socket | None = None
@@ -67,10 +81,10 @@ class Capture:
         """
         sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 0)
         try:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, _RECEIVE_BUFFER)
+            self._widen(sock)
             self._attach(sock, declared)
             sock.bind((self._interface, _ETH_P_ALL))
-            sock.settimeout(1.0)
+            sock.setblocking(False)
         except (OSError, CaptureError, FilterError) as err:
             sock.close()
             raise CaptureError(f"the capture socket could not be opened ({type(err).__name__})") from None
@@ -112,6 +126,15 @@ class Capture:
             self._socket.close()
             self._socket = None
 
+    def _widen(self, sock: socket.socket) -> None:
+        """Give the socket the room for the frames that arrive between two readings."""
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, _SO_RCVBUFFORCE, _RECEIVE_BUFFER)
+        except OSError:
+            # Without the capability the host's own bound applies.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, _RECEIVE_BUFFER)
+        _LOGGER.debug("Receive buffer: %d KiB", sock.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF) // 1024)
+
     def _attach(self, sock: socket.socket, declared: frozenset[str]) -> None:
         try:
             code = compile_filter(capture_filter(declared) if declared else NOTHING)
@@ -131,41 +154,63 @@ class Capture:
     def _read(self) -> None:
         sock = self._socket
         assert sock is not None
+        waiting = select.poll()
+        waiting.register(sock, select.POLLIN)
         while not self._stop.is_set():
+            if not waiting.poll(_IDLE_WAIT):
+                continue
+            events: list[Event] = []
+            stopped: OSError | None = None
+            more = False
+            try:
+                more = self._gather(sock, events)
+            except OSError as err:
+                stopped = err
+            # What was heard before the card went away is told all the same.
+            if events:
+                self._deliver(events)
+            if stopped is not None:
+                if not self._stop.is_set():
+                    _LOGGER.error("The capture stopped: %s", type(stopped).__name__)
+                return
+            if not more:
+                self._stop.wait(_GATHER)
+
+    def _gather(self, sock: socket.socket, events: list[Event]) -> bool:
+        """Decode the frames the socket holds into ``events``; whether some may be left."""
+        for _ in range(_BATCH):
             try:
                 data = sock.recv(_SNAPLEN)
-            except TimeoutError:
-                continue
-            except OSError as err:
-                if not self._stop.is_set():
-                    _LOGGER.error("The capture stopped: %s", type(err).__name__)
-                return
+            except BlockingIOError:
+                return False
             self.frames += 1
             try:
-                events = decode_all(data, self._declared)
+                heard = decode_all(data, self._declared)
             except Exception as err:  # noqa: BLE001 - a frame the decoder did not foresee never stops the capture
                 self.failed += 1
                 if self.failed in (1, 100, 10_000):
                     _LOGGER.debug("Frames that could not be decoded: %d (last %s)", self.failed, type(err).__name__)
                 continue
-            for event in events:
-                self.decoded += 1
-                self._deliver(event)
+            self.decoded += len(heard)
+            events.extend(heard)
+        return True
 
 
-def threadsafe(loop: asyncio.AbstractEventLoop, queue: asyncio.Queue[Event], dropped: list[int]) -> Callable[[Event], None]:
+def threadsafe(loop: asyncio.AbstractEventLoop, queue: asyncio.Queue[Event], dropped: list[int]) -> Callable[[list[Event]], None]:
     """A delivery callback for the reader thread that puts events on ``queue`` in ``loop``.
 
-    When the queue is full the event is dropped and counted in ``dropped[0]``.
+    The events of one reading wake the loop once. When the queue is full the events beyond it
+    are dropped and counted in ``dropped[0]``.
     """
 
-    def put(event: Event) -> None:
-        try:
-            queue.put_nowait(event)
-        except asyncio.QueueFull:
-            dropped[0] += 1
+    def put(events: list[Event]) -> None:
+        for event in events:
+            try:
+                queue.put_nowait(event)
+            except asyncio.QueueFull:
+                dropped[0] += 1
 
-    def deliver(event: Event) -> None:
-        loop.call_soon_threadsafe(put, event)
+    def deliver(events: list[Event]) -> None:
+        loop.call_soon_threadsafe(put, events)
 
     return deliver

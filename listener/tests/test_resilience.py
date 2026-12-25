@@ -19,6 +19,7 @@ from unittest import mock
 import aiomqtt
 
 from hnc_listener import __main__ as entry
+from hnc_listener import commands
 from hnc_listener import service as service_module
 from hnc_listener.addresses import parse_slot
 from hnc_listener.capture import Capture, CaptureError
@@ -611,7 +612,7 @@ class Capturing(Bench):
                     raise OSError("the socket is closed")
                 return self.answers.pop(0)
 
-        capture = Capture("wl0", lambda event: None)
+        capture = Capture("wl0", lambda events: None)
         self.assertEqual(capture.dropped(), 0, "a capture that is not open dropped nothing")
         capture._socket = Socket()  # type: ignore[assignment]
         self.assertEqual([capture.dropped() for _ in range(4)], [7, 12, 12, 12], "a short answer and a refusal add nothing")
@@ -703,14 +704,14 @@ class Removal(Bench):
                 self.assertEqual(entry.main(), 0)
             with mock.patch.object(Service, "withdraw", mock.AsyncMock(side_effect=aiomqtt.MqttError("refused by broker.test"))), \
                     self.assertLogs("hnc_listener", "ERROR") as logs:
-                self.assertEqual(entry.main(), entry.EXIT_BROKER)
+                self.assertEqual(entry.main(), commands.EXIT_BROKER)
             self.assertNotIn("broker.test", logs.output[0], "the broker is never named")
             with mock.patch.object(Service, "withdraw", mock.AsyncMock(side_effect=RadioError("the interface does not exist"))), \
                     self.assertLogs("hnc_listener", "ERROR"):
-                self.assertEqual(entry.main(), entry.EXIT_CARD)
+                self.assertEqual(entry.main(), commands.EXIT_CARD)
         with mock.patch.dict("os.environ", {}, clear=True), mock.patch.object(entry.sys, "argv", ["hnc-listener", "remove"]), \
                 self.assertLogs("hnc_listener", "ERROR"):
-            self.assertEqual(entry.main(), entry.EXIT_CONFIGURATION)
+            self.assertEqual(entry.main(), commands.EXIT_CONFIGURATION)
 
 
 class LastWords(unittest.TestCase):
@@ -723,7 +724,7 @@ class LastWords(unittest.TestCase):
 
     def test_a_capture_that_cannot_be_opened_says_what_is_missing(self) -> None:
         code, lines = self.serve(CaptureError("the capture socket could not be opened (PermissionError)"))
-        self.assertEqual(code, entry.EXIT_CAPTURE)
+        self.assertEqual(code, commands.EXIT_CAPTURE)
         self.assertEqual(len(lines), 1)
         self.assertIn("NET_RAW", lines[0])
 
@@ -736,7 +737,7 @@ class LastWords(unittest.TestCase):
         except ValueError as raised:
             group = ExceptionGroup("unhandled errors in a TaskGroup", [raised, KeyError("02:00:5e:10:00:01")])
         code, lines = self.serve(group)
-        self.assertEqual(code, entry.EXIT_UNFORESEEN)
+        self.assertEqual(code, commands.EXIT_UNFORESEEN)
         self.assertEqual(len(lines), 1, "one line, no traceback")
         self.assertIn("KeyError, ValueError", lines[0])
         self.assertNotIn("a part of a topic", lines[0], "never the text of the error")
@@ -746,7 +747,7 @@ class LastWords(unittest.TestCase):
         try:
             Service(load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}), card=_Card())._require_contract()  # type: ignore[arg-type]
         except RuntimeError as raised:
-            self.assertRegex(entry._named(raised), r"^RuntimeError at service\.py:\d+$")
+            self.assertRegex(commands._named(raised), r"^RuntimeError at service\.py:\d+$")
 
 
 if __name__ == "__main__":

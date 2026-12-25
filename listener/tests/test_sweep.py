@@ -75,6 +75,33 @@ class WholeTime(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(moved_again - moved, DWELL * 0.9, "and so did the next one")
 
 
+    async def test_a_sweep_is_short_and_the_channels_of_the_declared_radios_keep_their_whole_time(self) -> None:
+        broker, card = _Broker(), _Timed()
+        with mock.patch.object(service_module, "_SWEEP_DWELL", 0.01):
+            found = Service(dataclasses.replace(self.config, dwell=0.15), card=card)  # type: ignore[arg-type]
+            found._mqtt_client = lambda: broker  # type: ignore[method-assign,assignment,return-value]
+            stop = asyncio.Event()
+            run = asyncio.create_task(found.run(stop))
+            try:
+                await _until(lambda: _in_session(broker), "the session")
+                broker.send(f"{BASE}/bssids/1/set", "02005e000001 02005e000002")
+                capture = _Capture.last
+                assert capture is not None
+                await _until(lambda: len(card.at) >= 3, "a sweep of the three frequencies")
+                swept = [at for _frequency, at in card.at[:3]]
+                self.assertLess(swept[2] - swept[0], 0.15, "a sweep never takes the time of the declared radios")
+                capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 20, "wifi6"), RadioBeacon(AP_24, 2412, SSID, 1, 20, "wifi6"))
+                await _until(lambda: found._listening == (2412, 5240), "the two channels of the radios")
+                told = len(card.at)
+                await _until(lambda: len(card.at) >= told + 3, "three changes of channel")
+            finally:
+                stop.set()
+                await run
+        times = [at for _frequency, at in card.at[told:told + 3]]
+        for before, after in zip(times, times[1:], strict=False):
+            self.assertGreaterEqual(after - before, 0.15 * 0.9, "each channel keeps its whole time")
+
+
 class SoonAgain(unittest.TestCase):
     def test_a_bssid_a_sweep_missed_is_looked_for_again_soon_then_less_and_less_often(self) -> None:
         plan, heard = HopPlan((2412, 5240)), {AP_5: (5240, 0.0)}

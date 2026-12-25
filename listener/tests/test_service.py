@@ -8,6 +8,8 @@ import dataclasses
 import json
 import logging
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -19,7 +21,7 @@ from unittest import mock
 import aiomqtt
 
 from hnc_listener import __main__ as entry
-from hnc_listener import logs
+from hnc_listener import commands, health, logs
 from hnc_listener import service as service_module
 from hnc_listener.capture import Event
 from hnc_listener.config import load
@@ -123,14 +125,18 @@ class _Capture:
 
     last: _Capture | None = None
 
-    def __init__(self, interface: str, deliver: Callable[[Event], None]) -> None:
-        self.deliver, self.running, self.opened, self.closed = deliver, False, False, False
+    def __init__(self, interface: str, deliver: Callable[[list[Event]], None]) -> None:
+        self._deliver, self.running, self.opened, self.closed = deliver, False, False, False
         self.frames = 0
         # Frames the kernel dropped, as the capture reports them; how many times it was opened.
         self.lost = 0
         self.opens = 0
         self.declared: frozenset[str] = frozenset()
         type(self).last = self
+
+    def deliver(self, *events: Event) -> None:
+        """What one reading of the card says."""
+        self._deliver(list(events))
 
     def open(self, declared: frozenset[str]) -> None:
         self.declared, self.running, self.opened = declared, True, True
@@ -238,7 +244,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
             await _until(self.health.exists, "the health file")
             self.assertTrue(json.loads(self.health.read_text())["healthy"])
             with mock.patch.dict(os.environ, {"HEALTH_FILE": str(self.health)}):
-                self.assertEqual(entry._health(), 0)
+                self.assertEqual(health.check(), 0)
         finally:
             stop.set()
             await run
@@ -247,7 +253,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(_Capture.last is not None and _Capture.last.closed)
         self.assertFalse(json.loads(self.health.read_text())["healthy"], "a stopped service no longer reads healthy")
         with mock.patch.dict(os.environ, {"HEALTH_FILE": str(self.health)}):
-            self.assertEqual(entry._health(), 1)
+            self.assertEqual(health.check(), 1)
 
     async def test_a_broker_that_refuses_or_goes_away_is_tried_again(self) -> None:
         broker, card = _Broker(fail_first=1), _Card()
@@ -552,7 +558,7 @@ class Health(unittest.TestCase):
             if content is not None:
                 path.write_text(content, encoding="ascii")
             with mock.patch.dict(os.environ, {"HEALTH_FILE": str(path)}):
-                return entry._health()
+                return health.check()
 
     def test_the_container_check_reads_a_fresh_healthy_report_only(self) -> None:
         now = round(time.time())
@@ -564,8 +570,29 @@ class Health(unittest.TestCase):
         self.assertEqual(self.check(None), 1, "no report yet")
 
     def test_the_entry_point_answers_the_health_command(self) -> None:
-        with mock.patch.object(entry.sys, "argv", ["hnc_listener", "health"]), mock.patch.object(entry, "_health", return_value=0):
-            self.assertEqual(entry.main(), 0)
+        for answer in (0, 1):
+            with mock.patch.object(entry.sys, "argv", ["hnc_listener", "health"]), mock.patch.object(health, "check", return_value=answer):
+                self.assertEqual(entry.main(), answer)
+
+    def test_the_container_check_loads_nothing_of_the_service(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "health"
+            health.write(path, True, round(time.time()))
+            program = ("import runpy, sys\nsys.argv = ['hnc_listener', 'health']\n"
+                       "try:\n    runpy.run_module('hnc_listener', run_name='__main__')\n"
+                       "except SystemExit as end:\n    print(end.code, *sorted(sys.modules))\n")
+            done = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True, check=True, timeout=60,
+                                  env={**os.environ, "HEALTH_FILE": str(path), "PYTHONPATH": str(Path(entry.__file__).parents[1])})
+        code, *loaded = done.stdout.split()
+        self.assertEqual(code, "0", "a fresh healthy report")
+        self.assertEqual({name for name in loaded if name.startswith("hnc_listener")}, {"hnc_listener", "hnc_listener.health"})
+        self.assertFalse({"asyncio", "aiomqtt", "pyroute2", "ssl"} & set(loaded), "it runs twice a minute, for ever")
+
+    def test_the_health_file_is_written_wherever_its_folder_is(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "new" / "health"
+            health.write(path, False, 12)
+            self.assertEqual(json.loads(path.read_text(encoding="ascii")), {"healthy": False, "at": 12})
 
     def test_a_refused_configuration_and_a_refused_card_end_the_service_with_their_code(self) -> None:
         async def serve(environment: dict[str, str], card_error: bool) -> int:
@@ -573,17 +600,17 @@ class Health(unittest.TestCase):
                 loop = asyncio.get_running_loop()
                 stack.enter_context(mock.patch.object(loop, "add_signal_handler"))
                 run = mock.AsyncMock(side_effect=RadioError("no card") if card_error else None)
-                stack.enter_context(mock.patch.object(entry.Service, "run", run))
-                stack.enter_context(mock.patch.object(entry.Service, "__init__", lambda self, config: None))
-                return await entry._serve()
+                stack.enter_context(mock.patch.object(commands.Service, "run", run))
+                stack.enter_context(mock.patch.object(commands.Service, "__init__", lambda self, config: None))
+                return await commands._serve()
 
         valid = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
         with self.assertLogs("hnc_listener", "ERROR"):
             self.assertEqual(asyncio.run(serve({}, False)), 2)
         self.assertEqual(asyncio.run(serve(valid, True)), 1)
         self.assertEqual(asyncio.run(serve(valid, False)), 0)
-        with mock.patch.object(entry.sys, "argv", ["hnc_listener"]), mock.patch.object(entry.logging, "basicConfig") as logging_setup, \
-                mock.patch.dict(os.environ, {"LOG_LEVEL": "verbose"}), mock.patch.object(entry.asyncio, "run", return_value=0) as run:
+        with mock.patch.object(entry.sys, "argv", ["hnc_listener"]), mock.patch.object(commands.logging, "basicConfig") as logging_setup, \
+                mock.patch.dict(os.environ, {"LOG_LEVEL": "verbose"}), mock.patch.object(commands.asyncio, "run", return_value=0) as run:
             run.side_effect = lambda coroutine: (coroutine.close(), 0)[1]
             self.assertEqual(entry.main(), 0)
         self.addCleanup(logging.getLogger(logs.ROOT).setLevel, logging.NOTSET)

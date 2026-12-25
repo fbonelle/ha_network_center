@@ -223,6 +223,30 @@ class Told(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(told(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5180, -55), self.config.away_after + 6)),
                          ["Client moved: client=1 radio=1.1 band=5"])
 
+    async def test_a_pass_counts_a_frame_on_the_frequency_it_was_heard_on_whenever_it_is_read(self) -> None:
+        broker = _Broker()
+        _service, stop, run = self.start(broker)
+        try:
+            await _until(lambda: _in_session(broker), "the session")
+            broker.send(f"{BASE}/bssids/1/set", "02005e000001 02005e000002")
+            capture = _Capture.last
+            assert capture is not None
+            await _until(lambda: len(capture.declared) == 2, "the declared BSSIDs")
+            capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 20, "wifi6"), RadioBeacon(AP_24, 2412, SSID, 1, 20, "wifi6"))
+            await _until(lambda: self.records.has("Pass: sweep=False"), "a pass on the two channels")
+            told = len(self.records.lines)
+            # Ten readings that come while the card is on either channel: every frame was heard on 5240 MHz.
+            for _ in range(10):
+                capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 3)
+                await asyncio.sleep(0.003)
+            await asyncio.sleep(0.02)
+        finally:
+            stop.set()
+            await run
+        counts = [re.findall(r"(\d+)/\d+:(\d+)", line) for _level, line in self.records.lines[told:] if line.startswith("Pass: sweep=False")]
+        self.assertEqual({count for passed in counts for frequency, count in passed if frequency == "2412"}, {"0"})
+        self.assertEqual(sum(int(count) for passed in counts for frequency, count in passed if frequency == "5240"), 30)
+
     async def test_the_first_move_of_a_client_the_broker_kept_is_told(self) -> None:
         now = time.time()
         kept = {"bssid": "02:00:5e:00:00:01", "frequency": 5240, "last_seen_ts": now - 60}
