@@ -283,22 +283,24 @@ const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: wee
 // weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
 const demoAdvice = {
   advice: [
-    {token: "00000000000000a1", kind: "wide", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}], others: [{node_id: "gateway"}, {node_id: "cellar-ap"}]},
+    {token: "00000000000000a1", kind: "wide", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}], others: [{node_id: "gateway"}, {node_id: "cellar-ap"}],
+      home: [{name: "Thread", channel: 15}]},
     {token: "00000000000000a2", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
       clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
     {token: "00000000000000a3", kind: "shared", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}],
-      utilization: [18, 27], networks: 2, split: {width: 80, channels: [100, 116]}},
+      utilization: [18, 27], networks: 2, to: [{radios: [{node_id: "gateway"}], channel: 52, width: 80, free: true, radar: true}]},
     {token: "00000000000000a4", kind: "idle", level: "info", aside: false, band_ghz: 2.4, radios: [{node_id: "cellar-ap"}], utilization: [55, 55], channel: 6}],
+  home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
   radios: [
     {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
     {node_id: "router", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 35, stations: 5},
     {node_id: "ap", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 33, stations: 4},
     {node_id: "cellar-ap", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 2, utilization: 55, stations: 0},
     {node_id: "gateway", band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 0, utilization: 27, stations: 1},
-    {node_id: "router", index: 1, band_ghz: 5, channel: 48, width: 160, low: 5170, high: 5330, network: 1, utilization: 14, stations: 3},
-    {node_id: "ap", band_ghz: 5, channel: 48, width: 160, low: 5170, high: 5330, network: 1, utilization: 12, stations: 2},
+    {node_id: "router", index: 1, band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 14, stations: 3},
+    {node_id: "ap", band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 12, stations: 2},
     {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 1, utilization: 18, stations: 2}],
-  fine: {good: 24, fair: 9, protected: true, together: [["ap", "router"]]}};
+  fine: {good: 24, fair: 9, protected: true, spread: true, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
 if (params.get("check") === "noexit") {
@@ -1384,7 +1386,11 @@ if (cardViews[view]) {
     const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice).join();
     if (!mode("advice").textContent.includes("(2)") || kinds() !== "wide,weak,shared,idle") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
     if (view().querySelector(".device-controls").getClientRects().length) throw new Error("The search of the clients stays over the advice");
-    const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i')].map(bar => bar.getBoundingClientRect());
+    const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i:not([data-home])')].map(bar => bar.getBoundingClientRect());
+    const home = [...view().querySelectorAll('[data-band="2.4"] .channel-track i[data-home]')];
+    if (home.length !== 2 || home.map(bar => bar.hasAttribute("data-told")).join() !== "true,false" || home[0].closest("li").querySelector("button")
+      || home[0].getBoundingClientRect().right > bars[0].right) throw new Error("Zigbee and Thread are not drawn where they stand");
+    if (![...view().querySelectorAll(".advice-moves li")].map(line => line.textContent).join().includes("52")) throw new Error("The channel to take is not named");
     if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
     if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
     publishDelta({}, {client1: {effective_status: "offline"}});

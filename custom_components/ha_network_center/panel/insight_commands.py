@@ -1,7 +1,8 @@
 """Panel commands that draw conclusions from the network as it is published.
 
 All are for administrators: they work on the rows of the current snapshot, ask
-nothing of the network and change nothing on it. The only thing written is which advice an
+nothing of the network and change nothing on it. The channels of Zigbee and Thread come from what
+Home Assistant holds. The only thing written is which advice an
 administrator set aside. They are registered with the other commands of the `ha_network_center/`
 namespace.
 """
@@ -22,6 +23,7 @@ from ..model.impact import node_impact, weak_points
 from ..model.wifi_advice import MAX_ASIDE
 from ..model.wifi_advice import wifi_advice as read_advice
 from ..runtime.radio_changes import seen_tokens_in_order
+from ..sources.home_radios import read_home_networks
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -57,24 +59,25 @@ def failure_impact(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     connection.send_result(msg["id"], found)
 
 
-def _advice(entry: ConfigEntry) -> dict[str, Any]:
-    """The Wi-Fi advice of the current snapshot, with what the administrator set aside."""
+async def _advice(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """The Wi-Fi advice of the current snapshot, beside the Zigbee and Thread networks, with what the administrator set aside."""
+    home = await read_home_networks(hass, entry)
     snapshot = entry.runtime_data.get_snapshot()
     return read_advice(snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-                       snapshot.get("wifi_security") or ())
+                       snapshot.get("wifi_security") or (), home)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_network_center/wifi_advice"})
 @websocket_api.require_admin
-@callback
-def wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """What the radios heard and the signals read suggest changing in the Wi-Fi."""
     if not (entry := _entry(hass, connection, msg)):
         return
-    found = _advice(entry)
-    _LOGGER.debug("Wi-Fi advice read: advice=%d, to_do=%d, aside=%d, radios=%d", len(found["advice"]),
+    found = await _advice(hass, entry)
+    _LOGGER.debug("Wi-Fi advice read: advice=%d, to_do=%d, aside=%d, radios=%d, home=%d", len(found["advice"]),
                   sum(item["level"] == "act" and not item["aside"] for item in found["advice"]),
-                  sum(item["aside"] for item in found["advice"]), len(found["radios"]))
+                  sum(item["aside"] for item in found["advice"]), len(found["radios"]), len(found["home"]))
     connection.send_result(msg["id"], found)
 
 
@@ -84,8 +87,8 @@ def wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
     vol.Required("aside"): bool,
 })
 @websocket_api.require_admin
-@callback
-def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Set a piece of advice aside, or take it back; the answer is the advice as it then reads.
 
     Advice stays aside while it says the same thing: another channel or another equipment makes
@@ -94,13 +97,14 @@ def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg
     """
     if not (entry := _entry(hass, connection, msg)):
         return
+    if msg["aside"] and not any(item["token"] == msg["token"] for item in (await _advice(hass, entry))["advice"]):
+        connection.send_error(msg["id"], "not_found", "Advice does not exist")
+        return
+    # Read once the advice is known: another answer may have been saved meanwhile.
     stored = [token for token in seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)) if token != msg["token"]]
     if msg["aside"]:
-        if not any(item["token"] == msg["token"] for item in _advice(entry)["advice"]):
-            connection.send_error(msg["id"], "not_found", "Advice does not exist")
-            return
         stored = [*stored, msg["token"]][-MAX_ASIDE:]
     if stored != entry.options.get(WIFI_ADVICE_ASIDE, []):
         hass.config_entries.async_update_entry(entry, options={**entry.options, WIFI_ADVICE_ASIDE: stored})
         _LOGGER.info("Wi-Fi advice reviewed: aside=%s, stored=%d", msg["aside"], len(stored))
-    connection.send_result(msg["id"], _advice(entry))
+    connection.send_result(msg["id"], await _advice(hass, entry))

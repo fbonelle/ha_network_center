@@ -4,19 +4,23 @@ Home Assistant says itself that a tracker follows a connection, its IPv4 address
 address and its host name. It says nothing of the link of a client: the words read here for
 every integration are those most of them use (``connection``, ``band``, ``ssid``). A connector
 adds what its integration writes under another name or in words of its own; a field left out
-means "like the others". Everything here reads plain attributes: no state, no registry.
+means "like the others". Everything here reads plain attributes: no state, no registry. The one
+exception is the reader of a home radio (Zigbee, Thread), whose channel no entity gives.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..model.declared_radios import ssid
 from ..model.models import Source
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 WIRED = "wired"
 WIFI = "wifi"
@@ -224,6 +228,21 @@ class Advice:
 
 
 @dataclass(frozen=True, slots=True)
+class HomeRadio:
+    """Another radio of the home on 2.4 GHz, beside Wi-Fi: how to read the channels its networks use.
+
+    ``read_channels`` answers from what Home Assistant already holds, keeps the channel and nothing
+    else, and may raise when the integration is not ready: the caller then says nothing of it.
+    """
+
+    # The name the panel shows, with its technology: "Zigbee ZHA".
+    label: str
+    read_channels: Callable[[HomeAssistant], Awaitable[Sequence[int | None]]]
+    # The integration that has to run, and whose source switch counts, when it is not the connector's own.
+    through: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Connector:
     """One integration, and where it departs from the others."""
 
@@ -235,5 +254,4 @@ class Connector:
     monitor: Monitor | None = None
     measures: Measures = Measures()
     advice: Advice | None = None
-
-
+    radio: HomeRadio | None = None

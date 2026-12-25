@@ -556,13 +556,18 @@ In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The adv
 What it looks for:
 
 - **2.4 GHz at 40 MHz.** Such a channel takes the room of two and covers the one next to it. The advice is to go back to 20 MHz, on channel 1, 6 or 11;
-- **several networks in the same place** on 5 or 6 GHz. They take turns to talk, which matters once the channel is busy. The advice says how each could have half of it;
+- **several networks on one channel.** They take turns to talk, which matters once the channel is busy. The advice names the channel each one could take;
+- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. The advice moves the Wi-Fi when that costs nothing, else it names a channel for Zigbee or Thread. Changing that one may mean pairing some devices again;
 - **a very busy channel**, with a quieter one when it is heard. The limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**;
 - **devices with a weak signal**. When their access point has a 2.4 GHz network with a name of its own, it is proposed: it reaches further.
 
+**The channel to take** is written plainly: *Hall → channel 11 · 20 MHz*. It is a channel where none of your access points is heard, or where they are much quieter. A listener hears your own access points only, so a neighbour’s network may be there: change one thing at a time and look at the load again. When no other channel would be better, **What is fine** says so.
+
+**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
+
 **To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits under **Set aside**.
 
-Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about. An overlap is certain; how much it slows your network is not measured, and the advice says so.
+Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured, and the advice says so.
 
 Without a listener, only the advice about the signals remains.
 

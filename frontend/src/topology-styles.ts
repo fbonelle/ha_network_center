@@ -1278,6 +1278,9 @@ const designStyles = `
   .advice-card p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
   .advice-card .advice-todo {color:var(--primary-text-color)}
   .advice-todo strong {font-weight:500}
+  /* The channel each radio should take reads as a line of its own. */
+  .advice-card .advice-moves {display:grid;gap:4px;font-weight:500}
+  .advice-moves li {overflow-wrap:break-word}
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
   .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
@@ -1292,9 +1295,11 @@ const designStyles = `
   .channel-chart ul {display:grid;gap:8px}
   .channel-chart li {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;font-size:var(--nc-font-s)}
   .channel-chart small {font-size:inherit;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
-  .channel-name {min-height:24px;text-align:start;font-size:var(--nc-font-s)}
+  .channel-name {display:inline-flex;align-items:center;min-height:24px;text-align:start;font-size:var(--nc-font-s)}
   .channel-track {position:relative;flex:1 0 100%;height:10px;border-radius:5px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent)}
   .channel-track i {position:absolute;inset-block:0;border-radius:5px;background:var(--success-color,#34815b)}
+  /* Zigbee and Thread take a line of the drawing no wider than what can be seen. */
+  .channel-track i[data-home] {min-width:4px;border-radius:2px;background:var(--info-color,#2b7cb8)}
   .channel-track i[data-told] {background:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 6px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 6px 10px)}
   .channel-axis {position:relative;height:1.4em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .channel-axis span {position:absolute;transform:translateX(-50%)}

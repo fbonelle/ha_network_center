@@ -41,6 +41,7 @@ from ..const import (
     VERSION,
 )
 from ..inventory.source_repairs import SourceRepairs
+from ..model.channel_plan import HomeNetwork
 from ..model.address_plan import address_plans
 from ..model.alert_rules import DailyDigests
 from ..model.equipment_edits import tracking
@@ -150,6 +151,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Recent quality reports and Journal views of the present, with when they were read.
         self.quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
+        # The Zigbee and Thread networks last read, with the sources turned off then and when.
+        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...]] | None = None
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}

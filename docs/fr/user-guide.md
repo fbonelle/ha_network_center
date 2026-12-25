@@ -557,13 +557,18 @@ Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**
 Ce qu’il cherche :
 
 - **le 2,4 GHz en 40 MHz.** Un tel canal prend la place de deux et recouvre celui d’à côté. Le conseil est de revenir à 20 MHz, sur le canal 1, 6 ou 11 ;
-- **plusieurs réseaux au même endroit** en 5 ou 6 GHz. Ils parlent chacun leur tour, ce qui compte quand le canal est chargé. Le conseil dit comment chacun pourrait en avoir la moitié ;
+- **plusieurs réseaux sur un même canal.** Ils parlent chacun leur tour, ce qui compte quand le canal est chargé. Le conseil nomme le canal que chacun pourrait prendre ;
+- **Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Le conseil déplace le Wi-Fi quand cela ne coûte rien, sinon il nomme un canal pour Zigbee ou Thread. Changer celui-là peut obliger à associer de nouveau certains appareils ;
 - **un canal très occupé**, avec un canal plus calme quand il est entendu. La limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à** ;
 - **des appareils qui captent mal**. Quand leur borne a un réseau 2,4 GHz qui porte un nom à lui, il est proposé : il porte plus loin.
 
+**Le canal à prendre** est écrit en clair : *Hall → canal 11 · 20 MHz*. C’est un canal où aucune de vos bornes n’est entendue, ou bien où elles sont nettement plus calmes. Un écouteur n’entend que vos propres bornes, donc un réseau voisin peut s’y trouver : changez une chose à la fois, puis regardez de nouveau la charge. Quand aucun autre canal ne conviendrait mieux, **Ce qui va bien** le dit.
+
+**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
+
 Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend sous **Mis de côté**.
 
-Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée, et le conseil le dit.
+Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée, et le conseil le dit.
 
 Sans écouteur, seuls restent les conseils sur les signaux.
 

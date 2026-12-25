@@ -23,6 +23,7 @@ from ..inventory.network_inventory import arp_neighbors, presentation
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.wifi_advice import wifi_advice
 from ..runtime.radio_changes import seen_tokens_in_order
+from ..sources.home_radios import read_home_networks
 from ..sources.provider_settings import DISABLED_SOURCES
 from .readings import journal_view, quality_report
 
@@ -179,9 +180,10 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     days = [await journal_view(hass, entry, (today - timedelta(days=before)).isoformat()) for before in range(DAYS - 1, -1, -1)]
     report = await quality_report(hass, entry, DAYS)
     waiting = await _waiting(hass, entry)
+    home = await read_home_networks(hass, entry)
     snapshot = entry.runtime_data.get_snapshot()
     advice = wifi_advice(snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-                         snapshot.get("wifi_security") or ())["advice"]
+                         snapshot.get("wifi_security") or (), home)["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)
     _LOGGER.debug("Week summarized: faults=%d, outages=%d, absences=%d, to_look_at=%d, changes=%d", found["faults"]["count"],
                   found["internet"]["outages"], found["absences"]["count"], len(found["look"]), len(found["changes"]))

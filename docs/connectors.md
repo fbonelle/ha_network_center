@@ -66,7 +66,8 @@ consumes, what it tells the user and the setup link, as the existing rows do.
 ## Level B: write the connector
 
 A connector is one file that says where an integration departs from the conventions, and nothing
-else: a field left out means "like the others". It holds no logic, reads no state and imports
+else: a field left out means "like the others". It holds no logic, reads no state (but for the
+channel of a [home radio](#a-home-radio)) and imports
 only [`connectors/base.py`](../custom_components/ha_network_center/connectors/base.py), which
 defines every field. The code that reads trackers, monitors and measurements asks it, and names
 no integration itself.
@@ -99,6 +100,7 @@ CONNECTOR = Connector(
 | `presence` | What its presence entity is, when a record says it by a word of its own | Ping, Uptime Kuma |
 | `monitor` | How to read the monitors of a supervision tool: the translation keys of their sensors and the meaning of their states | Uptime Kuma |
 | `measures` | The device classes of the sensors that describe the Internet access, or that measure one equipment | UPnP/IGD, Glances, Network UPS Tools |
+| `radio` | Another 2.4 GHz radio of the home, Zigbee or Thread, and how to read the channels of its networks (see [A home radio](#a-home-radio)) | Zigbee Home Automation, Thread, Zigbee2MQTT |
 | `advice` | The option of the integration to turn on when none of its Wi-Fi clients names its access point, with its label by language | TP-Link Router |
 
 An access point found by its name is looked for among the **Access point name reported by the
@@ -143,6 +145,22 @@ a reading, which a radio that hears the client corrects.
 
 `knows` in [`tests/connectors/examples.py`](../tests/connectors/examples.py) holds how an
 integration tells the second fact, and a check of `test_connectors.py` holds the contract.
+
+### A home radio
+
+Zigbee and Thread share 2.4 GHz with the Wi-Fi, so the Wi-Fi advice counts with their channels. No
+entity gives them. A connector says how to read them with `HomeRadio(label, read_channels,
+through)`: the name the panel shows, a coroutine that answers the channels (11 to 26) from what
+Home Assistant already holds, and the integration that has to run when it is not the connector's
+own (`mqtt` for Zigbee2MQTT). Three rules hold:
+
+- it asks nothing of the radio and writes nothing;
+- it keeps the channel and nothing else: the settings of these networks hold their keys;
+- it may raise while its integration is not ready. The caller logs the type of the error and goes
+  on without that network; what was read serves for ten minutes.
+
+It imports the integration inside the coroutine, since its libraries are there only when it runs.
+[`tests/connectors/test_home_radios.py`](../tests/connectors/test_home_radios.py) holds the checks.
 
 ### Steps
 

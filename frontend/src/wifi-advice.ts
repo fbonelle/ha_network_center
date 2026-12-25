@@ -7,9 +7,25 @@ interface AdviceRadio {
   /** The place of the radio among those of its band, when its equipment declares several. */
   index?: number;
 }
+/** Where some radios should go: the channel, its width when it is not 20 MHz, and what is known of it. */
+interface ChannelMove {
+  radios: AdviceRadio[];
+  channel: number;
+  width?: number;
+  /** No radio of the home is heard there. */
+  free: boolean;
+  utilization?: number;
+  /** An access point listens for radars there before it starts. */
+  radar?: boolean;
+}
+/** A Zigbee or Thread network of the home, on its own channel of 2.4 GHz. */
+interface HomeRadioNetwork {
+  name: string;
+  channel: number;
+}
 interface AdviceItem {
   token: string;
-  kind: "wide" | "between" | "shared" | "weak" | "loaded" | "idle";
+  kind: "wide" | "between" | "crowded" | "near" | "shared" | "weak" | "loaded" | "idle";
   level: "act" | "info";
   aside: boolean;
   band_ghz?: number;
@@ -20,7 +36,10 @@ interface AdviceItem {
   channels?: number[];
   utilization?: [number, number];
   networks?: number;
-  split?: {width: number; channels: number[]; moving?: AdviceRadio[]};
+  split?: {width: number; channels: number[]};
+  to?: ChannelMove[];
+  home?: HomeRadioNetwork[];
+  home_channel?: number;
   quiet?: {channel: number; utilization: number};
   clients?: {node_id: string; signal_dbm: number; band_ghz?: number}[];
   network?: string;
@@ -39,14 +58,17 @@ interface ChannelRadio extends AdviceRadio {
 interface WifiAdvice {
   advice: AdviceItem[];
   radios: ChannelRadio[];
-  fine: {good: number; fair: number; protected: boolean; together: string[][]};
+  /** The Zigbee and Thread networks Home Assistant knows the channel of, with the frequencies they take, in MHz. */
+  home: (HomeRadioNetwork & {low: number; high: number})[];
+  fine: {good: number; fair: number; protected: boolean; spread: boolean; clear: HomeRadioNetwork[]; together: string[][]};
 }
 
 // What the answer depends on. A load moves at every reading: it asks again by steps of ten
-// points only, like a signal by five decibels once it is weak.
+// points only, like a signal by five decibels once it is weak. The channels of Zigbee and Thread
+// are not in the snapshot: the time of the reading, by steps of ten minutes, follows them.
 function adviceSignature(snapshot: Snapshot): string {
   const limits = snapshot.thresholds;
-  return JSON.stringify([limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
+  return JSON.stringify([Math.floor(Date.now() / 600_000), limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
     const link = node.link_quality;
     return [node.node_id, node.parent_id, node.observed_wifi_parent_id, node.wifi_radios,
       node.heard_radios?.map(item => [item.bssid, item.channel, item.channel_width_mhz, !item.stations,
@@ -68,6 +90,16 @@ interface AdviceWords {
   todo: string;
   lead: string;
   basis: string;
+  /** The channel each radio should take, a line each, then what is known of these channels. */
+  moves: string[];
+  notes: string;
+}
+
+/** Zigbee and Thread networks in words, those of one channel together: "Thread and Zigbee ZHA (channel 20)". */
+function homeText(m: TopologyMessages, language: string, home: HomeRadioNetwork[]): string {
+  const channels = [...new Set(home.map(item => item.channel))];
+  return listText(language, channels.map(channel => listText(language, home.filter(item => item.channel === channel).map(item => item.name))
+    + " (" + formatTopologyMessage(m.radios.heard_channel, language, {channel}) + ")"));
 }
 
 /** The sentences of one piece of advice, from the names the reader gave to the equipment. */
@@ -82,36 +114,46 @@ function adviceWords(m: TopologyMessages, language: string, item: AdviceItem, na
   const load = low === high ? percentText(language, low) : percentText(language, low) + " – " + percentText(language, high);
   const share = item.utilization && limits ? say(high >= limits.radio_loaded_percent ? w.load_over : w.load_under,
     {load, limit: percentText(language, limits.radio_loaded_percent)}) : "";
+  // Each radio to move has its line: "Hall → channel 36 · 80 MHz".
+  const to = item.to ?? [], moves = to.map(move => named(move.radios) + " → "
+    + say(m.radios.heard_channel, {channel: move.channel}) + " · " + (move.width ?? 20).toLocaleString(language) + " MHz");
+  const quiet = to.find(move => move.utilization != null);
+  const notes = [to.some(move => move.free) ? w.free_note : "", quiet ? say(w.quiet_note, {load: percentText(language, quiet.utilization!)}) : "",
+    to.some(move => move.radar) ? w.radar_note : ""].filter(Boolean).join(" ");
+  const home = item.home ? homeText(m, language, item.home) : "";
+  const told = {moves, notes, basis: ""}, lead = item.level === "act" ? w.do : w.if_slow;
   switch (item.kind) {
-    case "wide": return {title: w.wide_title, text: say(item.either ? w.wide_either : w.wide_text, {radios, others}),
-      lead: w.do, todo: say(w.wide_do, {radios}), basis: w.overlap};
-    case "between": return {title: w.between_title, text: say(w.between_text, {radios, others}), lead: w.do,
-      todo: say(w.between_do, {channels: new Intl.ListFormat(language, {type: "disjunction"}).format((item.channels ?? []).map(String))}), basis: w.overlap};
-    case "shared": {
-      const split = item.split;
-      return {title: say(w.shared_title, {band}), text: [say(w.shared_text, {radios}), share].filter(Boolean).join(" "),
-        lead: item.level === "act" ? w.do : w.if_slow, basis: "",
-        todo: !split ? w.split_none : split.moving
-          ? say(w.split_move, {radios: named(split.moving), width: split.width, first: split.channels[0]})
-          : say(w.split_both, {width: split.width, first: split.channels[0], second: split.channels[1]})};
-    }
-    case "loaded": return {title: say(w.loaded_title, {band}), text: say(w.loaded_text, {channel: item.channel ?? "", radios, load}), lead: w.do,
-      todo: item.quiet ? say(w.loaded_quiet, {channel: item.quiet.channel, load: percentText(language, item.quiet.utilization)}) : w.loaded_do, basis: ""};
-    case "idle": return {title: say(w.idle_title, {name: radios}), text: say(w.idle_text, {channel: item.channel ?? "", load}), lead: "", todo: "", basis: ""};
+    case "wide": return {...told, title: w.wide_title, basis: w.overlap, lead: w.do, todo: say(w.wide_do, {radios}),
+      text: [!others ? say(w.wide_alone, {radios}) : say(item.either ? w.wide_either : w.wide_text, {radios, others}),
+        home && say(w.also_home, {home})].filter(Boolean).join(" ")};
+    case "between": return {...told, title: w.between_title, text: say(w.between_text, {radios, others}), lead: w.do, todo: w.move_do, basis: w.overlap};
+    case "crowded": return {...told, title: w.crowded_title, text: [say(w.crowded_text, {radios, others, channel: item.channel ?? ""}), share].filter(Boolean).join(" "),
+      lead, todo: w.move_do};
+    case "near": return {...told, title: say(w.near_title, {home}), text: say(w.near_text, {channel: item.channel ?? "", radios, home}),
+      lead, todo: moves.length ? w.move_do : item.home_channel ? say(w.near_do, {home: listText(language, (item.home ?? []).map(network => network.name)), channel: item.home_channel}) : ""};
+    case "shared": return {...told, title: say(w.shared_title, {band}), text: [say(w.shared_text, {radios}), share].filter(Boolean).join(" "), lead,
+      todo: moves.length ? w.move_do : item.split
+        ? say(w.split_both, {width: item.split.width, first: item.split.channels[0], second: item.split.channels[1]}) : w.split_none};
+    case "loaded": return {...told, title: say(w.loaded_title, {band}), text: say(w.loaded_text, {channel: item.channel ?? "", radios, load}), lead: w.do,
+      todo: moves.length ? w.move_do : item.quiet ? say(w.loaded_quiet, {channel: item.quiet.channel, load: percentText(language, item.quiet.utilization)})
+        : item.channels ? say(w.loaded_try, {channels: new Intl.ListFormat(language, {type: "disjunction"}).format(item.channels.map(String))})
+          : item.band_ghz === 2.4 ? w.loaded_none : w.loaded_do};
+    case "idle": return {...told, title: say(w.idle_title, {name: radios}), text: say(w.idle_text, {channel: item.channel ?? "", load}), lead: "", todo: ""};
     case "weak": {
       const count = item.clients?.length ?? 0;
-      return {title: say(pluralText(pluralForms(w, "weak_title"), language, count), {count}),
+      return {...told, title: say(pluralText(pluralForms(w, "weak_title"), language, count), {count}),
         // Only a signal far under the fair level is said to drop.
         text: item.level === "act" && limits ? say(w.weak_text, {limit: dbmText(language, limits.signal_fair_dbm - 10) + " dBm"}) : "",
-        lead: w.do, todo: item.network ? say(w.weak_network, {network: item.network}) : w.weak_do, basis: ""};
+        lead: w.do, todo: item.network ? say(w.weak_network, {network: item.network}) : w.weak_do};
     }
   }
 }
 
-/** One line of the drawing of a band: the radios of one network on one channel. */
+/** One line of the drawing of a band: the radios of one network on one channel, or a Zigbee or Thread network. */
 interface ChannelBar {
   name: string;
-  nodeId: string;
+  /** The equipment whose record the line opens; none for Zigbee and Thread, which are no equipment of the tree. */
+  nodeId?: string;
   channel: number;
   width: number;
   low: number;
@@ -122,20 +164,24 @@ interface ChannelBar {
 
 /** The lines of a band, in the order of the frequencies; a radio some advice is about is marked. */
 function channelBars(answer: WifiAdvice, band: number, name: (id: string) => string): ChannelBar[] {
-  const told = new Set(answer.advice.filter(item => !item.aside && ["wide", "between", "shared", "loaded"].includes(item.kind) && item.band_ghz === band)
+  const told = new Set(answer.advice.filter(item => !item.aside && ["wide", "between", "crowded", "near", "shared", "loaded"].includes(item.kind) && item.band_ghz === band)
     .flatMap(item => (item.radios ?? []).map(radio => radio.node_id + "|" + (radio.index ?? ""))));
   const groups = new Map<string, ChannelRadio[]>();
   for (const radio of answer.radios.filter(item => item.band_ghz === band)) {
     const key = [radio.network, radio.channel, radio.width].join("|");
     groups.set(key, [...(groups.get(key) ?? []), radio]);
   }
-  return [...groups.values()].map(radios => {
+  // Zigbee and Thread stand on 2.4 GHz with the Wi-Fi: a narrow line each, once a radio is heard there.
+  const covered = new Set(answer.advice.filter(item => !item.aside).flatMap(item => (item.home ?? []).map(network => network.name + "|" + network.channel)));
+  const others = band === 2.4 && groups.size ? answer.home.map(({name: label, channel, low, high}): ChannelBar =>
+    ({name: label, channel, width: high - low, low, high, told: covered.has(label + "|" + channel)})) : [];
+  return [...groups.values()].map((radios): ChannelBar => {
     const busy = radios.map(radio => radio.utilization).filter(value => value != null), first = radios[0];
     return {name: name(first.node_id) + (radios.length > 1 ? " + " + (radios.length - 1) : ""), nodeId: first.node_id,
       channel: first.channel, width: first.width, low: first.low, high: first.high,
       ...(busy.length ? {utilization: Math.max(...busy)} : {}),
       told: radios.some(radio => told.has(radio.node_id + "|" + (radio.index ?? "")))};
-  }).sort((left, right) => left.low - right.low || right.high - left.high || left.name.localeCompare(right.name));
+  }).concat(others).sort((left, right) => left.low - right.low || right.high - left.high || left.name.localeCompare(right.name));
 }
 
 /** The frequencies a band is drawn on, in MHz, and the channels written under it. */
@@ -224,6 +270,22 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
       todo.append(lead, " " + told.todo);
       box.append(todo);
     }
+    if (told.moves.length) {
+      const list = document.createElement("ul");
+      list.className = "advice-moves";
+      for (const move of told.moves) {
+        const line = document.createElement("li");
+        line.textContent = move;
+        list.append(line);
+      }
+      box.append(list);
+    }
+    if (told.notes) {
+      const notes = document.createElement("p");
+      notes.className = "advice-notes";
+      notes.textContent = told.notes;
+      box.append(notes);
+    }
     const foot = document.createElement("div"), basis = document.createElement("small"), answerButton = document.createElement("button");
     foot.className = "advice-foot";
     basis.textContent = told.basis;
@@ -263,6 +325,8 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     side.append(none);
   }
   const fine = [answer.fine.good || answer.fine.fair ? formatTopologyMessage(w.fine_signal, language, {good: answer.fine.good, fair: answer.fine.fair}) : "",
+    answer.fine.spread ? w.fine_spread : "",
+    answer.fine.clear.length ? formatTopologyMessage(w.fine_clear, language, {home: homeText(m, language, answer.fine.clear)}) : "",
     answer.fine.protected ? w.fine_protected : "",
     ...answer.fine.together.map(ids => formatTopologyMessage(w.fine_together, language, {names: listText(language, ids.map(name))}))].filter(Boolean);
   if (fine.length) {
@@ -290,12 +354,14 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
   box.dataset.band = String(band);
   title.textContent = formatTopologyMessage(m.wifi_advice.chart_title, language, {band: bandText(language, band)});
   for (const bar of bars) {
-    const line = document.createElement("li"), open = document.createElement("button"), facts = document.createElement("small");
+    const line = document.createElement("li"), open = document.createElement(bar.nodeId ? "button" : "span"), facts = document.createElement("small");
     const track = document.createElement("div"), room = document.createElement("i");
-    open.type = "button";
-    open.className = "nc-link channel-name";
+    open.className = bar.nodeId ? "nc-link channel-name" : "channel-name";
     writeName(open, bar.name);
-    open.onclick = () => handlers.inspect(bar.nodeId);
+    if (open instanceof HTMLButtonElement) {
+      open.type = "button";
+      open.onclick = () => handlers.inspect(bar.nodeId!);
+    }
     facts.textContent = [formatTopologyMessage(m.radios.heard_channel, language, {channel: bar.channel}), bar.width.toLocaleString(language) + " MHz",
       bar.utilization == null ? "" : percentText(language, bar.utilization)].filter(Boolean).join(" · ");
     track.className = "channel-track";
@@ -303,6 +369,7 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
     room.style.insetInlineStart = place(bar.low) + "%";
     room.style.width = place(bar.high) - place(bar.low) + "%";
     room.toggleAttribute("data-told", bar.told);
+    room.toggleAttribute("data-home", !bar.nodeId);
     track.append(room);
     line.append(open, facts, track);
     list.append(line);

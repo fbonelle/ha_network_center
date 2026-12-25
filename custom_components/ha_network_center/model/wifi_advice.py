@@ -5,132 +5,42 @@ for each declared radio, and the signal read for each client. Nothing is measure
 is asked of the network and nothing is changed on it. An overlap is told only when it is
 certain; how much it slows the network is not known, and is never claimed.
 
-The room a radio takes comes from its channel and its width. On 5 and 6 GHz a wide channel is a
-fixed block of its band. On 2.4 GHz a 40 MHz channel adds 20 MHz four channels above or below the
-one announced; near an end of the band one side only exists, elsewhere both are possible and only
-what the two share is certain. So are the two places a 320 MHz channel may take on 6 GHz.
+The room each radio takes, and the channel that would serve it better, come from ``channel_plan``.
+A piece of advice about a channel names the one to take whenever what is heard allows it.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any
 
+from .channel_plan import (
+    CLEAR_24,
+    QUIETER_BY,
+    RADAR,
+    HeardRadio,
+    HomeNetwork,
+    Plan24,
+    elsewhere,
+    heard_radios,
+    moved,
+    overlap,
+    room_24,
+    units_of,
+)
 from .impact import ImpactMap, Row, names_of_radio
 from .thresholds import RADIO_LOADED_PERCENT, SIGNAL_FAIR_DBM
 
-# The three channels of 2.4 GHz that do not touch each other at 20 MHz.
-CLEAR_24 = (1, 6, 11)
 # A radio whose channel is busy at least this share of the time while it serves nobody: the load is not its own.
 BUSY_WITHOUT_CLIENT = 50
-# How much quieter another channel has to be, in points, to be worth a change.
-QUIETER_BY = 30
 # How far under the fair level a signal has to be, in dBm, for dropouts to be likely.
 FAR_BELOW = 10
 # How many pieces of advice an administrator may set aside; the oldest leave first.
 MAX_ASIDE = 128
-
-type Span = tuple[int, int]
-
-# The 5 GHz channels stand in groups of eight that no channel crosses: 36 to 64, 100 to 128, 132 to 144, 149 to 177.
-_BLOCKS_5 = ((36, 64), (100, 128), (132, 144), (149, 177))
-
-
-def _block(channel: int, first: int, last: int, width: int) -> Span | None:
-    """The first and last channel of the fixed block a wide channel takes, from the first one of its group."""
-    count = width // 20
-    start = first + (channel - first) // (4 * count) * 4 * count
-    return (start, start + 4 * (count - 1)) if start + 4 * (count - 1) <= last else None
-
-
-def possible_spans(band: float, channel: int, width: int) -> tuple[Span, ...]:
-    """The rooms a channel may take, in MHz; several when what is announced does not tell which."""
-    if band == 2.4:
-        middle = 2484 if channel == 14 else 2407 + 5 * channel
-        if width != 40:
-            return ((middle - 10, middle + 10),)
-        sides = [other for other in (channel + 4, channel - 4) if 1 <= other <= 13]
-        return tuple((min(middle, 2407 + 5 * other) - 10, max(middle, 2407 + 5 * other) + 10) for other in sides)
-    base, groups = (5000, _BLOCKS_5) if band == 5 else (5950, ((1, 233),))
-    group = next((item for item in groups if item[0] <= channel <= item[1]), None)
-    if group is None:
-        return ()
-    if width == 320:
-        # Two sets of blocks exist, half a block apart.
-        found = [_block(channel, start, group[1], 320) for start in (group[0], group[0] + 32) if channel >= start]
-    else:
-        found = [_block(channel, *group, width)]
-    # A width that does not fit where the channel stands says nothing more than the channel itself.
-    blocks = [item for item in found if item] or [(channel, channel)]
-    return tuple((base + 5 * low - 10, base + 5 * high + 10) for low, high in blocks)
-
-
-def _overlap(left: Span, right: Span) -> bool:
-    return left[0] < right[1] and right[0] < left[1]
-
-
-@dataclass(frozen=True)
-class HeardRadio:
-    """One declared radio as the listeners hear it, whatever the number of its networks."""
-
-    node_id: str
-    band: float
-    channel: int
-    width: int
-    spans: tuple[Span, ...]
-    # The place of the radio among those of its band, when its equipment declares several.
-    index: int | None
-    utilization: int | None
-    stations: int | None
-    # The router and the names it belongs to: the radios of a mesh share them, and a channel, on purpose.
-    group: tuple[str | None, tuple[str, ...]]
-
-    @property
-    def certain(self) -> Span:
-        """The room the radio takes in every case."""
-        return max(low for low, _ in self.spans), min(high for _, high in self.spans)
-
-    def touches(self, other: HeardRadio) -> bool:
-        """Whether the two share some room wherever each of them stands."""
-        return self.band == other.band and all(_overlap(mine, theirs) for mine in self.spans for theirs in other.spans)
-
-    def reference(self) -> dict[str, Any]:
-        return {"node_id": self.node_id, **({"index": self.index} if self.index else {})}
-
-
-def heard_radios(network: ImpactMap) -> list[HeardRadio]:
-    """The declared radios with a channel heard now, in the order of the rows then of their declaration."""
-    found: list[HeardRadio] = []
-    for key, row in network.rows.items():
-        facts = {item["bssid"]: item for item in row.get("heard_radios") or ()}
-        if not facts:
-            continue
-        declared = row.get("wifi_radios") or ()
-        places: dict[float, int] = {}
-        for radio in declared:
-            band = radio.get("band_ghz")
-            if band is None:
-                continue
-            places[band] = places.get(band, 0) + 1
-            several = sum(item.get("band_ghz") == band for item in declared) > 1
-            heard = [facts[item["bssid"]] for item in radio.get("networks") or () if item.get("bssid") in facts]
-            told = next((item for item in heard if item.get("channel")), None)
-            if told is None:
-                continue
-            width = told.get("channel_width_mhz") or 20
-            if not (spans := possible_spans(band, told["channel"], width)):
-                continue
-            names = tuple(sorted(set(names_of_radio(radio))))
-            busy = [item["utilization"] for item in heard if item.get("utilization") is not None]
-            counts = [item["stations"] for item in heard if item.get("stations") is not None]
-            found.append(HeardRadio(key, band, told["channel"], width, spans, places[band] if several else None,
-                                    max(busy) if busy else None, sum(counts) if counts else None,
-                                    (network.owner(key), names or (key,))))
-    return found
 
 
 @dataclass
@@ -147,7 +57,8 @@ class Advice:
         # The same advice keeps its token while it says the same thing: a load that moves changes nothing.
         said = [self.kind, sorted([item.node_id, item.band, item.channel, item.width] for item in self.radios),
                 sorted([item.node_id, item.channel] for item in self.others),
-                sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network")]
+                sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
+                sorted([item["name"], item["channel"]] for item in self.facts.get("home", ()))]
         token = hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
         return {"token": token, "kind": self.kind, "level": self.level, "aside": token in aside,
                 **({"band_ghz": self.radios[0].band} if self.radios else {}),
@@ -161,44 +72,91 @@ def _load(radios: Iterable[HeardRadio]) -> dict[str, Any]:
     return {"utilization": [min(told), max(told)]} if told else {}
 
 
-def _wide_24(radios: list[HeardRadio]) -> list[Advice]:
-    """40 MHz on 2.4 GHz: the room of two channels, over the radios that stand on another one.
+def _wide_24(radios: list[HeardRadio], plan: Plan24) -> list[Advice]:
+    """40 MHz on 2.4 GHz: the room of two channels, over the radios, or the Zigbee and Thread networks, that stand on another one.
 
     Where the side of the second half is not known, each side may meet a radio of its own: the
-    overlap is then certain while the radio it meets is not (``either``).
+    overlap is then certain while the radio it meets is not (``either``). At 20 MHz a channel that
+    stands astride two of the clear ones is still to change: the one to take is named.
     """
     band = [item for item in radios if item.band == 2.4]
-    met: dict[bool, tuple[list[HeardRadio], list[HeardRadio]]] = {False: ([], []), True: ([], [])}
+    met: dict[bool, tuple[list[HeardRadio], list[HeardRadio], list[HomeNetwork]]] = {False: ([], [], []), True: ([], [], [])}
     for item in band:
         if item.width != 40:
             continue
         around = [other for other in band if other.channel != item.channel]
         touched = [other for other in around if item.touches(other)]
-        if either := not touched:
-            sides = [[other for other in around if all(_overlap(mine, theirs) for theirs in other.spans)] for mine in item.spans]
+        near = [network for network in plan.home if overlap(item.certain, network.span) and not overlap(room_24(item.channel), network.span)]
+        if either := not touched and not near:
+            sides = [[other for other in around if all(overlap(mine, theirs) for theirs in other.spans)] for mine in item.spans]
             touched = [other for other in around if any(other in side for side in sides)] if all(sides) else []
-        if touched:
+        if touched or near:
             met[either][0].append(item)
             met[either][1].extend(other for other in touched if other not in met[either][1])
+            met[either][2].extend(network for network in near if network not in met[either][2])
     found = []
-    for either, (wide, touched) in met.items():
+    for either, (wide, touched, near) in met.items():
         if wide:
             # The radios that keep to one channel are the ones that suffer; without any, the wide ones meet each other.
             narrow = [other for other in touched if other not in wide]
-            found.append(Advice("wide", "act", wide, narrow or [other for other in touched if other is not wide[0]],
-                                {"either": True} if either else {}))
+            astride = [unit for unit in plan.units if unit.channel not in CLEAR_24 and any(item in unit.radios for item in wide)]
+            found.append(Advice("wide", "act", wide, narrow or [other for other in touched if other is not wide[0]], {
+                **({"either": True} if either else {}), **({"home": [item.reference() for item in near]} if near else {}),
+                **({"to": [plan.take(unit).move(unit) for unit in astride]} if astride else {})}))
     return found
 
 
-def _between_24(radios: list[HeardRadio]) -> list[Advice]:
-    """A 20 MHz radio of 2.4 GHz between two of the clear channels, over a part of its neighbours."""
+def _between_24(radios: list[HeardRadio], plan: Plan24) -> list[Advice]:
+    """A 20 MHz radio of 2.4 GHz between two of the clear channels, over a part of its neighbours: the channel each one should take."""
     band = [item for item in radios if item.band == 2.4 and item.width != 40]
     between = [item for item in band if item.channel not in CLEAR_24
                and any(item.channel != other.channel and item.touches(other) for other in band)]
     if not between:
         return []
     touched = [other for other in band if other not in between and any(item.touches(other) for item in between)]
-    return [Advice("between", "act", between, touched, {"channels": list(CLEAR_24)})]
+    moving = [unit for unit in plan.units if any(item in unit.radios for item in between)]
+    return [Advice("between", "act", between, touched, {"to": [plan.take(unit).move(unit) for unit in moving]})]
+
+
+def _crowded_24(plan: Plan24) -> list[Advice]:
+    """Networks that share a 2.4 GHz channel while a clearly better one exists: the lightest ones to move are told where."""
+    found: dict[int, tuple[list[dict[str, Any]], list[HeardRadio], list[HeardRadio]]] = {}
+    for unit in sorted(plan.units, key=lambda unit: unit.weight):
+        channel, met = unit.channel, plan.met(unit, unit.channel)
+        # A network already told where to go is not told again, nor one it only meets there.
+        if not met or any(item.radios[0].channel != item.channel for item in (unit, *met)) or (place := plan.better(unit)) is None:
+            continue
+        moves, moving, staying = found.setdefault(channel, ([], [], []))
+        moves.append(place.move(unit))
+        moving += unit.radios
+        staying += [item for other in met for item in other.radios if item not in staying]
+        unit.channel = place.channel
+    advice = []
+    for channel, (moves, moving, staying) in found.items():
+        load = _load([*moving, *staying])
+        busy = load.get("utilization", (0, 0))[1] >= BUSY_WITHOUT_CLIENT
+        advice.append(Advice("crowded", "act" if busy else "info", moving, staying, {**load, "channel": channel, "to": moves}))
+    return advice
+
+
+def _near_home(plan: Plan24) -> list[Advice]:
+    """A Zigbee or Thread network under a Wi-Fi channel at 20 MHz: the Wi-Fi moves when it costs nothing, else the other network."""
+    found = []
+    for channel in sorted({item.channel for item in plan.home}):
+        home = [item for item in plan.home if item.channel == channel]
+        over = [unit for unit in plan.units if overlap(room_24(unit.channel), home[0].span)]
+        if not over:
+            continue
+        radios = [item for unit in over for item in unit.radios]
+        facts: dict[str, Any] = {**_load(radios), "home": [item.reference() for item in home], "channel": over[0].channel}
+        if len(over) == 1 and (place := plan.away_from_home(over[0])) is not None:
+            facts["to"] = [place.move(over[0])]
+            over[0].channel = place.channel
+        elif (free := plan.home_channel(home)) is not None:
+            facts["home_channel"] = free
+        busy = facts.get("utilization", (0, 0))[1] >= BUSY_WITHOUT_CLIENT
+        found.append(Advice("near", "act" if busy else "info", radios, [], facts))
+    return found
 
 
 def _first_channel(band: float, low: int) -> int:
@@ -207,27 +165,44 @@ def _first_channel(band: float, low: int) -> int:
 
 
 def _split(left: list[HeardRadio], right: list[HeardRadio]) -> dict[str, Any] | None:
-    """How two networks that share a wide channel could each have half of it.
-
-    Both take half the width, one per half; the one that already fits in a half stays as it is.
-    """
+    """How two networks that share a wide channel, and have nowhere else to go, could each have half of it."""
     widest = max([*left, *right], key=lambda item: item.width)
     if widest.width < 40 or len(widest.spans) != 1:
         return None
     low, high = widest.spans[0]
-    middle, width = (low + high) // 2, widest.width // 2
-    halves = [(low, middle), (middle, high)]
+    return {"width": widest.width // 2, "channels": [_first_channel(widest.band, start) for start in (low, (low + high) // 2)]}
 
-    def half_of(group: list[HeardRadio]) -> Span | None:
-        return next((half for half in halves if all(len(item.spans) == 1 and half[0] <= item.spans[0][0] and item.spans[0][1] <= half[1]
-                                                    for item in group)), None)
 
-    for staying, moving in ((left, right), (right, left)):
-        if (kept := half_of(staying)) and not half_of(moving):
-            free = next(half for half in halves if half != kept)
-            return {"width": width, "channels": [_first_channel(widest.band, free[0])],
-                    "moving": [item.reference() for item in moving]}
-    return {"width": width, "channels": [_first_channel(widest.band, half[0]) for half in halves]}
+def _move(side: Sequence[HeardRadio], others: Sequence[HeardRadio], halved: bool = False) -> dict[str, Any] | None:
+    """Where the radios of one network of 5 or 6 GHz would meet none of the others, when such a place is left."""
+    if (place := elsewhere(side, others, halved)) is None:
+        return None
+    channel, width = place
+    # On these channels an access point listens for radars before it starts; the end of a wide one may reach them.
+    radar = side[0].band == 5 and channel + width // 5 - 4 in RADAR
+    return {"radios": [item.reference() for item in side], "channel": channel, "width": width, "free": True, **({"radar": True} if radar else {})}
+
+
+def _spread(sides: list[list[HeardRadio]], radios: list[HeardRadio]) -> list[dict[str, Any]]:
+    """Networks in one place of 5 or 6 GHz, moved one by one where no radio of the home is heard until none meets another.
+
+    The one that meets the most others goes first, then the lightest one. It keeps its width when
+    such a place is left, else takes half of it.
+    """
+    moves: list[dict[str, Any]] = []
+    standing, waiting = list(radios), list(sides)
+    while True:
+        meets = {id(side): sum(any(item.touches(other) for item in side for other in theirs) for theirs in waiting if theirs is not side) for side in waiting}
+        order = sorted((side for side in waiting if meets[id(side)]),
+                       key=lambda side: (-meets[id(side)], len(side), sum(item.stations or 0 for item in side)))
+        found = next(((side, move) for halved in (False, True) for side in order
+                      if (move := _move(side, [item for item in standing if item not in side], halved))), None)
+        if found is None:
+            return moves
+        side, move = found
+        moves.append(move)
+        standing = [item for item in standing if item not in side] + moved(side, move["channel"], move["width"])
+        waiting = [item for item in waiting if item is not side]
 
 
 def _shared(radios: list[HeardRadio], loaded: float) -> list[Advice]:
@@ -252,32 +227,44 @@ def _shared(radios: list[HeardRadio], loaded: float) -> list[Advice]:
                 names, met = names | others, [*met, *(item for item in meeting.pop(others) if item not in met)]
             told = [item for item in radios if item in met]
             sides = [[item for item in told if item.group == name] for name in dict.fromkeys(item.group for item in told)]
-            split = _split(*sides) if len(sides) == 2 else None
+            # Another place first; without one, two networks share the room they have.
+            moves = _spread(sides, radios)
+            split = _split(*sides) if not moves and len(sides) == 2 else None
             busy = max((item.utilization or 0 for item in told), default=0) >= loaded
             found.append(Advice("shared", "act" if busy else "info", told, [],
-                                {**_load(told), "networks": len(sides), **({"split": split} if split else {})}))
+                                {**_load(told), "networks": len(sides), **({"to": moves} if moves else {}), **({"split": split} if split else {})}))
     return found
 
 
 def _loads(radios: list[HeardRadio], loaded: float, told: list[HeardRadio]) -> list[Advice]:
-    """A channel that is nearly always busy, and a radio whose channel is busy though it serves nobody."""
+    """A channel that is nearly always busy, and a radio whose channel is busy though it serves nobody.
+
+    The radios of one network on one channel make one advice. The channel to take is named: on
+    2.4 GHz the clear one that is announced as much quieter, else those left to try; on 5 and 6 GHz
+    one where no radio of the home is heard.
+    """
     found: list[Advice] = []
-    for item in radios:
-        if item.utilization is None or item in told:
-            continue
-        if item.utilization >= loaded:
-            quiet = None
-            if item.band == 2.4:
-                # The other clear channels as the radios on them tell their load; one nobody stands on says nothing.
-                loads = {channel: max(values) for channel in CLEAR_24 if channel != item.channel
-                         and (values := [other.utilization for other in radios if other.band == 2.4 and other.channel == channel
-                                         and other.utilization is not None])}
-                best = min(loads, key=lambda channel: loads[channel], default=None)
-                if best is not None and loads[best] <= item.utilization - QUIETER_BY:
-                    quiet = {"channel": best, "utilization": loads[best]}
-            found.append(Advice("loaded", "act", [item], [], {**_load([item]), "channel": item.channel, **({"quiet": quiet} if quiet else {})}))
-        elif item.stations == 0 and item.utilization >= BUSY_WITHOUT_CLIENT:
-            found.append(Advice("idle", "info", [item], [], {**_load([item]), "channel": item.channel}))
+    for band in (2.4, 5, 6):
+        for unit in units_of(radios, band):
+            busy = [item for item in unit.radios if item not in told and item.utilization is not None and item.utilization >= loaded]
+            if busy:
+                facts: dict[str, Any] = {**_load(busy), "channel": unit.channel}
+                if band == 2.4:
+                    # The other clear channels as the radios on them tell their load; one nobody stands on says nothing.
+                    loads = {channel: max(values) for channel in CLEAR_24 if channel != unit.channel
+                             and (values := [other.utilization for other in radios if other.band == 2.4 and other.channel == channel
+                                             and other.utilization is not None])}
+                    best = min(loads, key=lambda channel: loads[channel], default=None)
+                    if best is not None and loads[best] <= max(item.utilization or 0 for item in busy) - QUIETER_BY:
+                        facts["quiet"] = {"channel": best, "utilization": loads[best]}
+                    elif left := [channel for channel in CLEAR_24 if channel not in loads and channel != unit.channel]:
+                        # No load is known there: they are to try, nothing more.
+                        facts["channels"] = left
+                elif move := _move(unit.radios, radios):
+                    facts["to"] = [move]
+                found.append(Advice("loaded", "act", busy, [], facts))
+            found += [Advice("idle", "info", [item], [], {**_load([item]), "channel": item.channel}) for item in unit.radios
+                      if item not in busy and item not in told and item.stations == 0 and (item.utilization or 0) >= BUSY_WITHOUT_CLIENT]
     return found
 
 
@@ -303,18 +290,24 @@ def _weak(network: ImpactMap, fair: float) -> list[Advice]:
 
 
 def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Iterable[str] = (),
-                findings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+                findings: Iterable[Mapping[str, Any]] = (), home: Iterable[HomeNetwork] = ()) -> dict[str, Any]:
     """What to change in the Wi-Fi, the radios it was read from, and what is fine as it is.
 
     ``findings`` are those about the protection of the networks, told elsewhere: with one of
-    them, or without any protection heard, nothing is said of the protection here.
+    them, or without any protection heard, nothing is said of the protection here. ``home`` are
+    the Zigbee and Thread networks of the home, which share 2.4 GHz with the Wi-Fi.
     """
     network = ImpactMap.of(rows, None)
     radios = heard_radios(network)
     loaded = thresholds[RADIO_LOADED_PERCENT]
+    # Each change proposed on 2.4 GHz counts for the next one: the order of these is the order of the plan.
+    plan = Plan24(radios, sorted(home, key=lambda item: (item.name.casefold(), item.channel)))
+    changes = [*_wide_24(radios, plan), *_between_24(radios, plan), *_crowded_24(plan), *_near_home(plan)]
     shared = _shared(radios, loaded)
-    advice = [*_wide_24(radios), *_between_24(radios), *shared, *_weak(network, thresholds[SIGNAL_FAIR_DBM]),
-              *_loads(radios, loaded, [item for told in shared if told.level == "act" for item in told.radios])]
+    told = [item for advice in (*shared, *changes) if advice.kind == "crowded" or advice.kind == "shared" and advice.level == "act"
+            for item in (*advice.radios, *advice.others)]
+    loads = _loads(radios, loaded, told)
+    advice = [*changes, *shared, *_weak(network, thresholds[SIGNAL_FAIR_DBM]), *loads]
     advice.sort(key=lambda item: item.level != "act")
     marked = frozenset(aside)
     levels = [link["signal_level"] for row in network.rows.values()
@@ -328,13 +321,20 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     heard = any(item.get("security") for row in network.rows.values() for item in row.get("heard_radios") or ())
     # The network each radio belongs to, numbered: the drawing gathers the radios of one network on one channel.
     numbers = {name: place for place, name in enumerate(dict.fromkeys(item.group for item in radios))}
+    wifi = [item for item in radios if item.band == 2.4]
+    better = any(item.radios and item.radios[0].band == 2.4 and item.facts.keys() & {"to", "quiet", "channels"} for item in advice)
     return {
         "advice": [item.payload(marked) for item in advice],
+        "home": [{**item.reference(), "low": item.span[0], "high": item.span[1]} for item in plan.home],
         "radios": [{**item.reference(), "band_ghz": item.band, "channel": item.channel, "width": item.width,
                     "low": item.certain[0], "high": item.certain[1], "network": numbers[item.group],
                     **({"utilization": item.utilization} if item.utilization is not None else {}),
                     **({"stations": item.stations} if item.stations is not None else {})} for item in radios],
         "fine": {"good": levels.count("good"), "fair": levels.count("fair"),
                  "protected": heard and not list(findings),
+                 # Several networks on 2.4 GHz, and no channel that would serve one of them better.
+                 "spread": len(plan.units) > 1 and not better,
+                 # Zigbee and Thread out of every place the Wi-Fi of the home may take.
+                 "clear": [item.reference() for item in plan.home if wifi and not any(overlap(item.span, room) for radio in wifi for room in radio.spans)],
                  "together": [sorted(nodes, key=lambda key: str(network.rows[key].get("name", "")).casefold()) for nodes in meshes]},
     }
