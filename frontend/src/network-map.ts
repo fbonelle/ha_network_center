@@ -373,10 +373,11 @@ class NetworkMap {
     const previousView = host.querySelector<HTMLElement>(".constellation-view");
     const scroll = this.heading ? [this.heading.left, this.heading.top]
       : previousView ? [previousView.scrollLeft, previousView.scrollTop] : [0,0];
+    const sliding = !!this.heading;
     this.heading = undefined;
     // Its equipment moves when the drawing turns round, and when it takes the shape of another stage.
     const turning = vertical !== (this.drawnWidth < constellationNarrowWidth);
-    const resized = !!previousView?.clientWidth && (previousView.clientWidth !== this.seen.width || previousView.clientHeight !== this.seen.height);
+    const resized = !sliding && !!previousView?.clientWidth && (previousView.clientWidth !== this.seen.width || previousView.clientHeight !== this.seen.height);
     const middle = previousView && this.seen.width && (turning || resized || this.reshaping) ? this.inTheMiddle(previousView) : undefined;
 
     const toolbar = document.createElement("div");
