@@ -1259,11 +1259,11 @@ const designStyles = `
     background:color-mix(in srgb,var(--primary-text-color,CanvasText) 10%,transparent)}
   .plan-finding[data-tone="warning"] .plan-count {background:color-mix(in srgb,var(--warning-color,#b17822) 28%,transparent)}
   .plan-finding p {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  /* A name keeps its words whole: where the line is too short the detail goes under it. */
+  /* A name keeps its words whole, and an address its digits: each asks for its own width, and where
+     the line is too short for both the detail goes under it. */
   .plan-finding li,.plan-list li {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;min-height:24px;padding:2px 0;
     font-size:var(--nc-font-m)}
-  .plan-finding li > :first-child {flex:1 1 6rem;min-width:0}
-  .plan-list li > .plan-cell + * {flex:1 1 6rem;min-width:0}
+  .plan-finding li > :first-child,.plan-list li > .plan-cell + * {flex:1 1 auto;min-width:0}
   .plan-finding li small,.plan-list li small {flex:0 1 auto;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
   .plan-holders {display:flex;flex-wrap:wrap;gap:2px 12px}
   .plan-finding .nc-button {align-self:flex-start}
