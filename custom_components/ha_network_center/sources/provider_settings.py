@@ -13,8 +13,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import LoaderError, async_get_loaded_integration
 
 from ..connectors import CONNECTORS, connector
-from ..const import DOMAIN
+from ..const import DOMAIN, VERSION
 from ..model.freshness import observation_issue
+from .listener_versions import listener_versions
 from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
@@ -124,6 +125,9 @@ def source_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, An
     listeners = listener_rows(hass, ListenerIndex.read(er.async_get(hass)), devices, getattr(runtime, "topology", None),
                               chosen_radios(entry.options.get(LISTENER_RADIOS)),
                               **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))
+    said = {item.listener_id: item for item in listener_versions(hass, ListenerIndex.read(er.async_get(hass)), devices, VERSION)}
+    listeners = [{**row, **({"version": item.version, **({"version_gap": item.gap} if item.gap else {})} if (item := said.get(row["id"])) else {})}
+                 for row in listeners]
     enabled = LISTENER_SOURCE not in disabled
     rows.append({"key": LISTENER_SOURCE, "name": "Wi-Fi listeners", "native": False, "enabled": enabled,
                  "state": ("used" if enabled else "available") if listeners else "unavailable",

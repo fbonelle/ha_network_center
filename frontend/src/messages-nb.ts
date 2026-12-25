@@ -1429,6 +1429,7 @@ const topologyMessagesNb = {
   "unknown_view": "Denne adressen angir ingen visning i panelet: standardvisningen er åpen.",
   "setting_save_failed": "Denne innstillingen kunne ikke lagres.",
   "listeners": {
+    "version": "Versjon {version}", "version_older": "Versjon {version} · oppdatering anbefales: {integration}", "version_newer": "Versjon {version}, nyere enn Nettverkssenter ({integration})", "update_title_one": "{count} Wi-Fi-lytter må oppdateres", "update_title_other": "{count} Wi-Fi-lyttere må oppdateres", "update_text_one": "{names} har versjon {version}, Nettverkssenter {integration}.", "update_text_other": "{names} har versjon {version}, Nettverkssenter {integration}.", "update_image": "Image som skal installeres:", "update_copy": "Kopier imaget", "update_copied": "Imaget er kopiert.", "update_copy_failed": "Merk imaget for å kopiere det.", "update_how": "Slik gjør du det", "update_ignore": "Ikke si fra igjen", "update_ignored": "Lagt til side til versjonen endres.", "integration_title": "Nettverkssenter må oppdateres", "integration_action": "Se oppdateringene",
     "followed_good": "Fulgt radio: høres godt.",
     "followed_fair": "Fulgt radio: høres middels.",
     "followed_weak": "Fulgt radio: høres svakt.",

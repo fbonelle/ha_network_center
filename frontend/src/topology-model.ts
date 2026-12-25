@@ -347,6 +347,8 @@ interface Snapshot {
   unknown_access_points?: UnknownAccessPoint[];
   /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
+  /** The listeners on another version than the integration, those set aside left out. */
+  listener_versions?: ListenerVersion[];
   change_entity_id?: string | null;
   paused_since?: number | null;
   supervision?: Record<SupervisionSetting, number>;

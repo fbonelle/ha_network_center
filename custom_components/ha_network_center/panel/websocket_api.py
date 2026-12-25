@@ -668,6 +668,7 @@ def register(hass: HomeAssistant) -> None:
         tracking_preview,
     )
     from .inventory_commands import (
+        acknowledge_listener_versions,
         diagnose_equipment,
         inventory_identity,
         manage_sources,
@@ -696,7 +697,7 @@ def register(hass: HomeAssistant) -> None:
 
     for command in (
         removal_preview, remove_equipment, known_device, drop_address, identify_access_point, undo_access_point,
-        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
+        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,

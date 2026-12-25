@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Alte echipamente depind de acesta sau rețeaua este observată de aici. Eliminați-l în Centru de rețea, care întreabă ce se întâmplă cu restul."
+    },
+    "listener_version_older_one": {
+      "message": "Ascultător Wi-Fi de actualizat"
+    },
+    "listener_version_older_other": {
+      "message": "Ascultători Wi-Fi de actualizat"
+    },
+    "listener_version_newer": {
+      "message": "Centru de rețea de actualizat"
+    },
+    "listener_version_line": {
+      "message": "{name} are versiunea {version}, iar Centru de rețea {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Ascultător Wi-Fi"
     }
   },
   "options": {

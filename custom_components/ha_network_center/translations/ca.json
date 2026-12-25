@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Altres equips depenen d’aquest, o la xarxa s’observa des d’ell. Elimineu-lo a Centre de xarxa, que pregunta què passa amb la resta."
+    },
+    "listener_version_older_one": {
+      "message": "Escolta Wi-Fi per actualitzar"
+    },
+    "listener_version_older_other": {
+      "message": "Escoltes Wi-Fi per actualitzar"
+    },
+    "listener_version_newer": {
+      "message": "Centre de xarxa per actualitzar"
+    },
+    "listener_version_line": {
+      "message": "{name} té la versió {version}; Centre de xarxa, la {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Escolta Wi-Fi"
     }
   },
   "options": {

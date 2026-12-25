@@ -43,6 +43,7 @@ from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import updated as updated_thresholds
 from ..model.tree_yaml import unpack
 from ..runtime.radio_changes import MAX_SEEN
+from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, SEEN_PATTERN
 from ..sources.listeners import LISTENER_RADIOS
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wan import MAX_LINE_ENTITIES, WAN_AGES, WAN_FIELDS, WAN_LINE
@@ -111,6 +112,8 @@ CARRIED_OPTIONS: dict[str, Any] = {
     KNOWN_REFUSED: {vol.All(str, _uuid): vol.All([vol.Match(MAC)], vol.Length(max=MAX_KNOWN_REFUSED))},
     # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
     LISTENER_RADIOS: {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(MAC)},
+    # The versions of a listener an administrator asked not to hear of any more.
+    LISTENER_VERSIONS_SEEN: vol.All({vol.Match(r"^[0-9a-f]{12}$"): vol.Match(SEEN_PATTERN)}, vol.Length(max=MAX_VERSIONS_SEEN)),
     # The findings about the protection of the Wi-Fi networks marked as seen.
     WIFI_SECURITY_SEEN: vol.All([vol.Match(r"^[0-9a-f]{16}$")], vol.Length(max=MAX_SEEN)),
     # The access points a router names that nobody knows: no longer asked.

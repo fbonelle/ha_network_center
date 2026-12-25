@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Altri dispositivi dipendono da questo, oppure la rete è osservata da qui. Lo rimuova in Centro di rete, che chiede che cosa fare del resto."
+    },
+    "listener_version_older_one": {
+      "message": "Ascolto Wi-Fi da aggiornare"
+    },
+    "listener_version_older_other": {
+      "message": "Ascolti Wi-Fi da aggiornare"
+    },
+    "listener_version_newer": {
+      "message": "Centro di rete da aggiornare"
+    },
+    "listener_version_line": {
+      "message": "{name} ha la versione {version}, Centro di rete la {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Ascolto Wi-Fi"
     }
   },
   "options": {

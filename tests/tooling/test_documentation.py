@@ -122,6 +122,16 @@ class DocumentationTest(TestCase):
                     name = str(target.relative_to(ROOT))
                     self.assertIn(anchor.lower(), known.setdefault(name, anchors(name)), f"{page}: {link}")
 
+    def test_the_guides_the_panel_opens_exist(self):
+        links = [link for path in SOURCES.glob("*.ts")
+                 for link in re.findall(r"https://github\.com/fbonelle/ha_network_center/blob/main/([^\"'`\s]+)", path.read_text(encoding="utf-8"))]
+        self.assertGreaterEqual(len(links), 3)
+        for link in links:
+            page, _, anchor = link.partition("#")
+            self.assertTrue((ROOT / page).exists(), link)
+            if anchor:
+                self.assertIn(anchor, anchors(page), link)
+
     def test_the_two_languages_hold_the_same_parts(self):
         parts = {"titles": r"^#+ ", "table rows": r"^\|", "list items": r"^\s*[-*] ", "steps": r"^\d+\. ", "images": r"!\[|<img"}
         for english, french in PAIRS:

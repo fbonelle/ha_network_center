@@ -583,6 +583,7 @@ async def verify_addresses(request, entry, client):
     assert not runtime.pending_notices
     assert (await request("set_address_alert", enabled=False))["success"]
     await verify_alert_settings(request, hass, entry)
+    await verify_listener_versions(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -591,6 +592,59 @@ async def verify_addresses(request, entry, client):
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
     # Acknowledging a change that is not listed changes nothing.
     assert (await request("acknowledge_address_changes", node_ids=[node_id]))["result"] == {"acknowledged": 0}
+
+async def verify_listener_versions(request, hass, entry):
+    """A listener behind the integration, then ahead of it: listed, told once after an hour, set aside, and over once updated."""
+    from homeassistant.components import persistent_notification
+
+    from custom_components.ha_network_center.alerts.version_notice import SETTLE_SECONDS
+    from custom_components.ha_network_center.const import VERSION
+    registry, entities, runtime = dr.async_get(hass), er.async_get(hass), entry.runtime_data
+    listener, posted = "a1b2c3d4e5f7", persistent_notification._async_get_or_create_notifications(hass)
+    device = registry.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("mqtt", f"hnc_listener_{listener}")}, name="Synthetic *listener*",
+                                          manufacturer="Network Center", model="Wi-Fi listener (Docker)", sw_version="2026.1.0.0")
+    status = entities.async_get_or_create("sensor", "mqtt", f"hnc_listener_{listener}_status", device_id=device.id,
+                                          suggested_object_id=f"hnc_listener_{listener}_status").entity_id
+
+    async def read(version, age=0):
+        hass.states.async_set(status, "listening", {"version": version})
+        runtime.listener_cache = type(runtime.listener_cache)()
+        # The hour the difference has to last is lived at once.
+        for key, (pair, since) in runtime.version_notices.since.items():
+            runtime.version_notices.since[key] = (pair, since - age)
+        runtime.refresh()
+        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return runtime.get_snapshot()["listener_versions"]
+
+    behind = [{"id": listener, "name": "Synthetic *listener*", "version": "2026.1.0.0", "gap": "older"}]
+    assert await read("2026.1.0.0") == behind, runtime.get_snapshot()["listener_versions"]
+    name = f"ha_network_center_{entry.entry_id}_versions_"
+    assert name + "older" not in posted
+    assert await read("2026.1.0.0", SETTLE_SECONDS) == behind
+    shown = posted[name + "older"]
+    assert shown["title"] == "Wi-Fi listener to update" and shown["message"] == (
+        "Synthetic \\*listener\\* is on 2026.1.0.0, Network Center on " + VERSION + "."), shown
+    rows = (await request("network_sources"))["result"]
+    (row,) = [item for source in rows if source["key"] == "wifi_listener" for item in source["listeners"] if item["id"] == listener]
+    assert (row["version"], row["version_gap"]) == ("2026.1.0.0", "older"), row
+    assert (await request("acknowledge_listener_versions", listener_ids=["a1b2c3d4e5f8"]))["error"]["code"] == "not_found"
+    assert (await request("acknowledge_listener_versions", listener_ids=[listener]))["success"]
+    await hass.async_block_till_done()
+    assert await read("2026.1.0.0") == [] and name + "older" not in posted and entry.options["listener_versions_seen"] == {listener: "older:2026.1.0.0"}
+    # Ahead of the integration it is told again, the other way, until both are on the same version.
+    assert [item["gap"] for item in await read("2999.1.0.0")] == ["newer"]
+    await read("2999.1.0.0", SETTLE_SECONDS)
+    assert posted[name + "newer"]["title"] == "Network Center to update"
+    assert await read(VERSION) == [] and name + "newer" not in posted
+    entities.async_remove(status)
+    registry.async_remove_device(device.id)
+    hass.states.async_remove(status)
+    hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key != "listener_versions_seen"})
+    runtime.listener_cache = type(runtime.listener_cache)()
+    await hass.async_block_till_done()
+    print("Listener versions verified: behind, told once, set aside, ahead, then the same")
+
 
 async def verify_joined_reports(request, hass, entry):
     """Several integrations report one new phone: one line and one answer; a supervision tool is no manufacturer."""

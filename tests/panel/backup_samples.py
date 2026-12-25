@@ -117,6 +117,7 @@ OPTIONS: dict[str, Any] = {
     "refused_wifi_proposals": [[ACCESS_POINT, "é" * 16, None], [ACCESS_POINT, "null", "02:00:00:00:b0:0b"]],
     "known_refused": {CLIENT: ["02:00:00:00:b0:0c", "02:00:00:00:b0:0d"]},
     "listener_radios": {"020000000001": "02:00:00:00:b0:24"},
+    "listener_versions_seen": {"020000000001": "older:2026.12.3.9", "020000000002": "newer:2027.1.0.0"},
     "wifi_security_seen": ["0123456789012345", "00000000000001e1"],
     "access_points_left": [[GATEWAY, "fritz.box"], [GATEWAY, "02:00:00:00:b0:0e"]],
 }

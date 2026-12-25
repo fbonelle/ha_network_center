@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Od tego urządzenia zależą inne albo sieć jest z niego obserwowana. Usuń je w Centrum sieci, które zapyta, co zrobić z resztą."
+    },
+    "listener_version_older_one": {
+      "message": "Nasłuch Wi-Fi do aktualizacji"
+    },
+    "listener_version_older_other": {
+      "message": "Nasłuchy Wi-Fi do aktualizacji"
+    },
+    "listener_version_newer": {
+      "message": "Centrum sieci do aktualizacji"
+    },
+    "listener_version_line": {
+      "message": "{name} ma wersję {version}, a Centrum sieci {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Nasłuch Wi-Fi"
     }
   },
   "options": {

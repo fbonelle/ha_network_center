@@ -1429,6 +1429,7 @@ const topologyMessagesPtBr = {
   "unknown_view": "Este endereço não indica nenhuma visualização do painel: a visualização padrão está aberta.",
   "setting_save_failed": "Não foi possível salvar este ajuste.",
   "listeners": {
+    "version": "Versão {version}", "version_older": "Versão {version} · atualização recomendada: {integration}", "version_newer": "Versão {version}, mais recente que a Central de rede ({integration})", "update_title_one": "{count} ouvinte Wi-Fi para atualizar", "update_title_other": "{count} ouvintes Wi-Fi para atualizar", "update_text_one": "{names} está na versão {version}; Central de rede, na {integration}.", "update_text_other": "{names} estão na versão {version}; Central de rede, na {integration}.", "update_image": "Imagem para instalar:", "update_copy": "Copiar a imagem", "update_copied": "Imagem copiada.", "update_copy_failed": "Selecione a imagem para copiá-la.", "update_how": "Como fazer", "update_ignore": "Não avisar mais", "update_ignored": "Deixado de lado até a próxima mudança de versão.", "integration_title": "Central de rede para atualizar", "integration_action": "Ver as atualizações",
     "followed_good": "Rádio seguido: bem ouvido.",
     "followed_fair": "Rádio seguido: ouvido razoavelmente.",
     "followed_weak": "Rádio seguido: mal ouvido.",

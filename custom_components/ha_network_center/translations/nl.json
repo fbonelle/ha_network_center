@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andere apparaten hangen van dit apparaat af, of het netwerk wordt van hieruit geobserveerd. Verwijder het in Netwerkcentrum, dat vraagt wat er met de rest gebeurt."
+    },
+    "listener_version_older_one": {
+      "message": "Wifi-luisteraar bij te werken"
+    },
+    "listener_version_older_other": {
+      "message": "Wifi-luisteraars bij te werken"
+    },
+    "listener_version_newer": {
+      "message": "Netwerkcentrum bij te werken"
+    },
+    "listener_version_line": {
+      "message": "{name} heeft versie {version}, Netwerkcentrum {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wifi-luisteraar"
     }
   },
   "options": {

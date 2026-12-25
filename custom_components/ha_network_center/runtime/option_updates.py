@@ -41,6 +41,7 @@ from ..model.access_point_names import left_access_points
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
+from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, seen_versions
 from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -72,6 +73,7 @@ class OptionUpdates:
     appearance: str
     attachments: AttachmentTracker
     security_seen: frozenset[str]
+    versions_seen: dict[str, str]
     journal: IncidentJournal
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
@@ -187,6 +189,7 @@ class OptionUpdates:
         for name, value in (("refused_proposals", refused), ("lost_sources", lost),
                             ("access_points_left", frozenset(map(tuple, left_access_points(options)))),
                             ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
+                            ("versions_seen", seen_versions(options.get(LISTENER_VERSIONS_SEEN))),
                             ("identity_profiles", options.get("identity_profiles", {}))):
             if value != getattr(self, name):
                 setattr(self, name, value)

@@ -1547,6 +1547,7 @@ const topologyMessagesCs = {
   "unknown_view": "Tato adresa neuvádí žádné zobrazení panelu: otevřeno je výchozí zobrazení.",
   "setting_save_failed": "Toto nastavení se nepodařilo uložit.",
   "listeners": {
+    "version": "Verze {version}", "version_older": "Verze {version} · doporučená aktualizace: {integration}", "version_newer": "Verze {version}, novější než Centrum sítě ({integration})", "update_title_one": "{count} naslouchač Wi-Fi k aktualizaci", "update_title_few": "{count} naslouchače Wi-Fi k aktualizaci", "update_title_other": "{count} naslouchačů Wi-Fi k aktualizaci", "update_text_one": "{names} má verzi {version}, Centrum sítě {integration}.", "update_text_few": "{names} mají verzi {version}, Centrum sítě {integration}.", "update_text_other": "{names} mají verzi {version}, Centrum sítě {integration}.", "update_image": "Obraz k instalaci:", "update_copy": "Kopírovat obraz", "update_copied": "Obraz zkopírován.", "update_copy_failed": "Vyberte obraz a zkopírujte ho.", "update_how": "Jak na to", "update_ignore": "Už neupozorňovat", "update_ignored": "Odloženo do příští změny verze.", "integration_title": "Centrum sítě k aktualizaci", "integration_action": "Zobrazit aktualizace",
     "followed_good": "Sledované rádio: slyšet dobře.",
     "followed_fair": "Sledované rádio: slyšet středně.",
     "followed_weak": "Sledované rádio: slyšet slabě.",

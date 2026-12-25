@@ -1429,6 +1429,7 @@ const topologyMessagesHu = {
   "unknown_view": "Ez a cím nem nevez meg nézetet a panelen: az alapértelmezett nézet nyílt meg.",
   "setting_save_failed": "Ezt a beállítást nem sikerült menteni.",
   "listeners": {
+    "version": "{version} verzió", "version_older": "{version} verzió · javasolt frissítés: {integration}", "version_newer": "{version} verzió, újabb, mint a Hálózati központ ({integration})", "update_title_one": "{count} Wi-Fi-figyelő frissítendő", "update_title_other": "{count} Wi-Fi-figyelő frissítendő", "update_text_one": "{names} verziója {version}, a Hálózati központé {integration}.", "update_text_other": "{names} verziója {version}, a Hálózati központé {integration}.", "update_image": "Telepítendő képfájl:", "update_copy": "Képfájl másolása", "update_copied": "A képfájl neve a vágólapra került.", "update_copy_failed": "Jelölje ki a képfájl nevét a másoláshoz.", "update_how": "Hogyan?", "update_ignore": "Ne jelezze többet", "update_ignored": "Félretéve a következő verzióváltásig.", "integration_title": "Frissítendő: Hálózati központ", "integration_action": "Frissítések megtekintése",
     "followed_good": "Követett rádió: jól hallható.",
     "followed_fair": "Követett rádió: közepesen hallható.",
     "followed_weak": "Követett rádió: gyengén hallható.",

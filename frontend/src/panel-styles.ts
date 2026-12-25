@@ -178,6 +178,7 @@ const panelStyleSheet = `
       .source-listener[data-attention] {border-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
       .source-listener[data-attention] .source-listener-state {font-weight:500;color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .source-listener small, .source-absent small {grid-column:auto}
+      .source-listener small.source-listener-behind {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .source-listener[data-attention] small {color:var(--primary-text-color)}
       .source-absent {margin:10px 0}
       /* The radio a listener follows: its caption, then a list that takes the width left, whole on a phone. */

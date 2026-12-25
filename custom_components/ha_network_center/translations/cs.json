@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Na tomto zařízení závisejí další, nebo se z něj síť sleduje. Odeberte ho v Centru sítě, které se zeptá, co se stane se zbytkem."
+    },
+    "listener_version_older_one": {
+      "message": "Naslouchač Wi-Fi k aktualizaci"
+    },
+    "listener_version_older_other": {
+      "message": "Naslouchače Wi-Fi k aktualizaci"
+    },
+    "listener_version_newer": {
+      "message": "Centrum sítě k aktualizaci"
+    },
+    "listener_version_line": {
+      "message": "{name} má verzi {version}, Centrum sítě {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Naslouchač Wi-Fi"
     }
   },
   "options": {

@@ -13,7 +13,7 @@ import asyncio
 import logging
 from asyncio import Lock, Task
 from collections.abc import Collection, Iterable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID, uuid4
 
 from homeassistant.components import persistent_notification
@@ -21,9 +21,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from ..const import VERSION
 from ..model.alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
 from ..model.models import Node
 from ..model.topology import Topology
+from ..sources.listener_versions import ListenerVersion
 from ..sources.organization import organization
 from ..storage.journal import journal_committed, record_change
 from ..storage.stored_records import Notice
@@ -32,6 +34,7 @@ from .alert_messages import Item, Writer, escaped
 from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach
 from .alert_settings import AlertSettings, allowed_absence, important_nodes
 from .notifications import send_alert
+from .version_notice import VersionNotices, version_message
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +64,10 @@ class AlertQueue:
     rule_scopes: dict[UUID, str]
     rule_text: dict[str, str]
     alert_writer: Writer
+    # The versions of the Wi-Fi listeners at the last refresh, what was told of them and the words to tell it.
+    listener_versions: list[ListenerVersion]
+    version_notices: VersionNotices
+    version_text: dict[str, str]
     digests: DailyDigests
     absences: dict[UUID, Absence]
     absence_store: Any
@@ -102,7 +109,8 @@ class AlertQueue:
     def absence_payload(self) -> dict[str, Any]:
         return {**checkpoint(self.absences, self.absence_last_tick), "outages": [outage.stored() for outage in self.outages],
                 "notices": {token: dict(notice) for token, notice in self.pending_notices.items()},
-                "recipients": {target: reach.stored() for target, reach in self.reaches.items()}, "internet_since": self.internet_since}
+                "recipients": {target: reach.stored() for target, reach in self.reaches.items()}, "internet_since": self.internet_since,
+                "versions": dict(self.version_notices.told)}
 
     # Which equipment alerts, after how long, and whom -------------------------------------
 
@@ -527,7 +535,7 @@ class AlertQueue:
         """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
         self.queue_notification(notification_id, title, message, origin=scope)
 
-    def queue_notification(self, notification_id: str, title: str, message: str, purpose: str = "group", origin: str = DEFAULT_ORIGIN) -> None:
+    def queue_notification(self, notification_id: str, title: str, message: str, purpose: Literal["group", "address", "version"] = "group", origin: str = DEFAULT_ORIGIN) -> None:
         """Queue one notification.
 
         ``purpose`` names its flow in the delivery record; ``origin`` names where its recipients
@@ -535,9 +543,25 @@ class AlertQueue:
         they are read again when the notification is sent.
         """
         self.pending_notices[uuid4().hex] = {
-            "notification_id": notification_id, "purpose": "address" if purpose == "address" else "group", "title": title,
+            "notification_id": notification_id, "purpose": purpose, "title": title,
             "message": message, "at": dt_util.utcnow().timestamp(), "origin": origin, "told": [], "failed": [], "sending": [], "shown": False}
         self.schedule_delivery()
+
+    def tell_listener_versions(self, now: float) -> None:
+        """Say once that a listener or the integration is to update, and take back what no longer holds."""
+        told = dict(self.version_notices.told)
+        due, ended = self.version_notices.advance(self.listener_versions, VERSION, now)
+        for gap in (*due, *ended):
+            # One notification per way of differing: the former one goes, sent or still waiting.
+            name = f"ha_network_center_{self.entry_id}_versions_{gap}"
+            for token in [token for token, notice in self.pending_notices.items() if notice["notification_id"] == name]:
+                del self.pending_notices[token]
+            persistent_notification.async_dismiss(self.hass, name)
+            if gap in due:
+                self.queue_notification(name, *version_message(self.version_text, gap, due[gap], VERSION), purpose="version")
+                _LOGGER.info("Listener version difference told: gap=%s, listeners=%d", gap, len(due[gap]))
+        if told != self.version_notices.told:
+            self.absence_store.async_delay_save(self.absence_payload, 1)
 
     def _notice_targets(self, notice: Notice) -> list[str]:
         return [target for target in self.recipients(notice["origin"]) if target not in notice["told"]]
@@ -545,6 +569,9 @@ class AlertQueue:
     def _notice_due(self, notice: Notice, now: float) -> bool:
         if now - notice["at"] >= GIVE_UP_SECONDS or not (targets := self._notice_targets(notice)):
             return True
+        if self._quiet(notice["origin"]):
+            # The silent hours hold a written notification like the message of an outage.
+            return False
         if self._internet_down():
             return LOCAL in targets or not notice["shown"]
         return any(target == LOCAL or target not in self.reaches or now >= self.reaches[target].next for target in targets)
@@ -581,7 +608,9 @@ class AlertQueue:
     def _show_notice(self, notice: Notice) -> None:
         if not notice["shown"]:
             notice["shown"] = True
-            persistent_notification.async_create(self.hass, notice["message"], title=notice["title"], notification_id=notice["notification_id"])
+            # A message about versions names listeners, a line each: a name writes no Markdown and each line stays one.
+            text = escaped(notice["message"]) if notice["purpose"] == "version" else notice["message"]
+            persistent_notification.async_create(self.hass, text, title=notice["title"], notification_id=notice["notification_id"])
 
     def scope_name(self, scope: str) -> str:
         from homeassistant.helpers import area_registry as ar

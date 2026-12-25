@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andere Geräte hängen von diesem ab, oder das Netzwerk wird von ihm aus beobachtet. Entfernen Sie es in Netzwerkzentrale: Dort wird gefragt, was mit dem Rest geschieht."
+    },
+    "listener_version_older_one": {
+      "message": "WLAN-Mithörer aktualisieren"
+    },
+    "listener_version_older_other": {
+      "message": "WLAN-Mithörer aktualisieren"
+    },
+    "listener_version_newer": {
+      "message": "Netzwerkzentrale aktualisieren"
+    },
+    "listener_version_line": {
+      "message": "{name} hat Version {version}, Netzwerkzentrale {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "WLAN-Mithörer"
     }
   },
   "options": {

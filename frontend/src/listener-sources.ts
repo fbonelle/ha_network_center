@@ -14,6 +14,9 @@ interface ListenerRow {
   id?: string;
   name?: string | null;
   state: "listening" | "idle" | "error" | "offline";
+  /** The version it announces, and how it differs from the integration's when the two compare. */
+  version?: string;
+  version_gap?: ListenerVersion["gap"];
   /** The bands it hears, while it is online. */
   bands?: number[];
   /** The declared radios it listens to, and the clients it hears, while it is online. */
@@ -157,7 +160,7 @@ function followHint(messages: TopologyMessages, listener: ListenerRow): string {
  * may follow and ``choose`` saves a choice (null: automatic); without them the block only reads.
  */
 function listenerBlock(messages: TopologyMessages, language: string, listener: ListenerRow,
-    radios: FollowableRadio[] = [], choose?: (bssid: string | null, list: HTMLSelectElement) => void): HTMLElement {
+    radios: FollowableRadio[] = [], choose?: (bssid: string | null, list: HTMLSelectElement) => void, integration = ""): HTMLElement {
   const words = messages.listeners;
   const block = document.createElement("div"), head = document.createElement("div");
   const name = document.createElement("strong"), state = document.createElement("span");
@@ -178,6 +181,7 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
     small.textContent = text;
     block.append(small);
   };
+  line(listenerVersionLine(messages, listener.version, listener.version_gap, integration), "version" + (listener.version_gap ? " source-listener-behind" : ""));
   line(listenerFacts(messages, language, listener));
   line(listenerHint(messages, language, listener, followed?.label));
   // While it listens: how well it hears each radio, with what to do about the weak ones, then its own load.

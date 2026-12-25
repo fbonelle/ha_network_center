@@ -1547,6 +1547,7 @@ const topologyMessagesRo = {
   "unknown_view": "Această adresă nu indică nicio vizualizare a panoului: este deschisă vizualizarea implicită.",
   "setting_save_failed": "Această setare nu a putut fi salvată.",
   "listeners": {
+    "version": "Versiunea {version}", "version_older": "Versiunea {version} · actualizare recomandată: {integration}", "version_newer": "Versiunea {version}, mai nouă decât Centru de rețea ({integration})", "update_title_one": "{count} ascultător Wi-Fi de actualizat", "update_title_few": "{count} ascultători Wi-Fi de actualizat", "update_title_other": "{count} de ascultători Wi-Fi de actualizat", "update_text_one": "{names} are versiunea {version}, iar Centru de rețea {integration}.", "update_text_few": "{names} au versiunea {version}, iar Centru de rețea {integration}.", "update_text_other": "{names} au versiunea {version}, iar Centru de rețea {integration}.", "update_image": "Imaginea de instalat:", "update_copy": "Copiați imaginea", "update_copied": "Imagine copiată.", "update_copy_failed": "Selectați imaginea pentru a o copia.", "update_how": "Cum se face", "update_ignore": "Nu mai semnala", "update_ignored": "Pus deoparte până la următoarea schimbare de versiune.", "integration_title": "Centru de rețea de actualizat", "integration_action": "Vedeți actualizările",
     "followed_good": "Radio urmărit: auzit bine.",
     "followed_fair": "Radio urmărit: auzit mediu.",
     "followed_weak": "Radio urmărit: auzit slab.",

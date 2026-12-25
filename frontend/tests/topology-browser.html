@@ -69,7 +69,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -207,7 +207,7 @@
                     ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
                     : [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["listener"],state:"used",
                         listeners:window.listenerRows ?? [
-                          {id:"020000000001",name:"Garage listener",state:"listening",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
+                          {id:"020000000001",name:"Garage listener",state:"listening",version:"2026.12.3.15",version_gap:"older",bands:[2.4,5],radios:6,declared:6,clients:1,can_follow:true,
                            reception:{good:3, fair:1, weak:1, silent:1, weak_radios:[{name:"Cellar", band_ghz:2.4}]},
                            frames_per_minute:1240, dropped_per_minute:0,
                            ...(window.listenerFollow ? {follow:window.listenerFollow,follow_state:window.listenerFollowState ?? "tuned",
@@ -282,6 +282,11 @@
           return {ports:message.ports, assignments:message.assignments ?? {}};
         }
         if (type === "ha_network_center/acknowledge_address_changes") {window.addressAck=message;return {acknowledged:message.node_ids.length};}
+        if (type === "ha_network_center/acknowledge_listener_versions") {
+          window.versionAck=message;
+          if (window.versionRefused) throw {code:"not_found"};
+          return null;
+        }
         if (type === "ha_network_center/acknowledge_lost_sources") {window.lostAck=message;return {acknowledged:message.node_ids.length};}
         if (type === "ha_network_center/acknowledge_wifi_security") {
           (window.__securityReviews ??= []).push(message);
@@ -2501,8 +2506,65 @@
         assert(todoCard("Adresses manquantes").querySelector("p").textContent==="1 équipement répond sans adresse IP connue. "+
           "Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche.",
           "The card names the one address that lacks, and the sweep while it is off: "+todoCard("Adresses manquantes").querySelector("p").textContent);
+        // Listeners on another version than the integration: the image to install, or the integration to update.
+        const listenerVersion = (id, name, version, gap) => ({id, name, version, gap});
+        const integration = snapshot.version;
+        const versionCounts = () => Number(workshop.querySelector('[role="tab"][data-tab="todo"]').textContent.replace(/\D/g, ""));
         publishAll({...findingSnapshot, revision: 928});
         await settle();
+        const cardsBefore = versionCounts();
+        publishAll({...findingSnapshot, revision: 9281, listener_versions:[
+          listenerVersion("020000000001", "Écouteur du salon", "2026.12.3.15", "older"), listenerVersion("020000000002", "Écouteur du bureau", "2026.12.3.15", "older"),
+          listenerVersion("020000000003", "Écouteur du grenier", "2026.12.3.17", "newer")]});
+        await settle();
+        const olderCard = todoCard("2 écouteurs Wi-Fi à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
+        assert(olderCard?.dataset.tone==="warning" && versionCounts()===cardsBefore+2 &&
+          olderCard.querySelector("p").textContent==="Écouteur du bureau et Écouteur du salon sont en 2026.12.3.15, le Centre réseau en "+integration+"." &&
+          olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-listener:"+integration,
+          "The listeners to update must be named with their version and the image to install: "+olderCard?.textContent);
+        assert(newerCard?.querySelector("p").textContent==="Écouteur du grenier est en 2026.12.3.17, le Centre réseau en "+integration+"." &&
+          newerCard.querySelector("a[data-external]").getAttribute("href")==="/config/updates" && !newerCard.querySelector("code"),
+          "A listener ahead of the integration must ask to update the integration: "+newerCard?.textContent);
+        const guide = olderCard.querySelector("a[data-external]");
+        assert(guide.textContent==="Comment faire" && guide.target==="_blank" && guide.rel==="noopener noreferrer" &&
+          decodeURI(guide.href).endsWith("/listener/README.fr.md#mettre-à-jour-lécouteur"), "The guide must open apart, in the reader's language: "+guide.href);
+        // The image is copied by the browser's clipboard, or the older way on a page it does not trust.
+        const cardButton = (card, label) => [...card.querySelectorAll("button")].find(b => b.textContent===label);
+        const clipboardOf = value => Object.defineProperty(navigator, "clipboard", {value, configurable:true});
+        const toastText = () => panelRoot.querySelector(".nc-toast")?.textContent ?? "";
+        let copied = "";
+        clipboardOf({writeText:async text => { copied = text; }});
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(copied==="ghcr.io/fbonelle/ha-network-center-listener:"+integration && toastText().includes("Image copiée."),
+          "The image must be copied and said so: "+copied+" / "+toastText());
+        clipboardOf(undefined);
+        const oldCopy = document.execCommand;
+        document.execCommand = command => { copied = command+":"+panelRoot.activeElement?.value; return true; };
+        cardButton(olderCard, "Copier l’image").focus();
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(copied==="copy:ghcr.io/fbonelle/ha-network-center-listener:"+integration && !olderCard.querySelector("textarea") &&
+          panelRoot.activeElement===cardButton(olderCard, "Copier l’image"), "Without the clipboard the image is copied the older way, the focus given back: "+copied);
+        document.execCommand = () => false;
+        cardButton(olderCard, "Copier l’image").click();
+        await settle();
+        assert(toastText().includes("Sélectionnez l’image pour la copier."), "A copy refused must say how to copy: "+toastText());
+        document.execCommand = oldCopy;
+        delete navigator.clipboard;
+        cardButton(olderCard, "Ne plus signaler").click();
+        await settle();
+        assert(JSON.stringify(window.versionAck)===JSON.stringify({type:"ha_network_center/acknowledge_listener_versions", listener_ids:["020000000002","020000000001"]}) &&
+          toastText().includes("Mis de côté jusqu’au prochain changement de version."), "Setting versions aside must name its listeners: "+JSON.stringify(window.versionAck)+toastText());
+        window.versionRefused = true;
+        cardButton(newerCard, "Ne plus signaler").click();
+        await settle();
+        window.versionRefused = false;
+        assert(window.versionAck.listener_ids.join()==="020000000003" && !toastText().includes("Mis de côté") &&
+          workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "A refusal must be told, in To do: "+toastText());
+        publishAll({...findingSnapshot, revision: 928});
+        await settle();
+        assert(!todoCard("2 écouteurs Wi-Fi à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
         // The record of an equipment on a network Home Assistant does not see says so, without asking for anything.
         panelRoot.host.showRecord("away");
         await settle();
@@ -3385,8 +3447,10 @@
         assert(listenerBlocks.length===2 && !("attention" in listenerBlocks[0].dataset) &&
           listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
           listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
-          listenerBlocks[0].querySelector("small").textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
-          "A listener must say its state, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
+          listenerBlocks[0].querySelector(".source-listener-version.source-listener-behind").textContent===
+            "Version 2026.12.3.15 · mise à jour conseillée : "+panelRoot.host.snapshot.version && !listenerBlocks[1].querySelector(".source-listener-version") &&
+          listenerBlocks[0].querySelectorAll("small")[1].textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
+          "A listener must say its state, its version, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
         // While it listens, a listener also says how well it hears the radios, which ones weakly, and its own load.
         assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
           listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
@@ -3434,7 +3498,7 @@
         const silentBlock = followList().closest(".source-listener");
         assert("attention" in silentBlock.dataset && silentBlock.querySelector(".source-listener-state").textContent==="n’entend plus la radio suivie" &&
           new RegExp(`^${nodes[0].name} · 5 GHz – 2 \\(canal 100\\) est silencieuse depuis .+\\. L’écouteur la cherche sur les autres canaux\\.$`)
-            .test(silentBlock.querySelectorAll("small")[1].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
+            .test(silentBlock.querySelectorAll("small")[2].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
           [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"))
             .querySelector("small[data-attention]").textContent==="2 écouteurs à vérifier",
           "A listener that no longer hears its radio must say so: "+silentBlock.textContent);

@@ -1429,6 +1429,7 @@ const topologyMessagesSv = {
   "unknown_view": "Adressen anger ingen vy i panelen: standardvyn är öppen.",
   "setting_save_failed": "Inställningen kunde inte sparas.",
   "listeners": {
+    "version": "Version {version}", "version_older": "Version {version} · uppdatering rekommenderas: {integration}", "version_newer": "Version {version}, nyare än Nätverkscenter ({integration})", "update_title_one": "{count} Wi-Fi-lyssnare att uppdatera", "update_title_other": "{count} Wi-Fi-lyssnare att uppdatera", "update_text_one": "{names} har version {version}, Nätverkscenter {integration}.", "update_text_other": "{names} har version {version}, Nätverkscenter {integration}.", "update_image": "Avbild att installera:", "update_copy": "Kopiera avbilden", "update_copied": "Avbilden har kopierats.", "update_copy_failed": "Markera avbilden för att kopiera den.", "update_how": "Så gör du", "update_ignore": "Säg inte till igen", "update_ignored": "Åsidosatt tills versionen ändras.", "integration_title": "Nätverkscenter att uppdatera", "integration_action": "Visa uppdateringarna",
     "followed_good": "Följd radio: hörs bra.",
     "followed_fair": "Följd radio: hörs någorlunda.",
     "followed_weak": "Följd radio: hörs svagt.",

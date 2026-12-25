@@ -66,6 +66,7 @@
     "src/panel-pages.ts",
     "src/panel-feed.ts",
     "src/panel-navigation.ts",
+    "src/listener-versions.ts",
     "src/listener-sources.ts",
     "src/panel-settings.ts",
     "src/panel-actions.ts",

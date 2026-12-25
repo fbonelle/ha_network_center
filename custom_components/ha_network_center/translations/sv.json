@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andra enheter är beroende av den här, eller så observeras nätverket härifrån. Ta bort den i Nätverkscenter, som frågar vad som ska hända med resten."
+    },
+    "listener_version_older_one": {
+      "message": "Wi-Fi-lyssnare att uppdatera"
+    },
+    "listener_version_older_other": {
+      "message": "Wi-Fi-lyssnare att uppdatera"
+    },
+    "listener_version_newer": {
+      "message": "Nätverkscenter att uppdatera"
+    },
+    "listener_version_line": {
+      "message": "{name} har version {version}, Nätverkscenter {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wi-Fi-lyssnare"
     }
   },
   "options": {

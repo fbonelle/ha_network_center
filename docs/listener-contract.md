@@ -298,7 +298,7 @@ every session.
 
 | Field | Meaning |
 | --- | --- |
-| `contract`, `version` | Contract version, listener version. |
+| `contract`, `version` | Contract version, listener version. Network Center shows it, and compares it with its own only for the model `Wi-Fi listener (Docker)`, released with it under the same number (four numbers separated by dots). Another listener numbers its versions its own way. |
 | `state` | `listening`, `idle` (no BSSID declared) or `error`: the capture stopped and is being opened again (see below), or the card accepts none of the frequencies to listen on. |
 | `interface` | The listening interface. |
 | `bands` | Bands of the frequencies listened to now. |

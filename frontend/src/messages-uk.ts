@@ -1547,6 +1547,7 @@ const topologyMessagesUk = {
   "unknown_view": "Ця адреса не називає жодного вигляду панелі: відкрито типовий вигляд.",
   "setting_save_failed": "Не вдалося зберегти це налаштування.",
   "listeners": {
+    "version": "Версія {version}", "version_older": "Версія {version} · рекомендоване оновлення: {integration}", "version_newer": "Версія {version}, новіша за Центр мережі ({integration})", "update_title_one": "{count} слухач Wi-Fi потребує оновлення", "update_title_few": "{count} слухачі Wi-Fi потребують оновлення", "update_title_other": "{count} слухачів Wi-Fi потребують оновлення", "update_text_one": "{names}: версія {version}, Центр мережі: {integration}.", "update_text_few": "{names}: версія {version}, Центр мережі: {integration}.", "update_text_other": "{names}: версія {version}, Центр мережі: {integration}.", "update_image": "Образ для встановлення:", "update_copy": "Копіювати образ", "update_copied": "Образ скопійовано.", "update_copy_failed": "Виділіть образ, щоб скопіювати його.", "update_how": "Як це зробити", "update_ignore": "Більше не повідомляти", "update_ignored": "Відкладено до наступної зміни версії.", "integration_title": "Центр мережі потребує оновлення", "integration_action": "Переглянути оновлення",
     "followed_good": "Радіо, за яким стежать: чути добре.",
     "followed_fair": "Радіо, за яким стежать: чути посередньо.",
     "followed_weak": "Радіо, за яким стежать: чути слабко.",

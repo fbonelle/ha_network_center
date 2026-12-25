@@ -1429,6 +1429,7 @@ const topologyMessagesDa = {
   "unknown_view": "Adressen angiver ingen visning i panelet: standardvisningen er åben.",
   "setting_save_failed": "Indstillingen kunne ikke gemmes.",
   "listeners": {
+    "version": "Version {version}", "version_older": "Version {version} · opdatering anbefales: {integration}", "version_newer": "Version {version}, nyere end Netværkscenter ({integration})", "update_title_one": "{count} Wi-Fi-lytter skal opdateres", "update_title_other": "{count} Wi-Fi-lyttere skal opdateres", "update_text_one": "{names} har version {version}, Netværkscenter {integration}.", "update_text_other": "{names} har version {version}, Netværkscenter {integration}.", "update_image": "Image, der skal installeres:", "update_copy": "Kopiér image", "update_copied": "Image kopieret.", "update_copy_failed": "Markér image for at kopiere det.", "update_how": "Sådan gør du", "update_ignore": "Sig det ikke igen", "update_ignored": "Lagt til side, indtil versionen ændres.", "integration_title": "Netværkscenter skal opdateres", "integration_action": "Se opdateringerne",
     "followed_good": "Fulgt radio: høres godt.",
     "followed_fair": "Fulgt radio: høres nogenlunde.",
     "followed_weak": "Fulgt radio: høres svagt.",

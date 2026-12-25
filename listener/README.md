@@ -103,6 +103,19 @@ Settings → Devices & services → MQTT, and clear the retained messages under
 `ha_network_center/listener/<id>/` and `homeassistant/+/hnc_listener_<id>/+/config` on the
 broker.
 
+## Update the listener
+
+Network Center says when a listener and the integration are not on the same version, in
+**Administration → To do** and in a notification, and gives the image to install.
+
+1. In your compose file, put the version Network Center names after
+   `ghcr.io/fbonelle/ha-network-center-listener:`. With `latest`, leave the file as it is.
+2. Run `docker compose pull`, then `docker compose up -d`. With a tool such as Portainer, Dockge
+   or Arcane, deploy the project again and ask it to pull the image.
+
+The listener comes back within a minute. What it had heard is kept by the broker, and the new
+version shows under **Configuration → Network sources → Wi-Fi listeners**.
+
 ## Settings
 
 | Variable | Default | Meaning |

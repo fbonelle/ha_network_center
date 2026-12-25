@@ -440,6 +440,21 @@
     },
     "remove_device_needed": {
       "message": "Andre enheter er avhengige av denne, eller nettverket observeres herfra. Fjern den i Nettverkssenter, som spør hva som skal skje med resten."
+    },
+    "listener_version_older_one": {
+      "message": "Wi-Fi-lytter må oppdateres"
+    },
+    "listener_version_older_other": {
+      "message": "Wi-Fi-lyttere må oppdateres"
+    },
+    "listener_version_newer": {
+      "message": "Nettverkssenter må oppdateres"
+    },
+    "listener_version_line": {
+      "message": "{name} har versjon {version}, Nettverkssenter {integration}."
+    },
+    "listener_version_unnamed": {
+      "message": "Wi-Fi-lytter"
     }
   },
   "options": {

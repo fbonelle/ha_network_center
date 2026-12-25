@@ -1429,6 +1429,7 @@ const topologyMessagesFi = {
   "unknown_view": "Tämä osoite ei nimeä mitään paneelin näkymää: oletusnäkymä on auki.",
   "setting_save_failed": "Tätä asetusta ei voitu tallentaa.",
   "listeners": {
+    "version": "Versio {version}", "version_older": "Versio {version} · suositeltu päivitys: {integration}", "version_newer": "Versio {version}, uudempi kuin Verkkokeskus ({integration})", "update_title_one": "{count} Wi-Fi-kuuntelija päivitettävä", "update_title_other": "{count} Wi-Fi-kuuntelijaa päivitettävä", "update_text_one": "{names}: versio {version}, Verkkokeskus: versio {integration}.", "update_text_other": "{names}: versio {version}, Verkkokeskus: versio {integration}.", "update_image": "Asennettava levykuva:", "update_copy": "Kopioi levykuva", "update_copied": "Levykuva kopioitu.", "update_copy_failed": "Kopioi levykuva valitsemalla se.", "update_how": "Näin se tehdään", "update_ignore": "Älä ilmoita enää", "update_ignored": "Siirretty syrjään, kunnes versio muuttuu.", "integration_title": "Verkkokeskus päivitettävä", "integration_action": "Näytä päivitykset",
     "followed_good": "Seurattava radio: kuuluu hyvin.",
     "followed_fair": "Seurattava radio: kuuluu kohtalaisesti.",
     "followed_weak": "Seurattava radio: kuuluu heikosti.",

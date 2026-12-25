@@ -106,6 +106,19 @@ dans Paramètres → Appareils et services → MQTT, et effacez sur le serveur M
 retenus sous `ha_network_center/listener/<id>/` et
 `homeassistant/+/hnc_listener_<id>/+/config`.
 
+## Mettre à jour l'écouteur
+
+Centre réseau prévient quand un écouteur et l'intégration n'ont pas la même version, dans
+**Administration → À faire** et par une notification, et donne l'image à installer.
+
+1. Dans votre fichier compose, mettez la version que donne Centre réseau après
+   `ghcr.io/fbonelle/ha-network-center-listener:`. Avec `latest`, laissez le fichier tel quel.
+2. Lancez `docker compose pull`, puis `docker compose up -d`. Avec un outil comme Portainer,
+   Dockge ou Arcane, redéployez le projet en lui demandant de télécharger l'image.
+
+L'écouteur revient en moins d'une minute. Le broker garde ce qu'il avait entendu, et sa nouvelle
+version s'affiche sous **Configuration → Sources réseau → Écouteurs Wi-Fi**.
+
 ## Réglages
 
 | Variable | Par défaut | Rôle |

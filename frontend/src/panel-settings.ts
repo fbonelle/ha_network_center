@@ -178,7 +178,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           const nodes = this.snapshot?.nodes ?? [];
           blocks.append(...listeners.map(listener => listenerBlock(this.messages, this.locale.language, listener,
             followableRadios(this.messages, this.locale.language, nodes, listener.bands ?? []),
-            row.enabled ? (bssid, list) => void this.setListenerRadio(listener, bssid, list) : undefined)));
+            row.enabled ? (bssid, list) => void this.setListenerRadio(listener, bssid, list) : undefined, this.snapshot?.version)));
           group.append(blocks);
         }
       }

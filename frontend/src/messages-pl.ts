@@ -1547,6 +1547,7 @@ const topologyMessagesPl = {
   "unknown_view": "Ten adres nie wskazuje żadnego widoku panelu: otwarto widok domyślny.",
   "setting_save_failed": "Nie udało się zapisać tego ustawienia.",
   "listeners": {
+    "version": "Wersja {version}", "version_older": "Wersja {version} · zalecana aktualizacja: {integration}", "version_newer": "Wersja {version}, nowsza niż Centrum sieci ({integration})", "update_title_one": "{count} nasłuch Wi-Fi do aktualizacji", "update_title_few": "{count} nasłuchy Wi-Fi do aktualizacji", "update_title_other": "{count} nasłuchów Wi-Fi do aktualizacji", "update_text_one": "{names} ma wersję {version}, a Centrum sieci {integration}.", "update_text_few": "{names} mają wersję {version}, a Centrum sieci {integration}.", "update_text_other": "{names} mają wersję {version}, a Centrum sieci {integration}.", "update_image": "Obraz do zainstalowania:", "update_copy": "Kopiuj obraz", "update_copied": "Skopiowano obraz.", "update_copy_failed": "Zaznacz obraz, aby go skopiować.", "update_how": "Jak to zrobić", "update_ignore": "Nie zgłaszaj więcej", "update_ignored": "Odłożono do następnej zmiany wersji.", "integration_title": "Centrum sieci do aktualizacji", "integration_action": "Zobacz aktualizacje",
     "followed_good": "Śledzone radio: słyszane dobrze.",
     "followed_fair": "Śledzone radio: słyszane średnio.",
     "followed_weak": "Śledzone radio: słyszane słabo.",
