@@ -24,5 +24,5 @@ export async function serveRepository() {
     }
   });
   await new Promise(done => server.listen(0, "127.0.0.1", done));
-  return {origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(done => server.close(done))};
+  return {origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(done => { server.close(done); server.closeAllConnections(); })};
 }

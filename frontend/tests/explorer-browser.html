@@ -751,8 +751,10 @@ try {
   // Keep the short branch scrollable even when a compact header frees more space; on a wide
   // panel, where the drawing takes the shape of its stage, one more step of zoom does.
   if(onBar)control("zoom-in").click(); else mapList().style.maxHeight="180px";
+  // The reader sees the frame at its new size before anything else happens.
+  await settle();
   mapList().scrollTop=mapList().scrollHeight;
-  if(onBar)await settle();
+  await settle();
   const mapScroll=mapList().scrollTop;
   const neighbors=()=>[...constellation.querySelectorAll(".constellation-node")].map(el=>el.dataset.mapKey).join(",");
   const page=neighbors();
