@@ -26,6 +26,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
 | Déclarer ce que diffuse une borne ou les ports d’un switch | [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout) |
 | Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
+| Savoir ce qui s’arrête si un switch ou une borne tombe en panne | [Ce qui s’arrête avec un équipement](user-guide.md#ce-qui-sarrête-avec-un-équipement) |
 | Parcourir tout le réseau avec les doigts | [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues) |
 | Supprimer un appareil pour de bon | [Supprimer un équipement](user-guide.md#supprimer-un-équipement) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
@@ -50,6 +51,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 - **Découverte.** Lancez un balayage à la demande ou toutes les cinq minutes, avec en option des événements Home Assistant et une notification qui dit ce qu’est un nouvel appareil : son fabricant, son Wi-Fi, ses adresses. Choisissez dans **Configuration → Sources réseau** quelles méthodes de découverte et quelles intégrations installées fournissent des données.
 - **Adresses.** L’adresse MAC identifie un équipement et son adresse IP suit ce que rapportent les sources. Des sondes facultatives, toutes désactivées par défaut, complètent le tableau : le **balayage des adresses** trouve les appareils qu’aucune source ne signale, le **DNS inverse** propose un nom aux équipements encore nommés par leur adresse MAC, et les **sondes d’identification** demandent aux appareils eux-mêmes leur nom (mDNS, NetBIOS) et leur fabricant et modèle (SNMP, en lecture seule). Le fabricant et le modèle sont remplis depuis la source la plus précise. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage)
 - **Plan d’adressage.** Déclarez les plages DHCP et statiques de chaque réseau et la façon dont chaque adresse est attribuée. Voyez sur une grille les adresses occupées et libres, et ce qui contredit vos déclarations : un équipement supervisé sans réservation, une adresse fixe qui a changé, une adresse tenue par deux fiches. [Plan d’adressage](user-guide.md#plan-dadressage)
+- **Impact d’une panne.** Voyez ce qui s’arrête avec chaque équipement : les appareils coupés, ceux qu’une autre borne pourrait reprendre, ceux qui restent sans Internet, et ce qui pourrait empêcher Home Assistant de vous prévenir. [Ce qui s’arrête avec un équipement](user-guide.md#ce-qui-sarrête-avec-un-équipement)
 
 **Suivre le Wi-Fi**
 

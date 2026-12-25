@@ -68,6 +68,8 @@ function lanTopologyClearDetails(this: LanTopologyView) {
   this.record.tab = "overview";
   this.record.trackingUnreadable = false;
   this.record.linkHistory = this.record.linkHistoryKey = undefined;
+  this.impact.record = {};
+  this.impact.expanded = undefined;
   window.clearTimeout(this.record.ageTimer);
 }
 

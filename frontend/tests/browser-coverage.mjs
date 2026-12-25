@@ -313,6 +313,19 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
+    // What stops with an equipment: the weak points of the network, then the record of one of them.
+    for (const [language,width] of [["en",1300],["fr",390],["uk",360]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","weakpoints");
+      url.searchParams.set("check","impact");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":weakpoints")} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"weak points",60_000);
+      assert.equal(result,"passed",`Weak points (${language}, ${width} px): ${result}`);
+    }
     // The information sources on the first page: the drawing, its counts on a phone, their detail,
     // a switch and its refusal, and the line of a source that fails.
     for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) {
@@ -363,7 +376,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
+    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","wifi","quality","incidents","journal","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -411,7 +424,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -872,7 +885,7 @@ try {
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["sourcefailure","sourcedetail","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
+      for (const screen of ["sourcefailure","sourcedetail","weakpoints","impact","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

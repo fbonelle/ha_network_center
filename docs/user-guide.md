@@ -14,6 +14,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Interpret states and entities](#interpret-states-and-entities)
 - [Addresses: MAC, IP and the address sweep](#addresses-mac-ip-and-the-address-sweep)
 - [Address plan](#address-plan)
+- [What stops with an equipment](#what-stops-with-an-equipment)
 - [Router and Wi-Fi observations](#router-and-wi-fi-observations)
 - [Radios and Wi-Fi networks of an access point](#radios-and-wi-fi-networks-of-an-access-point)
 - [Wi-Fi listeners](#wi-fi-listeners)
@@ -264,7 +265,7 @@ In the explorer each row starts with the IP address of its equipment, or its MAC
 
 Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
 
-The record reads in three tabs: **Overview**, **Diagnostics** and **Last 24 h**. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
+The record reads in tabs: **Overview**, **Diagnostics** and **Last 24 h**, with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
 
 ### Wi-Fi tab
 
@@ -410,7 +411,7 @@ They follow the same limits: only a private address a network reading gives now 
 
 ![Address plan in the Infrastructure tab](screenshots/address-plan-en.png)
 
-The **Infrastructure** tab of the panel has two views: **Backbone**, its table, and **Address plan**. The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
+The **Infrastructure** tab of the panel has three views: **Backbone**, its table, **Address plan** and [**Weak points**](#what-stops-with-an-equipment). The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
 
 Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead, and so does a narrow screen, where the cells would be too small to press.
 
@@ -443,6 +444,30 @@ The plan lists what to look at:
 When the [backbone address alert](#addresses-mac-ip-and-the-address-sweep) fires for an equipment whose new address lies in the DHCP range, its text adds that a reservation on the router would keep the address from changing.
 
 In a YAML tree, a router writes `network.dhcp_range` and `network.static_ranges`, and any equipment `network.assignment`: see the [tree reference](tree-yaml.md#field-reference).
+
+## What stops with an equipment
+
+[Français](fr/user-guide.md#ce-qui-sarrête-avec-un-équipement)
+
+![Weak points of the network in the Infrastructure tab](screenshots/weak-points-en.png)
+
+**Infrastructure → Weak points** answers two questions before a failure does: what can keep Home Assistant from warning you, and which equipment carries the most.
+
+**What can silence Home Assistant.** An alert leaves your home through every equipment between Home Assistant and the Internet access. The block names them in order: if any of them stops, no alert leaves. When Home Assistant sits behind switches or access points, it also says how many a direct cable to the router would remove. Network Center needs to know which equipment Home Assistant runs on: set it in **Configuration → Network sources → Network watched from**.
+
+**What each equipment carries.** The table gives, for each one, how many devices are below it, then what they become if it stops:
+
+- **Cut off**: they lose the network;
+- **Could move**: Wi-Fi clients whose network another access point of the same router broadcasts too, on a band they use. Nothing says that its signal reaches them;
+- **Keep the local network, without Internet**: they are behind a router of their own, which goes on.
+
+A red disc marks an equipment Home Assistant depends on, an orange diamond one that cuts devices off, a green ring one whose devices could all move.
+
+![What stops with a switch, in its record](screenshots/impact-en.png)
+
+Select an equipment to read the names in the **Impact** tab of its record. Every record has this tab as soon as something is attached to it, in the panel as in the cards.
+
+Everything comes from the attachments you declared or that the sources see: nothing is asked of the network. A client whose access point is unknown counts for its router only, and a device attached to nothing is not counted; the view says how many there are.
 
 ## Router and Wi-Fi observations
 

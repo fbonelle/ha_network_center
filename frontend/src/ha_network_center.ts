@@ -34,6 +34,8 @@ class LanTopologyView extends HTMLElement {
   record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
   // The detail of the information sources: what each one brings, whether a switch is being saved, and whether the last one was refused.
   sources: {brings?: SourceContributions; turning: boolean; refused: boolean} = {turning: false, refused: false};
+  // What stops with an equipment: the answer for the open record, the one for the whole network, and the group shown in full.
+  impact: {record: ImpactReading<NodeImpact>; network: ImpactReading<WeakPoints>; expanded?: string} = {record: {}, network: {}};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details

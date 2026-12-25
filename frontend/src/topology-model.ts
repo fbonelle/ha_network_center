@@ -820,7 +820,7 @@ interface RecordState {
   // Reads the time of a fresh signal again while the record stays open.
   ageTimer?: number;
 }
-type RecordTab = "overview" | "diagnostic" | "history";
+type RecordTab = "overview" | "impact" | "diagnostic" | "history";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

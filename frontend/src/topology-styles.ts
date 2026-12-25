@@ -1342,6 +1342,41 @@ const designStyles = `
   .plan-holders {display:flex;flex-wrap:wrap;gap:2px 12px}
   .plan-finding .nc-button {align-self:flex-start}
   .plan-finding .nc-link,.plan-list .nc-link {text-align:start}
+  /* What stops with an equipment: the weak points of the network, and the tab of a record. */
+  .impact-alert {--tone:var(--divider-color);display:flex;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid var(--tone);
+    --mdc-icon-size:20px;font-size:var(--nc-font-m)}
+  .impact-alert[data-tone="error"] {--tone:color-mix(in srgb,var(--error-color,#b94444) 55%,transparent)}
+  .impact-alert[data-tone="error"] > :first-child {color:var(--error-color,#b94444)}
+  .impact-alert > :first-child {flex:none}
+  .impact-alert > div {min-width:0;display:grid;gap:4px}
+  .impact-alert strong {font-weight:500}
+  .impact-alert p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .impact-count {font-variant-numeric:tabular-nums}
+  .impact-count[data-tone] {font-weight:500}
+  .impact-note {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The mark tells the three levels apart by its shape as well as by its colour. */
+  .impact-mark {display:inline-block;width:9px;height:9px;margin-inline-end:8px;border-radius:50%;box-sizing:border-box;border:2px solid var(--success-color,#34815b)}
+  [data-impact="cut"] .impact-mark {border:0;border-radius:2px;background:var(--warning-color,#b17822);transform:rotate(45deg)}
+  [data-impact="silences"] .impact-mark {border:0;background:var(--error-color,#b94444)}
+  .impact-table thead td {border-bottom:1px solid var(--divider-color)}
+  .impact-left {margin-block:12px 0}
+  .impact-folded {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:normal}
+  .record-impact {display:grid;gap:12px;padding-block-start:12px}
+  .record-impact :is(h4,h5,p,ul) {margin:0}
+  .record-impact :is(h4,h5) {font-size:var(--nc-font-m);font-weight:500}
+  .record-impact p {font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .record-impact .impact-alert {margin:0}
+  .impact-figures {grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
+  .plan-figures.impact-figures div {grid-column:auto;padding:10px 12px;border-radius:12px;border:1px solid var(--divider-color)}
+  .impact-figures [data-group="cut"] {border-color:color-mix(in srgb,var(--error-color,#b94444) 55%,transparent)}
+  .impact-figures [data-group="movable"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 55%,transparent)}
+  .impact-group {display:grid;gap:8px}
+  .impact-group ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .impact-group li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
+  .impact-device {min-height:28px;max-width:100%;padding:4px 10px;border:1px solid var(--divider-color);border-radius:14px;background:none;color:inherit;
+    font:inherit;font-size:var(--nc-font-s);text-align:start;overflow-wrap:anywhere;cursor:pointer}
+  .impact-device:hover {background:var(--lt-raised-hover)}
+  .impact-device:focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
   .infrastructure-chips {margin-block-end:8px}
   .infrastructure-chips[hidden] {display:none}
   .infrastructure-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
@@ -1375,6 +1410,13 @@ const designStyles = `
   }
   @container backbone (max-width:380px) {
     .infrastructure-table :is(th,td):nth-child(5) {display:none}
+  }
+  /* The weak points keep their counts as columns until they fold under the name, with what they mean. */
+  @container backbone (min-width:521px) {
+    .impact-table :is(th,td):nth-child(4) {display:table-cell}
+  }
+  @container backbone (max-width:520px) {
+    .impact-table :is(th,td):nth-child(n+2) {display:none}
   }
   @container(max-width:479px) {
     .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}

@@ -390,8 +390,9 @@ const panelStyleSheet = `
       .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
       /* The body shows the parts of the tab in view: the diagnostics hold both their own tab
          and the last 24 hours, each without the other's parts. */
-      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic) {display:none}
-      .inspector-body[data-tab=overview] > .equipment-diagnostic {display:none}
+      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic,.record-impact) {display:none}
+      .inspector-body:is([data-tab=overview],[data-tab=impact]) > .equipment-diagnostic {display:none}
+      .inspector-body:not([data-tab=impact]) > .record-impact {display:none}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic {border:0;padding:0;background:transparent}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
       .inspector-body[data-tab=diagnostic] > .equipment-diagnostic > :is(h4,ol,p) {display:none}

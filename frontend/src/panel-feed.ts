@@ -108,7 +108,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   if (full || constellationHealthChanged || mapChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||
-      (this.view === "infrastructure" && "address_plans" in delta.changes) ||
+      (this.view === "infrastructure" && ("address_plans" in delta.changes || updates.some(([, fields]) => movesAttachment(fields)))) ||
       (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields)) ||
       ((this.view === "diagram" || this.view === "network_map" || this.view === "network_graph") && previous.wan?.status !== snapshot.wan?.status)) {
     this.render();
@@ -127,7 +127,9 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   if (isPanelPage(this.view) || (this.manage && this.view === "conflicts")) this.renderMaintenance();
   if (this.manage) return;
   const statuses: Record<string, string> = this.messages.statuses;
-  if (this.selection && (Object.hasOwn(delta.node_changes, this.selection) || "incidents" in delta.changes))
+  if (this.selection && (Object.hasOwn(delta.node_changes, this.selection) || "incidents" in delta.changes ||
+      // What stops with an equipment depends on where the others are attached.
+      (this.record.tab === "impact" && updates.some(([, fields]) => movesAttachment(fields)))))
     this.renderDetails(statuses);
   for (const [id, fields] of updates) {
     if (this.view === "network_map" && "traffic_mbps" in fields) {

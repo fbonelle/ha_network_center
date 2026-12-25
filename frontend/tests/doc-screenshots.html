@@ -20,6 +20,7 @@
     --primary-background-color: #111111; --divider-color: rgba(225, 225, 225, .12); color-scheme: dark; }
 </style>
 <script src="threshold-catalogue.js"></script>
+<script src="failure-impact.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -207,7 +208,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -255,6 +256,11 @@ if (["providers", "wifientities"].includes(params.get("shot"))) {
   Object.assign(snapshot.wan, {quality: {connectivity: "observed", download: "observed", upload: "observed", latency: "observed"},
     metrics: {download: {value: 24, unit: "Mbit/s"}, upload: {value: 8, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}},
     line_entities: ["sensor.demo_rx", "sensor.demo_tx"]});
+}
+// What stops with an equipment speaks of Home Assistant once its equipment is known: here the server, moved behind the hall switch.
+if (["weakpoints", "impact"].includes(view)) {
+  snapshot.observer_node_id = "nas";
+  nodes.find(node => node.node_id === "nas").parent_id = "hall";
 }
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
@@ -325,6 +331,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/failure_impact":
+        (window.impactAsked ??= []).push(message.node_id ?? "network");
+        if (window.refuseImpact) throw {code: "not_loaded", message: "refused"};
+        return demoFailureImpact(snapshot.nodes, snapshot.observer_node_id, message.node_id);
       case "ha_network_center/network_inventory": return inventory;
       // What a removal changes: every device below at each level, those that answer coming back at once.
       case "ha_network_center/removal_preview": {
@@ -774,6 +784,18 @@ if (cardViews[view]) {
     if (!block?.querySelector(".record-radios-note")) throw new Error("The record of the router does not show what its radios announce");
     block.scrollIntoView({block: "center"});
     await settle(200);
+  }
+  if (view === "weakpoints" || view === "impact") {
+    // The third view of the Infrastructure tab, then the record of a switch on what stops with it.
+    deep('[data-plan-mode="weak"]').click();
+    await settle(400);
+    if (!deep(".impact-table")) throw new Error("The weak points are not shown");
+    if (view === "impact") {
+      deep('.impact-table tr[data-live-node="hall"] .infrastructure-name').click();
+      await settle(400);
+      if (!deep(".record-impact .impact-group")) throw new Error("The record does not show what stops with the switch");
+    }
+    root.activeElement?.blur();
   }
   if (view === "sourcedetail") {
     // The group of the sources that say who is connected, the failing one first, over the overview.
@@ -1246,6 +1268,58 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "impact") {
+    // The weak points, then what stops with one equipment in its record: read once, read again
+    // only when an attachment moves, and never leaving the tab.
+    const words = panel.messages.impact, table = () => deep(".impact-table"), record = () => deep(".record-impact");
+    const lines = () => [...table().tBodies[0].rows].map(row => row.dataset.liveNode + " " + [...row.cells].slice(1, 4).map(cell => cell.textContent).join("/"));
+    const expected = "gateway 21/0/0,router 20/20/0,office 16/8/8,hall 13/5/8,ap 6/2/4,cellar-ap 4/0/4";
+    if (lines().join() !== expected) throw new Error("The weak points read " + lines().join());
+    if (deep(".impact-alert strong").textContent !== (words.out_title_few ?? words.out_title_other).replace("{count}", "4")) throw new Error("The way out of Home Assistant is not counted");
+    const asked = () => window.impactAsked.join();
+    if (asked() !== "network") throw new Error("The weak points were asked as " + asked());
+    // A state that changes redraws the view and asks nothing again; a client that moves asks once.
+    publishDelta({}, {client1: {effective_status: "offline"}});
+    await settle(200);
+    if (asked() !== "network") throw new Error("A change of state asked the weak points again");
+    Object.assign(nodes.find(node => node.node_id === "client1"), {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"});
+    publishDelta({}, {client1: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
+    await settle(300);
+    if (asked() !== "network,network" || !lines().includes("ap 5/2/3")) throw new Error("A client that moved left " + lines().join() + " after " + asked());
+    // The name of an equipment opens its record on what stops with it, in the same tab.
+    deep('.impact-table tr[data-live-node="hall"] .infrastructure-name').click();
+    await settle(400);
+    const tab = () => deep('.record-tabs [aria-selected="true"]').dataset.tab;
+    if (tab() !== "impact" || !record()?.getClientRects().length) throw new Error("The record did not open on the impact");
+    const figures = [...record().querySelectorAll(".impact-figures dt")].map(figure => figure.textContent).join("/");
+    if (figures !== "5/8") throw new Error("The record counts " + figures);
+    const names = [...record().querySelectorAll('[data-group="cut"] .impact-device')].map(device => device.dataset.impactDevice);
+    if (names.slice(0, 3).join() !== "cellar-ap,ap,nas" && names.slice(0, 3).join() !== "ap,cellar-ap,nas") throw new Error("The network equipment does not come first: " + names.join());
+    if (!record().textContent.includes(words.silences_title)) throw new Error("The record does not say that Home Assistant is behind the switch");
+    // The equipment that carries many shows nine names, then all of them, the focus on the first one brought into view.
+    deep('.impact-table tr[data-live-node="router"] .infrastructure-name').click();
+    await settle(400);
+    const shown = () => record().querySelectorAll('[data-group="cut"] .impact-device:not(.impact-more)').length;
+    if (shown() !== 9) throw new Error("The record names " + shown() + " devices at first");
+    record().querySelector(".impact-more").click();
+    await settle(200);
+    if (shown() !== 20 || !record().contains(record().getRootNode().activeElement)) throw new Error("The other devices are not shown, or the focus was lost");
+    // A device opens its own record, which carries nothing and has no such tab.
+    record().querySelector('[data-impact-device="printer"]').click();
+    await settle(400);
+    if (tab() !== "overview" || deep('.record-tabs [data-tab="impact"]')) throw new Error("A device nothing depends on offers its impact");
+    if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "infrastructure") throw new Error("The tab was left");
+    // A refusal is told, and asked again once the network changed.
+    window.refuseImpact = true;
+    deep('.impact-table tr[data-live-node="office"] .infrastructure-name').click();
+    await settle(400);
+    if (record().querySelector('[role="status"]')?.textContent !== words.failed) throw new Error("A refusal is not told");
+    window.refuseImpact = false;
+    Object.assign(nodes.find(node => node.node_id === "client2"), {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"});
+    publishDelta({}, {client2: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
+    await settle(400);
+    if (!record().querySelector(".impact-figures")) throw new Error("The impact was not read again after a refusal");
   }
   if (params.get("check") === "sources") {
     // The information sources on the first page: the drawing around Network Center where there is

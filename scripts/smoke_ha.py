@@ -585,6 +585,7 @@ async def verify_addresses(request, entry, client):
     await verify_alert_settings(request, hass, entry)
     await verify_listener_versions(request, hass, entry)
     await verify_source_health(request, hass, entry)
+    await verify_insights(request, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -645,6 +646,18 @@ async def verify_listener_versions(request, hass, entry):
     runtime.listener_cache = type(runtime.listener_cache)()
     await hass.async_block_till_done()
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
+
+
+async def verify_insights(request, entry):
+    """What the panel concludes from the published network: the commands answer on the exact Core, and refuse an unknown equipment."""
+    rows = entry.runtime_data.get_snapshot()["nodes"]
+    weak = (await request("failure_impact"))["result"]
+    assert set(weak) == {"home_assistant", "carriers", "unplaced", "network_only"} and len(weak["carriers"]) <= len(rows), weak
+    one = (await request("failure_impact", node_id=rows[0]["node_id"]))["result"]
+    assert one["node_id"] == rows[0]["node_id"] and isinstance(one["cut"], list), one
+    unknown = await request("failure_impact", node_id="00000000-0000-4000-8000-0000000000ff")
+    assert unknown["error"]["code"] == "not_found", unknown
+    print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

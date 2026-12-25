@@ -109,9 +109,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
   this.renderRecordTabs(node);
+  // What stops with this equipment is asked for once its tab is in view.
+  const impact = this.record.tab === "impact" ? this.readImpact<NodeImpact>(node.node_id) : undefined;
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
   const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+    impact, impact?.answer && this.snapshot?.nodes.map(item => item.name),
     trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length,
     // The age of a signal is written in minutes, and the levels follow the thresholds in force.
@@ -135,6 +138,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const services = this.recordTechnicalFacts(node, facts);
   for (const section of Array.from(facts.element.children)) if (!section.querySelector("dt")) section.remove();
   this.detailContent.replaceChildren(facts.element);
+  if (impact) this.detailContent.append(this.impactBlock(node, impact));
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
   if (["access_point", "router", "gateway"].includes(node.node_type ?? "")) this.detailContent.append(this.radioBlock(node, editable));
   // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.

@@ -201,6 +201,8 @@ function lanTopologyRender(this: LanTopologyView) {
           declareReserved: (ids: string[]) => this.declareReserved(ids, "reserved"),
           acknowledgeFixed: (ids: string[]) => void this.acknowledgeFixed(ids),
         },
+        weakPoints: () => this.readImpact<WeakPoints>(),
+        inspectImpact: (id: string) => this.inspectImpact(id),
       } : {}),
     });
     if (place) this.workspace.scrollTop = place;

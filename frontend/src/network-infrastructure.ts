@@ -15,13 +15,16 @@ interface InfrastructureHandlers {
   // The address plans and what the reader may do with them; absent where the plan is not offered.
   plans?: AddressPlan[] | null;
   planHandlers?: AddressPlanHandlers;
+  // What stops with each equipment, read when it is asked for, and the record opened on it; offered beside the plan.
+  weakPoints?(): ImpactReading<WeakPoints>;
+  inspectImpact?(id: string): void;
 }
 
 class NetworkInfrastructure {
   private query = "";
   private onlyMissing = false;
-  // The Infrastructure tab shows the backbone or the address plan; the choice stays while the panel is open.
-  private mode: "backbone" | "plan" = "backbone";
+  // The Infrastructure tab shows the backbone, the address plan or the weak points; the choice stays while the panel is open.
+  private mode: "backbone" | "plan" | "weak" = "backbone";
   private readonly search = document.createElement("input");
 
   constructor() {
@@ -53,7 +56,7 @@ class NetworkInfrastructure {
       modes.className = "view-switch plan-switch";
       modes.setAttribute("role", "group");
       modes.setAttribute("aria-label", m.plan.mode_label);
-      for (const [mode, label] of [["backbone", m.plan.mode_backbone], ["plan", m.plan.mode_plan]] as const) {
+      for (const [mode, label] of [["backbone", m.plan.mode_backbone], ["plan", m.plan.mode_plan], ["weak", m.impact.mode]] as const) {
         const choice = document.createElement("button");
         choice.type = "button";
         choice.dataset.planMode = mode;
@@ -75,6 +78,13 @@ class NetworkInfrastructure {
       page.classList.add("address-plan");
       drawAddressPlans(page, handlers.plans!, nodes, locale, {...handlers.planHandlers!, selected: handlers.selected});
       host.replaceChildren(page);
+      return;
+    }
+    if (this.mode === "weak" && handlers.weakPoints) {
+      page.append(head);
+      page.classList.add("weak-points");
+      drawWeakPoints(page, handlers.weakPoints(), nodes, locale, {inspect: id => handlers.inspectImpact?.(id), selected: handlers.selected});
+      replaceInPlace(host, page, ".infrastructure-rows");
       return;
     }
     head.append(this.search);

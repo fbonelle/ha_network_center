@@ -26,6 +26,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Describe physical wiring, APs and link speeds | [Tree YAML and tested examples](docs/tree-yaml.md) |
 | Declare what an access point broadcasts or the ports of a switch | [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate) |
 | Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
+| Know what stops if a switch or an access point fails | [What stops with an equipment](docs/user-guide.md#what-stops-with-an-equipment) |
 | Move through the whole network with my fingers | [The five views](docs/user-guide.md#network-tab-the-five-views) |
 | Remove a device for good | [Remove equipment](docs/user-guide.md#remove-equipment) |
 | Assemble my own dashboard | [Twelve cards, visual settings and YAML](docs/cards.md) |
@@ -50,6 +51,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 - **Discovery.** Scan on demand or every five minutes, with optional Home Assistant events, and a notification that says what a new device is: its maker, its Wi-Fi, its addresses. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**.
 - **Addresses.** The MAC address identifies an equipment and its IP address follows what the sources report. Optional probes, all off by default, complete the picture: the **address sweep** finds devices no source reports, **reverse DNS** proposes a name for equipment still named by its MAC address, and the **identification probes** ask the devices themselves for their name (mDNS, NetBIOS) and their manufacturer and model (SNMP, read only). Manufacturer and model are filled from the most precise source. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep)
 - **Address plan.** Declare the DHCP and static ranges of each network and how each address is assigned. See the addresses in use and the free ones on a grid, and what contradicts your declarations: supervised equipment without a reservation, a fixed address that changed, an address two records hold. [Address plan](docs/user-guide.md#address-plan)
+- **Impact of a failure.** See what stops with each equipment: the devices cut off, those another access point could take, those left without Internet, and what could keep Home Assistant from warning you. [What stops with an equipment](docs/user-guide.md#what-stops-with-an-equipment)
 
 **Follow Wi-Fi**
 

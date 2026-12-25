@@ -14,6 +14,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Interpréter les états](#interpréter-les-états)
 - [Adresses : MAC, IP et balayage](#adresses--mac-ip-et-balayage)
 - [Plan d’adressage](#plan-dadressage)
+- [Ce qui s’arrête avec un équipement](#ce-qui-sarrête-avec-un-équipement)
 - [Observations du routeur et des bornes Wi-Fi](#observations-du-routeur-et-des-bornes-wi-fi)
 - [Radios et réseaux Wi-Fi d’une borne](#radios-et-réseaux-wi-fi-dune-borne)
 - [Écouteurs Wi-Fi](#écouteurs-wi-fi)
@@ -265,7 +266,7 @@ Dans l’explorateur, chaque ligne commence par l’adresse IP de son équipemen
 
 Sélectionnez un équipement pour ouvrir sa fiche. **Chemin de l’observateur** surligne la route physique déclarée. Un équipement déconnecté du graphe indique qu’aucun chemin n’est disponible. La fiche se lit en groupes titrés, **Adresses**, **Emplacement**, **Matériel** et **État** ; l’origine d’une valeur, ou le moment de sa lecture, tient sur une seconde ligne plus discrète. Son pied tient sur une ligne : **Maintenance…** et **Modifier** restent visibles (dans une colonne étroite, **Maintenance…** passe dans **Plus**), et **Plus** réunit les autres commandes : rattacher l’équipement à un autre parent, le marquer comme éteint exprès ou retirer cette déclaration, l’ouvrir dans les autres vues de **Réseau** (**Voir dans l’explorateur**, **Voir sur le schéma**, **Voir dans la constellation**), ouvrir son appareil dans Home Assistant et, en dernier, [le supprimer](#supprimer-un-équipement). Hors de l’onglet **Réseau**, la fiche donne le **Chemin en amont** de l’équipement à la place des autres vues.
 
-La fiche se lit en trois onglets : **Aperçu**, **Diagnostic** et **Dernières 24 h**. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
+La fiche se lit en onglets : **Aperçu**, **Diagnostic** et **Dernières 24 h**, avec [**Impact**](#ce-qui-sarrête-avec-un-équipement) pour un équipement auquel d’autres sont rattachés. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
 
 ### Onglet Wi-Fi
 
@@ -411,7 +412,7 @@ Elles suivent les mêmes limites : seulement une adresse privée qu’une lectur
 
 ![Plan d’adressage dans l’onglet Infrastructure](../screenshots/address-plan-fr.png)
 
-L’onglet **Infrastructure** du panneau a deux vues : **Ossature**, son tableau, et **Plan d’adressage**. Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
+L’onglet **Infrastructure** du panneau a trois vues : **Ossature**, son tableau, **Plan d’adressage** et [**Points faibles**](#ce-qui-sarrête-avec-un-équipement). Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
 
 Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fixées sur l’appareil, dynamiques, supervisés sans réservation, appareils inconnus), puis **une case par adresse** jusqu’à 1 024 adresses, colorée selon sa nature. Une case nomme son adresse et son occupant ; la case d’un équipement configuré ouvre sa fiche à côté du plan. Un réseau plus grand liste ses adresses occupées à la place, de même qu’un écran étroit, où les cases seraient trop petites pour être touchées.
 
@@ -444,6 +445,30 @@ Le plan liste ce qu’il faut regarder :
 Quand l’[alerte d’adresse de l’ossature](#adresses--mac-ip-et-balayage) se déclenche pour un équipement dont la nouvelle adresse est dans la plage DHCP, son texte ajoute qu’une réservation sur le routeur empêcherait l’adresse de changer.
 
 Dans un arbre YAML, un routeur écrit `network.dhcp_range` et `network.static_ranges`, et tout équipement `network.assignment` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
+
+## Ce qui s’arrête avec un équipement
+
+[English](../user-guide.md#what-stops-with-an-equipment)
+
+![Points faibles du réseau dans l’onglet Infrastructure](../screenshots/weak-points-fr.png)
+
+**Infrastructure → Points faibles** répond à deux questions avant qu’une panne ne le fasse : ce qui peut empêcher Home Assistant de vous prévenir, et quel équipement porte le plus d’appareils.
+
+**Ce qui peut rendre Home Assistant muet.** Une alerte sort de chez vous en passant par chaque équipement situé entre Home Assistant et l’accès Internet. Le bloc les nomme dans l’ordre : qu’un seul s’arrête, et plus aucune alerte ne part. Quand Home Assistant est derrière des switchs ou des bornes, il dit aussi combien un câble direct vers le routeur en retirerait. Centre réseau doit savoir sur quel équipement tourne Home Assistant : indiquez-le dans **Configuration → Sources réseau → Réseau surveillé depuis**.
+
+**Ce que porte chaque équipement.** Le tableau donne, pour chacun, combien d’appareils sont sous lui, puis ce qu’ils deviennent s’il s’arrête :
+
+- **Coupés** : ils perdent le réseau ;
+- **Pourraient basculer** : des clients Wi-Fi dont le réseau est aussi diffusé par une autre borne du même routeur, sur une bande qu’ils utilisent. Rien ne dit que son signal porte jusqu’à eux ;
+- **Gardent le réseau local, sans Internet** : ils sont derrière un routeur à eux, qui continue.
+
+Un disque rouge marque un équipement dont dépend Home Assistant, un losange orange un équipement qui coupe des appareils, un anneau vert un équipement dont tous les appareils pourraient basculer.
+
+![Ce qui s’arrête avec un switch, dans sa fiche](../screenshots/impact-fr.png)
+
+Sélectionnez un équipement pour lire les noms dans l’onglet **Impact** de sa fiche. Toute fiche a cet onglet dès que quelque chose lui est rattaché, dans le panneau comme dans les cartes.
+
+Tout vient des rattachements que vous avez déclarés ou que les sources voient : rien n’est demandé au réseau. Un client dont la borne est inconnue ne compte que pour son routeur, et un appareil sans rattachement n’est pas compté ; la vue dit combien il y en a.
 
 ## Observations du routeur et des bornes Wi-Fi
 
