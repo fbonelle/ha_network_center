@@ -1633,6 +1633,7 @@ const topologyMessagesPl = {
     "absent": "Brak aktualnych danych sieciowych"
   },
   "diagnosis": {
+    "technical": "Szczegóły techniczne",
     "absent_since": "Pierwsza zaobserwowana nieobecność",
     "alert_due": "Termin alertu",
     "alert_sent": "Alert wywołany",
@@ -2646,7 +2647,7 @@ const topologyMessagesPl = {
     "timestamp_ahead": "Czas odczytu jest w przyszłości",
     "incompatible_source": "Niezgodne źródło",
     "incompatible_unit": "Niezgodna jednostka",
-    "failed_measurement": "Pomiar nieudany (ponad 10 s)",
+    "failed_measurement": "Pomiar nieudany",
     "invalid_value": "Nieprawidłowy odczyt",
     "monitor_pending": "Monitor czeka na wynik",
     "monitor_maintenance": "Monitor w konserwacji",

@@ -1633,6 +1633,7 @@ const topologyMessagesRo = {
     "absent": "Nicio dovadă de rețea actuală"
   },
   "diagnosis": {
+    "technical": "Detalii tehnice",
     "absent_since": "Prima absență observată",
     "alert_due": "Alertă prevăzută",
     "alert_sent": "Alertă declanșată",
@@ -2646,7 +2647,7 @@ const topologyMessagesRo = {
     "timestamp_ahead": "Ora citirii este în viitor",
     "incompatible_source": "Sursă incompatibilă",
     "incompatible_unit": "Unitate incompatibilă",
-    "failed_measurement": "Măsurarea a eșuat (peste 10 s)",
+    "failed_measurement": "Măsurarea a eșuat",
     "invalid_value": "Citire nevalidă",
     "monitor_pending": "Monitorul așteaptă un rezultat",
     "monitor_maintenance": "Monitor în mentenanță",

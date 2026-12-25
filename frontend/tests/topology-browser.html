@@ -947,6 +947,7 @@
         const fold = details.querySelector(".equipment-diagnostic .diagnostic-fold");
         for (const value of ["_ipp._tcp · 631", "MediaServer", "Example Networks"]) assert(fold.textContent.includes(value), "Missing discovery detail");
         assert(!fold.open, "Technical details must initially be collapsed");
+        assert(/^(Technical details|Détails techniques)$/.test(fold.querySelector("summary").textContent), "The technical details must say what they are");
         fold.querySelector("summary").click();
         window.sourceDiagnostics.connectivity.quality = "stale";
         diagnosticNodes[2] = {...diagnosticNodes[2], power_watts: 12};

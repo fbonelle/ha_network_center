@@ -1633,6 +1633,7 @@ const topologyMessagesUk = {
     "absent": "Немає поточних даних мережі"
   },
   "diagnosis": {
+    "technical": "Технічні подробиці",
     "absent_since": "Відсутність уперше помічено",
     "alert_due": "Час сповіщення",
     "alert_sent": "Сповіщення спрацювало",
@@ -2646,7 +2647,7 @@ const topologyMessagesUk = {
     "timestamp_ahead": "Час читання в майбутньому",
     "incompatible_source": "Несумісне джерело",
     "incompatible_unit": "Несумісна одиниця",
-    "failed_measurement": "Не вдалося виміряти (понад 10 с)",
+    "failed_measurement": "Не вдалося виміряти",
     "invalid_value": "Недійсне читання",
     "monitor_pending": "Монітор очікує на результат",
     "monitor_maintenance": "Монітор на обслуговуванні",

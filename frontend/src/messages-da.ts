@@ -1505,6 +1505,7 @@ const topologyMessagesDa = {
     "absent": "Ingen aktuelle netværksoplysninger"
   },
   "diagnosis": {
+    "technical": "Tekniske detaljer",
     "absent_since": "Fravær først observeret",
     "alert_due": "Alarm forventes",
     "alert_sent": "Alarm udløst",
@@ -2472,7 +2473,7 @@ const topologyMessagesDa = {
     "timestamp_ahead": "Aflæsningens tidspunkt ligger i fremtiden",
     "incompatible_source": "Inkompatibel kilde",
     "incompatible_unit": "Inkompatibel enhed",
-    "failed_measurement": "Målingen mislykkedes (over 10 s)",
+    "failed_measurement": "Målingen mislykkedes",
     "invalid_value": "Ugyldig aflæsning",
     "monitor_pending": "Monitoren afventer et resultat",
     "monitor_maintenance": "Monitoren under vedligeholdelse",

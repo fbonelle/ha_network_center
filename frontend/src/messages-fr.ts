@@ -477,6 +477,7 @@ const topologyMessagesFr = {
     "absent": "Aucun apport réseau actuel"
   },
   "diagnosis": {
+    "technical": "Détails techniques",
     "absent_since": "Absence observée depuis",
     "alert_due": "Alerte prévue à",
     "alert_sent": "Alerte déclenchée à",
@@ -1296,7 +1297,7 @@ const topologyMessagesFr = {
     "timestamp_ahead": "Horodatage de la mesure dans le futur",
     "incompatible_source": "Source incompatible",
     "incompatible_unit": "Unité incompatible",
-    "failed_measurement": "Mesure en échec (plus de 10 s)",
+    "failed_measurement": "Mesure en échec",
     "invalid_value": "Mesure invalide",
     "monitor_pending": "Moniteur en attente d’un résultat",
     "monitor_maintenance": "Moniteur en maintenance",

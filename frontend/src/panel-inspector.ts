@@ -138,6 +138,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   const tracking = this.recordTrackingSummary(node, trackingFacts);
   if (tracking) this.detailContent.append(tracking);
   this.diagnosticRows.replaceChildren(...Array.from(facts.technical.children));
+  this.diagnosticLabel.textContent = this.messages.diagnosis.technical;
   this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
   if (services.childElementCount) this.detailContent.append(services);
   this.equipmentDiagnostic.element.append(this.diagnosticFold);

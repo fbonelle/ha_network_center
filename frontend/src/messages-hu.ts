@@ -1505,6 +1505,7 @@ const topologyMessagesHu = {
     "absent": "Nincs friss hálózati adat"
   },
   "diagnosis": {
+    "technical": "Műszaki részletek",
     "absent_since": "Hiány első észlelése",
     "alert_due": "Riasztás esedékessége",
     "alert_sent": "Riasztás kiváltva",
@@ -2472,7 +2473,7 @@ const topologyMessagesHu = {
     "timestamp_ahead": "Az olvasás időpontja a jövőben van",
     "incompatible_source": "Nem kompatibilis forrás",
     "incompatible_unit": "Nem kompatibilis mértékegység",
-    "failed_measurement": "A mérés sikertelen (több mint 10 mp)",
+    "failed_measurement": "A mérés sikertelen",
     "invalid_value": "Érvénytelen olvasás",
     "monitor_pending": "A monitor eredményre vár",
     "monitor_maintenance": "A monitor karbantartás alatt",

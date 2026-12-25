@@ -1505,6 +1505,7 @@ const topologyMessagesNb = {
     "absent": "Ingen aktuelle nettverksopplysninger"
   },
   "diagnosis": {
+    "technical": "Tekniske detaljer",
     "absent_since": "Fravær først observert",
     "alert_due": "Varsel ventes",
     "alert_sent": "Varsel utløst",
@@ -2472,7 +2473,7 @@ const topologyMessagesNb = {
     "timestamp_ahead": "Tidspunktet for avlesningen er i fremtiden",
     "incompatible_source": "Inkompatibel kilde",
     "incompatible_unit": "Inkompatibel enhet",
-    "failed_measurement": "Målingen mislyktes (over 10 s)",
+    "failed_measurement": "Målingen mislyktes",
     "invalid_value": "Ugyldig avlesning",
     "monitor_pending": "Monitoren venter på et resultat",
     "monitor_maintenance": "Monitoren under vedlikehold",

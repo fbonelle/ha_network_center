@@ -1505,6 +1505,7 @@ const topologyMessagesPtBr = {
     "absent": "Nenhum indício de rede atual"
   },
   "diagnosis": {
+    "technical": "Detalhes técnicos",
     "absent_since": "Primeira ausência observada",
     "alert_due": "Alerta previsto",
     "alert_sent": "Alerta disparado",
@@ -2472,7 +2473,7 @@ const topologyMessagesPtBr = {
     "timestamp_ahead": "Data da leitura no futuro",
     "incompatible_source": "Fonte incompatível",
     "incompatible_unit": "Unidade incompatível",
-    "failed_measurement": "A medição falhou (mais de 10 s)",
+    "failed_measurement": "A medição falhou",
     "invalid_value": "Leitura inválida",
     "monitor_pending": "Monitor aguardando um resultado",
     "monitor_maintenance": "Monitor em manutenção",

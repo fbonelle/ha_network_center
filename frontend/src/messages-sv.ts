@@ -1505,6 +1505,7 @@ const topologyMessagesSv = {
     "absent": "Inga aktuella nätverksuppgifter"
   },
   "diagnosis": {
+    "technical": "Tekniska detaljer",
     "absent_since": "Frånvaro först observerad",
     "alert_due": "Larm väntas",
     "alert_sent": "Larm utlöst",
@@ -2472,7 +2473,7 @@ const topologyMessagesSv = {
     "timestamp_ahead": "Avläsningens tid ligger i framtiden",
     "incompatible_source": "Inkompatibel källa",
     "incompatible_unit": "Inkompatibel enhet",
-    "failed_measurement": "Mätningen misslyckades (över 10 s)",
+    "failed_measurement": "Mätningen misslyckades",
     "invalid_value": "Ogiltig avläsning",
     "monitor_pending": "Övervakaren väntar på ett resultat",
     "monitor_maintenance": "Övervakaren under underhåll",

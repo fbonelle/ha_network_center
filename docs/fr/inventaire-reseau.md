@@ -30,7 +30,7 @@ Dans **Paramètres → Appareils et services → Centre réseau → Configurer �
 | Notifications de nouveaux équipements | Désactivées | Regroupe les nouveaux équipements d’une recherche en un message qui dit ce que l’on sait d’eux : voir [Notifications de nouveaux appareils](#notifications-de-nouveaux-appareils). Sélectionnez des entités de notification pour choisir les destinataires. Sans destinataire, le message apparaît dans les notifications de Home Assistant. |
 | Supervision du réseau | Activée | Suspend ou reprend l’évaluation et les incidents. Les sondes externes restent indépendantes. Le bandeau indique la suspension et son heure. |
 
-La première recherche établit une référence silencieuse. Les recherches ultérieures reconnaissent les identifiants du registre et les MAC déjà vus, y compris après un redémarrage. Un changement d’adresse IP seul ou le retour d’un appareil connu ne déclenche pas d’alerte. Une identité ambiguë reste à examiner. La recherche indique son dernier passage, le nombre de changements et le prochain passage automatique programmé. L’ajout et la supervision d’un équipement restent des décisions explicites.
+La première recherche établit une référence silencieuse. Les recherches ultérieures reconnaissent les identifiants du registre et les MAC déjà vus, y compris après un redémarrage. Un changement d’adresse IP seul ou le retour d’un appareil connu n’est pas un nouvel appareil. Une identité ambiguë reste à examiner. La recherche indique son dernier passage, le nombre de changements et le prochain passage automatique programmé. L’ajout et la supervision d’un équipement restent des décisions explicites.
 
 ### Notifications de nouveaux appareils
 
@@ -123,7 +123,7 @@ La connectivité, le statut et la maintenance existent déjà pour chaque nœud 
 
 La bande Wi-Fi et la borne observée sont proposées aux équipements qui peuvent être en Wi-Fi : ni à un switch, ni derrière une liaison déclarée filaire, sauf si une source voit l’équipement en Wi-Fi. Une de ces entités déjà publiée pour un équipement filaire garde son interrupteur, pour que vous puissiez la retirer.
 
-Pour superviser un équipement découvert uniquement par ARP, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Modifier un équipement** et choisissez une source adaptée, par exemple un capteur de connectivité Ping. Pour un équipement qui dort normalement, choisissez l’observation seule ou configurez son délai de pointage. La surveillance d’un service particulier peut être confiée à Uptime Kuma.
+Pour superviser un équipement découvert uniquement par ARP, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Équipements → Modifier un équipement** et choisissez une source adaptée, par exemple un capteur de connectivité Ping. Pour un équipement qui dort normalement, choisissez l’observation seule ou configurez son délai de pointage. La surveillance d’un service particulier peut être confiée à Uptime Kuma.
 
 ## Dépannage
 
@@ -133,7 +133,7 @@ Pour superviser un équipement découvert uniquement par ARP, ouvrez **Paramètr
 | Tracker existant sans valeur | Ouvrez l’entité HA et vérifiez son activation et la date du dernier relevé. Un tracker désactivé reste listé afin d’éviter la création d’un doublon. |
 | Présence inconnue | Vérifiez la fraîcheur de la source et ce qu’elle mesure. Une panne de service ou une entrée ARP ne permet pas de déclarer une personne absente. |
 | Impossible d’ignorer un équipement | Vérifiez ses enfants, son rôle de routeur déclarant et la sélection de l’observateur. |
-| Borne ou bande inconnue | Consultez le BSSID et son âge dans les détails techniques. Vérifiez la correspondance avec les radios déclarées sur la borne. |
+| Borne ou bande inconnue | Consultez le BSSID du client et son âge dans sa fiche, sous **Diagnostic → Détails techniques**. Vérifiez la correspondance avec les radios déclarées sur la borne. |
 
 Les exports YAML et les sauvegardes peuvent contenir des adresses et identifiants privés. Utilisez des valeurs fictives pour partager un exemple.
 

@@ -477,6 +477,7 @@ const topologyMessagesDe = {
     "absent": "Keine aktuellen Netzwerkdaten"
   },
   "diagnosis": {
+    "technical": "Technische Details",
     "absent_since": "Abwesenheit erkannt seit",
     "alert_due": "Alarm fällig",
     "alert_sent": "Alarm ausgelöst",
@@ -1296,7 +1297,7 @@ const topologyMessagesDe = {
     "timestamp_ahead": "Zeitstempel liegt in der Zukunft",
     "incompatible_source": "Inkompatible Quelle",
     "incompatible_unit": "Inkompatible Einheit",
-    "failed_measurement": "Messung fehlgeschlagen (über 10 s)",
+    "failed_measurement": "Messung fehlgeschlagen",
     "invalid_value": "Ungültiger Messwert",
     "monitor_pending": "Monitor wartet auf ein Ergebnis",
     "monitor_maintenance": "Monitor im Wartungsmodus",

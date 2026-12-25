@@ -30,7 +30,7 @@ Open **Settings → Devices & services → Network Center → Configure → Netw
 | New device notifications | Off | Groups newly discovered devices from each scan into one message that says what is known of them: see [New device notifications](#new-device-notifications). Choose notification entities as recipients or leave them empty for a Home Assistant persistent notification. |
 | Network supervision | On | Suspends or resumes health evaluation and incident changes. External monitors operate independently. The header shows when supervision was suspended. |
 
-The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning does not raise an alert. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
+The first scan silently establishes a baseline. Later scans recognize previously seen registry identities and MAC addresses across restarts. An IP change or a known device returning is not a new device. Ambiguous identities remain available for review. The inventory shows the last scan, change count and next scheduled automatic scan. Adding or supervising a device requires an explicit decision.
 
 ### New device notifications
 
@@ -123,7 +123,7 @@ Reachability, status and maintenance already belong to each active topology node
 
 The Wi-Fi band and the observed access point are offered to equipment that can be on Wi-Fi: not to a switch nor behind a declared wired link, unless a source sees the equipment on Wi-Fi. One of them already published for wired equipment keeps its switch, so that you can withdraw it.
 
-For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
+For a supervised candidate with only an ARP entry, configure an appropriate host probe under **Settings → Devices & services → Network Center → Configure → Equipment → Edit a device**. A standard Ping connectivity sensor can supply reachability. If the device intentionally sleeps, use observe-only or configure its check-in window. To inspect services separately, use Uptime Kuma service monitors.
 
 ## Troubleshooting
 
@@ -133,7 +133,7 @@ For a supervised candidate with only an ARP entry, configure an appropriate host
 | A tracker is listed but silent | Check the entity in Home Assistant, its enabled state and last report. An existing disabled tracker is still listed to avoid duplicating it. |
 | The presence entity is unknown | Check the age and scope of the source. Service availability, an unanswered ping and an ARP entry cannot independently establish whether someone is away. |
 | A device cannot be ignored | Review its children, its role as a reporting router and the configured observer. Reassign them before hiding the equipment. |
-| An AP or band is unknown | Inspect the client’s BSSID and its age under technical details. Declare the radios of the access point in its **Radios and Wi-Fi networks** window. |
+| An AP or band is unknown | Inspect the client’s BSSID and its age in its record, under **Diagnostics → Technical details**. Declare the radios of the access point in its **Radios and Wi-Fi networks** window. |
 
 Topology YAML and backups include private addresses and registry references. Use synthetic values when sharing an example.
 

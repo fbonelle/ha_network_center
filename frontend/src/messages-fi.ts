@@ -1505,6 +1505,7 @@ const topologyMessagesFi = {
     "absent": "Ei tuoretta verkkotietoa"
   },
   "diagnosis": {
+    "technical": "Tekniset tiedot",
     "absent_since": "Poissaolo havaittu ensi kerran",
     "alert_due": "Hälytyksen aika",
     "alert_sent": "Hälytys lauennut",
@@ -2472,7 +2473,7 @@ const topologyMessagesFi = {
     "timestamp_ahead": "Lukeman aika on tulevaisuudessa",
     "incompatible_source": "Yhteensopimaton lähde",
     "incompatible_unit": "Yhteensopimaton yksikkö",
-    "failed_measurement": "Mittaus epäonnistui (yli 10 s)",
+    "failed_measurement": "Mittaus epäonnistui",
     "invalid_value": "Virheellinen lukema",
     "monitor_pending": "Valvonta odottaa tulosta",
     "monitor_maintenance": "Valvonta huollossa",

@@ -26,6 +26,8 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
 | Déclarer ce que diffuse une borne ou les ports d’un switch | [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout) |
 | Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
+| Parcourir tout le réseau avec les doigts | [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues) |
+| Supprimer un appareil pour de bon | [Supprimer un équipement](user-guide.md#supprimer-un-équipement) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
@@ -43,14 +45,15 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Trouver et identifier les appareils**
 
-- **Inventaire.** Réunissez le registre Home Assistant, les traceurs des routeurs, le cache DHCP et la table ARP locale. Passez en revue les nouveaux appareils l’un après l’autre, rattachez les signalements secondaires à leur équipement, fusionnez les doublons et choisissez pour chaque fiche de la superviser, de l’observer ou de l’ignorer. Comparez un jour à un autre et exportez le résultat en CSV. [Guide de l’inventaire](inventaire-reseau.md)
-- **Découverte.** Lancez un balayage à la demande ou toutes les cinq minutes, avec en option des événements Home Assistant et des notifications pour les nouveaux appareils. Choisissez dans **Configuration → Sources réseau** quelles méthodes de découverte et quelles intégrations installées fournissent des données.
+- **Inventaire.** Réunissez le registre Home Assistant, les traceurs des routeurs, le cache DHCP et la table ARP locale. Passez en revue les nouveaux appareils l’un après l’autre, rattachez les signalements secondaires à leur équipement, fusionnez les doublons et choisissez pour chaque fiche de la superviser, de l’observer ou de l’ignorer. Un téléphone qui a changé d’adresse MAC est reconnu, et vous confirmez. Comparez un jour à un autre et exportez le résultat en CSV. [Guide de l’inventaire](inventaire-reseau.md)
+- **Suppression.** Supprimez un appareil et le Centre réseau oublie tout ce qu’il en savait. La fenêtre dit d’abord ce qui part, ce qui en dépend et quelles automatisations et quels tableaux de bord l’utilisent. [Supprimer un équipement](user-guide.md#supprimer-un-équipement)
+- **Découverte.** Lancez un balayage à la demande ou toutes les cinq minutes, avec en option des événements Home Assistant et une notification qui dit ce qu’est un nouvel appareil : son fabricant, son Wi-Fi, ses adresses. Choisissez dans **Configuration → Sources réseau** quelles méthodes de découverte et quelles intégrations installées fournissent des données.
 - **Adresses.** L’adresse MAC identifie un équipement et son adresse IP suit ce que rapportent les sources. Des sondes facultatives, toutes désactivées par défaut, complètent le tableau : le **balayage des adresses** trouve les appareils qu’aucune source ne signale, le **DNS inverse** propose un nom aux équipements encore nommés par leur adresse MAC, et les **sondes d’identification** demandent aux appareils eux-mêmes leur nom (mDNS, NetBIOS) et leur fabricant et modèle (SNMP, en lecture seule). Le fabricant et le modèle sont remplis depuis la source la plus précise. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage)
 - **Plan d’adressage.** Déclarez les plages DHCP et statiques de chaque réseau et la façon dont chaque adresse est attribuée. Voyez sur une grille les adresses occupées et libres, et ce qui contredit vos déclarations : un équipement supervisé sans réservation, une adresse fixe qui a changé, une adresse tenue par deux fiches. [Plan d’adressage](user-guide.md#plan-dadressage)
 
 **Suivre le Wi-Fi**
 
-- **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
+- **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. Une borne que votre routeur nomme et que personne ne connaît fait l’objet d’une seule question, pour tous ses appareils. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
 - **Écouteurs Wi-Fi (optionnels).** Un hôte Linux avec une carte Wi-Fi libre qui ne fait qu’écouter dit quelle borne sert les clients que votre routeur ne sait pas placer, en 2,4, 5 et 6 GHz. D’après les balises qu’il entend, la fiche d’une borne montre comment chaque réseau est protégé, la charge de chaque radio et les aides à l’itinérance qu’elle offre ; un réseau laissé ouvert, ou protégé différemment selon les bornes, figure parmi les incohérences, et une radio qui change de canal est racontée dans le Journal. La fiche d’un appareil dit quelle génération Wi-Fi et quelles bandes il sait utiliser. [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) · [Installer un écouteur](../../listener/README.fr.md)
 - **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
 
@@ -70,6 +73,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **À votre façon**
 
+- **Cinq vues du réseau.** Une liste, un explorateur, un schéma, une constellation et une carte qui se dispose toute seule. Les dessins prennent toute la largeur ou tout l’écran ; sur un téléphone, deux doigts les agrandissent et un doigt les déplace. [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues)
 - **Un panneau latéral et douze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
 - **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
@@ -180,9 +184,9 @@ L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP
 | Noms mDNS et NetBIOS | Le nom qu’un appareil s’attribue sur le réseau local (mDNS) ou publie en NetBIOS (ordinateurs, NAS, imprimantes) : une question à chaque appareil connu, au plus une fois par cycle d’interrogation. Les noms qu’un appareil annonce s’affichent sur sa fiche ; un nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Fonctionnement → Noms mDNS** et **Noms NetBIOS** |
 | Table ARP locale | Voisins IPv4 résolus visibles par Core, même sans nom | Lecture automatique si disponible sous Linux |
 
-[DHCP Discovery de Home Assistant](https://www.home-assistant.io/integrations/dhcp/) permet de rapprocher à la demande des équipements existants du registre. Vérifiez chaque proposition sous **Configurer → Examiner les associations DHCP**. [Règles de rapprochement, en anglais](../network-discovery.md).
+[DHCP Discovery de Home Assistant](https://www.home-assistant.io/integrations/dhcp/) permet de rapprocher à la demande des équipements existants du registre. Vérifiez chaque proposition sous **Configurer → Équipements → Examiner les associations DHCP**. [Règles de rapprochement, en anglais](../network-discovery.md).
 
-Ouvrez un équipement dans la topologie et dépliez ses détails techniques. **mDNS / DNS-SD** indique les services et ports annoncés pour son IP configurée (par exemple, une imprimante avec `_ipp._tcp`). **SSDP / UPnP** indique les types d’appareils annoncés, par exemple un serveur multimédia. Ces deux sources utilisent la découverte Home Assistant lorsqu’elle est activée et demandent une IP configurée unique. **Fabricant de l’interface réseau (OUI)** utilise la base locale aiooui pour les adresses MAC attribuées mondialement. La disponibilité, la bande Wi-Fi et la borne de connexion conservent leurs propres sources.
+Ouvrez la fiche d’un équipement, puis **Diagnostic → Détails techniques**. **mDNS / DNS-SD** indique les services et ports annoncés pour son IP configurée (par exemple, une imprimante avec `_ipp._tcp`). **SSDP / UPnP** indique les types d’appareils annoncés, par exemple un serveur multimédia. Ces deux sources utilisent la découverte Home Assistant lorsqu’elle est activée et demandent une IP configurée unique. **Fabricant de l’interface réseau (OUI)** utilise la base locale aiooui pour les adresses MAC attribuées mondialement. La disponibilité, la bande Wi-Fi et la borne de connexion conservent leurs propres sources.
 
 ### Routeurs et clients du réseau
 
@@ -253,7 +257,7 @@ Pour les automatisations, l’intégration émet aussi `ha_network_center_incide
 
 Le Centre réseau est local et en lecture seule.
 
-- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch ni d’une borne, et n’écrit dans aucune entité d’une autre intégration, celles d’un écouteur Wi-Fi exceptées (ci-dessous).
+- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch ni d’une borne, et n’écrit dans aucune entité d’une autre intégration.
 - Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
 - Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
 - Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge qu’une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par cycle d’interrogation par appareil quelle que soit son adresse (un jour par défaut, une heure au plus court, réglé dans la Configuration, plus une demande à la main), et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
@@ -311,17 +315,27 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 ## Traductions
 
-Les cartes, les éditeurs, le panneau et l’intégration suivent la langue du profil Home Assistant. Le frontend utilise la langue de base pour les variantes régionales (par exemple fr-CA → fr) et se replie sur l’anglais.
+Les cartes, les éditeurs, le panneau et l’intégration suivent la langue du profil Home Assistant. Les cartes et le panneau utilisent la langue de base pour une variante régionale (par exemple fr-CA → fr), les textes brésiliens pour le portugais du Portugal et ceux du bokmål pour le nynorsk, et se replient sur l’anglais. Aucun locuteur natif n’a encore relu le danois, le finnois, le hongrois, le norvégien, le polonais, le portugais du Brésil, le roumain, le suédois, le tchèque et l’ukrainien : vos corrections sont les bienvenues.
 
 | Langue | Code |
 | --- | --- |
-| English | `en` |
-| Français | `fr` |
-| Deutsch | `de` |
-| Español | `es` |
-| Italiano | `it` |
 | Català | `ca` |
+| Čeština | `cs` |
+| Dansk | `da` |
+| Deutsch | `de` |
+| English | `en` |
+| Español | `es` |
+| Français | `fr` |
+| Italiano | `it` |
+| Magyar | `hu` |
 | Nederlands | `nl` |
+| Norsk bokmål | `nb` |
+| Polski | `pl` |
+| Português (Brasil) | `pt-BR` |
+| Română | `ro` |
+| Suomi | `fi` |
+| Svenska | `sv` |
+| Українська | `uk` |
 
 Guides GitHub en [anglais](../user-guide.md) et en [français](user-guide.md). Les contributions pour de nouvelles langues sont les bienvenues. [Ajouter une traduction](../development.md#add-a-language).
 

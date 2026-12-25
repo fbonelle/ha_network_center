@@ -477,6 +477,7 @@ const topologyMessagesCa = {
     "absent": "Sense dades de xarxa actuals"
   },
   "diagnosis": {
+    "technical": "Detalls tècnics",
     "absent_since": "Absència observada des de",
     "alert_due": "Alerta prevista",
     "alert_sent": "Alerta activada",
@@ -1296,7 +1297,7 @@ const topologyMessagesCa = {
     "timestamp_ahead": "Marca temporal futura",
     "incompatible_source": "Font incompatible",
     "incompatible_unit": "Unitat incompatible",
-    "failed_measurement": "Mesura fallida (més de 10 s)",
+    "failed_measurement": "Mesura fallida",
     "invalid_value": "Mesura no vàlida",
     "monitor_pending": "Monitor pendent d’un resultat",
     "monitor_maintenance": "Monitor en manteniment",

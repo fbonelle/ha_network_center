@@ -477,6 +477,7 @@ const topologyMessagesEs = {
     "absent": "Sin datos de red actuales"
   },
   "diagnosis": {
+    "technical": "Detalles técnicos",
     "absent_since": "Ausencia observada desde",
     "alert_due": "Alerta prevista",
     "alert_sent": "Alerta activada",
@@ -1296,7 +1297,7 @@ const topologyMessagesEs = {
     "timestamp_ahead": "Fecha de medición futura",
     "incompatible_source": "Fuente incompatible",
     "incompatible_unit": "Unidad incompatible",
-    "failed_measurement": "Medición fallida (más de 10 s)",
+    "failed_measurement": "Medición fallida",
     "invalid_value": "Medición no válida",
     "monitor_pending": "Monitor a la espera de un resultado",
     "monitor_maintenance": "Monitor en mantenimiento",

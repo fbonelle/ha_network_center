@@ -6,6 +6,7 @@ import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import os
+import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
@@ -977,8 +978,99 @@ async def verify_backup_and_removal(hass, entry):
     await restore(backup)
     assert entry.options["alert_rules"] == {} and entry.options["identity_profiles"] == {}, entry.options
     assert entry.options["thresholds"] == {} and entry.runtime_data.thresholds["response_slow_ms"] == 100
+    await verify_whole_backup(hass, entry, exported, restore)
     await restore(initial)
     assert await exported("export_settings") == initial
+
+
+def watch_stored_settings(hass):
+    """Collect every option the integration really stores during the journeys, whatever code writes it."""
+    stored, write = set(), hass.config_entries.async_update_entry
+
+    def watched(item, **changes):
+        if item.domain == DOMAIN:
+            stored.update(changes.get("options") or {})
+        return write(item, **changes)
+
+    hass.config_entries.async_update_entry = watched
+    return stored
+
+
+def verify_stored_settings(stored):
+    """Every option stored during the journeys is one the full backup carries, or leaves out for a stated reason."""
+    from custom_components.ha_network_center.panel.backup import CARRIED_OPTIONS, LOCAL_OPTIONS
+
+    assert stored <= {*CARRIED_OPTIONS, *LOCAL_OPTIONS}, f"stored and unknown to the backup: {stored - {*CARRIED_OPTIONS, *LOCAL_OPTIONS}}"
+    print(f"Every stored setting is known to the backup: {len(stored)} seen")
+
+
+async def verify_whole_backup(hass, entry, exported, restore):
+    """Restore a configuration that holds every option and every field of an equipment, then restart on it."""
+    import json
+    from unittest.mock import AsyncMock, patch
+
+    from homeassistant.helpers import area_registry as ar, label_registry as lr
+    # Read by its place: the packaged integration is tested without the repository on the path.
+    samples = runpy.run_path(str(Path(__file__).resolve().parents[1] / "tests/panel/backup_samples.py"))
+    observer = samples["OBSERVER"]
+    devices, entities, before = dr.async_get(hass), er.async_get(hass), await exported("export_settings")
+    # What the samples refer to exists here: two devices, a room, a label and each entity.
+    ids = {name: devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={("synthetic", name)}, name=name).id
+           for name in ("synthetic_backup_device", "synthetic_backup_report")}
+    room, label = ar.async_get(hass).async_create("Synthetic area"), lr.async_get(hass).async_create("Synthetic label")
+    assert (room.id, label.label_id) == ("synthetic_area", "synthetic_label")
+    text = json.dumps({"nodes": samples["RECORDS"], "options": samples["OPTIONS"]})
+    for name, key in ids.items():
+        text = text.replace(f'"{name}"', f'"{key}"')
+    whole = json.loads(text)
+    monitors = ("sensor.synthetic_backup_host", "sensor.synthetic_backup_https", "sensor.synthetic_backup_dns")
+    for entity_id in monitors:
+        entities.async_get_or_create("sensor", "uptime_kuma", entity_id, suggested_object_id=entity_id.partition(".")[2], translation_key="status")
+    others = sorted({word for word in text.split('"') if word.partition(".")[2].startswith("synthetic_backup_")} - set(monitors)) + [
+        "notify.synthetic_phone"]
+    for entity_id in (*monitors, *others):
+        domain = entity_id.partition(".")[0]
+        attributes = ({"device_class": "connectivity"} if domain == "binary_sensor" else
+                      {"unit_of_measurement": {"power": "W", "latency": "ms"}.get(entity_id.rpartition("_")[2], "Mbit/s"),
+                       "device_class": {"power": "power", "latency": "duration"}.get(entity_id.rpartition("_")[2], "data_rate")}
+                      if domain == "sensor" and entity_id not in monitors else {})
+        hass.states.async_set(entity_id, "1" if attributes and domain == "sensor" else "on", attributes)
+    whole_backup = {"backup_version": 1, "supervision": whole["options"], "topology": {
+        "schema_version": 1, "observer_node_id": observer, "nodes": whole["nodes"]}}
+    # The samples turn the scheduled scans, the sweep and the probes on: nothing is scanned nor sent from here.
+    from custom_components.ha_network_center.addresses.monitor import AddressMonitor
+    from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
+    with patch.object(AddressMonitor, "tick", AsyncMock()), patch.object(InventoryMonitor, "tick", AsyncMock()):
+        await restore(whole_backup)
+
+        def same(place):
+            found = {key: value for key, value in entry.options.items() if whole["options"].get(key) != value}
+            assert entry.options.keys() >= whole["options"].keys() and not found, (place, found, whole["options"].keys() - entry.options.keys())
+            stored = {record["node_id"]: record for record in entry.data["nodes"]}
+            wrong = {record["name"]: {key: (value, stored[record["node_id"]].get(key)) for key, value in record.items()
+                                      if stored[record["node_id"]].get(key) != value} for record in whole["nodes"]}
+            assert not any(wrong.values()) and len(stored) == len(whole["nodes"]), (place, wrong)
+            assert entry.data["observer_node_id"] == observer
+
+        same("restored")
+        again = await exported("export_settings")
+        assert again["supervision"] == whole["options"], again["supervision"]
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        same("after a restart")
+        assert await exported("export_settings") == again
+        await restore(before)
+    for entity_id in (*monitors, *others):
+        hass.states.async_remove(entity_id)
+    for entity_id in monitors:
+        entities.async_remove(entity_id)
+    for key in ids.values():
+        devices.async_remove_device(key)
+    ar.async_get(hass).async_delete(room.id)
+    lr.async_get(hass).async_delete(label.label_id)
+    await hass.async_block_till_done()
+    print(f"Whole backup restored on the exact Core: {len(whole['options'])} options, {len(whole['nodes'])} equipment, "
+          f"{len({key for record in whole['nodes'] for key in record})} fields")
 
 
 async def verify_paused_listeners(hass, entry):
@@ -1088,6 +1180,7 @@ async def main():
             assert result["type"] == FlowResultType.CREATE_ENTRY, result
             entry = result["result"]
             assert entry.state.value == "loaded", entry.state
+            stored = watch_stored_settings(hass)
             await verify_native_localization(hass)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
@@ -2093,6 +2186,7 @@ nodes:
             assert async_panel_exists(hass, PANEL_PATH)
             print(f"HA Core {__version__}: config flow, local asset, WebSocket authorization, "
                   "YAML transfer, WAN monitoring, registry discovery and source repairs passed")
+            verify_stored_settings(stored)
         finally:
             await hass.async_stop(force=True)
 

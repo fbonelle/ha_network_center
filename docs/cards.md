@@ -416,7 +416,7 @@ Select the NAS to see its physical path and details. Open Incidents to inspect t
 
 The `custom:network-center-conflicts-card` lists discrepancies for review. Open a row to inspect its current and usual SSID, BSSID, configured link and physical parent. When a [Wi-Fi listener](user-guide.md#wi-fi-listeners) hears your radios, the card starts with the findings about the protection of your networks (a network without a password, a network its access points protect differently), each with **Seen**. The Administration link opens integration settings.
 
-In the sidebar, open **Configuration → Network sources → Wi-Fi sources**. Filter by SSID or BSSID, select disabled entries and enable the selection. The inventory includes tracker attributes, the latest value and timestamp, and configured assignments. Refresh after the first observation arrives. If a sensor is absent, enable reporting on its source device.
+In the sidebar, open **Configuration → Network sources → Home Assistant Wi-Fi entities**. Filter by SSID or BSSID, select disabled entries and enable the selection. The inventory includes tracker attributes, the latest value and timestamp, and configured assignments. Refresh after the first observation arrives. If a sensor is absent, enable reporting on its source device.
 
 The list also holds a client seen on a network, or on a band, that its access point does not declare: complete the access point's radios, or check where the client is attached.
 

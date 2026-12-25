@@ -26,7 +26,9 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Describe physical wiring, APs and link speeds | [Tree YAML and tested examples](docs/tree-yaml.md) |
 | Declare what an access point broadcasts or the ports of a switch | [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate) |
 | Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
-| Assemble my own dashboard | [Eleven cards, visual settings and YAML](docs/cards.md) |
+| Move through the whole network with my fingers | [The five views](docs/user-guide.md#network-tab-the-five-views) |
+| Remove a device for good | [Remove equipment](docs/user-guide.md#remove-equipment) |
+| Assemble my own dashboard | [Twelve cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
 | Be told when an important device or the Internet access goes down | [Alerts](docs/user-guide.md#alerts) |
 | Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
@@ -43,14 +45,15 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Find and identify devices**
 
-- **Inventory.** Bring together the Home Assistant registry, router trackers, the DHCP cache and the local ARP table. Review new devices one after the other, attach secondary reports to their equipment, merge duplicates, and choose for each record whether to supervise, observe or ignore it. Compare one day with another and export the result as CSV. [Inventory guide](docs/network-inventory.md)
-- **Discovery.** Scan on demand or every five minutes, with optional Home Assistant events and notifications for new devices. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**.
+- **Inventory.** Bring together the Home Assistant registry, router trackers, the DHCP cache and the local ARP table. Review new devices one after the other, attach secondary reports to their equipment, merge duplicates, and choose for each record whether to supervise, observe or ignore it. A phone that changed its MAC address is recognised, and you confirm it. Compare one day with another and export the result as CSV. [Inventory guide](docs/network-inventory.md)
+- **Removal.** Remove a device and Network Center forgets all it knew of it. The window first says what goes, what hangs from it and which automations and dashboards use it. [Remove equipment](docs/user-guide.md#remove-equipment)
+- **Discovery.** Scan on demand or every five minutes, with optional Home Assistant events, and a notification that says what a new device is: its maker, its Wi-Fi, its addresses. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**.
 - **Addresses.** The MAC address identifies an equipment and its IP address follows what the sources report. Optional probes, all off by default, complete the picture: the **address sweep** finds devices no source reports, **reverse DNS** proposes a name for equipment still named by its MAC address, and the **identification probes** ask the devices themselves for their name (mDNS, NetBIOS) and their manufacturer and model (SNMP, read only). Manufacturer and model are filled from the most precise source. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep)
 - **Address plan.** Declare the DHCP and static ranges of each network and how each address is assigned. See the addresses in use and the free ones on a grid, and what contradicts your declarations: supervised equipment without a reservation, a fixed address that changed, an address two records hold. [Address plan](docs/user-guide.md#address-plan)
 
 **Follow Wi-Fi**
 
-- **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. [Client placement](docs/user-guide.md#client-placement)
+- **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. An access point your router names and nobody knows is asked about once, for all its devices. [Client placement](docs/user-guide.md#client-placement)
 - **Wi-Fi listeners (optional).** A Linux host with a spare Wi-Fi card that only listens says which access point serves the clients your router cannot place, on 2.4, 5 and 6 GHz. From the beacons it hears, the record of an access point shows how each network is protected, how loaded each radio is and which roaming aids it offers; a network left open, or one its access points protect differently, is listed among the inconsistencies, and a radio that changes channel is told in the Journal. The record of a device says which Wi-Fi generation and which bands it supports. [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) · [Install a listener](listener/README.md)
 - **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
 
@@ -70,6 +73,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Use it your way**
 
+- **Five views of the network.** A list, an explorer, a schematic, a constellation and a map laid out by itself. The drawings take the whole width or the whole screen; on a phone, two fingers zoom them and one moves them. [The five views](docs/user-guide.md#network-tab-the-five-views)
 - **A sidebar panel and twelve Lovelace cards**, in seventeen languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
 - **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
 - **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
@@ -153,7 +157,7 @@ The **observer** is the record that stands for Home Assistant: states are evalua
 
 1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
 2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Network sources**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
-3. Open the **Network** tab, or add the **Network Center Diagram** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
+3. Open the **Network** tab, or add the **Network Center · Diagram** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
 4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
 ## Supported integrations
@@ -180,9 +184,9 @@ The inventory brings together topology records, the HA registry, the DHCP cache 
 | Signal sensor of your devices | The Wi-Fi signal a device measures itself, in dBm (the **WiFi Signal** sensor of an ESPHome device, the RSSI sensor of many Wi-Fi devices) | Read from the Home Assistant device linked to the equipment when its router gives no signal, and only when the device has a single such sensor |
 | SNMP identification | The name, manufacturer and model a device declares over SNMP: one read-only GET (version 2c, community `public`), at most once per interrogation cycle. The manufacturer and model fill the record above the MAC prefix only; the name is proposed | Off by default. **Configuration → Operation → Identification by SNMP** |
 
-[Home Assistant DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) supplies optional, on-demand suggestions for linking existing nodes to registry devices. Review and confirm each match under **Configure → Review DHCP associations**. [Matching rules](docs/network-discovery.md).
+[Home Assistant DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) supplies optional, on-demand suggestions for linking existing nodes to registry devices. Review and confirm each match under **Configure → Equipment → Review DHCP associations**. [Matching rules](docs/network-discovery.md).
 
-Open a device in the topology and expand its technical details. **mDNS / DNS-SD** shows service types and ports announced for its configured IP (for example, printing on `_ipp._tcp`). **SSDP / UPnP** shows advertised device types, such as a media server. Both use Home Assistant discovery when enabled and require a unique configured IP. **Network interface vendor (OUI)** uses the local aiooui database for globally assigned MAC addresses. These hints describe the interface and services. Reachability, Wi-Fi band and access point use their own sources.
+Open the record of a device, then **Diagnostics → Technical details**. **mDNS / DNS-SD** shows service types and ports announced for its configured IP (for example, printing on `_ipp._tcp`). **SSDP / UPnP** shows advertised device types, such as a media server. Both use Home Assistant discovery when enabled and require a unique configured IP. **Network interface vendor (OUI)** uses the local aiooui database for globally assigned MAC addresses. These hints describe the interface and services. Reachability, Wi-Fi band and access point use their own sources.
 
 ### Routers and network clients
 
@@ -253,7 +257,7 @@ For automations, the integration also fires `ha_network_center_incident_opened`,
 
 Network Center is local and read-only.
 
-- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch or an access point, and it writes to no entity of another integration, the entities of a Wi-Fi listener excepted (below).
+- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch or an access point, and it writes to no entity of another integration.
 - The **address sweep** (off by default) stays inside the private IPv4 networks Home Assistant is directly attached to, covers at most 510 addresses and sends one empty datagram per address so that the host resolves it.
 - **Reverse DNS** (off by default) asks only the private name server your network gave the Home Assistant host, about private addresses already observed. A public name server is never asked.
 - The **identification probes** (each off by default) are the only questions sent to the devices themselves: an mDNS name question, a NetBIOS name question and a read-only SNMP GET (version 2c, community `public`). Each asks only a private address a network reading gives now (a router's client list, a lease, a neighbour) on the networks Home Assistant is directly attached to, never an ignored device, at most once per interrogation cycle per device whatever its address (one day by default, one hour at the shortest, set in Configuration, plus a request by hand), and 50 devices per reading. Nothing is ever written to a device.
@@ -311,17 +315,27 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 ## Translations
 
-The cards, visual editors, panel and integration follow your Home Assistant profile language. The frontend uses the base language for regional variants (such as fr-CA → fr) and falls back to English.
+The cards, visual editors, panel and integration follow your Home Assistant profile language. The cards and the panel use the base language for a regional variant (such as fr-CA → fr), the Brazilian texts for European Portuguese and the Bokmål ones for Nynorsk, and fall back to English. No native speaker has reviewed Brazilian Portuguese, Czech, Danish, Finnish, Hungarian, Norwegian, Polish, Romanian, Swedish and Ukrainian yet: corrections are welcome.
 
 | Language | Code |
 | --- | --- |
-| English | `en` |
-| Français | `fr` |
-| Deutsch | `de` |
-| Español | `es` |
-| Italiano | `it` |
 | Català | `ca` |
+| Čeština | `cs` |
+| Dansk | `da` |
+| Deutsch | `de` |
+| English | `en` |
+| Español | `es` |
+| Français | `fr` |
+| Italiano | `it` |
+| Magyar | `hu` |
 | Nederlands | `nl` |
+| Norsk bokmål | `nb` |
+| Polski | `pl` |
+| Português (Brasil) | `pt-BR` |
+| Română | `ro` |
+| Suomi | `fi` |
+| Svenska | `sv` |
+| Українська | `uk` |
 
 GitHub guides are available in [English](docs/user-guide.md) and [Français](docs/fr/user-guide.md). Contributions for additional languages are welcome. [Add a translation](docs/development.md#add-a-language).
 

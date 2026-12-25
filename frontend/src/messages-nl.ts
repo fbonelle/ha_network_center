@@ -477,6 +477,7 @@ const topologyMessagesNl = {
     "absent": "Geen actuele netwerkgegevens"
   },
   "diagnosis": {
+    "technical": "Technische details",
     "absent_since": "Afwezig sinds",
     "alert_due": "Melding gepland",
     "alert_sent": "Melding geactiveerd",
@@ -1296,7 +1297,7 @@ const topologyMessagesNl = {
     "timestamp_ahead": "Meettijdstip ligt in de toekomst",
     "incompatible_source": "Ongeschikte bron",
     "incompatible_unit": "Ongeschikte eenheid",
-    "failed_measurement": "Meting mislukt (meer dan 10 s)",
+    "failed_measurement": "Meting mislukt",
     "invalid_value": "Ongeldige meting",
     "monitor_pending": "Monitor wacht op een resultaat",
     "monitor_maintenance": "Monitor in onderhoud",

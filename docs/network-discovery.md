@@ -6,7 +6,7 @@ The [network inventory](network-inventory.md) reconciles the HA registry, DHCP c
 
 ## Address readings and the address sweep
 
-Implementation: [addresses.py](../custom_components/ha_network_center/addresses/monitor.py); tests: [test_addresses.py](../tests/addresses/test_addresses.py). The product contract is **Address following** in the [specification](../SPECIFICATION.md#discovery-events-notifications-and-supervision).
+Implementation: [monitor.py](../custom_components/ha_network_center/addresses/monitor.py); tests: [test_addresses.py](../tests/addresses/test_addresses.py). The product contract is **Address following** in the [specification](../SPECIFICATION.md#discovery-events-notifications-and-supervision).
 
 An address reading runs at Home Assistant start, every `address_sweep_minutes` (default 5), and at once when the sweep is turned on or that period changes. For each configured, non-ignored record it ranks what the inventory sources say and keeps the single address of the most direct rank:
 
@@ -42,13 +42,13 @@ Implementation: [radios.py](../custom_components/ha_network_center/model/radios.
 
 ## DHCP review
 
-In the integration options, **Review DHCP associations** appears when Home Assistant's DHCP integration is loaded. The form reads its existing cache on demand. Each choice identifies an existing, unbound topology node by configured IP and a registry device by the observed MAC. A cached IP can have been reassigned. Verify both devices before submitting. One submission binds one device, rechecking the cache, registry, exclusions and current topology. No discovery observation is a reachability measurement or proof of Wi-Fi attachment.
+In the integration options, **Equipment → Review DHCP associations** appears when Home Assistant's DHCP integration is loaded. The form reads its existing cache on demand. Each choice identifies an existing, unbound topology node by configured IP and a registry device by the observed MAC. A cached IP can have been reassigned. Verify both devices before submitting. One submission binds one device, rechecking the cache, registry, exclusions and current topology. No discovery observation is a reachability measurement or proof of Wi-Fi attachment.
 
 A shared address, multiple registry owners of a MAC, or multiple eligible nodes for one registry device prevents confirmation. Unmatched MACs, disabled devices and previously associated devices are skipped. Existing bindings, routing, names and monitoring sources are preserved. There is no background DHCP listener or lease renewal.
 
 ## Device details
 
-Open a device in the topology and expand its technical details. **mDNS / DNS-SD** shows service types and ports announced for its configured IP (for example, printing on `_ipp._tcp`). **SSDP / UPnP** shows advertised device types, such as a media server. Both use Home Assistant discovery when enabled and require a unique configured IP. **Network interface vendor (OUI)** uses the local aiooui database for globally assigned MAC addresses. These hints describe the interface and services. Reachability, Wi-Fi band and access point use their own sources.
+Open the record of a device, then **Diagnostics → Technical details**. **mDNS / DNS-SD** shows service types and ports announced for its configured IP (for example, printing on `_ipp._tcp`). **SSDP / UPnP** shows advertised device types, such as a media server. Both use Home Assistant discovery when enabled and require a unique configured IP. **Network interface vendor (OUI)** uses the local aiooui database for globally assigned MAC addresses. These hints describe the interface and services. Reachability, Wi-Fi band and access point use their own sources.
 
 Opening details reads the shared Zeroconf cache and requests root-device descriptions through Core’s SSDP API. Core may retrieve a description by HTTP. These descriptive readings start no scanner and store no announcements. Reopening details refreshes the results.
 

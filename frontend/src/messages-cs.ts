@@ -1633,6 +1633,7 @@ const topologyMessagesCs = {
     "absent": "Žádný aktuální údaj ze sítě"
   },
   "diagnosis": {
+    "technical": "Technické podrobnosti",
     "absent_since": "Nepřítomnost poprvé pozorována",
     "alert_due": "Termín upozornění",
     "alert_sent": "Upozornění spuštěno",
@@ -2646,7 +2647,7 @@ const topologyMessagesCs = {
     "timestamp_ahead": "Čas čtení je v budoucnosti",
     "incompatible_source": "Neslučitelný zdroj",
     "incompatible_unit": "Neslučitelná jednotka",
-    "failed_measurement": "Měření selhalo (více než 10 s)",
+    "failed_measurement": "Měření selhalo",
     "invalid_value": "Neplatné čtení",
     "monitor_pending": "Monitor čeká na výsledek",
     "monitor_maintenance": "Monitor v údržbě",
