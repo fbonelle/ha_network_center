@@ -24,6 +24,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..agents.settings import AGENTS, with_followed
 from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
 from ..model.access_point_names import left_access_points
 from ..model.declared_radios import bssid
@@ -34,7 +35,6 @@ from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..storage.incident_journal import import_backup, recovery_store
 from .discovery import EXCLUDED_DEVICES
-from .listener_forget import forget_clients
 from .network_inventory import arp_neighbors, presentation, preview, source_devices
 from .removed_devices import identifiers, seen_by, trace
 
@@ -224,6 +224,8 @@ def options_without(current: Mapping[str, Any], gone: Collection[str], records: 
         options[ACCESS_POINTS_LEFT] = [item for item in left_access_points(options) if item[0] not in gone]
     if set(gone) & set(options.get(EXCLUDED_DEVICES, ())):
         options[EXCLUDED_DEVICES] = [key for key in options[EXCLUDED_DEVICES] if key not in gone]
+    if AGENTS in options:
+        options[AGENTS] = with_followed(options, lambda node_id: None if node_id in gone else node_id)
     if followed := chosen_radios(options.get(LISTENER_RADIOS)):
         declared = {address for record in records for address in declared_bssids_of(record)}
         options[LISTENER_RADIOS] = {listener: address for listener, address in followed.items() if address in declared}
@@ -259,7 +261,7 @@ async def erase(hass: HomeAssistant, runtime: Any, erased: Erased, removed: Coll
     await runtime.address_monitor.forget(removed, erased.devices, erased.ips)
     if backups:
         await _forget_in_backups(hass, runtime.entry_id, removed, erased.macs)
-    if cleared := await forget_clients(hass, erased.macs):
+    if cleared := await runtime.inventory_monitor.forget_heard(erased.macs):
         return cleared
     # A broker out of reach: the addresses alone are kept until it takes the end of their messages.
     await runtime.inventory_monitor.forget_later(erased.macs)

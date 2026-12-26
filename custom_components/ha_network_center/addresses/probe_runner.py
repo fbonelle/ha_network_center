@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from ..agents.findings import newest
 from ..const import PROBE_OPTIONS
 from ..inventory.network_inventory import NETWORK
 from ..model.equipment_edits import tracking
@@ -359,9 +360,12 @@ class ProbeRunner(Interruptible):
         self.publish_status(status)
 
     def results_for(self, macs: Sequence[str]) -> dict[str, Any]:
-        """What the probes obtained for a device, by its MAC addresses."""
+        """What a device announced, by its MAC addresses: to the probes, and to the agents that asked it or heard it."""
         key = probe_key(macs)
-        return self.results.get(key, {}) if key else {}
+        own = self.results.get(key, {}) if key else {}
+        watch = getattr(getattr(self.entry, "runtime_data", None), "agent_watch", None)
+        told = watch.findings().announced(macs) if watch is not None else {}
+        return newest(own, told) if told else own
 
     def forget(self, macs: Sequence[str]) -> bool:
         """Drop what the probes obtained for a removed device. Returns whether there was something."""

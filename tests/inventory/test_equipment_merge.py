@@ -21,7 +21,8 @@ class MergeTests(unittest.TestCase):
         ], "observer_node_id": self.old}
 
     def test_preview_conflict_then_redirect(self):
-        options = {REPORT_REVIEWS: {"z": {"owner": self.old, "status": "confirmed"}}, MERGED_NODES: {"earlier": self.old}}
+        options = {REPORT_REVIEWS: {"z": {"owner": self.old, "status": "confirmed"}}, MERGED_NODES: {"earlier": self.old},
+                   "agents": {"02005e00aa01": {"followed": [self.child, self.old, self.keep]}}}
         preview, _, _ = merge_plan(self.data, options, self.keep, self.old, {})
         self.assertFalse(preview["ready"])
         self.assertEqual(preview["conflicts"], {"device_id": ["one", "two"]})
@@ -33,6 +34,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(doc["observer_node_id"], self.keep)
         self.assertEqual(doc["nodes"][1]["parent_id"], self.keep)
         self.assertEqual(opts[MERGED_NODES], {"earlier": self.keep, self.old: self.keep})
+        self.assertEqual(opts["agents"], {"02005e00aa01": {"followed": [self.child, self.keep]}}, "an agent follows the survivor, once")
         self.assertEqual(opts[REPORT_REVIEWS]["one"]["owner"], self.keep)
         self.assertEqual(opts[REPORT_REVIEWS]["z"]["owner"], self.keep)
         self.assertEqual(self.data["nodes"][2]["parent_id"], self.old)

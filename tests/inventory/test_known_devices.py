@@ -164,7 +164,6 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(known_commands, "read_neighbors", AsyncMock(return_value=[])))
         self.left = {"old": row("old", "phone-lea", [OLD], device="old")}
         self.enterContext(patch.object(known_devices, "inventory_rows", side_effect=lambda *args: self.left))
-        self.listeners = self.enterContext(patch.object(known_commands, "forget_clients", AsyncMock(return_value=True)))
         self.journal = self.enterContext(patch.object(known_commands, "record_change"))
         self.runtime = MagicMock(health={})
         self.runtime.import_lock.locked.return_value = False
@@ -173,6 +172,8 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.runtime.address_monitor.leave_out = AsyncMock()
         self.runtime.inventory_monitor.erase = AsyncMock()
         self.runtime.inventory_monitor.forget_later = AsyncMock()
+        # The Wi-Fi listeners and the agents, told to erase the address.
+        self.listeners = self.runtime.inventory_monitor.forget_heard = AsyncMock(return_value=True)
         self.record = {"node_id": PHONE, "name": "Phone of Lea", "is_root": True, "mac_addresses": [OLD], "device_id": "old", "ip": "192.0.2.60",
                        "inventory_tracker": "device_tracker.old", "router_tracker": "device_tracker.old", "tracker_router_id": POINT}
         self.entry = Obj(entry_id="test", state=ConfigEntryState.LOADED, runtime_data=self.runtime, options={},
@@ -202,7 +203,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual((keys, macs, len(traces)), ({"old"}, {OLD}, 1), "the former address stays out until something sees it")
         self.runtime.address_monitor.forget.assert_awaited_once_with((), [[OLD]])
         self.runtime.address_monitor.leave_out.assert_awaited_once_with(PHONE, {OLD})
-        self.listeners.assert_awaited_once_with(self.hass, {OLD})
+        self.listeners.assert_awaited_once_with({OLD})
         told = self.journal.call_args
         self.assertEqual((told.args[2], told.kwargs["before"], told.kwargs["after"]), ("mac_replaced", OLD, NEW))
 

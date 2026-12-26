@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from ..model.topology import Topology
     from ..sources.link_quality import LinkSources
     from ..sources.provider_settings import SourceStates
+    from .agent_watch import AgentWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
     _link_sources: dict[UUID, LinkSources]
+    agent_watch: AgentWatch
     # The listeners' entities, read again from the entity registry every few seconds.
     listener_cache: ListenerCache
     # The topology the owners of declared trackers were listed for, and those owners.
@@ -266,7 +268,8 @@ class SourceReading:
     def _read_presence(self, node: Node, readings: RefreshReadings, entities: Any, now: float,
                        observation: Any, diagnostics: dict[str, Any]) -> None:
         """Read the trackers of one equipment, and what its optional inventory entities publish."""
-        tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
+        tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node),
+                                                      self.agent_watch.presence(node))
         if trackers:
             diagnostics["trackers"] = trackers
         if not node.state_entity:
@@ -278,7 +281,7 @@ class SourceReading:
                 diagnostics["presence"] = silent
         if tracker_observation:
             readings.observations.append(tracker_observation)
-            if (tracker_observation.reachable and node.link != "wired"
+            if (tracker_observation.reachable and tracker_observation.entity_id and node.link != "wired"
                     and not readings.wifi_bands.get(node.node_id, (None,))[0]):
                 state = self.source_states.get(tracker_observation.entity_id)
                 if band := client_band(state, now, node.network_max_age, tracker_connector(entities, tracker_observation.entity_id)):

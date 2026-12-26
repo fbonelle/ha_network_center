@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
+from ..agents.findings import AGENT
 from ..inventory.network_inventory import NETWORK, handed_out
 from ..probes.names import readable
 from ..model.models import meaningful_hostname
@@ -64,7 +65,7 @@ def _preferred(readings: Mapping[str, tuple[int, list[str]]], current: str | Non
     if current in ips:
         return current
     # Several interfaces answer: a router's client list names the one it routes to.
-    routed = [ip for ip in ips if any(source not in ("dhcp", "arp") for source in readings[ip][1])]
+    routed = [ip for ip in ips if any(source not in ("dhcp", "arp", AGENT) for source in readings[ip][1])]
     return routed[0] if len(routed) == 1 else None
 
 

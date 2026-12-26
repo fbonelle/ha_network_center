@@ -450,7 +450,6 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(removal.dr, "async_get", return_value=Obj(
             async_get=lambda key: Obj(id=key) if key == "stray" else None)))
         self.enterContext(patch.object(removal.er, "async_get", return_value=Obj()))
-        self.listeners = self.enterContext(patch.object(removal, "forget_clients", AsyncMock(return_value=True)))
         self.backups = {name: Obj(async_load=AsyncMock(return_value=None), async_save=AsyncMock()) for name in ("import_backup", "recovery_store")}
         for name, store in self.backups.items():
             self.enterContext(patch.object(removal, name, return_value=store))
@@ -459,6 +458,8 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.uses = self.enterContext(patch.object(commands, "uses", AsyncMock(return_value={})))
         self.journal = self.enterContext(patch.object(commands, "record_change"))
         self.monitor = MagicMock(removed=[])
+        # The Wi-Fi listeners and the agents, told to erase the device.
+        self.listeners = self.monitor.forget_heard = AsyncMock(return_value=True)
         self.monitor.lock, self.monitor.keep_erased, self.monitor.forget_later = inventory_monitor.Lock(), AsyncMock(), AsyncMock()
         self.nodes = [{"node_id": NAS, "own_status": "online"}, {"node_id": TABLET, "detected_link": "wifi"}]
         self.runtime = MagicMock(entry_id="test", snapshot={"nodes": self.nodes}, inventory_monitor=self.monitor, address_findings={
@@ -468,6 +469,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.entry = Obj(entry_id="test", state=ConfigEntryState.LOADED, runtime_data=self.runtime,
                          data={"nodes": records(), "observer_node_id": NAS},
                          options={"alert_rules": {f"device:{NAS}": {}, f"network:{ROUTER}": {}, f"label:{NAS}": {}},
+                                  "agents": {"02005e00aa01": {"functions": ["ping"], "followed": [POINT, NAS]}},
                                   "listener_radios": {"020000005301": BSSID}, "merged_node_aliases": {"former": ROUTER, "older": NAS}, "identity_profiles": {NAS: {}, PHONE: {}},
                                   "inventory_report_reviews": {"stray": {}, "kept": {}}, "discovery_excluded_devices": ["stray"],
                                   "access_points_left": [[ROUTER, "fritz.box"], [POINT, "attic"]]})
@@ -556,8 +558,9 @@ class CommandTests(IsolatedAsyncioTestCase):
                          ("equipment_removed", 4, {"branch": "attach"}, "Router"))
         keys, macs, traces = self.monitor.forget.call_args.args
         self.assertEqual((keys, macs, len(traces)), ({POINT}, {MACS["point"]}, 1))
-        self.listeners.assert_awaited_once_with(self.hass, {MACS["point"]})
+        self.listeners.assert_awaited_once_with({MACS["point"]})
         self.assertEqual(self.entry.options["listener_radios"], {}, "the radio a listener followed went with its access point")
+        self.assertEqual(self.entry.options["agents"], {"02005e00aa01": {"functions": ["ping"], "followed": [NAS]}}, "an agent follows it no more")
         # The BSSIDs go with the access point: the Wi-Fi listeners are given none of them any more.
         self.assertEqual(given_bssids(parse_nodes(records()), (5.0,))[0], [BSSID.replace(":", "")])
         self.assertEqual(given_bssids(self.runtime.update_topology.call_args.args[0], (5.0,))[0], [])
@@ -597,7 +600,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertTrue(await self.from_the_device_page(f"test_{TABLET}"))
         self.assertNotIn(TABLET, [node["node_id"] for node in self.entry.data["nodes"]])
         self.monitor.forget.assert_called_once()
-        self.listeners.assert_awaited_once_with(self.hass, {MACS["tablet"]})
+        self.listeners.assert_awaited_once_with({MACS["tablet"]})
         self.runtime.node_entities.wait.assert_awaited_once_with()
         told = self.journal.call_args
         self.assertEqual((told.args[2], told.kwargs["key"], told.kwargs["sources"], told.kwargs["facts"]),
@@ -661,7 +664,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.rows[-1]["macs"] = [MACS["phone"], "02:00:00:00:00:09"]
         token = (await self.call(commands.removal_preview, keys=["stray"]))["token"]
         await self.call(commands.remove_equipment, keys=["stray"], token=token)
-        self.listeners.assert_awaited_once_with(self.hass, {"02:00:00:00:00:09"})
+        self.listeners.assert_awaited_once_with({"02:00:00:00:00:09"})
         self.assertEqual(self.monitor.forget.call_args.args[1], {"02:00:00:00:00:09"})
         self.assertEqual(len(self.monitor.forget.call_args.args[2][0]["macs"]), 1)
 

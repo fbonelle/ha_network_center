@@ -650,6 +650,7 @@ def _from_panel(handler: Any) -> Any:
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
     from .access_point_commands import identify_access_point, undo_access_point
+    from .agent_commands import check_agent_function, remove_agent, set_agent_function
     from .declaration_commands import (
         acknowledge_wifi_security,
         refuse_wifi_proposal,
@@ -703,5 +704,6 @@ def register(hass: HomeAssistant) -> None:
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
         failure_impact, wifi_advice, set_aside_wifi_advice, analyze_channels, equipment_updates, week_summary, equipment_life,
+        set_agent_function, check_agent_function, remove_agent,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))

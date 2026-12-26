@@ -117,6 +117,7 @@ OPTIONS: dict[str, Any] = {
     "refused_wifi_proposals": [[ACCESS_POINT, "é" * 16, None], [ACCESS_POINT, "null", "02:00:00:00:b0:0b"]],
     "known_refused": {CLIENT: ["02:00:00:00:b0:0c", "02:00:00:00:b0:0d"]},
     "listener_radios": {"020000000001": "02:00:00:00:b0:24"},
+    "agents": {"02005e00aa01": {"functions": ["sweep", "mdns", "ping"], "followed": [GATEWAY]}, "02005e00aa02": {"functions": []}},
     "listener_versions_seen": {"020000000001": "older:2026.12.3.9", "020000000002": "newer:2027.1.0.0"},
     "week_report": True,
     "channel_analysis_hourly": True,

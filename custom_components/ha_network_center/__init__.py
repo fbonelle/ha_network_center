@@ -22,6 +22,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
 from .addresses.monitor import AddressMonitor, address_store
+from .agents.settings import read_settings
 from .alerts.absence_alerts import absence_store
 from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
@@ -40,7 +41,7 @@ from .runtime.channel_watch import analysis_store
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
 from .runtime.source_watch import SourceWatch
-from .runtime.setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
+from .runtime.setting_changes import AGENT_FOLLOWED, AGENT_FUNCTIONS, LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .sources.listeners import listener_name, told_radio
 from .sources.wan import wan_settings
 from .storage.journal import record_change
@@ -177,6 +178,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(schedule_week_report(hass, entry))
     entry.async_on_unload(entry.runtime_data.channel_watch.schedule(entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    # The agents answer whether supervision runs or is paused.
+    entry.runtime_data.agent_watch.settings = read_settings(entry.options)
+    await entry.runtime_data.agent_watch.start()
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
     return True
@@ -192,6 +196,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
         entry.runtime_data.source_watch.configure()
+        await entry.runtime_data.agent_watch.apply(entry.options)
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
 
 
@@ -213,6 +218,10 @@ def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 change["before"], change["after"] = (told_radio(runtime.topology, change[moment]) for moment in ("before", "after"))
                 if name := listener_name(dr.async_get(hass), change["key"].removeprefix(LISTENER_RADIO)):
                     change["subject"] = name
+            elif change["key"].startswith((AGENT_FUNCTIONS, AGENT_FOLLOWED)):
+                agent = runtime.agent_watch.hub.agents.get(change["key"].partition(".")[2])
+                if agent is not None and agent.info is not None:
+                    change["subject"] = agent.info.name
         origin = current_origin()
         record_change(hass, entry.entry_id, "settings_changed", key=entry.entry_id, name="", sources=[origin],
                       count=len(changes), facts={"settings": changes})
@@ -245,6 +254,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         _LOGGER.warning("Network Center could not unload all entity platforms")
         return False
+    await runtime.agent_watch.close()
     await runtime.inventory_monitor.close()
     if runtime.address_monitor:
         await runtime.address_monitor.close()

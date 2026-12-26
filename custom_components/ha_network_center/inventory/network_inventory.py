@@ -15,6 +15,7 @@ from uuid import uuid4
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..agents.findings import ADDRESS_SECONDS, AGENT, NEW_SECONDS, Findings
 from ..connectors import connector
 from ..const import DOMAIN, REPORT_REVIEWS
 from ..model.address_plan import private_ipv4
@@ -345,6 +346,41 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
                 _note_seen(item, LISTENER_SOURCE, mac)
 
 
+def _join_agent_findings(watch: Any, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]],
+                         new_row: Callable[[str, str], Any]) -> None:
+    """Join what the agents found to the row of each MAC address, or make a row to review for a device nobody knows.
+
+    An address an agent gave lately reads like any reading of the network; an older one is the
+    last address known. A device an agent has not seen for a day makes no new row: the agent
+    remembers it, and it is not there to be sorted. ``watch`` holds the agents, when there are some.
+    """
+    if watch is None:
+        return
+    found: Findings = watch.findings()
+    for mac, findings in found.by_mac.items():
+        for finding in findings:
+            if not owners[mac]:
+                if found.now - finding.at > NEW_SECONDS:
+                    continue
+                new_row(mac, finding.hostname or next((said["name"] for said in finding.names.values() if said.get("name")), None) or finding.ip or mac)
+            for key in owners[mac]:
+                item = rows[key]
+                if AGENT not in item["sources"]:
+                    item["sources"].append(AGENT)
+                if finding.agent_id not in item["agents"]:
+                    item["agents"].append(finding.agent_id)
+                if finding.ip and finding.online and found.now - finding.ip_at <= ADDRESS_SECONDS:
+                    _note_address(item, finding.ip, AGENT)
+                elif finding.ip:
+                    item["declared"].append((LAST_KNOWN, finding.ip, AGENT))
+                facts = [*finding.facts, *([{"field": "hostname", "value": finding.hostname, "source": "dhcp", "at": finding.at}] if finding.hostname else [])]
+                item["identity"].extend(fact for fact in facts if fact not in item["identity"])
+                item["observations"][AGENT] = max(item["observations"].get(AGENT, 0), finding.at)
+                if finding.home and finding.online:
+                    item["located_at"] = max(float(item.get("located_at") or 0.0), finding.at)
+                    _note_seen(item, AGENT, mac)
+
+
 def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
     """Attach a registry device to the record it belongs to; a companion report keeps the record's device."""
     if "registry" not in item["sources"]:
@@ -379,7 +415,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
-                    device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
+                    device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False, agents=[],
                     publish=[], providers=[], identity=[], observations={}, address_gaps=[], seen_now=[], macs_now=[])
         rows[key] = item
         for mac in macs:
@@ -438,6 +474,8 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         observe(mac, ip, name, source)
     _join_heard_clients(hass, entities, disabled, rows, owners,
                         lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
+    _join_agent_findings(getattr(runtime, "agent_watch", None), rows, owners,
+                         lambda mac, name: row("mac:" + mac, name, "review", AGENT, macs=[mac]))
     _see_lone_trackers(hass, entities, disabled, rows, owners)
     if removed.removed:
         _leave_out(rows, owners, removed, aside)
@@ -589,7 +627,7 @@ def _gathered(row: dict[str, Any]) -> None:
         for part in parts:
             found.extend(value for value in part.get(field, ()) if value not in found)
         return found
-    for field in ("sources", "identity", "address_gaps", "seen_now", "macs_now"):
+    for field in ("sources", "identity", "address_gaps", "seen_now", "macs_now", "agents"):
         row[field] = together(field)
     for field in ("providers", "trackers", "ips"):
         row[field] = sorted(together(field))

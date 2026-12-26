@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 import probatio as vol
 import yaml
 
+from ..agents.messages import FUNCTIONS
+from ..agents.settings import AGENTS, AGENTS_LIMIT
 from ..alerts.alert_settings import ALERT_SCHEMA
 from ..const import (
     ACCESS_POINTS_LEFT,
@@ -120,6 +122,9 @@ CARRIED_OPTIONS: dict[str, Any] = {
     KNOWN_REFUSED: {vol.All(str, _uuid): vol.All([vol.Match(MAC)], vol.Length(max=MAX_KNOWN_REFUSED))},
     # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
     LISTENER_RADIOS: {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(MAC)},
+    # What each agent is asked: the functions to run, and the equipment its ping follows.
+    AGENTS: vol.All({vol.Match(r"^[0-9a-f]{12}$"): {vol.Optional("functions"): [vol.In(FUNCTIONS)], vol.Optional("followed"): [vol.All(str, _uuid)]}},
+                    vol.Length(max=AGENTS_LIMIT)),
     # The versions of a listener an administrator asked not to hear of any more.
     LISTENER_VERSIONS_SEEN: vol.All({vol.Match(r"^[0-9a-f]{12}$"): vol.Match(SEEN_PATTERN)}, vol.Length(max=MAX_VERSIONS_SEEN)),
     # The findings about the protection of the Wi-Fi networks marked as seen.

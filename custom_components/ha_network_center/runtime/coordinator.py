@@ -72,6 +72,7 @@ from ..storage.incident_journal import IncidentJournal, maintenance_store
 from ..storage.journal import record_change
 from ..storage.run_log import RunLog
 from ..storage.stored_records import Notice, decode_former_alert, decode_notice, former_notice
+from .agent_watch import AgentWatch
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .channel_watch import ChannelWatch
@@ -102,7 +103,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at", "sources", "channel_analysis",
+    "storage_failed_at", "sources", "channel_analysis", "agents",
 })
 
 
@@ -281,6 +282,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.channel_watch = ChannelWatch(hass, entry_id, lambda: self.listener_cache.get(er.async_get(hass)))
         self.channel_watch.enabled = lambda: LISTENER_SOURCE not in self.source_states.disabled
         self.channel_watch.paused = lambda: self.paused_since is not None
+        # The agents: what each one found, what it is asked, and the rows the panel shows.
+        self.agents: list[dict[str, Any]] = []
+        self.agent_watch = AgentWatch(hass, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -512,7 +516,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         for key, evidence in self.node_evidence.items():
             read = evidence["source_diagnostics"]
             if "presence" in read and UUID(key) not in self.last_seen and (trackers := tuple(
-                    item["entity_id"] for item in read.get("trackers", ()) if item["kind"] != "gps" and item["quality"] != "disabled")):
+                    item["entity_id"] for item in read.get("trackers", ()) if item["kind"] != "gps" and item["quality"] != "disabled" and "entity_id" in item)):
                 entities[UUID(key)] = trackers
         try:
             answers = await recorded_last_answers(self.hass, entities)
@@ -791,6 +795,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
+            agents=self.agent_watch.rows(),
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
@@ -816,7 +821,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if silent["cause"] not in ("stale", "unavailable", "broker"):
             return None
         read = [node.state_entity] if node.state_entity else [item["entity_id"] for item in node_sources[node.node_id].get("trackers", ())
-                                                              if item["quality"] != "disabled"]
+                                                              if item["quality"] != "disabled" and "entity_id" in item]
         for entity_id in read:
             if (entry := entities.async_get(entity_id)) is None:
                 continue
@@ -871,6 +876,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             setattr(self, name, value)
         if (payload := self.publisher.changed_fields(fields)) is not None:
             self._publish(payload, False)
+
+    @callback
+    def _agent_found(self) -> None:
+        """An agent found a device it did not know: the scheduled discovery looks at once, when it is on."""
+        if (monitor := getattr(self, "inventory_monitor", None)) is not None:
+            monitor.look_soon()
 
     def _address_plans(self) -> list[dict[str, Any]] | None:
         """The address plan of each network, computed again when the records or the address readings changed.

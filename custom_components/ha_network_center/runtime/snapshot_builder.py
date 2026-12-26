@@ -48,6 +48,7 @@ class SnapshotInputs:
     access_point_detail_missing: Any
     unknown_access_points: list[dict[str, Any]]
     listener_attention: Any
+    agents: list[dict[str, Any]]
     listener_versions: list[dict[str, Any]]
     channel_analysis: dict[str, Any] | None
     sources: list[dict[str, Any]] | None
@@ -108,6 +109,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         # The access points a router names for its clients and that no record answers to.
         "unknown_access_points": inputs.unknown_access_points,
         "listener_attention": inputs.listener_attention,
+        # Each agent with its networks and where its functions stand.
+        "agents": inputs.agents,
         "listener_versions": inputs.listener_versions,
         "channel_analysis": inputs.channel_analysis,
         # Each source with its state: active, silent, failing in part or whole, or turned off.

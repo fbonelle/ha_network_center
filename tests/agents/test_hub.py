@@ -1,0 +1,214 @@
+"""The agents as Network Center knows them: who is there, what each is asked, and what a link that fails changes."""
+
+from __future__ import annotations
+
+import json
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import MagicMock, patch
+
+from custom_components.ha_network_center.agents import hub as hub_module
+from custom_components.ha_network_center.agents.hub import AgentHub
+from custom_components.ha_network_center.agents.messages import Asked
+from custom_components.ha_network_center.agents.settings import AGENTS_LIMIT
+from tests.agents.bench import CARD, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, info, introduce
+
+
+class HubCase(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now, self.changes, self.arrivals = NOW, 0, 0
+        self.wanted: dict[str, Asked] = {}
+        self.link = FakeLink()
+        self.tasks = []
+        hass = MagicMock()
+        hass.async_create_task.side_effect = lambda work, _name: self.tasks.append(work)
+        self.stopped = MagicMock()
+        self.enterContext(patch.object(hub_module, "async_track_time_interval", return_value=self.stopped))
+        self.hub = AgentHub(hass, self.changed, self.arrived, lambda agent: self.wanted.get(agent.agent_id), lambda: self.now)
+
+    async def asyncSetUp(self):
+        await self.hub.start([self.link])
+
+    def changed(self):
+        self.changes += 1
+
+    def arrived(self):
+        self.arrivals += 1
+
+    async def settle(self):
+        """Run what the hub left to run."""
+        while self.tasks:
+            await self.tasks.pop(0)
+
+    def orders(self, kind="config"):
+        return [json.loads(payload) if kind != "check" else payload for _agent, order, payload in self.link.sent if order == kind]
+
+
+class Heard(HubCase):
+    async def test_an_agent_that_comes_and_goes_is_told(self):
+        introduce(self.hub, self.link, on=("sweep",))
+        agent = self.hub.agents[OFFICE]
+        self.assertTrue(agent.online and agent.works("sweep") and not agent.works("ping"))
+        self.now += 100
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.assertEqual((agent.online, agent.gone_at, agent.works("sweep")), (False, NOW + 100, False))
+        self.hub.take(self.link, OFFICE, "status", b"online")
+        self.assertEqual((agent.online, agent.gone_at), (True, None))
+        self.link.connected = False
+        self.assertFalse(agent.online, "a link that is down says nothing of who is there")
+        await self.settle()
+
+    async def test_an_agent_already_gone_at_the_start_has_no_time(self):
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.hub.take(self.link, OFFICE, "info", info())
+        self.assertEqual((self.hub.agents[OFFICE].online, self.hub.agents[OFFICE].gone_at), (False, None))
+        await self.settle()
+
+    async def test_the_same_message_changes_nothing(self):
+        introduce(self.hub, self.link)
+        before = self.changes
+        self.hub.take(self.link, OFFICE, "info", info())
+        self.assertEqual(self.changes, before)
+        self.hub.take(self.link, OFFICE, "info", info(name="Cellar"))
+        self.assertEqual(self.changes, before + 1)
+        await self.settle()
+
+    async def test_what_names_no_agent_or_no_message_is_left_aside(self):
+        for agent_id, what in (("x", "status"), ("02005E00AA01", "status"), ("../../config", "info"), (OFFICE, "found/telepathy"), (OFFICE, "secret")):
+            self.hub.take(self.link, agent_id, what, b"online")
+        self.hub.take(self.link, OFFICE, "info", b"")
+        self.assertTrue(all(agent.info is None and not agent.there for agent in self.hub.agents.values()))
+        introduce(self.hub, self.link)
+        held = self.hub.agents[OFFICE].info
+        with self.assertLogs(hub_module.__name__, "DEBUG") as logs:
+            self.hub.take(self.link, OFFICE, "info", b"{broken 192.168.7.5")
+            self.hub.take(self.link, OFFICE, "found/sweep", b"{broken 192.168.7.5")
+        self.assertIs(self.hub.agents[OFFICE].info, held, "what cannot be read replaces nothing")
+        self.assertNotIn("192.168", " ".join(logs.output))
+        await self.settle()
+
+    async def test_the_agents_of_a_home_are_bounded(self):
+        with self.assertLogs(hub_module.__name__, "WARNING") as logs:
+            for index in range(AGENTS_LIMIT + 5):
+                self.hub.take(self.link, f"{index:012x}", "status", b"online")
+        self.assertEqual((len(self.hub.agents), len(logs.output)), (AGENTS_LIMIT, 1))
+
+    async def test_a_new_device_is_told_once(self):
+        introduce(self.hub, self.link)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10)))
+        self.assertEqual(self.arrivals, 1)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10)))
+        self.hub.take(self.link, OFFICE, "found/names", found(device(10, netbios="PC")))
+        self.assertEqual(self.arrivals, 1, "known by another function already")
+        self.hub.take(self.link, OFFICE, "found/dhcp", found(device(11, PHONE), device(12, None)))
+        self.assertEqual(self.arrivals, 2)
+        self.hub.take(self.link, OFFICE, "found/sweep", b"")
+        self.assertEqual(self.hub.agents[OFFICE].found["sweep"], ())
+        await self.settle()
+
+    async def test_the_listener_of_an_agent_is_known_by_its_card(self):
+        introduce(self.hub, self.link)
+        self.assertEqual(self.hub.listeners(), {CARD: OFFICE})
+        await self.settle()
+
+
+class Asking(HubCase):
+    async def test_an_agent_nobody_set_is_left_as_it_is(self):
+        introduce(self.hub, self.link, on=("sweep",))
+        await self.settle()
+        self.assertEqual(self.link.sent, [])
+
+    async def test_it_is_asked_until_it_says_that_it_applies_it(self):
+        self.wanted[OFFICE] = Asked(frozenset({"sweep", "ping"}), ("192.168.7.10",))
+        introduce(self.hub, self.link)
+        await self.settle()
+        self.assertEqual(self.orders(), [{"functions": ["ping", "sweep"], "followed": ["192.168.7.10"]}])
+        await self.hub.look_after()
+        self.assertEqual(len(self.orders()), 1, "not twice within the minute")
+        self.now += 61
+        await self.hub.look_after()
+        self.assertEqual(len(self.orders()), 2)
+        self.hub.take(self.link, OFFICE, "config", self.wanted[OFFICE].message().encode())
+        self.now += 61
+        await self.settle()
+        await self.hub.look_after()
+        self.assertEqual(len(self.orders()), 2, "applied")
+        self.wanted[OFFICE] = Asked()
+        await self.hub.enforce()
+        self.assertEqual(self.orders()[-1], {"functions": [], "followed": []}, "another wish leaves at once")
+
+    async def test_an_agent_that_is_away_is_asked_when_it_is_back(self):
+        introduce(self.hub, self.link)
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.wanted[OFFICE] = Asked(frozenset({"sweep"}))
+        await self.settle()
+        await self.hub.enforce()
+        self.assertEqual(self.orders(), [])
+        self.hub.take(self.link, OFFICE, "status", b"online")
+        await self.hub.look_after()
+        self.assertEqual(len(self.orders()), 1)
+
+    async def test_a_function_an_older_agent_does_not_have_is_not_asked_of_it(self):
+        self.wanted[OFFICE] = Asked(frozenset({"sweep", "ping"}))
+        introduce(self.hub, self.link, functions={"sweep": {"state": "off"}})
+        await self.settle()
+        self.assertEqual(self.orders(), [{"functions": ["sweep"], "followed": []}])
+
+    async def test_a_link_that_fails_is_told_once_and_the_order_leaves_again(self):
+        self.wanted[OFFICE] = Asked(frozenset({"sweep"}))
+        self.link.error = OSError("192.168.7.5 refused")
+        with self.assertLogs(hub_module.__name__, "WARNING") as logs:
+            introduce(self.hub, self.link)
+            await self.settle()
+            await self.hub.look_after()
+            await self.hub.look_after()
+        self.assertEqual(len(logs.output), 2, "the link, then the order, once each")
+        self.assertNotIn("192.168", " ".join(logs.output))
+        self.link.error = None
+        await self.hub.look_after()
+        self.assertEqual(len(self.orders()), 1, "without waiting for the minute")
+
+    async def test_a_card_is_looked_at_again_when_asked(self):
+        introduce(self.hub, self.link)
+        self.assertTrue(await self.hub.check(OFFICE, "wifi"))
+        self.assertEqual(self.orders("check"), ["wifi"])
+        self.assertFalse(await self.hub.check(OFFICE, "telepathy") or await self.hub.check(GARAGE, "wifi"))
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.assertFalse(await self.hub.check(OFFICE, "wifi"))
+        await self.settle()
+
+
+class Leaving(HubCase):
+    async def test_removed_devices_are_erased_where_they_were_found(self):
+        introduce(self.hub, self.link)
+        introduce(self.hub, self.link, GARAGE)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10), device(11, PHONE)))
+        self.hub.take(self.link, GARAGE, "found/sweep", found(device(11, PHONE)))
+        self.assertTrue(await self.hub.forget({PRINTER}))
+        self.assertEqual([(agent, payload) for agent, order, payload in self.link.sent if order == "forget"], [(OFFICE, json.dumps([PRINTER]))])
+        self.assertEqual([item.mac for item in self.hub.agents[OFFICE].found["sweep"]], [PHONE])
+        self.assertTrue(await self.hub.forget({"02:00:5e:00:00:99"}), "nobody knew it")
+        await self.settle()
+
+    async def test_an_agent_that_is_away_is_told_later(self):
+        introduce(self.hub, self.link)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10)))
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.assertFalse(await self.hub.forget({PRINTER}))
+        self.hub.take(self.link, OFFICE, "status", b"online")
+        self.assertTrue(await self.hub.forget({PRINTER}))
+        await self.settle()
+
+    async def test_an_agent_removed_leaves_nothing(self):
+        introduce(self.hub, self.link)
+        self.assertTrue(await self.hub.remove(OFFICE))
+        self.assertEqual(self.link.cleared, [OFFICE])
+        self.hub.take(self.link, OFFICE, "status", b"")
+        self.assertEqual(self.hub.agents, {})
+        self.assertFalse(await self.hub.remove(OFFICE))
+        await self.settle()
+
+    async def test_the_end_closes_the_links_and_the_timer(self):
+        await self.hub.close()
+        self.stopped.assert_called_once()
+        self.assertTrue(self.link.closed)
+        self.assertEqual(self.hub.links, [])

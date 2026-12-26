@@ -21,6 +21,7 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
             runtime = factory.return_value
             runtime.restore = AsyncMock()
             runtime.node_entities.wait = AsyncMock()
+            runtime.agent_watch.start = AsyncMock()
             with self.assertRaises(RuntimeError):
                 await ha_network_center.async_setup_entry(hass, entry)
             runtime.stop.assert_called_once()

@@ -587,6 +587,7 @@ async def verify_addresses(request, entry, client):
     await verify_source_health(request, hass, entry)
     await verify_insights(request, entry)
     await verify_channel_analysis(request, hass, entry)
+    await verify_agents(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -731,6 +732,78 @@ async def verify_channel_analysis(request, hass, entry):
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["channel_analysis"] is None
     print("Channel analysis verified: asked on its topic, running, found, every hour, and gone with its listener", flush=True)
+
+
+async def verify_agents(request, hass, entry):
+    """An agent on the contract's topics: listed, asked a function, its devices found in the inventory, then removed whole.
+
+    Real Core and an ``mqtt.publish`` service that stands for the broker: what the agent says is
+    given to the hub as the subscription gives it.
+    """
+    from homeassistant.components.mqtt.services import MQTT_PUBLISH_SCHEMA
+
+    from custom_components.ha_network_center.agents.mqtt_link import MqttLink
+    from custom_components.ha_network_center.const import VERSION
+
+    runtime, agent, mac = entry.runtime_data, "02005e00aa01", "02:00:5e:00:00:77"
+    hub, topic, now = runtime.agent_watch.hub, f"ha_network_center/agent/{agent}/", dt_util.utcnow().timestamp()
+    assert runtime.get_snapshot()["agents"] == [] and [link.mode for link in hub.links] == ["mqtt"]
+    said = []
+
+    async def publish(call):
+        MQTT_PUBLISH_SCHEMA(dict(call.data))
+        said.append((call.data["topic"].removeprefix(topic), call.data["payload"], call.data["retain"]))
+
+    class Broker(MqttLink):
+        """The link of the integration, on a broker that is always there."""
+
+        connected = True
+
+    link = Broker(hass, hub)
+
+    def tell(what, payload):
+        hub.take(link, agent, what, (payload if isinstance(payload, str) else json.dumps(payload)).encode())
+
+    def info(sweep):
+        return {"contract": 1, "version": VERSION, "name": "Synthetic garage", "encrypted": False, "networks": [
+            {"interface": "eth0", "network": "192.168.7.0/24", "address": "192.168.7.5"}],
+            "functions": {"sweep": {"state": sweep, "every": 300, "at": now, "count": 1}, "wifi": {"state": "unavailable", "reason": "no_card"}}}
+
+    hass.services.async_register("mqtt", "publish", publish)
+    try:
+        tell("status", "online")
+        tell("info", info("off"))
+        tell("config", {"functions": [], "followed": []})
+        await hass.async_block_till_done()
+        (row,) = runtime.get_snapshot()["agents"]
+        assert row["functions"]["wifi"] == {"on": False, "state": "unavailable", "reason": "no_card"} and row["online"], row
+        assert said == [], "an agent nobody set is asked nothing"
+        assert (await request("set_agent_function", agent_id=agent, function="ping", on=True))["error"]["code"] == "not_found"
+        answer = await request("set_agent_function", agent_id=agent, function="sweep", on=True)
+        await hass.async_block_till_done()
+        assert answer["result"]["agents"][0]["functions"]["sweep"]["on"] and entry.options["agents"] == {agent: {"functions": ["sweep"]}}, answer
+        assert said == [("config/set", '{"functions":["sweep"],"followed":[]}', False)], said
+        tell("config", said[0][1])
+        tell("info", info("on"))
+        tell("found/sweep", {"devices": [{"ip": "192.168.7.77", "mac": mac, "at": now}]})
+        listed = (await request("network_inventory"))["result"]["rows"]
+        (found,) = [item for item in listed if mac in item["macs"]]
+        assert (found["policy"], found["sources"], found["ips"]) == ("review", ["agent"], ["192.168.7.77"]), found
+        assert (await request("check_agent_function", agent_id=agent, function="wifi"))["success"] and said[-1] == ("check/set", "wifi", False)
+        assert (await request("remove_agent", agent_id=agent))["error"]["code"] == "in_use"
+        tell("status", "offline")
+        assert not runtime.get_snapshot()["agents"][0]["online"]
+        assert (await request("remove_agent", agent_id=agent))["success"]
+        cleared = [(what, retain) for what, payload, retain in said if payload == ""]
+        assert cleared[-1] == ("status", True) and ("found/sweep", True) in cleared, cleared
+        tell("status", "")
+        await hass.async_block_till_done()
+        assert runtime.get_snapshot()["agents"] == [] and "agents" not in entry.options
+        assert not [item for item in (await request("network_inventory"))["result"]["rows"] if mac in item["macs"]]
+    finally:
+        hass.services.async_remove("mqtt", "publish")
+        hub.agents.clear()
+    print("Agents verified: listed, asked, their devices in the inventory, and nothing left once removed", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

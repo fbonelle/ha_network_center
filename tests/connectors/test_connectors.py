@@ -323,8 +323,9 @@ class CatalogueTests(TestCase):
 
     def test_no_integration_that_has_a_connector_is_named_elsewhere_in_the_code(self):
         # What a record stores under the name of an integration belongs to the declared network, and
-        # "ping" is also the program the on-demand check runs.
-        allowed = {("model/models.py", Source.KUMA.value), ("addresses/on_demand.py", "ping")}
+        # "ping" is also the program the on-demand check runs, and two functions of the agent share the name of an integration.
+        allowed = {("model/models.py", Source.KUMA.value), ("addresses/on_demand.py", "ping"), ("agents/messages.py", "ping"),
+                   ("agents/messages.py", "upnp")}
         found = set()
         for path in PACKAGE.rglob("*.py"):
             name = path.relative_to(PACKAGE).as_posix()

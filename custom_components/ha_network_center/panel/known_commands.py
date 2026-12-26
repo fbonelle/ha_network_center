@@ -12,7 +12,6 @@ from homeassistant.config_entries import ConfigEntryState
 
 from ..inventory.equipment_removal import read_neighbors
 from ..inventory.known_devices import abandoned, annotate_known, refusing, taking, without_addresses
-from ..inventory.listener_forget import forget_clients
 from ..inventory.network_inventory import presentation, preview
 from ..model.document import _uuid
 from ..model.topology import parse_nodes
@@ -41,7 +40,7 @@ async def _give_up(hass: HomeAssistant, entry: ConfigEntry, node: str, macs: Col
     keys, traces = abandoned(hass, entry, macs, neighbors)
     await runtime.inventory_monitor.erase(keys, set(macs), traces)
     await runtime.address_monitor.forget((), [sorted(macs)])
-    if not await forget_clients(hass, macs):
+    if not await runtime.inventory_monitor.forget_heard(macs):
         await runtime.inventory_monitor.forget_later(set(macs))
 
 

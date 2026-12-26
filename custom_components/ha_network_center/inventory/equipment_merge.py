@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ..agents.settings import AGENTS, with_followed
 from ..const import IDENTITY_PROFILES, MERGED_NODES, REPORT_REVIEWS
 from ..model.document import NODE, configuration, fingerprint, prepare_import
 from ..model.radios import radios_of
@@ -132,6 +133,9 @@ def merge_plan(data: Mapping[str, Any], options: Mapping[str, Any], keep: str, r
     aliases = {k: keep if v == remove else v for k, v in options.get(MERGED_NODES, {}).items()}
     aliases[remove] = keep
     updated_options[MERGED_NODES] = aliases
+    if AGENTS in options:
+        # An agent that followed the removed record follows the survivor.
+        updated_options[AGENTS] = with_followed(options, lambda node_id: keep if node_id == remove else node_id)
     profiles = dict(options.get(IDENTITY_PROFILES, {}))
     if retired := profiles.pop(remove, None):
         # The manufacturer and the model typed on the removed record fill what the survivor does not name.

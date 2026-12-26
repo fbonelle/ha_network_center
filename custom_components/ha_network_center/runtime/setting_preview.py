@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
     from ..model.topology import Topology
     from ..sources.provider_settings import SourceStates
+    from .agent_watch import AgentWatch
 
 # The fields of a record that decide how its presence is read.
 PRESENCE_FIELDS = ("state_source", "state_entity", "connectivity_max_age", "network_max_age", "kuma_mode", "strict",
@@ -69,6 +70,7 @@ class SettingPreview:
     """Evaluate a record that is not saved, on the evidence at hand. Mixed into the runtime class."""
 
     _evidence: tuple[list[Any], set[UUID], dict[UUID, float]]
+    agent_watch: AgentWatch
     global_maintenance: bool
     hass: HomeAssistant
     health: dict[UUID, Health]
@@ -190,7 +192,7 @@ class SettingPreview:
         observation, diagnostic = read_connectivity(
             node, self.source_states, entities, self.observer_id, observer_root == topology.roots[node.node_id], now,
             self.supervision[CONNECTIVITY_DEFAULT_AGE])
-        tracker, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
+        tracker, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node), self.agent_watch.presence(node))
         if not node.state_entity and (silent := tracker_silence(trackers, self.source_states.started_at)):
             # Known through its trackers alone, the equipment is without news because they are.
             diagnostic = silent
