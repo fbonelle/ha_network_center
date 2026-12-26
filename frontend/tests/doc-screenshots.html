@@ -41,6 +41,8 @@ const view = params.get("shot") || "overview";
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
 document.body.dataset.shot = language + ":" + view;
+// The bench draws many of these pages, several at once: each one says which it is.
+document.body.dataset.page = params.get("page") ?? "";
 const fr = language === "fr";
 const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
 const ids = ["gateway", "router", "office", "hall", "ap", "cellar-ap"];
@@ -2009,6 +2011,9 @@ if (cardViews[view]) {
         await closeWindows();
       }
     }
+    // The Network tab is checked from one of its views: every other one was opened from there.
+    const unopened = deep(root, ".view-switch [data-view-mode]").filter(element => element.getClientRects().length && !places.has(signature(element)));
+    if (unopened.length) throw new Error("Views of the " + home + " tab never opened: " + unopened.map(label).join(", "));
     document.body.dataset.clicks = String(clicks);
     if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
     if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");

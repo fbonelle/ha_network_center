@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { checkPages, pageChecks } from "./page-checks.mjs";
 import { serveRepository } from "./static-server.mjs";
 import { REFERENCE_PLATFORM, compareSignature } from "./visual-reference.mjs";
 
@@ -83,8 +84,15 @@ try {
     send.write(JSON.stringify({ id, method, params, ...(targetSession ? { sessionId: targetSession } : {}) }) + "\0");
   });
   closeBrowser = () => command("Browser.close", {}, null);
-  const { targetId } = await command("Target.createTarget", { url: "about:blank" });
-  ({ sessionId } = await command("Target.attachToTarget", { targetId, flatten: true }));
+  let targetId;
+  /** Open the tab the commands go to, and close the former one: the memory of its pages goes with it. */
+  const openTab = async () => {
+    const former = targetId;
+    ({ targetId } = await command("Target.createTarget", { url: "about:blank" }, null));
+    ({ sessionId } = await command("Target.attachToTarget", { targetId, flatten: true }, null));
+    if (former) await command("Target.closeTarget", { targetId: former }, null);
+  };
+  await openTab();
   await command("Profiler.enable");
   await command("Profiler.startPreciseCoverage", { detailed: true, callCount: true });
 
@@ -257,213 +265,13 @@ try {
   await command("Profiler.stopPreciseCoverage");
   await command("Profiler.disable");
 
-  // Served over HTTP, the Quality tab loads its ECharts module and draws with it.
+  // Served over HTTP, as Home Assistant serves them: a page may import a module.
   const served = await serveRepository();
   try {
-    await command("Emulation.setDeviceMetricsOverride",{width:1050,height:780,deviceScaleFactor:1,mobile:false});
-    for (const language of ["en","fr"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","quality");
-      url.searchParams.set("check","charts");
-      await command("Page.navigate",{url:url.href});
-      // The charts module is the largest script the page loads: it is given more time, and a page
-      // that never answers says where it stands (address, readiness, the module's response).
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"quality charts",30_000).catch(async error => {
-        const state = (await command("Runtime.evaluate",{returnByValue:true,expression:`JSON.stringify({href:location.href,
-          ready:document.readyState,shot:document.body?.dataset.shot ?? null,
-          scripts:performance.getEntriesByType("resource").filter(entry=>/\.js(\?|$)/.test(entry.name))
-            .map(entry=>entry.name.split("/").pop()+":"+(entry.responseStatus ?? "?"))})`})).result.value;
-        throw new Error(`${error.message}: ${state}`);
-      });
-      assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
-    }
-    // The panel loads the reader's language before it draws, and no other language.
-    for (const language of ["en","fr","it","pt-BR","uk"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","overview");
-      url.searchParams.set("check","catalog");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"language loading");
-      assert.equal(result,"passed",`Language loaded on demand (${language}): ${result}`);
-    }
-    // The record of an equipment opens the tracking window over the Network view.
-    for (const language of ["en","fr"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","explorer");
-      url.searchParams.set("check","tracking");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"tracking window");
-      assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
-    }
-    // The alerts from what is to do about them to the record of an equipment, then the answers
-    // about a new device that is probably one already known, and those about the access points a
-    // router names, wide and at phone width.
-    for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"],
-      ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"alerts and known devices",60_000);
-      assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
-    }
-    // What stops with an equipment: the weak points of the network, then the record of one of them.
-    // Then the Wi-Fi advice beside the clients, the week beside the day of the Journal, and the last days of a client.
-    for (const [language,width,shot,check] of [["en",1300,"weakpoints","impact"],["fr",390,"weakpoints","impact"],["uk",360,"weakpoints","impact"],
-      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"channels","channels"],["fr",390,"channels","channels"],["uk",360,"channels","channels"],["en",1300,"networkfile","networkfile"],["fr",390,"networkfile","networkfile"],["en",1300,"updates","updates"],["fr",390,"updates","updates"],["uk",360,"updates","updates"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"],
-      ["en",1300,"life","life"],["fr",390,"life","life"],["uk",360,"life","life"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,check,60_000);
-      assert.equal(result,"passed",`Conclusions: ${check} (${language}, ${width} px): ${result}`);
-    }
-    // The information sources on the first page: the drawing, its counts on a phone, their detail,
-    // a switch and its refusal, and the line of a source that fails.
-    for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","sourcefailure");
-      url.searchParams.set("check","sources");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":sourcefailure")} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"information sources",60_000);
-      assert.equal(result,"passed",`Information sources (${language}, ${width} px): ${result}`);
-    }
-    // A list keeps its place when a device is chosen and when the network changes: the list itself
-    // where it scrolls, the whole view on a window too short for it. In the inventory, the list
-    // alone scrolls under what stands above it.
-    for (const [language,shot,height,check] of [["en","overview",900,"place"],["fr","infrastructure",520,"place"],["en","overview",720,"place"],["en","overview",520,"place"],
-      ["fr","inventory",600,"onelist"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"place of a list",60_000);
-      assert.equal(result,"passed",`Place kept in ${shot} (${language}, ${height} px high): ${result}`);
-    }
-    // A click inside a tab never leaves it: every command of each tab is clicked, with the
-    // commands of the windows it opens, at desktop and at phone width.
-    const tabs = ["overview","infrastructure","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
-    for (const [width,language] of [[1050,"fr"],[390,"en"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      for (const tab of tabs) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",tab);
-        url.searchParams.set("check","noexit");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + tab)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"tab exits",120_000);
-        assert.equal(result,"passed",`Commands of the ${tab} tab (${language}, ${width} px): ${result}`);
-      }
-    }
-    // At phone width every tab, and each window and screen of the declarations, holds in
-    // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
-    // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
-      "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
-      // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
-      // constellation for its contrast, its stage and targets having their own check below).
-      "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
-    // One width in the light theme and the other in the dark one, so the contrast of text is
-    // checked in both themes; then the narrowest width again with times in 12 hours, as a
-    // profile may ask, where they are the longest.
-    for (const [width,language,scheme,hours] of [[360,"fr","light","language"],[390,"en","dark","language"],[360,"fr","light","12"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of screens) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("hours",hours);
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"phone layout",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}, ${hours} h): ${result}`);
-      }
-    }
-    // With text twice as large (the sizes that follow the page doubled), the same screens still
-    // hold in the window at both phone widths: a group stacks or wraps between words, no word
-    // is cut in two and no control leaves the window.
-    for (const [width,language,scheme] of [[360,"fr","dark"],[390,"en","light"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of screens) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("text","large");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"enlarged text",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} with larger text (${language}, ${width} px, ${scheme}): ${result}`);
-      }
-    }
-    // The languages with the longest words, on the screens where words have the least room, at the
-    // narrowest width with text twice as large; German for the statuses of the device list.
-    await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
-    for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
-      for (const language of languages) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("text","large");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"long words",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} in ${language} with larger text: ${result}`);
-      }
-    }
-    // The constellation card on a phone: devices keep a target of 24 px at least, the names of
-    // the hubs 12 px, a partial view is announced, a folded group expands with the same targets,
-    // the keyboard reaches a device and the page never scrolls sideways; with reduced motion too.
-    for (const [width,language,motion] of [[360,"fr","no-preference"],[390,"en","reduce"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:motion}]});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","constellation");
-      url.searchParams.set("check","phone");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":constellation")} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"constellation on a phone",60_000);
-      assert.equal(result,"passed",`Constellation (${language}, ${width} px): ${result}`);
-    }
+    // The tab of the journeys above held hundreds of megabytes: the pages that follow need them.
+    await openTab();
+    const failures = await checkPages({command,origin:served.origin,pages:pageChecks()});
+    assert.equal(failures.length,0,`Pages that failed: ${failures.length}\n${failures.join("\n")}`);
     // Two fingers on a touch screen zoom a drawing under them, in and out, without zooming or
     // scrolling the page, and one finger still scrolls the drawing: the constellation and the schematic.
     for (const [screen,viewport,plane,width] of [["constellation",".constellation-view",".constellation-plane",390],["diagram",".diagram-viewport",".diagram-surface",820]]) {
