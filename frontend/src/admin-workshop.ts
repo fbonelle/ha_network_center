@@ -43,6 +43,8 @@ interface AdminWorkshopHost {
   agentsSummary(): string;
   agentsNeedAttention(): boolean;
   openAgents(): void;
+  /** Asks what a network that an agent stands on is. */
+  openAgentNetwork(agent: AgentRow, network: AgentNetwork): void;
   /** The alert settings, over Administration. */
   openAlerts(): void;
   /** Home Assistant's own notification drawer. */

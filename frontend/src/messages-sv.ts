@@ -174,7 +174,8 @@ const topologyMessagesSv = {
       "availability": "Den gröna tillgängligheten måste ligga över den orange."
     }
   },
-  "silent": {"seen_last": "Senast sedd", 
+  "silent": {
+    "seen_last": "Senast sedd",
     "group": "Inget besked",
     "header_one": "{count} utan besked",
     "header_other": "{count} utan besked",
@@ -185,7 +186,8 @@ const topologyMessagesSv = {
     "broker": "MQTT-broker frånkopplad",
     "none": "ingen närvarokälla",
     "away": "borta enligt dess närvarospårare",
-    "other": "inget säger om den svarar"
+    "other": "inget säger om den svarar",
+    "agent": "dess agent hörs inte längre · {source}"
   },
   "link": {
     "signal_old": "Wi-Fi-signal (gammal)",
@@ -726,7 +728,7 @@ const topologyMessagesSv = {
       "settings_one": "{count} inställning",
       "settings_other": "{count} inställningar",
       "names": {
-        "listener_radio": "Radio att följa",
+        "agent_functions": "Funktioner", "agent_followed": "Enheter som följs med ping", "listener_radio": "Radio att följa",
         "probe_start_hour": "Timme då utfrågningscykeln börjar",
         "alert_rules": "Larmregler",
         "backbone_ip_alert": "Larm om stomnätsadress",
@@ -1402,6 +1404,7 @@ const topologyMessagesSv = {
   "settings_open_failed": "Inställningarna kunde inte öppnas.",
   "unknown_view": "Adressen anger ingen vy i panelen: standardvyn är öppen.",
   "setting_save_failed": "Inställningen kunde inte sparas.",
+  "agents": {"intro": "En agent är en liten Docker-tjänst, i det här nätverket eller i ett annat. Den ser enheterna omkring sig och berättar om dem för Nätverkscenter. Varje funktion slås på här och gäller genast.", "online": "Online", "offline": "Offline", "refused": "Nekad", "none_title": "Ingen agent installerad (valfritt)", "none_text": "En agent hittar enheterna i sitt nätverk, det här eller ett annat, oavsett router. Med ett eget Wi-Fi-kort anger den också under vilken åtkomstpunkt varje klient finns. När den är installerad visas den här av sig själv, med alla funktioner avslagna.", "install": "Installera en agent", "version": "version {version}", "functions": {"sweep": "Genomgång av adresser", "dhcp": "Nya i nätverket (DHCP)", "mdns": "Bonjour (mDNS)", "upnp": "UPnP", "names": "Enheternas namn", "ping": "Ping", "wifi": "Wi-Fi-lyssning"}, "hints": {"dhcp": "En enhet som ansluter syns genast", "mdns": "Namn och tjänster som enheterna annonserar", "upnp": "Routrar, tv-apparater, högtalare", "names": "NetBIOS, SNMP och omvänd DNS, en gång om dagen", "ping": "Närvaro för de valda enheterna, varje minut", "wifi": "Varje Wi-Fi-klients åtkomstpunkt, med ett kort som bara används till det"}, "upnp_on": "{devices}: routrar, tv-apparater, högtalare", "all_answer": "alla svarar", "choose": "Välj…", "settings": "Inställningar…", "starting": "Startar…", "waiting": "Begärt, agenten har inte tillämpat det ännu", "reasons": {"no_network": "Omöjligt: agenten ser inget privat nätverk. Kör den med värdens nätverk.", "too_large": "Omöjligt: det här nätverket har fler än 1 024 adresser.", "no_rights": "Omöjligt: containern saknar en rättighet (NET_RAW, och NET_ADMIN för Wi-Fi).", "no_card": "Omöjligt: den här agenten har inte fått något Wi-Fi-kort.", "missing": "Omöjligt: Wi-Fi-kortet {card} hittades inte.", "not_wifi": "Omöjligt: {card} är inget Wi-Fi-kort.", "in_use": "Omöjligt: värden använder redan kortet {card} för sitt eget Wi-Fi.", "blocked_hard": "Omöjligt: kortet {card} är avstängt med en knapp på värden.", "blocked_soft": "Omöjligt: kortet {card} är blockerat av värden (rfkill).", "no_monitor": "Omöjligt med det här kortet ({card}): det kan inte lyssna på all trafik (monitorläge).", "refused": "Omöjligt: kortet {card} vägrade lyssna.", "failed": "Funktionen stannade på grund av ett fel; agenten försöker igen av sig själv."}, "rest": "Resten av agenten fungerar.", "check": "Kontrollera igen", "offline_since": "Inga nyheter sedan {time}.", "offline_kept": "Inställningarna väntar på den.", "remove": "Ta bort den här agenten…", "remove_title": "Ta bort {name}?", "remove_text": "Dess inställningar och allt den har lämnat på MQTT-servern raderas. En agent som fortfarande körs kommer tillbaka av sig själv: stoppa dess container först.", "remove_action": "Ta bort", "failed": "Agenten kunde inte nås. Inget ändrades.", "link": {"direct": "Direktanslutning · krypterad", "mqtt": "Via MQTT · krypterad", "plain": "Via MQTT · okrypterad: lösenordet går i klartext från ett nätverk till ett annat.", "unreachable": "Nätverkscenter når den inte på {address}.", "refused": "Nyckeln stämmer inte. Inget läses från den här agenten."}, "change_key": "Byt nyckel…", "go_direct": "Byt till direktanslutning…", "add": "Lägg till en agent…", "add_title": "Lägg till en agent", "add_question": "Hur pratar Nätverkscenter och agenten med varandra?", "by_mqtt": "Agenten ringer upp, via MQTT", "by_mqtt_hint": "Rekommenderas i det här nätverket. Den visas här av sig själv.", "by_direct": "Nätverkscenter ringer upp, direktanslutning", "by_direct_hint": "Rekommenderas för ett annat nätverk. Alltid krypterad, utan MQTT.", "address": "Agentens adress", "port": "Port", "key": "Agentens nyckel", "copy": "Kopiera", "copied": "Nyckeln har kopierats.", "key_hint": "Skapad av Nätverkscenter, visas bara en gång. Klistra in den i agentens hemliga fil.", "key_note": "Agenten svarar bara på den här nyckeln, och aldrig en internetadress. Använd ditt lokala nätverk eller ett VPN: öppna inte den här porten i routern.", "verify_add": "Kontrollera och lägg till", "verify": "Kontrollera och ersätt", "refusals": {"address": "Ange en privat IPv4-adress och en port.", "unreachable": "Agenten svarar inte på den här adressen.", "refused": "Agenten svarar men nekar nyckeln.", "in_use": "Den här agenten finns redan i listan.", "failed": "Agenten kunde inte kontrolleras."}, "change_title": "Ny nyckel för {name}", "change_hint": "Den tidigare nyckeln slutar gälla så snart agenten har den här.", "follow_title": "Enheter som {name} följer", "follow_text": "Agenten pingar dem varje minut. En enhet som aldrig svarar på ping bedöms inte efter det.", "follow_none": "Ingen enhet har en IP-adress i den här agentens nätverk.", "new_title": "Nytt nätverk", "new_answer": "Svara…", "new_question": "Vad är det här nya nätverket?", "new_address": "Nätverkets router: {address}", "new_here": "En ny router", "new_here_hint": "Dess kort skapas med det agenten vet om den", "new_known": "En router jag redan har…", "new_known_hint": "Dess kort får nätverkets adress", "new_place": "En annan plats, ansluten via internet", "new_place_hint": "Den får sin egen internetanslutning i trädet", "new_skip": "Jag vet inte, fråga inte igen", "new_skip_hint": "Agenten arbetar ändå; dess enheter stannar i Inventarium", "new_later": "Senare", "new_saved": "{name} har lagts till i nätverket.", "new_name": "Router för {name}", "changed": "Agenten ändrades under tiden; titta på den igen.", "online_count_one": "{count} online", "online_count_other": "{count} online", "to_check_one": "{count} att kontrollera", "to_check_other": "{count} att kontrollera", "every_one": "Varje minut", "every_other": "Var {count}:e minut", "devices_one": "{count} enhet", "devices_other": "{count} enheter", "announced_one": "{count} enhet annonserar sitt namn eller en tjänst", "announced_other": "{count} enheter annonserar sitt namn eller en tjänst", "followed_one": "{count} enhet följs", "followed_other": "{count} enheter följs", "unanswered_one": "{count} svarar inte", "unanswered_other": "{count} svarar inte", "offline_effect_one": "Dess enhet står som ”inga nyheter”, inte som ”trasig”.", "offline_effect_other": "Dess {count} enheter står som ”inga nyheter”, inte som ”trasiga”.", "new_text_one": "{name} ser {count} enhet i ett nätverk som Nätverkscenter inte känner till.", "new_text_other": "{name} ser {count} enheter i ett nätverk som Nätverkscenter inte känner till.", "new_sees_one": "Agenten ser {count} enhet där", "new_sees_other": "Agenten ser {count} enheter där", "new_note_one": "Inget läggs till utan dig: dess enhet väntar i Inventarium.", "new_note_other": "Inget läggs till utan dig: dess {count} enheter väntar i Inventarium.", "network_of": "Nätverket för {name}"},
   "listeners": {
     "version": "Version {version}",
     "version_older": "Version {version} · uppdatering rekommenderas: {integration}",
@@ -1452,8 +1455,6 @@ const topologyMessagesSv = {
     "hears": "Hör {bands}",
     "radios_one": "{count} radio avlyssnas",
     "radios_other": "{count} radior avlyssnas",
-    "none_title": "Ingen lyssnare installerad (valfritt)",
-    "none_text": "En lyssnare anger under vilken åtkomstpunkt varje Wi-Fi-klient finns, utan att sända något. Integrationens guide beskriver hur du installerar en. Så snart en lyssnare upptäcks listas den här, utan något att ställa in.",
     "offline_since": "Sedan {time}. Dess klienter läses inte längre; de andra lyssnarna fortsätter.",
     "offline_hint": "Dess klienter läses inte längre; de andra lyssnarna fortsätter.",
     "error_hint": "Dess Wi-Fi-kort lyssnar inte längre. Lyssnaren försöker igen av sig själv; starta om den om det håller i sig.",

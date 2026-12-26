@@ -25,6 +25,7 @@ interface LanTopologyView {
   sourcesSummary: typeof lanTopologySourcesSummary;
   sourcesNeedAttention: typeof lanTopologySourcesNeedAttention;
   agentsNeedAttention: typeof lanTopologyAgentsNeedAttention;
+  showAgentNetwork: typeof lanTopologyShowAgentNetwork;
   missingAccessPoints: typeof lanTopologyMissingAccessPoints;
   settingsSummary: typeof lanTopologySettingsSummary;
 }
@@ -39,6 +40,7 @@ LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
 LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
 LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
 LanTopologyView.prototype.showAgentsWindow = lanTopologyShowAgentsWindow;
+LanTopologyView.prototype.showAgentNetwork = lanTopologyShowAgentNetwork;
 LanTopologyView.prototype.showAlertsWindow = lanTopologyShowAlertsWindow;
 LanTopologyView.prototype.openHomeAssistantNotifications = lanTopologyOpenHomeAssistantNotifications;
 LanTopologyView.prototype.showInconsistenciesWindow = lanTopologyShowInconsistenciesWindow;
@@ -331,9 +333,9 @@ function lanTopologyMissingAccessPoints(this: LanTopologyView, integration?: str
   {router: names.get(item.router_id) ?? this.messages.unknown})).join(" ; ");
 }
 
-/** The sources that fail, the Wi-Fi listeners left out: they belong to the agents, which say more of themselves. */
+/** The sources that fail, the agents and the Wi-Fi listeners left out: their section says more of them. */
 const failingNetworkSources = (view: LanTopologyView) =>
-  failingSources(sourceGroups(view.messages, view.current, view.snapshot)).map(({item}) => item).filter(item => item.key !== "wifi_listener");
+  failingSources(sourceGroups(view.messages, view.current, view.snapshot)).map(({item}) => item).filter(item => !isAgentSource(item.key));
 
 // The network sources in one line: a router that does not say which access point serves its
 // clients is named with the cause, then each source that fails; otherwise nothing needs doing.
@@ -347,9 +349,9 @@ function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
   return !!this.snapshot?.access_point_detail_missing?.length || failingNetworkSources(this).length > 0;
 }
 
-/** Whether an agent needs a look: it is offline, its capture stopped, or it no longer hears the radio it follows. */
+/** Whether an agent, or a Wi-Fi listener that runs in none, needs a look. */
 function lanTopologyAgentsNeedAttention(this: LanTopologyView): boolean {
-  return !!this.snapshot?.listener_attention?.length;
+  return this.agentSettings.troubles().length > 0;
 }
 
 /** The one-line summary of a Configuration section, as its list shows it. */
@@ -498,6 +500,16 @@ function lanTopologyShowAgentsWindow(this: LanTopologyView) {
   this.renderNetworkControls();
   void this.refreshSources();
   console.debug("[ha_network_center] Agents shown as a window");
+}
+
+/** What a new network that an agent stands on is, asked over Administration. A router just added is still to attach. */
+function lanTopologyShowAgentNetwork(this: LanTopologyView, agent: AgentRow, network: AgentNetwork) {
+  if (!this.current || !this.snapshot) return;
+  new NewNetworkWindow(this.current, this.messages, this.locale.language, agent, network, this.snapshot, nodeId => {
+    this.adminWorkshop.update();
+    if (nodeId) this.showToast(fillText(this.messages.agents.new_saved, {name: fillText(this.messages.agents.new_name, {name: agent.name})}),
+      {label: this.messages.incident_text.open_record, onClick: () => this.showRecord(nodeId)});
+  }).open(this.shadowRoot!);
 }
 
 /** The alert settings over the view in use: who is told, when, and what is told without a rule. */

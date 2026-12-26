@@ -174,7 +174,8 @@ const topologyMessagesDa = {
       "availability": "Den grønne tilgængelighed skal ligge over den orange."
     }
   },
-  "silent": {"seen_last": "Sidst set", 
+  "silent": {
+    "seen_last": "Sidst set",
     "group": "Intet nyt",
     "header_one": "{count} uden nyt",
     "header_other": "{count} uden nyt",
@@ -185,7 +186,8 @@ const topologyMessagesDa = {
     "broker": "MQTT-broker afbrudt",
     "none": "ingen tilstedeværelseskilde",
     "away": "væk ifølge dens tilstedeværelsessporer",
-    "other": "intet siger, om den svarer"
+    "other": "intet siger, om den svarer",
+    "agent": "dens agent giver ikke længere lyd · {source}"
   },
   "link": {
     "signal_old": "Wi-Fi-signal (gammelt)",
@@ -726,7 +728,7 @@ const topologyMessagesDa = {
       "settings_one": "{count} indstilling",
       "settings_other": "{count} indstillinger",
       "names": {
-        "listener_radio": "Radio at følge",
+        "agent_functions": "Funktioner", "agent_followed": "Enheder fulgt med ping", "listener_radio": "Radio at følge",
         "probe_start_hour": "Time, hvor forespørgselscyklussen åbner",
         "alert_rules": "Alarmregler",
         "backbone_ip_alert": "Alarm om backbone-adresse",
@@ -1402,6 +1404,7 @@ const topologyMessagesDa = {
   "settings_open_failed": "Indstillingerne kunne ikke åbnes.",
   "unknown_view": "Adressen angiver ingen visning i panelet: standardvisningen er åben.",
   "setting_save_failed": "Indstillingen kunne ikke gemmes.",
+  "agents": {"intro": "En agent er en lille Docker-tjeneste, på dette netværk eller på et andet. Den ser enhederne omkring sig og fortæller Netværkscenter om dem. Hver funktion slås til her og gælder med det samme.", "online": "Online", "offline": "Offline", "refused": "Afvist", "none_title": "Ingen agent installeret (valgfrit)", "none_text": "En agent finder enhederne på sit netværk, dette eller et andet, uanset routeren. Med sit eget Wi-Fi-kort fortæller den også, hvilket adgangspunkt hver klient er under. Når den er installeret, vises den her af sig selv, med alle funktioner slået fra.", "install": "Installer en agent", "version": "version {version}", "functions": {"sweep": "Gennemgang af adresser", "dhcp": "Nye på netværket (DHCP)", "mdns": "Bonjour (mDNS)", "upnp": "UPnP", "names": "Enhedernes navne", "ping": "Ping", "wifi": "Wi-Fi-lytning"}, "hints": {"dhcp": "En enhed, der opretter forbindelse, ses med det samme", "mdns": "De navne og tjenester, enhederne annoncerer", "upnp": "Routere, fjernsyn, højttalere", "names": "NetBIOS, SNMP og omvendt DNS, en gang om dagen", "ping": "Tilstedeværelse for de valgte enheder, hvert minut", "wifi": "Hver Wi-Fi-klients adgangspunkt, med et kort kun til det"}, "upnp_on": "{devices}: routere, fjernsyn, højttalere", "all_answer": "alle svarer", "choose": "Vælg…", "settings": "Indstillinger…", "starting": "Starter…", "waiting": "Bestilt, agenten har ikke anvendt det endnu", "reasons": {"no_network": "Umuligt: agenten ser intet privat netværk. Kør den med værtens netværk.", "too_large": "Umuligt: dette netværk har mere end 1.024 adresser.", "no_rights": "Umuligt: containeren mangler en rettighed (NET_RAW, og NET_ADMIN til Wi-Fi).", "no_card": "Umuligt: denne agent har ikke fået noget Wi-Fi-kort.", "missing": "Umuligt: Wi-Fi-kortet {card} blev ikke fundet.", "not_wifi": "Umuligt: {card} er ikke et Wi-Fi-kort.", "in_use": "Umuligt: værten bruger allerede kortet {card} til sit eget Wi-Fi.", "blocked_hard": "Umuligt: kortet {card} er slukket med en knap på værten.", "blocked_soft": "Umuligt: kortet {card} er blokeret af værten (rfkill).", "no_monitor": "Umuligt med dette kort ({card}): det kan ikke lytte til al trafik (monitortilstand).", "refused": "Umuligt: kortet {card} nægtede at lytte.", "failed": "Funktionen standsede på grund af en fejl; agenten prøver selv igen."}, "rest": "Resten af agenten virker.", "check": "Kontrollér igen", "offline_since": "Intet nyt siden {time}.", "offline_kept": "Dens indstillinger venter på den.", "remove": "Fjern denne agent…", "remove_title": "Fjern {name}?", "remove_text": "Dens indstillinger og alt, hvad den har efterladt på MQTT-serveren, slettes. En agent, der stadig kører, kommer tilbage af sig selv: stop først dens container.", "remove_action": "Fjern", "failed": "Agenten kunne ikke få besked. Intet blev ændret.", "link": {"direct": "Direkte forbindelse · krypteret", "mqtt": "Via MQTT · krypteret", "plain": "Via MQTT · ikke krypteret: dens adgangskode går i klartekst fra det ene netværk til det andet.", "unreachable": "Netværkscenter kan ikke nå den på {address}.", "refused": "Nøglen passer ikke. Intet læses fra denne agent."}, "change_key": "Skift nøglen…", "go_direct": "Skift til direkte forbindelse…", "add": "Tilføj en agent…", "add_title": "Tilføj en agent", "add_question": "Hvordan taler Netværkscenter og agenten sammen?", "by_mqtt": "Agenten ringer op, via MQTT", "by_mqtt_hint": "Anbefales på dette netværk. Den vises her af sig selv.", "by_direct": "Netværkscenter ringer op, direkte forbindelse", "by_direct_hint": "Anbefales til et andet netværk. Altid krypteret, uden MQTT.", "address": "Agentens adresse", "port": "Port", "key": "Agentens nøgle", "copy": "Kopiér", "copied": "Nøgle kopieret.", "key_hint": "Oprettet af Netværkscenter, vises kun én gang. Indsæt den i agentens hemmelige fil.", "key_note": "Agenten svarer kun på denne nøgle og aldrig en internetadresse. Brug dit lokale netværk eller en VPN: åbn ikke denne port på din router.", "verify_add": "Kontrollér og tilføj", "verify": "Kontrollér og erstat", "refusals": {"address": "Angiv en privat IPv4-adresse og en port.", "unreachable": "Agenten svarer ikke på denne adresse.", "refused": "Agenten svarer, men afviser denne nøgle.", "in_use": "Denne agent er allerede på listen.", "failed": "Agenten kunne ikke kontrolleres."}, "change_title": "Ny nøgle til {name}", "change_hint": "Den tidligere nøgle holder op med at virke, så snart agenten har denne.", "follow_title": "Enheder, som {name} følger", "follow_text": "Agenten pinger dem hvert minut. En enhed, der aldrig svarer på et ping, bedømmes ikke efter det.", "follow_none": "Ingen enhed har en IP-adresse på denne agents netværk.", "new_title": "Nyt netværk", "new_answer": "Svar…", "new_question": "Hvad er dette nye netværk?", "new_address": "Netværkets router: {address}", "new_here": "En ny router", "new_here_hint": "Dens kort oprettes med det, agenten ved om den", "new_known": "En router, jeg allerede har…", "new_known_hint": "Dens kort får netværkets adresse", "new_place": "Et andet sted, forbundet via internettet", "new_place_hint": "Det får sin egen internetadgang i træet", "new_skip": "Ved ikke, spørg ikke igen", "new_skip_hint": "Agenten arbejder alligevel; dens enheder bliver i Oversigten", "new_later": "Senere", "new_saved": "{name} er føjet til netværket.", "new_name": "Router for {name}", "changed": "Agenten ændrede sig imens; se på den igen.", "online_count_one": "{count} online", "online_count_other": "{count} online", "to_check_one": "{count} at kontrollere", "to_check_other": "{count} at kontrollere", "every_one": "Hvert minut", "every_other": "Hvert {count}. minut", "devices_one": "{count} enhed", "devices_other": "{count} enheder", "announced_one": "{count} enhed annoncerer sit navn eller en tjeneste", "announced_other": "{count} enheder annoncerer deres navn eller en tjeneste", "followed_one": "{count} enhed følges", "followed_other": "{count} enheder følges", "unanswered_one": "{count} svarer ikke", "unanswered_other": "{count} svarer ikke", "offline_effect_one": "Dens enhed står som “intet nyt”, ikke som “nede”.", "offline_effect_other": "Dens {count} enheder står som “intet nyt”, ikke som “nede”.", "new_text_one": "{name} ser {count} enhed på et netværk, som Netværkscenter ikke kender.", "new_text_other": "{name} ser {count} enheder på et netværk, som Netværkscenter ikke kender.", "new_sees_one": "Agenten ser {count} enhed der", "new_sees_other": "Agenten ser {count} enheder der", "new_note_one": "Intet tilføjes uden dig: dens enhed venter i Oversigten.", "new_note_other": "Intet tilføjes uden dig: dens {count} enheder venter i Oversigten.", "network_of": "Netværket for {name}"},
   "listeners": {
     "version": "Version {version}",
     "version_older": "Version {version} · opdatering anbefales: {integration}",
@@ -1452,8 +1455,6 @@ const topologyMessagesDa = {
     "hears": "Hører {bands}",
     "radios_one": "{count} radio lyttes der til",
     "radios_other": "{count} radioer lyttes der til",
-    "none_title": "Ingen lytter installeret (valgfrit)",
-    "none_text": "En lytter fortæller, hvilket adgangspunkt hver Wi-Fi-klient er under, uden at sende noget. Integrationens vejledning beskriver, hvordan du installerer en. Så snart en lytter registreres, vises den her, uden noget at indstille.",
     "offline_since": "Siden {time}. Dens klienter læses ikke længere; de andre lyttere fortsætter.",
     "offline_hint": "Dens klienter læses ikke længere; de andre lyttere fortsætter.",
     "error_hint": "Dens Wi-Fi-kort lytter ikke længere. Lytteren prøver selv igen; genstart den, hvis det varer ved.",

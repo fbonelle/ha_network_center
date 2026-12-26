@@ -210,7 +210,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -226,11 +226,34 @@ const demoSources = [
     ["glances", "Glances", ["traffic"]], ["nut", "Network UPS Tools", ["power"]], ["apple_tv", "Apple TV", ["mac", "device"]], ["cast", "Google Cast", ["mac"]],
     ["homekit_controller", "HomeKit", ["mac"]], ["ipp", "Internet Printing Protocol", ["mac", "device"]], ["reolink", "Reolink", ["mac", "device"]], ["sonos", "Sonos", ["mac"]]]
     .map(([key, name, provides]) => ({key, name, native: false, provides, state: "active"}))];
+// The agents: one on this network with a Wi-Fi card, one on another network over a direct connection. The pictures of a
+// trouble give a card that cannot listen, an agent that is away, one whose password crosses two networks, and a refused key.
+const troubledAgents = view === "agenttrouble", unknownNetwork = view === "agentnetwork";
+const agentFunctionsOf = states => Object.fromEntries(["sweep", "dhcp", "mdns", "upnp", "names", "ping", "wifi"].map(key => [key, {on: false, state: "off", ...states[key]}]));
+const on = figures => ({on: true, state: "on", ...figures});
+const agentName = (french, english) => fr ? french : english;
+const demoVersion = () => customElements.get("network-center-tree-card")?.integrationVersion ?? "";
+const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", router: "192.168.50.1", router_mac: "02:00:5e:10:00:50", elsewhere: true, devices: 12,
+  ...(unknownNetwork ? {unknown: true} : {})};
+const demoAgents = view === "agentadd" ? [] : [
+  {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0",
+    networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
+    functions: agentFunctionsOf({sweep: on({every: 300, count: 23}), dhcp: on({}), mdns: on({count: 11}), upnp: on({count: 5}),
+      ...(view === "agentfollow" ? {ping: on({every: 60, count: 2, answering: 1})} : {}),
+      wifi: troubledAgents ? {on: true, state: "unavailable", reason: "no_monitor"} : on({})})},
+  {id: "02005e00aa02", name: agentName("Agent du garage", "Garage agent"), mode: "direct", online: !troubledAgents, encrypted: true, version: demoVersion(), devices: 12,
+    address: "192.168.50.20", port: 28473, networks: [garageNetwork], ...(troubledAgents ? {gone_at: now - 5400, trouble: "unreachable"} : {}),
+    functions: agentFunctionsOf({sweep: on({every: 300, count: 12}), dhcp: on({}), mdns: on({count: 4}), names: on({count: 3}), ping: on({every: 60, count: 3, answering: 3})})},
+  ...(troubledAgents ? [
+    {id: "02005e00aa03", name: agentName("Agent de l’atelier", "Workshop agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 7,
+      networks: [{network: "192.168.60.0/24", address: "192.168.60.20", elsewhere: true, devices: 7}], functions: agentFunctionsOf({sweep: on({every: 300, count: 7})})},
+    {id: "02005e00aa04", name: agentName("Agent de la remise", "Shed agent"), mode: "direct", online: false, encrypted: true, trouble: "refused", address: "192.168.70.20", port: 28473,
+      devices: 0, networks: [], functions: {}}] : [])];
 const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {present: 9}, ping: {tested: 6}, uptime_kuma: {tested: 1, services: 3}, esphome: {tested: 2, described: 2},
   mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, mdns: {announced: 11}, ssdp: {announced: 5}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
 if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
-const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
@@ -571,6 +594,28 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
             {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
              clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
              frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]} : {})}));
+      // The agents: a switch turned here is published at once, as the backend does.
+      case "ha_network_center/set_agent_function":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: "not_found", message: "refused"};
+        publishDelta({agents: snapshot.agents.map(agent => agent.id !== message.agent_id ? agent
+          : {...agent, functions: {...agent.functions, [message.function]: {...agent.functions[message.function], on: message.on, state: message.on ? "on" : "off"}}})});
+        return {agents: snapshot.agents};
+      case "ha_network_center/check_agent_function": case "ha_network_center/answer_agent_network": case "ha_network_center/connect_agent":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        return {};
+      case "ha_network_center/set_agent_followed":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        publishDelta({agents: snapshot.agents.map(agent => agent.id === message.agent_id ? {...agent, followed: message.node_ids} : agent)});
+        return {};
+      case "ha_network_center/remove_agent":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        publishDelta({agents: snapshot.agents.filter(agent => agent.id !== message.agent_id)});
+        return {};
+      case "ha_network_center/new_agent_key": return {key: "c3ludGhldGljLWtleS1vZi1hLWRlbW8tYWdlbnQtMDAwMDA="};
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
@@ -800,6 +845,30 @@ if (cardViews[view]) {
     if (view === "providers") root.querySelector('.source-block[data-group="names"]').open = true;
     await settle(300);
     root.querySelector(".nc-settings").scrollIntoView({block: "start"});
+  }
+  if (view.startsWith("agent") && view !== "agentnetwork") {
+    root.querySelector('.nc-settings-list [data-section="agents"]').click();
+    await settle(400);
+    root.querySelector(".nc-settings").scrollIntoView({block: "start"});
+    const card = root.querySelector(".agent-card");
+    if (view === "agentlistener") card.querySelector('[data-agent-key$=":wifi:settings"]').click();
+    if (view === "agentfollow") card.querySelector('[data-agent-key$=":ping:choose"]').click();
+    if (view === "agentadd") {
+      root.querySelector(".agent-add").click();
+      await settle(200);
+      const shown = root.querySelector(".agent-window[open]");
+      shown.querySelector('input[value="direct"]').click();
+      const address = shown.querySelector(".agent-link-address input");
+      address.value = "192.168.50.20";
+      address.dispatchEvent(new Event("input"));
+    }
+    await settle(300);
+  }
+  if (view === "agentnetwork") {
+    // The question the agent of another network asks, over Administration.
+    [...root.querySelectorAll(".nc-todo-grid button")].find(button => button.textContent === panel.messages.agents.new_answer).click();
+    await settle(300);
+    root.querySelector('.agent-window[open] input[value="router"]').click();
   }
   if (view === "inventory") {
     const inventoryView = root.querySelector(".inventory-page .wifi-inventory");

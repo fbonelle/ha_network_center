@@ -136,12 +136,12 @@ class SourceSettings {
     this.filter(chosen);
   }
 
-  /** The groups of the first page without the listeners, which the Agents section holds; what fails first, then by name. */
+  /** The groups of the first page without the agents and the listeners, which the Agents section holds; what fails first, then by name. */
   private groups(): SourceGroup[] {
     const order = (x: SourceItem, y: SourceItem) => Number(sourceFails(y.state)) - Number(sourceFails(x.state))
       || x.name.localeCompare(y.name, this.host.language());
     return sourceGroups(this.host.messages(), this.host.hass(), this.host.snapshot())
-      .map(group => ({...group, items: group.items.filter(item => item.key !== "wifi_listener").sort(order)}))
+      .map(group => ({...group, items: group.items.filter(item => !isAgentSource(item.key)).sort(order)}))
       .filter(group => group.items.length);
   }
 

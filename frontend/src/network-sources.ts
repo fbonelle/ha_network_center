@@ -38,7 +38,9 @@ interface SourceItem {
   row?: SourceRow;
   // A question Network Center asks by itself, turned by its own switch.
   control?: NetworkControlKey;
-  // Why such a question brings nothing now, in words.
+  // An agent, which has no switch here: its functions are turned in Configuration › Agents.
+  agent?: AgentRow;
+  // Why such a question brings nothing now, or what is wrong with an agent, in words.
   said?: string;
 }
 interface SourceGroup {
@@ -63,6 +65,11 @@ const selectsSources = (selection: string | undefined) =>
 /** Whether a selection is an equipment, rather than the Internet access or the sources. */
 const selectsEquipment = (selection: string | undefined): selection is string =>
   !!selection && selection !== "wan" && !selectsSources(selection);
+
+/** What names an agent among the sources, before its identifier. */
+const agentSourcePrefix = "agent:";
+/** Whether a source belongs to Configuration › Agents: an agent, or the Wi-Fi listeners. */
+const isAgentSource = (key: string) => key === "wifi_listener" || key.startsWith(agentSourcePrefix);
 
 const sourceFails = (state: SourceState) => state === "failing" || state === "partial";
 
@@ -105,6 +112,9 @@ function sourceGroups(m: TopologyMessages, hass: TopologyHass | undefined, snaps
     const item = askingSource(m, snapshot, control);
     if (item) members.get(key)!.push(item);
   }
+  // Each agent stands among those that say who is connected, by its own name.
+  for (const agent of snapshot.agents ?? []) members.get("presence")!.push({key: agentSourcePrefix + agent.id, name: agent.name, agent,
+    state: agent.online ? "active" : "failing", ...(agent.online ? {} : {said: agentAwayText(m, hass?.language ?? "en", agent)})});
   const order = (x: SourceItem, y: SourceItem) => sourceStateOrder.indexOf(x.state) - sourceStateOrder.indexOf(y.state)
     || x.name.localeCompare(y.name, hass?.language);
   return sourceGroupIcons.map(([key, icon]) => ({key, icon, items: members.get(key)!.sort(order)})).filter(group => group.items.length);

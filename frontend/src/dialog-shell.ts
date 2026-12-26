@@ -129,10 +129,10 @@ class DialogShell {
   get open() { return this.dialog.open; }
 
   /** `eyebrow` is a short line above the title: what the window is about, when the title is a name. */
-  /** Says under the title how the window saves: at once, or with its Save button. */
+  /** Says under the title how the window saves: at once, or with its Save button; nothing for an empty text. */
   setSaveMode(mode: "now" | "staged", text: string) {
-    this.saveModeSlot.replaceChildren(saveModeLabel(mode, text));
-    this.saveModeSlot.hidden = false;
+    this.saveModeSlot.replaceChildren(...(text ? [saveModeLabel(mode, text)] : []));
+    this.saveModeSlot.hidden = !text;
   }
 
   setHeader(header: {icon?: string; title: string; subtitle?: string; chips?: ShellChip[]; tone?: ShellTone; eyebrow?: string}) {
@@ -674,6 +674,32 @@ const dialogShellStyles = `
   .nc-dialog.nc-radio-window {width:min(72rem,calc(100vw - 2rem));max-height:min(92dvh,64rem)}
   .nc-radio-window .nc-dialog-body {container-type:inline-size}
   .nc-dialog:is(.nc-port-window,.nc-range-window) {width:min(40rem,calc(100vw - 2rem))}
+  /* The choices of an agent's window stand in one frame, a line between two of them. */
+  .agent-window .nc-assign-choices {gap:0;padding:0 14px;border:1px solid var(--divider-color);border-radius:12px}
+  .agent-window .nc-assign-choices legend {float:inline-start;width:100%;box-sizing:border-box;padding:12px 0 4px;margin:0}
+  .agent-window .nc-assign-choices label {clear:both;display:grid;grid-template-columns:auto minmax(0,1fr);padding:10px 0;box-sizing:border-box}
+  .agent-window .nc-assign-choices small {grid-column:2;padding:0}
+  .agent-window .nc-stale-list label {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 12px;min-height:40px;cursor:pointer}
+  .agent-window .nc-stale-list small {padding:0;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .agent-window .nc-assign-choices :is(label,select) + label {border-block-start:1px solid var(--divider-color)}
+  .agent-window-facts {display:grid;gap:2px;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color,#212121) 6%,transparent);overflow-wrap:anywhere}
+  .agent-window-facts small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .agent-window-list {margin:0 0 8px 30px;min-height:40px;min-width:0;max-width:calc(100% - 30px);padding:4px 8px;font:inherit;color:var(--primary-text-color);
+    background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}
+  :is(.agent-window-list,.agent-link-form)[hidden] {display:none}
+  .agent-link-form {display:grid;gap:14px}
+  .agent-link-address {display:grid;grid-template-columns:minmax(0,1fr) 8rem;gap:12px}
+  .agent-link-address label {display:grid;gap:6px;min-width:0}
+  :is(.agent-link-address span,.agent-link-key > span) {font-size:var(--nc-font-s)}
+  .agent-link-address input {box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:0 14px;font:inherit;color:var(--primary-text-color);
+    background:transparent;border:1px solid var(--divider-color);border-radius:10px}
+  .agent-link-key {display:grid;gap:6px}
+  .agent-link-key small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .agent-link-secret {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:44px;padding:0 14px;border:1px solid var(--divider-color);border-radius:10px;overflow-wrap:anywhere}
+  .agent-link-note {display:flex;gap:12px;margin:0;padding:12px 14px;border-radius:12px;font-size:var(--nc-font-s);line-height:1.45;
+    background:color-mix(in srgb,var(--primary-text-color,#212121) 6%,transparent)}
+  .agent-link-note ha-icon {flex:none;--mdc-icon-size:20px;color:var(--success-color,#43a047)}
+  @media (max-width:420px) {.agent-link-address {grid-template-columns:minmax(0,1fr)}}
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
   .nc-assign-choices legend {padding:0;margin-block-end:4px;font-weight:500}
   .nc-assign-choices label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer}

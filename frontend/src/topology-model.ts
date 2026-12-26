@@ -119,7 +119,7 @@ interface TopologyNode {
   /** What Home Assistant holds about the quality of the link: signal, negotiated rates, response time. */
   link_quality?: LinkQuality;
   // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
-  silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number;
+  silent?: {cause: "agent" | "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number;
     // When a tracker of the network last saw an equipment known through its trackers alone.
     seen_at?: number;
     // The failing source that leaves it without news, when one does.
@@ -347,8 +347,10 @@ interface Snapshot {
   thresholds: ThresholdValues;
   access_point_detail_missing?: AccessPointAdvice[];
   unknown_access_points?: UnknownAccessPoint[];
+  /** The agents, by name: where each stands, and its functions. */
+  agents?: AgentRow[];
   /** The Wi-Fi listeners that need attention: offline, capture stopped, or no longer hearing the radio they follow. */
-  listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
+  listener_attention?: {id?: string; name?: string | null; state: "offline" | "error" | "silent"}[];
   /** The listeners on another version than the integration, those set aside left out. */
   listener_versions?: ListenerVersion[];
   /**

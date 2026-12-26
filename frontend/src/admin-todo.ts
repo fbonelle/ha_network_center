@@ -75,6 +75,7 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
     + (this.backboneChanges(snapshot).length ? 1 : 0)
     + (planPoints(snapshot.address_plans) ? 1 : 0)
     + (this.radiosToComplete(snapshot).length ? 1 : 0)
+    + newAgentNetworks(snapshot).length
     + new Set((snapshot.listener_versions ?? []).map(item => item.gap)).size;
 }
 
@@ -510,6 +511,11 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   if (this.host.sourcesNeedAttention()) {
     cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),
       [this.button(m.open_sources, "secondary", () => this.host.openSources())]));
+  }
+  // A network an agent stands on and nobody declared: what it is decides where its devices go.
+  for (const {agent, network} of newAgentNetworks(snapshot)) {
+    cards.push(this.card("info", m.agents.new_title, agentCount(m, this.host.language(), "new_text", network.devices ?? 0, {name: agent.name}),
+      [this.button(m.agents.new_answer, "secondary", () => this.host.openAgentNetwork(agent, network))]));
   }
   if (this.host.agentsNeedAttention()) {
     cards.push(this.card("warning", m.settings.sections.agents, this.host.agentsSummary(),

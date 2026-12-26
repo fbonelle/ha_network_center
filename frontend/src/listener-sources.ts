@@ -2,8 +2,7 @@
 //
 // A listener is optional and there may be several. Each has its own block under the switch that
 // reads them all: its name, its state, what it hears, and, when something is wrong with it, what
-// to do, in the warning tone. Without any listener the source is neither a switch nor an
-// unavailable integration: one quiet block says that none is installed and that it is optional.
+// to do, in the warning tone. The listener that runs in an agent is shown in the window of its agent.
 //
 // A listener that can be told so offers the radio to follow: a list of the declared radios
 // it can hear, by the name of their equipment, their band and, when a listener hears it,
@@ -210,17 +209,5 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
   label.append(caption, list);
   block.append(label);
   line(followHint(messages, listener), "hint");
-  return block;
-}
-
-/** The block shown in place of the source while no listener is installed. */
-function absentListeners(messages: TopologyMessages): HTMLElement {
-  const block = document.createElement("div"), name = document.createElement("strong");
-  const title = document.createElement("span"), text = document.createElement("small");
-  block.className = "source-absent";
-  name.textContent = messages.listeners.name;
-  title.textContent = messages.listeners.none_title;
-  text.textContent = messages.listeners.none_text;
-  block.append(name, title, text);
   return block;
 }

@@ -50,9 +50,9 @@ test("a listener that is offline or whose capture stopped needs attention and sa
 test("a listener to check makes the agents need attention, a router without access points the network sources", () => {
   const m = topologyMessagesEn;
   const view = snapshot => ({snapshot, messages: m, locale: {language: "en"}, format: (text, values) => formatTopologyMessage(text, "en", values),
-    missingAccessPoints: lanTopologyMissingAccessPoints});
-  const agents = snapshot => AgentSettings.prototype.summary.call({host: {messages: () => m, language: () => "en", snapshot: () => snapshot},
-    source: () => snapshot.sources?.find(source => source.key === "wifi_listener")});
+    agentSettings: settings(snapshot), missingAccessPoints: lanTopologyMissingAccessPoints});
+  const settings = snapshot => Object.assign(Object.create(AgentSettings.prototype), {host: {messages: () => m, language: () => "en", hass: () => undefined, snapshot: () => snapshot}});
+  const agents = snapshot => settings(snapshot).summary();
   const quiet = {nodes: [], listener_attention: [], sources: [{key: "wifi_listener", state: "active", provides: ["listener"], name: ""}]};
   assert.equal(lanTopologySourcesNeedAttention.call(view(quiet)), false);
   assert.equal(lanTopologySourcesSummary.call(view(quiet)), m.admin_summary.sources_ok);
@@ -63,14 +63,15 @@ test("a listener to check makes the agents need attention, a router without acce
   const unnamed = formatTopologyMessage(m.admin_summary.sources_option_off, "en", {router: "Router"});
   assert.deepEqual([lanTopologySourcesNeedAttention.call(view(noisy)), lanTopologySourcesSummary.call(view(noisy))], [true, unnamed],
     "a listener that fails is told by the agents, not by the sources");
-  assert.deepEqual([lanTopologyAgentsNeedAttention.call(view(noisy)), agents(noisy)], [true, "Attic: offline ; Wi-Fi listener: capture stopped"]);
+  assert.deepEqual([lanTopologyAgentsNeedAttention.call(view(noisy)), agents(noisy)], [true, "2 to check"]);
+  assert.deepEqual([...settings(noisy).troubles()], ["Attic: offline", "Wi-Fi listener: capture stopped"], "each by its name");
   assert.equal(lanTopologySourcesNeedAttention.call(view({...noisy, access_point_detail_missing: []})), false);
   // A router is told on the line of the integration that reads it.
   assert.equal(lanTopologyMissingAccessPoints.call(view(noisy), "demo_router"), unnamed);
   assert.equal(lanTopologyMissingAccessPoints.call(view(noisy), "another"), undefined);
   // Turned off, not installed, not read yet.
   assert.equal(agents({...quiet, sources: [{...quiet.sources[0], state: "off"}]}), m.source_map.turned_off);
-  assert.equal(agents({...quiet, sources: []}), m.listeners.none_title);
+  assert.equal(agents({...quiet, sources: []}), m.agents.none_title);
   assert.equal(agents({...quiet, sources: null}), "");
 });
 

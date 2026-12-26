@@ -6,6 +6,8 @@
 interface LanTopologyView {
   renderSourceDetails: typeof lanTopologyRenderSourceDetails;
   sourceDetailRow: typeof lanTopologySourceDetailRow;
+  agentSourceRow: typeof lanTopologyAgentSourceRow;
+  sourceVictimList: typeof lanTopologySourceVictimList;
   readSourceContributions: typeof lanTopologyReadSourceContributions;
   turnSource: typeof lanTopologyTurnSource;
   sourceOfSilence: typeof lanTopologySourceOfSilence;
@@ -14,6 +16,8 @@ interface LanTopologyView {
 
 LanTopologyView.prototype.renderSourceDetails = lanTopologyRenderSourceDetails;
 LanTopologyView.prototype.sourceDetailRow = lanTopologySourceDetailRow;
+LanTopologyView.prototype.agentSourceRow = lanTopologyAgentSourceRow;
+LanTopologyView.prototype.sourceVictimList = lanTopologySourceVictimList;
 LanTopologyView.prototype.readSourceContributions = lanTopologyReadSourceContributions;
 LanTopologyView.prototype.turnSource = lanTopologyTurnSource;
 LanTopologyView.prototype.sourceOfSilence = lanTopologySourceOfSilence;
@@ -76,6 +80,7 @@ function lanTopologyRenderSourceDetails(this: LanTopologyView) {
 
 /** One source: its name and its switch, what it says of itself, then what it brings. */
 function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, victims: TopologyNode[]): HTMLElement {
+  if (item.agent) return this.agentSourceRow(item, victims);
   const m = this.messages, words = m.source_map, language = this.locale.language;
   const row = document.createElement("li"), label = document.createElement("label"), name = document.createElement("strong");
   row.dataset.state = item.state === "partial" ? "failing" : item.state;
@@ -111,21 +116,7 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
   // Network Center asks says what it obtained once it is on, and what it would do otherwise.
   if (item.control) { if (!item.said) say(this.askedText(item.control) || m.network_control_hints[item.control]); }
   else if (item.state === "active" || item.state === "silent" && !item.row?.reason) say(sourceBrings(m, language, item, this.sources.brings));
-  if (victims.length) {
-    const title = document.createElement("small"), list = document.createElement("div");
-    title.textContent = words.affected_title + " · " + victims.length.toLocaleString(language);
-    list.className = "source-victims";
-    for (const node of [...victims].sort((x, y) => x.name.localeCompare(y.name, language))) {
-      const open = document.createElement("button");
-      open.type = "button";
-      open.textContent = node.name;
-      open.dataset.source = item.key + ":" + node.node_id;
-      // A page of the panel has no column for a record: it opens over the page.
-      open.onclick = () => { if (isPanelPage(this.view)) this.showRecord(node.node_id); else void this.selectNode(node.node_id); };
-      list.append(open);
-    }
-    row.append(title, list);
-  }
+  row.append(...this.sourceVictimList(item, victims));
   // Home Assistant alone can start an integration again, sign in or turn its trackers on.
   if (item.row && !item.row.native && item.key !== "wifi_listener" && item.state !== "off" && (item.state !== "active" || unnamed)) {
     const link = document.createElement("a");
@@ -137,6 +128,44 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
     row.append(link);
   }
   return row;
+}
+
+/** One agent: whether it is there, what it sees, and the way to its functions, which are turned in Configuration alone. */
+function lanTopologyAgentSourceRow(this: LanTopologyView, item: SourceItem, victims: TopologyNode[]): HTMLElement {
+  const m = this.messages, agent = item.agent!, row = document.createElement("li"), head = document.createElement("div"), name = document.createElement("strong");
+  const text = document.createElement("small"), open = document.createElement("button");
+  row.dataset.state = item.state;
+  row.dataset.key = item.key;
+  head.className = "source-agent";
+  name.textContent = item.name;
+  head.append(sourceMark(item.state), name);
+  text.textContent = item.said ?? [m.agents.online, agentCount(m, this.locale.language, "devices", agent.devices)].join(" · ");
+  text.toggleAttribute("data-trouble", !!item.said);
+  open.type = "button";
+  open.className = "agent-command";
+  open.textContent = m.open_agents;
+  open.dataset.source = item.key;
+  open.onclick = () => this.showAgentsWindow();
+  row.append(head, text, ...this.sourceVictimList(item, victims), open);
+  return row;
+}
+
+/** The equipment a source leaves without news, each opening its record; nothing without one. */
+function lanTopologySourceVictimList(this: LanTopologyView, item: SourceItem, victims: TopologyNode[]): HTMLElement[] {
+  if (!victims.length) return [];
+  const language = this.locale.language, title = document.createElement("small"), list = document.createElement("div");
+  title.textContent = this.messages.source_map.affected_title + " · " + victims.length.toLocaleString(language);
+  list.className = "source-victims";
+  for (const node of [...victims].sort((x, y) => x.name.localeCompare(y.name, language))) {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = node.name;
+    open.dataset.source = item.key + ":" + node.node_id;
+    // A page of the panel has no column for a record: it opens over the page.
+    open.onclick = () => { if (isPanelPage(this.view)) this.showRecord(node.node_id); else void this.selectNode(node.node_id); };
+    list.append(open);
+  }
+  return [title, list];
 }
 
 /** The detail that names an equipment among those a failing source leaves without news, if any. */
