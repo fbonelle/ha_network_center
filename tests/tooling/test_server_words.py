@@ -17,7 +17,7 @@ from custom_components.ha_network_center.sources import provider_settings
 from custom_components.ha_network_center.storage.journal import KINDS
 
 ROOT = Path(__file__).resolve().parents[2]
-CATALOG = (ROOT / "frontend/src/messages-en.ts").read_text(encoding="utf-8")
+CATALOG = (ROOT / "frontend/src/i18n/messages-en.ts").read_text(encoding="utf-8")
 
 
 def group_of(text, *path):
@@ -58,13 +58,13 @@ class ServerWordsTest(unittest.TestCase):
 
     def test_every_change_and_every_family_of_the_journal_has_its_text(self):
         # A change is worded by its name, or by a sentence of its own in the lines of the Journal.
-        lines = (ROOT / "frontend/src/journal-lines.ts").read_text(encoding="utf-8")
+        lines = (ROOT / "frontend/src/journal/journal-lines.ts").read_text(encoding="utf-8")
         worded = words("changes", "kinds") | words("journal", "lines")
         self.assertEqual([kind for kind in KINDS if kind not in worded and f'"{kind}"' not in lines], [])
         self.assertLessEqual(set(FAMILIES), words("journal", "families"))
 
     def test_a_switch_has_one_name_in_the_panel_and_in_home_assistant(self):
-        for catalog in sorted((ROOT / "frontend/src").glob("messages-*.ts")):
+        for catalog in sorted((ROOT / "frontend/src/i18n").glob("messages-*.ts")):
             language = catalog.stem.removeprefix("messages-")
             panel = dict(re.findall(r'"([a-z_]+)": ("(?:[^"\\]|\\.)*")', group_of(catalog.read_text(encoding="utf-8"), "network_controls")))
             native = json.loads((ROOT / f"custom_components/ha_network_center/translations/{language}.json").read_text(encoding="utf-8"))

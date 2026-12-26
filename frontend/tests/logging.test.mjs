@@ -39,7 +39,9 @@ test("a view's failure names a known class only, never its message", () => {
 });
 
 test("no console line of the frontend reads an error's code, name or message itself", () => {
-  for (const name of readdirSync(sources).filter(file => file.endsWith(".ts") && file !== "localization.ts")) {
+  const files = readdirSync(sources, {recursive: true}).filter(file => file.endsWith(".ts") && !file.endsWith("localization.ts"));
+  assert.ok(files.length > 90, "the sources were read");
+  for (const name of files) {
     const text = readFileSync(new URL(name, sources), "utf8");
     for (const [index, line] of text.split("\n").entries()) {
       if (!/console\.(debug|info|warn|error|log)\(/.test(line)) continue;

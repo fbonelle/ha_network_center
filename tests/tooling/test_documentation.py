@@ -62,7 +62,7 @@ def plain(text: str) -> str:
 
 def labels(language: str) -> set[str]:
     """Return every text the panel and Home Assistant show in one language."""
-    catalog = (SOURCES / f"messages-{language}.ts").read_text(encoding="utf-8")
+    catalog = (SOURCES / f"i18n/messages-{language}.ts").read_text(encoding="utf-8")
     texts = {json.loads(f'"{text}"') for text in re.findall(r'"((?:[^"\\]|\\.)*)"', catalog)}
 
     def walk(value: object) -> None:
@@ -81,14 +81,14 @@ class DocumentationTest(TestCase):
 
     def test_the_languages_are_those_the_integration_speaks(self):
         spoken = {path.stem for path in (COMPONENT / "translations").glob("*.json")}
-        self.assertEqual({path.stem.removeprefix("messages-") for path in SOURCES.glob("messages-*.ts")}, spoken)
+        self.assertEqual({path.stem.removeprefix("messages-") for path in SOURCES.glob("i18n/messages-*.ts")}, spoken)
         for page in PAIRS[0]:
             listed = re.findall(r"^\| [^|`]+ \| `([\w-]+)` \|$", read(page), re.MULTILINE)
             self.assertEqual(sorted(listed), sorted(spoken), page)
 
     def test_every_card_is_presented(self):
         cards = {f"network-center-{path}-card" for path in re.findall(
-            r'"network-center-([a-z-]+)-card"', "".join(path.read_text(encoding="utf-8") for path in SOURCES.glob("*.ts")))}
+            r'"network-center-([a-z-]+)-card"', "".join(path.read_text(encoding="utf-8") for path in SOURCES.glob("*/*.ts")))}
         self.assertGreater(len(cards), 10)
         for page in (*PAIRS[0], *PAIRS[1], *PAIRS[2]):
             text = read(page)
@@ -103,10 +103,14 @@ class DocumentationTest(TestCase):
     def test_the_architecture_page_names_the_files_that_exist(self):
         page = read("docs/architecture.md")
         named = set(re.findall(r"`([\w-]+\.ts)`", page))
-        sources = {path.name for path in SOURCES.glob("*.ts") if not path.name.startswith("messages-")}
+        sources = {path.name for path in SOURCES.glob("*/*.ts") if not path.name.startswith("messages-")}
         self.assertEqual(sources - named, set())
-        self.assertEqual({name for name in named if not (SOURCES / name).exists()
-                          and not (ROOT / "frontend/charts" / name).exists()}, set())
+        self.assertEqual({name for name in named - sources if not (ROOT / "frontend/charts" / name).exists()}, set())
+        # Every source stands in a folder the page presents, and the build takes it from there.
+        folders = {path.name for path in SOURCES.iterdir()}
+        self.assertEqual({folder for folder in folders if f"| `{folder}/` |" not in page}, set())
+        listed = json.loads(read("frontend/tsconfig.json"))["files"]
+        self.assertEqual(sorted(listed), sorted(str(path.relative_to(ROOT / "frontend")) for path in SOURCES.rglob("*") if path.is_file()))
 
     def test_every_link_leads_somewhere(self):
         known: dict[str, set[str]] = {}
@@ -123,7 +127,7 @@ class DocumentationTest(TestCase):
                     self.assertIn(anchor.lower(), known.setdefault(name, anchors(name)), f"{page}: {link}")
 
     def test_the_guides_the_panel_opens_exist(self):
-        links = [link for path in SOURCES.glob("*.ts")
+        links = [link for path in SOURCES.glob("*/*.ts")
                  for link in re.findall(r"https://github\.com/fbonelle/ha_network_center/blob/main/([^\"'`\s]+)", path.read_text(encoding="utf-8"))]
         self.assertGreaterEqual(len(links), 3)
         for link in links:
