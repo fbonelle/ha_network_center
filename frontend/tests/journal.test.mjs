@@ -214,7 +214,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   // The interrogation cycle: an interval written exactly, an hour in the reader's notation, none when cleared.
   const cycle=line("settings_changed",{count:2,sources:["panel"],settings:[
     {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
-  assert.equal(wording.action(cycle),"Supervision");
+  assert.equal(wording.action(cycle),"Sources réseau");
   assert.equal(wording.details(cycle,0).replace(/\s/g," "),
     "Interroger les appareils tous les : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
@@ -240,9 +240,11 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     before:null,after:{name:"Routeur",band_ghz:5,index:2}}]});
   assert.equal(wording.action(followed).replace(/\s/g," "),"Radio à suivre · Écouteur salon : automatique → Routeur · 5 GHz – 2");
   const freed=line("settings_changed",{count:2,sources:["panel"],settings:[
-    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
-  assert.equal(wording.action(freed),"Sources réseau","the radio to follow belongs to the network sources");
-  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : aucun → Écouteurs Wi-Fi · depuis le panneau$/);
+    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"channel_analysis_hourly",before:false,after:true}]});
+  assert.equal(wording.action(freed),"Agents","the radio to follow belongs to the agents");
+  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : désactivé → activé · depuis le panneau$/);
+  const muted=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
+  assert.match(wording.action(muted),/ : aucun → Écouteurs Wi-Fi$/);
   // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.
   const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
   assert.equal(wording.subject(run).label,"Découverte lancée à la main");

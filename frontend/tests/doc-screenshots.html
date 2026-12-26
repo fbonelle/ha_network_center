@@ -227,7 +227,7 @@ const demoSources = [
     ["homekit_controller", "HomeKit", ["mac"]], ["ipp", "Internet Printing Protocol", ["mac", "device"]], ["reolink", "Reolink", ["mac", "device"]], ["sonos", "Sonos", ["mac"]]]
     .map(([key, name, provides]) => ({key, name, native: false, provides, state: "active"}))];
 const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {present: 9}, ping: {tested: 6}, uptime_kuma: {tested: 1, services: 3}, esphome: {tested: 2, described: 2},
-  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
+  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, mdns: {announced: 11}, ssdp: {announced: 5}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
 if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
 const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
@@ -552,7 +552,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
       case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
-      case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
+      case "ha_network_center/network_sources":
         if (message.change) {
           (window.sent ??= []).push(message);
           if (window.refuseSources) throw {code: "not_loaded", message: "refused"};
@@ -561,22 +561,16 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
           for (const field of ["reason", "since", "count"]) delete row[field];
           publishDelta({sources: demoSources.map(source => ({...source}))});
         }
-        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {})}));
-      }
-      return [
-        {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
-        {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
-        {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
-        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"},
-        // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
-        {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
-          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5, 6], radios: 7, declared: 7,
-           clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
-           reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
-             {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
-          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
-           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
-           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]}];
+        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {}),
+          // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
+          ...(source.key === "wifi_listener" ? {listeners: [
+            {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5, 6], radios: 7, declared: 7,
+             clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
+             reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
+               {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
+            {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
+             clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
+             frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]} : {})}));
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
@@ -801,12 +795,11 @@ if (cardViews[view]) {
   }
   if (view === "controls" || view === "discovery" || view === "providers") {
     // Each picture shows the Configuration section that holds its settings.
-    root.querySelector('.nc-settings-list [data-section="' + {controls: "operation", discovery: "discovery", providers: "sources"}[view] + '"]').click();
-    const sections = {controls: ".operation", discovery: ".discovery-settings", providers: "[data-providers]"};
-    const section = root.querySelector(sections[view]);
-    for (let parent = section; parent && parent !== root; parent = parent.parentElement) if (parent.localName === "details") parent.open = true;
+    root.querySelector('.nc-settings-list [data-section="' + {controls: "supervision", discovery: "discovery", providers: "sources"}[view] + '"]').click();
+    // The sources are folded by group: the names one is shown open.
+    if (view === "providers") root.querySelector('.source-block[data-group="names"]').open = true;
     await settle(300);
-    (view === "controls" ? root.querySelector(".operation") : view === "providers" ? root.querySelector(".source-settings") : section).scrollIntoView({block: "start"});
+    root.querySelector(".nc-settings").scrollIntoView({block: "start"});
   }
   if (view === "inventory") {
     const inventoryView = root.querySelector(".inventory-page .wifi-inventory");
@@ -826,6 +819,7 @@ if (cardViews[view]) {
     root.querySelector('.nc-settings-list [data-section="sources"]').click();
     await settle(200);
     const block = panel.wifiInventory.element;
+    root.querySelector('.source-block[data-group="presence"]').open = true;
     block.open = true;
     await settle(400);
     block.scrollIntoView({block: "start"});

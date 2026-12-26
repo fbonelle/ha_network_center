@@ -6,7 +6,7 @@ const topologyMessagesPtBr = {
   "wifi_advice": {"mode_clients": "Clientes", "mode": "Conselhos", "intro": "Com base no que os ouvintes Wi-Fi ouvem dos seus pontos de acesso e no sinal lido de cada dispositivo. Nada é alterado nos seus equipamentos.", "no_radio": "Nenhum ouvinte Wi-Fi ouve seus pontos de acesso neste momento: nada pode ser dito sobre os canais deles.", "none": "Nenhum conselho por enquanto.", "failed": "Não foi possível ler os conselhos.", "do": "O que fazer:", "aside": "Agora não", "take_back": "Retomar", "aside_title": "Deixados de lado", "shared_title": "{band}: várias redes no mesmo lugar", "load_under": "Canal ocupado {load} do tempo, abaixo do limite de {limit}.", "load_over": "Canal ocupado {load} do tempo, acima do limite de {limit}.", "loaded_title": "{band}: um canal muito ocupado", "loaded_text": "Canal {channel} em {radios}, ocupado {load} do tempo.", "idle_title": "{name}: um canal carregado sem clientes", "idle_text": "O canal {channel} está ocupado {load} do tempo embora nenhum dispositivo esteja conectado a ele: a carga vem de outros transmissores.", "weak_title_one": "{count} dispositivo recebe mal o sinal", "weak_title_other": "{count} dispositivos recebem mal o sinal", "weak_text": "Abaixo de {limit}, quedas são prováveis.", "fine_title": "O que está bem", "fine_signal": "Sinal bom: {good} · razoável: {fair}", "fine_protected": "Nenhuma rede ouvida está aberta nem protegida de duas formas.", "fine_together": "{names} compartilham um canal de propósito: levam a mesma rede.", "chart_title": "{band}, por canal", "radar_note": "Nessas frequências, um ponto de acesso escuta primeiro os radares: pode levar alguns minutos para voltar.", "near_title": "Sob o seu Wi-Fi: {home}", "loaded_none": "nenhum outro canal está claramente mais tranquilo.", "loaded_faster": "Conecte ao 5 GHz os dispositivos que puderem.", "fine_spread": "2,4 GHz: nenhum outro canal seria melhor para as suas redes.", "fine_clear": "Fora do seu Wi-Fi: {home}.", "plan_all": "{band}: tudo em {width} MHz", "plan_width": "{band}: passar para {width} MHz", "plan_spread": "{band}: distribuir melhor suas redes", "why_wide": "Em 40 MHz, um ponto de acesso ocupa o lugar de dois canais e atrapalha os vizinhos.", "why_overlap": "Um canal que fica sobre outros dois atrapalha ambos.", "why_crowded": "Há redes que dividem um canal embora haja lugar em outro.", "why_near": "Seu Wi-Fi cobre {home}. Zigbee e Thread transmitem muito mais fraco: seus dispositivos podem responder com atraso.", "why_load": "Outros transmissores ocupam um canal; outro está bem mais tranquilo.", "why_shared": "Há redes que usam as mesmas frequências e falam uma de cada vez.", "why_apart": "Em {from} MHz, há redes que dividem o mesmo lugar. Em {width} MHz, cada uma tem o seu.", "only_slow": "Útil só se ficar lento.", "stuck": "Nenhum outro lugar é melhor por enquanto.", "home_clear": "já livre", "home_freed": "ficará livre", "home_under": "sob o seu Wi-Fi", "pair_again": "Quando uma rede Zigbee ou Thread muda de canal, talvez seja preciso parear alguns dispositivos de novo.", "no_analysis": "As redes vizinhas não são contadas: os canais não foram analisados.", "loaded_own": "É sobretudo o tráfego dos seus próprios dispositivos: outro canal não mudaria nada.", "loaded_unknown": "Os canais não foram analisados: nada diz se esse tráfego é seu.", "weak_do_one": "aproximá-lo de um ponto de acesso, ou aproximar um dele.", "weak_do_other": "aproximá-los de um ponto de acesso, ou aproximar um deles.", "weak_network_one": "conectá-lo à rede {network}, em 2,4 GHz, que alcança mais longe, ou aproximar um ponto de acesso.", "weak_network_other": "conectá-los à rede {network}, em 2,4 GHz, que alcança mais longe, ou aproximar um ponto de acesso.", "stay_moves": "Ficar em 40 MHz? Do jeito que está, não: veja por quê", "stay_no": "Ficar em 40 MHz? Não: veja por quê"},
   "week": {"mode_day": "Dia", "mode": "Semana", "title": "Sua semana", "calm": "Uma semana tranquila", "busy": "Uma semana agitada", "nothing": "nada para olhar", "to_look_one": "{count} ponto para olhar", "to_look_other": "{count} pontos para olhar", "calm_text": "Nenhuma falha, nenhuma queda da Internet.", "partial": "O Home Assistant não guarda mais o início desta semana.", "unmeasured": "Nenhuma medição durante {duration}: o Home Assistant estava parado ou reiniciando.", "outages_one": "queda da Internet", "outages_other": "quedas da Internet", "unknown": "acesso à Internet não medido", "faults_one": "falha", "faults_other": "falhas", "absences_one": "ausência curta", "absences_other": "ausências curtas", "discovered_one": "dispositivo descoberto", "discovered_other": "dispositivos descobertos", "latency": "de latência mediana", "look_title": "Para olhar", "look_none": "Nada para olhar.", "sources": "Não respondem mais: {names}", "high_latency": "Latência alta das {start} às {end}", "against": "{median} ms, contra {baseline} ms", "wan": "Quedas da Internet das {start} às {end}", "lan": "Rede local com problemas das {start} às {end}", "unstable": "muda de estado com frequência", "times_one": "{count} vez", "times_other": "{count} vezes", "weak": "Sinal Wi-Fi fraco: {names}", "wifi": "Conselhos de Wi-Fi para ler: {count}", "waiting": "Dispositivos novos para classificar: {count}", "changes_title": "O que mudou", "changes_none": "Nada mudou.", "equipment": "Equipamentos", "added": "adicionados: {count}", "removed": "removidos: {count}", "moved": "movidos: {count}", "merged": "mesclados: {count}", "channel": "canal {path}", "addresses": "Outros endereços alterados: {count}", "settings": "Configurações salvas: {count}", "faults_title": "Falhas da semana", "ongoing": "ainda em andamento", "send": "Receber este resumo", "send_hint": "Enviado para {names}. Uma semana sem nada a relatar não envia nada.", "send_day": "Dia", "send_hour": "Hora"},
   "impact": {"tab": "Impacto", "mode": "Pontos fracos", "heading": "Se este dispositivo parar", "intro": "O que para com cada dispositivo, segundo as conexões que você declarou ou que as fontes veem. Nada é perguntado à rede nem medido.", "cut": "Desconectados", "movable": "Poderiam migrar", "movable_title": "Poderiam se conectar em outro ponto", "movable_text": "A rede Wi-Fi deles também é transmitida por {names}. Nada indica que o sinal chegue até eles.", "local": "Mantêm a rede local, sem Internet", "silences_title": "O Home Assistant está atrás deste dispositivo", "silences_self": "O Home Assistant está neste dispositivo", "silences_text": "Nenhum alerta poderia sair da sua casa: nem falha, nem queda da Internet.", "shortcut": "Ligado diretamente em {router}, ele não dependeria mais deste.", "out_title_one": "{count} dispositivo pode calar o Home Assistant", "out_title_other": "{count} dispositivos podem calar o Home Assistant", "out_text": "Para enviar um alerta para fora de casa, o Home Assistant passa por {path}. Se um só parar, nenhum sai.", "out_shortcut_one": "Ligá-lo diretamente em {router} eliminaria {count}.", "out_shortcut_other": "Ligá-lo diretamente em {router} eliminaria {count}.", "out_unplaced": "Não se sabe a que o Home Assistant está ligado: a ficha dele não tem pai.", "out_unknown": "Indique em qual dispositivo o Home Assistant funciona para ver o que pode calá-lo: Configuração → {sources} → {setting}.", "note_holds": "O Home Assistant depende dele", "note_local_one": "{count} mantém a rede local, sem Internet", "note_local_other": "{count} mantêm a rede local, sem Internet", "note_router": "Nenhum outro roteador assumiria", "note_alone": "Nenhum outro ponto de acesso assumiria", "note_others_one": "{count} outro ponto de acesso transmite a mesma rede", "note_others_other": "{count} outros pontos de acesso transmitem a mesma rede", "unplaced_one": "{count} dispositivo sem conexão conhecida não é contado.", "unplaced_other": "{count} dispositivos sem conexão conhecida não são contados.", "network_only_one": "{count} cliente Wi-Fi com ponto de acesso desconhecido conta apenas para o seu roteador.", "network_only_other": "{count} clientes Wi-Fi com ponto de acesso desconhecido contam apenas para o seu roteador.", "empty": "Por enquanto nenhum dispositivo leva a outro.", "failed": "Não foi possível calcular o impacto.", "nothing": "Nenhum dispositivo depende deste."},
-  "source_map": {"title": "Fontes de informação", "hub": "Central de rede", "open": "Ver os detalhes", "share": "{count} de {total}", "active_one": "{count} ativa", "active_other": "{count} ativas", "silent_one": "{count} muda", "silent_other": "{count} mudas", "failing_one": "{count} não responde mais", "failing_other": "{count} não respondem mais", "off_one": "{count} desativada", "off_other": "{count} desativadas", "groups": {"presence": "Quem está conectado", "addresses": "Endereços", "names": "Nomes e fabricantes", "internet": "Internet", "measures": "Tráfego e energia", "records": "Fichas do Home Assistant"}, "hints": {"presence": "Estas fontes dizem quais dispositivos estão presentes e onde estão ligados.", "addresses": "Estas fontes associam os endereços IP e MAC da rede.", "names": "Estas fontes encontram o nome e o fabricante de um dispositivo.", "internet": "Estas fontes medem o acesso à Internet.", "measures": "Estas fontes medem o tráfego e o consumo dos equipamentos.", "records": "Estas fontes descrevem seus dispositivos: cômodo, fabricante, endereço MAC."}, "setup": "O Home Assistant não consegue iniciá-la há {age}.", "sign_in": "Ela pede para entrar de novo no Home Assistant há {age}.", "unavailable": "Não responde há {age}.", "listener": "Não escuta há {age}.", "partial_one": "{count} conexão de {total} não responde há {age}.", "partial_other": "{count} conexões de {total} não respondem há {age}.", "trackers_off_one": "Conhece {count} dispositivo, mas não diz se ele está presente: seu rastreador está desativado no Home Assistant.", "trackers_off_other": "Conhece {count} dispositivos, mas não diz se estão presentes: seus rastreadores estão desativados no Home Assistant.", "unused": "Disponível, mas nenhum equipamento a usa.", "not_loaded": "O Home Assistant não a carregou.", "device_away": "Seu dispositivo não responde: talvez esteja desligado.", "turned_off": "Desativada.", "present_one": "{count} dispositivo presente", "present_other": "{count} dispositivos presentes", "address_one": "dá o endereço de {count} dispositivo", "address_other": "dá o endereço de {count} dispositivos", "tested_one": "testa {count} dispositivo", "tested_other": "testa {count} dispositivos", "services_one": "vigia {count} serviço", "services_other": "vigia {count} serviços", "measured_one": "mede {count} dispositivo", "measured_other": "mede {count} dispositivos", "described_one": "descreve {count} dispositivo", "described_other": "descreve {count} dispositivos", "maker_one": "dá o fabricante de {count} dispositivo", "maker_other": "dá o fabricante de {count} dispositivos", "affected_one": "{count} dispositivo sem notícias por causa dela", "affected_other": "{count} dispositivos sem notícias por causa dela", "affected_title": "Sem notícias por causa dela", "watch_group": "Fonte com falha", "watch_title": "Fonte {name}", "watch_action_one": "Ver o dispositivo", "watch_action_other": "Ver os {count} dispositivos", "integration": "Abrir a integração", "journal_partial_one": "{count} conexão de {total} não responde mais", "journal_partial_other": "{count} conexões de {total} não respondem mais"},
+  "source_map": {"title": "Fontes de informação", "hub": "Central de rede", "open": "Ver os detalhes", "share": "{count} de {total}", "active_one": "{count} ativa", "active_other": "{count} ativas", "silent_one": "{count} muda", "silent_other": "{count} mudas", "failing_one": "{count} não responde mais", "failing_other": "{count} não respondem mais", "off_one": "{count} desativada", "off_other": "{count} desativadas", "groups": {"presence": "Quem está conectado", "addresses": "Endereços", "names": "Nomes e fabricantes", "internet": "Acesso à Internet", "measures": "Tráfego e energia", "records": "Dispositivos do Home Assistant"}, "hints": {"presence": "Estas fontes dizem quais dispositivos estão presentes e onde estão ligados.", "addresses": "Estas fontes associam os endereços IP e MAC da rede.", "names": "Estas fontes encontram o nome e o fabricante de um dispositivo.", "internet": "Estas fontes medem o acesso à Internet.", "measures": "Estas fontes medem o tráfego e o consumo dos equipamentos.", "records": "Estas fontes descrevem seus dispositivos: cômodo, fabricante, endereço MAC."}, "setup": "O Home Assistant não consegue iniciá-la há {age}.", "sign_in": "Ela pede para entrar de novo no Home Assistant há {age}.", "unavailable": "Não responde há {age}.", "listener": "Não escuta há {age}.", "partial_one": "{count} conexão de {total} não responde há {age}.", "partial_other": "{count} conexões de {total} não respondem há {age}.", "trackers_off_one": "Conhece {count} dispositivo, mas não diz se ele está presente: seu rastreador está desativado no Home Assistant.", "trackers_off_other": "Conhece {count} dispositivos, mas não diz se estão presentes: seus rastreadores estão desativados no Home Assistant.", "unused": "Disponível, mas nenhum equipamento a usa.", "not_loaded": "O Home Assistant não a carregou.", "device_away": "Seu dispositivo não responde: talvez esteja desligado.", "turned_off": "Desativada.", "present_one": "{count} dispositivo presente", "present_other": "{count} dispositivos presentes", "address_one": "dá o endereço de {count} dispositivo", "address_other": "dá o endereço de {count} dispositivos", "tested_one": "testa {count} dispositivo", "tested_other": "testa {count} dispositivos", "services_one": "vigia {count} serviço", "services_other": "vigia {count} serviços", "measured_one": "mede {count} dispositivo", "measured_other": "mede {count} dispositivos", "described_one": "descreve {count} dispositivo", "described_other": "descreve {count} dispositivos", "maker_one": "dá o fabricante de {count} dispositivo", "maker_other": "dá o fabricante de {count} dispositivos", "affected_one": "{count} dispositivo sem notícias por causa dela", "affected_other": "{count} dispositivos sem notícias por causa dela", "affected_title": "Sem notícias por causa dela", "watch_group": "Fonte com falha", "watch_title": "Fonte {name}", "watch_action_one": "Ver o dispositivo", "watch_action_other": "Ver os {count} dispositivos", "integration": "Abrir a integração", "journal_partial_one": "{count} conexão de {total} não responde mais", "journal_partial_other": "{count} conexões de {total} não respondem mais", "announced_one": "{count} dispositivo se anuncia", "announced_other": "{count} dispositivos se anunciam"},
   "uses": {"title": "Suas entidades são usadas em outros lugares", "title_many": "Suas entidades são usadas em outros lugares", "automations": "Automações: {names}", "scripts": "Scripts: {names}", "scenes": "Cenas: {names}", "groups": "Grupos: {names}", "dashboard": "Painel: {name}, {cards}", "default_dashboard": "o padrão", "cards_one": "{count} cartão", "cards_other": "{count} cartões", "untouched": "O Network Center não mexe neles: não encontrarão mais essas entidades.", "yaml_one": "{count} painel escrito em YAML não foi lido.", "yaml_other": "{count} painéis escritos em YAML não foram lidos.", "unread": "Uma parte do Home Assistant não pôde ser lida: podem existir outros usos."},
   "known": {"title": "Provavelmente é um dispositivo que você conhece", "text": "Ele tem o mesmo nome que {name} e um endereço que inventou.", "last_seen": "O endereço anterior foi visto pela última vez: {when}.", "why": "Os telefones recentes mudam de endereço MAC sozinhos.", "question": "É {name}?", "same": "Sim, é o mesmo", "same_hint": "A ficha recebe o novo endereço MAC e o anterior sai. Ele mantém o nome, os ajustes e o histórico.", "other": "Não, é outro dispositivo", "other_hint": "Ele fica entre os novos, e a pergunta não é mais feita para esses dois.", "later": "Mais tarde", "nothing_chosen": "Nada é escolhido de antemão.", "done": "{name} recebeu o novo endereço MAC.", "former": "Endereço MAC anterior", "former_note": "não visto há {period}", "former_drop": "Retirar este endereço", "former_done": "O endereço anterior foi retirado.", "former_failed": "Não foi possível retirar o endereço.", "journal_taken": "Novo endereço MAC, o anterior foi retirado", "journal_dropped": "Endereço MAC anterior retirado"},
   "selection": {"actions": "Ações…", "move": "mudar de dispositivo superior", "tracking": "supervisionar, observar ou ignorar", "address": "dinâmico, reservado ou fixo", "maintenance": "suspender os alertas por um tempo", "remove": "retirar do Network Center"},
@@ -118,7 +118,6 @@ const topologyMessagesPtBr = {
     "changed_other": "{count} limites alterados",
     "intro": "Um limite vale a partir da próxima leitura. Alterá-lo não cria incidente nem alerta: o Diário registra apenas o salvamento, em Sistema.",
     "fixed": "Os limites das sondas (varredura de endereços, DNS reverso) e os limites técnicos continuam fixos.",
-    "scope": "Vale para todos os usuários.",
     "groups": {
       "link": "Qualidade da conexão",
       "wifi": "Mudanças de Wi-Fi no Diário",
@@ -726,13 +725,6 @@ const topologyMessagesPtBr = {
       "settings_saved": "Ajustes salvos",
       "settings_one": "{count} ajuste",
       "settings_other": "{count} ajustes",
-      "groups": {
-        "operation": "Funcionamento",
-        "supervision": "Supervisão", "alerts": "Alertas", "thresholds": "Limites",
-        "discovery": "Descoberta",
-        "sources": "Fontes de rede",
-        "display": "Exibição"
-      },
       "names": {
         "listener_radio": "Rádio a seguir",
         "probe_start_hour": "Hora em que o ciclo de consulta se abre",
@@ -975,15 +967,7 @@ const topologyMessagesPtBr = {
       "incident_retention_days": "Incidentes resolvidos mais antigos que isso saem do histórico; o Diário precisa deles para contar os dias passados.",
       "incident_history_limit": "No máximo esse número de incidentes resolvidos é mantido."
     },
-    "sections": {
-      "thresholds": "Limites",
-      "operation": "Funcionamento",
-      "supervision": "Supervisão",
-      "alerts": "Alertas",
-      "discovery": "Descoberta",
-      "sources": "Fontes de rede",
-      "display": "Exibição"
-    },
+    "sections": {"supervision": "Supervisão", "discovery": "Descoberta", "sources": "Fontes de rede", "agents": "Agentes", "alerts": "Alertas", "thresholds": "Limites", "display": "Exibição"},
     "unit": "Unidade",
     "unit_count": "incidentes",
     "restore": "restaurar",
@@ -993,7 +977,7 @@ const topologyMessagesPtBr = {
     "invalid": "Digite um valor inteiro entre {low} e {high}.",
     "search": "Buscar um ajuste",
     "no_match": "Nenhum ajuste corresponde a esta busca.",
-    "scope": "Para todos os usuários · também nas opções da integração",
+    "scope": "Para todos os usuários",
     "integration": "Opções da integração",
     "device_title": "Somente neste dispositivo",
     "device_text": "A visualização reaberta, os filtros e o dia do Diário duram enquanto o painel estiver aberto; nada é armazenado neste navegador.",
@@ -1014,10 +998,10 @@ const topologyMessagesPtBr = {
     "outcome_timeout": "sem resposta em 10 s",
     "last_delivery": "Último envio: {outcome}, {when}.",
     "no_delivery": "Nenhuma notificação enviada a um serviço ainda.",
-    "summary_supervising": "Supervisão ativada",
-    "summary_paused": "Supervisão pausada",
-    "summary_discovery_auto": "descoberta automática",
-    "summary_discovery_manual": "descoberta sob demanda"
+    "summary_supervising": "Ativada",
+    "summary_paused": "Pausada",
+    "summary_discovery_auto": "Automática",
+    "summary_discovery_manual": "Sob demanda"
   },
   "removal": {"menu": "Remover…", "title": "Remover {name}", "title_many_one": "Remover {count} equipamento", "title_many_other": "Remover {count} equipamentos", "cancel": "Cancelar", "found": "Dispositivo descoberto", "connected": "conectado agora", "absent": "ausente agora", "goes_title": "O que desaparece", "found_goes": "Tudo o que a Central de rede sabe dele é apagado.", "records_one": "{count} ficha, suas entidades, configurações e histórico", "records_other": "{count} fichas, suas entidades, configurações e histórico", "rules_one": "{count} regra de alerta", "rules_other": "{count} regras de alerta", "bssids_one": "{count} BSSID declarado: os ouvintes Wi-Fi deixam de ouvi-lo", "bssids_other": "{count} BSSIDs declarados: os ouvintes Wi-Fi deixam de ouvi-los", "ranges": "as faixas de endereços declaradas", "network_one": "a rede de roteador de {count} equipamento", "network_other": "a rede de roteador de {count} equipamentos", "observer": "o ponto de onde a rede é vigiada, a escolher de novo em Configuração", "below_one": "Abaixo: {count} equipamento", "below_other": "Abaixo: {count} equipamentos", "levels_one": "{count} nível", "levels_other": "{count} níveis", "line_removed": "removido", "line_stays": "continua sob {name}", "line_moves": "passa para {name}", "line_loose": "fica sem conexão", "line_waits": "perde seu ponto de acesso, a posicionar depois", "line_observer": "a rede é vigiada a partir dele", "returns": "redescoberto", "question_one": "O que fazer com o equipamento abaixo?", "question_other": "O que fazer com os {count} equipamentos abaixo?", "attach": "Conectar a outro lugar", "attach_hint": "O acompanhamento, as configurações e o histórico são mantidos.", "attach_to": "Conectar a", "above": "logo acima", "nowhere": "Sem conexão", "remove_too": "Remover o ramo inteiro", "remove_too_hint_one": "O equipamento abaixo também é removido.", "remove_too_hint_other": "Os {count} equipamentos abaixo também são removidos.", "connected_title": "Conectado agora", "connected_text": "Visto por: {sources}. Depois de apagado, a descoberta o encontra de novo na hora. Para não vê-lo mais, ignore-o.", "own_presence": "sua fonte de presença", "connected_many_one": "{count} equipamento está conectado agora", "connected_many_other": "{count} equipamentos estão conectados agora", "connected_many_text": "De volta na hora pela descoberta: {names}.", "back": "Se um dia ele voltar à rede, passa de novo pela descoberta, como um dispositivo nunca visto.", "back_many": "Os que um dia voltarem à rede passam de novo pela descoberta, como dispositivos nunca vistos.", "kept_home": "O Home Assistant, o roteador e as outras integrações não são alterados.", "kept_mqtt": "O Home Assistant e a mensagem MQTT não são alterados: pertencem a outra integração.", "open_device": "Abrir sua página", "apply": "Remover", "apply_many_one": "Remover {count} equipamento", "apply_many_other": "Remover os {count}", "ignore_instead": "Melhor ignorar", "answer_first": "Diga primeiro o que fazer com os equipamentos abaixo.", "done_one": "{count} equipamento removido.", "done_other": "{count} equipamentos removidos.", "failed": "Não foi possível salvar a remoção. Nada foi removido.", "changed": "A rede mudou nesse meio-tempo. A janela mostra agora seu estado atual.", "came_back": "O dispositivo voltou à rede nesse meio-tempo.", "gone_already": "Este dispositivo não está mais na lista.", "fate": "Removê-lo", "fate_hint": "Ele desaparece e só volta se conectar de novo.", "log_removed_one": "com {count} equipamento abaixo", "log_removed_other": "com {count} equipamentos abaixo", "log_attached_one": "{count} equipamento abaixo conectado a {name}", "log_attached_other": "{count} equipamentos abaixo conectados a {name}", "log_loose_one": "{count} equipamento abaixo sem conexão", "log_loose_other": "{count} equipamentos abaixo sem vínculo", "broker_failed": "Ainda não foi possível apagar do servidor MQTT as mensagens do ouvinte Wi-Fi: isso será feito assim que ele responder."},
   "workshop": {
@@ -1322,14 +1306,13 @@ const topologyMessagesPtBr = {
     "removed": "Esta ficha não existe mais."
   },
   "open_sources": "Abrir as fontes de rede…",
+  "open_agents": "Abrir os agentes…",
   "options_summary": "Dispositivos, revisão do DHCP, barra lateral",
   "config_summary": {
-    "supervision": "Tolerância {grace} · leitura válida por {age} · histórico {days}",
+    "supervision": "tolerância {grace} · histórico {days}",
     "recipients_none": "Destinatários: notificação persistente",
     "recipients_one": "Destinatários: {count}",
     "recipients_other": "Destinatários: {count}",
-    "containers_on": "Redes de contêineres incluídas",
-    "containers_off": "Redes de contêineres excluídas",
     "animations_on": "Animações ativadas",
     "animations_off": "Animações desativadas"
   },
@@ -1420,7 +1403,22 @@ const topologyMessagesPtBr = {
   "unknown_view": "Este endereço não indica nenhuma visualização do painel: a visualização padrão está aberta.",
   "setting_save_failed": "Não foi possível salvar este ajuste.",
   "listeners": {
-    "version": "Versão {version}", "version_older": "Versão {version} · atualização recomendada: {integration}", "version_newer": "Versão {version}, mais recente que a Central de rede ({integration})", "update_title_one": "{count} ouvinte Wi-Fi para atualizar", "update_title_other": "{count} ouvintes Wi-Fi para atualizar", "update_text_one": "{names} está na versão {version}; Central de rede, na {integration}.", "update_text_other": "{names} estão na versão {version}; Central de rede, na {integration}.", "update_image": "Imagem para instalar:", "update_copy": "Copiar a imagem", "update_copied": "Imagem copiada.", "update_copy_failed": "Selecione a imagem para copiá-la.", "update_how": "Como fazer", "update_ignore": "Não avisar mais", "update_ignored": "Deixado de lado até a próxima mudança de versão.", "integration_title": "Central de rede para atualizar", "integration_action": "Ver as atualizações",
+    "version": "Versão {version}",
+    "version_older": "Versão {version} · atualização recomendada: {integration}",
+    "version_newer": "Versão {version}, mais recente que a Central de rede ({integration})",
+    "update_title_one": "{count} ouvinte Wi-Fi para atualizar",
+    "update_title_other": "{count} ouvintes Wi-Fi para atualizar",
+    "update_text_one": "{names} está na versão {version}; Central de rede, na {integration}.",
+    "update_text_other": "{names} estão na versão {version}; Central de rede, na {integration}.",
+    "update_image": "Imagem para instalar:",
+    "update_copy": "Copiar a imagem",
+    "update_copied": "Imagem copiada.",
+    "update_copy_failed": "Selecione a imagem para copiá-la.",
+    "update_how": "Como fazer",
+    "update_ignore": "Não avisar mais",
+    "update_ignored": "Deixado de lado até a próxima mudança de versão.",
+    "integration_title": "Central de rede para atualizar",
+    "integration_action": "Ver as atualizações",
     "followed_good": "Rádio seguido: bem ouvido.",
     "followed_fair": "Rádio seguido: ouvido razoavelmente.",
     "followed_weak": "Rádio seguido: mal ouvido.",
@@ -1459,8 +1457,6 @@ const topologyMessagesPtBr = {
     "offline_since": "Desde {time}. Seus clientes não são mais lidos; os outros ouvintes continuam.",
     "offline_hint": "Seus clientes não são mais lidos; os outros ouvintes continuam.",
     "error_hint": "Sua placa Wi-Fi não ouve mais. O ouvinte tenta de novo sozinho; reinicie-o se isso durar.",
-    "to_check_one": "{count} ouvinte a verificar",
-    "to_check_other": "{count} ouvintes a verificar",
     "summary": "{name}: {state}",
     "clients_one": "{count} cliente ouvido",
     "clients_other": "{count} clientes ouvidos",
@@ -1510,7 +1506,6 @@ const topologyMessagesPtBr = {
     "path": "Caminho até a raiz"
   },
   "panel_tasks": {
-    "probe": "Leitura de endereços",
     "private_addresses": "{count} endereços privados",
     "private_address": "Endereço privado",
     "manufacturer_origin": {
@@ -1533,21 +1528,17 @@ const topologyMessagesPtBr = {
     "newer_entries": "Novas alterações · Mostrar",
     "destination": "Padrão: notificação persistente no Home Assistant",
     "filter_inventory": "Buscar por nome, IP, MAC ou integração",
-    "source_hint": "Escolha quais fontes a Central de rede pode usar. As integrações delas no Home Assistant mantêm seus próprios ajustes.",
-    "no_sources": "Nenhuma fonte de rede disponível.",
     "use_source": "Usar esta fonte",
     "removed": "Ficha do dispositivo indisponível",
     "choose_another": "Escolher outra ficha",
     "filters": "Filtros",
-    "filter_list": "Filtrar esta lista",
     "detect": "Detecção de ausência",
     "retention": "Retenção dos incidentes",
-    "immediate": "aplica-se imediatamente",
     "bulk": "Conectar clientes a um ponto de acesso",
     "export_tree": "Exportar a árvore YAML",
     "backup": "Backup da árvore e dos ajustes",
     "import_data": "Restaurar ou importar",
-    "today": "Hoje",
+    "today": "Hoje"
   },
   "inventory_list": {
     "device": "Dispositivo",
@@ -1561,6 +1552,7 @@ const topologyMessagesPtBr = {
     "known": "Talvez “{name}” com um novo endereço",
     "configure": "Ajustar…"
   },
+  "source_list": {"search": "Buscar uma fonte", "all": "Todas {count}", "check": "A verificar {count}", "off": "Desativadas {count}", "announced": "O que os dispositivos anunciam", "asked": "O que o Central de rede pergunta a eles", "read_every": "relidos a cada {interval}", "default_value": "{value} (padrão)", "maker": "Fabricante pelo endereço MAC"},
   "source_settings": {
     "internet": "Acesso à Internet (WAN)",
     "missing": "O Home Assistant não tem um dos sensores escolhidos. Escolha outro, ou adicione a integração que o fornece.",
@@ -1575,10 +1567,6 @@ const topologyMessagesPtBr = {
     "observer_is": "Observador: {name}",
     "observer_none": "Nenhum observador escolhido",
     "change": "Alterar…",
-    "enabled_one": "{count} ativada",
-    "enabled_other": "{count} ativadas",
-    "unavailable_one": "{count} indisponível",
-    "unavailable_other": "{count} indisponíveis",
     "wifi_one": "{count} entidade encontrada",
     "wifi_other": "{count} entidades encontradas"
   },
@@ -1587,20 +1575,15 @@ const topologyMessagesPtBr = {
     "new_short": "Novos",
     "configured": "Configurados",
     "ignored": "Ignorados",
-    "inconsistencies": "Inconsistências", "comparison": "Comparação",
-    "source_selection": "Integrações e protocolos de rede",
-    "native": "Funções de rede nativas",
-    "available": "Disponível",
-    "unavailable": "Indisponível",
-    "used": "Em uso",
-    "operation": "Funcionamento da rede",
+    "inconsistencies": "Inconsistências",
+    "comparison": "Comparação",
     "same": "Associar a",
     "compare": "Mesclar fichas existentes…",
     "merge": "Mesclar estas fichas",
     "retire": "Entidades retiradas após a mesclagem. Atualize as automações que as usam.",
     "redirect": "Conexões redirecionadas",
     "undo": "Desfazer a decisão",
-    "empty": "Nenhum dispositivo neste grupo.",
+    "empty": "Nenhum dispositivo neste grupo."
   },
   "alert_rules": {
     "order": "Aplicadas nesta ordem: dispositivo, etiqueta, área e depois rede. Um dispositivo com prazo de ausência próprio o mantém.",
@@ -1646,7 +1629,11 @@ const topologyMessagesPtBr = {
     "configure": "Configurar a descoberta…",
     "advanced": "Escopo da descoberta",
     "targets": "Destinatários das notificações",
-    "arp": "Incluir vizinhos ARP de redes internas de contêineres"
+    "arp": "Redes de contêineres",
+    "new_devices": "Novos dispositivos",
+    "choose": "Escolher…",
+    "containers_on": "Seus dispositivos são sugeridos",
+    "containers_off": "Seus dispositivos não são sugeridos"
   },
   "band_unknown": "Banda desconhecida",
   "mark_switched_off": "Marcar como desligado de propósito",

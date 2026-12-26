@@ -127,7 +127,7 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | **Journal** | What happened on the network, day by day, and the week in a page. |
 | **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
 | **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
-| **Configuration** | **Operation**, **Supervision**, **Alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
+| **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents** (the Wi-Fi listeners), **Alerts**, **Thresholds** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
 
@@ -158,7 +158,8 @@ Updating the files of an already loaded integration takes effect after a Core re
 | To… | Open |
 | --- | --- |
 | Add, edit, attach or remove equipment, and choose its tracking | The panel, **Administration → Equipment**. **Add** offers the devices the inventory found, or a blank record. |
-| Choose the observer and the Internet (WAN) sources, turn a source on or off | The panel, **Configuration → Network sources** |
+| Choose the observer | The panel, **Configuration → Supervision** |
+| Choose the Internet (WAN) sources, turn a source on or off | The panel, **Configuration → Network sources** |
 | Set the delays, the alert rules, the thresholds, discovery and the optional probes | The panel, **Configuration** |
 | Use Home Assistant's own forms instead | **Settings → Devices & services → Network Center → Configure**: Equipment, Configure Internet (WAN), Supervision, Alert rules, Network inventory, Display, Save and restore |
 
@@ -167,7 +168,7 @@ The **observer** is the record that stands for Home Assistant: states are evalua
 ### Your first topology
 
 1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
-2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Network sources**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
+2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Supervision**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
 3. Open the **Network** tab, or add the **Network Center · Network schematic** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
 4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
@@ -186,14 +187,14 @@ The inventory brings together topology records, the HA registry, the DHCP cache 
 | Source | Contribution | Setup |
 | --- | --- | --- |
 | Address sensors of your devices | The IPv4 address a device states in one of its sensors (an **IP address** sensor of an MQTT or ESPHome device, for example), and the address of its configuration page | Read from the Home Assistant device linked to the equipment, while no network source gives an address |
-| Address sweep | The IP address of equipment no source reports: Home Assistant resolves every address of its own private networks (ARP), then reads the table above | Off by default. **Configuration → Operation → Address sweep** |
+| Address sweep | The IP address of equipment no source reports: Home Assistant resolves every address of its own private networks (ARP), then reads the table above | Off by default. **Configuration → Network sources → Addresses → Address sweep** |
 | Home Assistant DHCP cache | The MAC address, IP address and host name of the leases Home Assistant's DHCP discovery observed | Read automatically when [DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) is loaded |
 | Local ARP table | Resolved IPv4 neighbours visible to Core, including unnamed devices | Read automatically when available on Linux |
-| mDNS and NetBIOS names | The name a device gives itself on the local network (mDNS) or publishes in NetBIOS (computers, NAS, printers): one question to every known device, at most once per interrogation cycle. The names a device announces are shown on its record; a name is proposed, never applied | Off by default. **Configuration → Operation → Names by mDNS** and **Names by NetBIOS** |
+| mDNS and NetBIOS names | The name a device gives itself on the local network (mDNS) or publishes in NetBIOS (computers, NAS, printers): one question to every known device, at most once per interrogation cycle. The names a device announces are shown on its record; a name is proposed, never applied | Off by default. **Configuration → Network sources → Names and makers → Names by mDNS** and **Names by NetBIOS** |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Existing HA network trackers for the ranges you configured; a tracker attached to an equipment also counts for its presence, after the router tracker | [![Add Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
-| Reverse DNS | A name for equipment still named by its MAC address: one reverse question per equipment, at most once per interrogation cycle (one day by default), to the private name server your network gave Home Assistant. The name is proposed, never applied | Off by default. **Configuration → Operation → Names by reverse DNS** |
+| Reverse DNS | A name for equipment still named by its MAC address: one reverse question per equipment, at most once per interrogation cycle (one day by default), to the private name server your network gave Home Assistant. The name is proposed, never applied | Off by default. **Configuration → Network sources → Names and makers → Names by reverse DNS** |
 | Signal sensor of your devices | The Wi-Fi signal a device measures itself, in dBm (the **WiFi Signal** sensor of an ESPHome device, the RSSI sensor of many Wi-Fi devices) | Read from the Home Assistant device linked to the equipment when its router gives no signal, and only when the device has a single such sensor |
-| SNMP identification | The name, manufacturer and model a device declares over SNMP: one read-only GET (version 2c, community `public`), at most once per interrogation cycle. The manufacturer and model fill the record above the MAC prefix only; the name is proposed | Off by default. **Configuration → Operation → Identification by SNMP** |
+| SNMP identification | The name, manufacturer and model a device declares over SNMP: one read-only GET (version 2c, community `public`), at most once per interrogation cycle. The manufacturer and model fill the record above the MAC prefix only; the name is proposed | Off by default. **Configuration → Network sources → Names and makers → Identification by SNMP** |
 
 [Home Assistant DHCP Discovery](https://www.home-assistant.io/integrations/dhcp/) supplies optional, on-demand suggestions for linking existing nodes to registry devices. Review and confirm each match under **Configure → Equipment → Review DHCP associations**. [Matching rules](docs/network-discovery.md).
 
@@ -262,7 +263,7 @@ Each configured equipment is a Home Assistant device, linked to the devices your
 | **Maintenance** (switch) | Each supervised equipment | Pauses its supervision. |
 | **Network presence** (device tracker), **Wi-Fi band**, **Observed access point** (sensors) | Optional, chosen per equipment in its **Tracking and reports** window | Presence on the network, and for a Wi-Fi client its band and its access point. |
 | **Local network**, **Active incidents**, **Internet access** (sensors) | The network | The health of the local network with its counts, the open incidents and the Internet access. |
-| **Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS**, **Identification by SNMP** (switches) | The network | Maintenance of the whole network and the nine controls of **Configuration → Operation**. |
+| **Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS**, **Identification by SNMP** (switches) | The network | Maintenance of the whole network and the nine controls of **Configuration** (supervision, discovery and the questions among the network sources). |
 | **Network changes** (event) | The network | Each change of the Journal: a new device, an address, an access point, an intervention. |
 
 For automations, the integration also fires `ha_network_center_incident_opened`, `ha_network_center_incident_updated` and `ha_network_center_incident_resolved` on the Home Assistant event bus and, when **Discovery events** is on, `ha_network_center_device_discovered` and `ha_network_center_source_discovered`. [States and entities](docs/user-guide.md#interpret-states-and-entities) · [Optional entities](docs/network-inventory.md#home-assistant-entities)

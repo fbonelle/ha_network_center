@@ -270,8 +270,10 @@ async function learnIntegrationNames(hass: TopologyHass, m: TopologyMessages, ke
 
 /** The name of an information source: the Wi-Fi listeners in the reader's language, an integration as Home Assistant names it, else what the backend says. */
 function networkSourceName(m: TopologyMessages, hass: TopologyHass | undefined, source: {key: string; name: string; native?: boolean}): string {
-  return source.key === "wifi_listener" ? m.listeners.name
-    : (!source.native && (integrationNames.get(source.key) || hass?.localize?.("component." + source.key + ".title"))) || source.name;
+  // What Home Assistant hears by itself reads as people name it.
+  const heard = source.native ? {mdns: "Bonjour (mDNS)", ssdp: "UPnP", oui: m.source_list.maker}[source.key] : undefined;
+  return source.key === "wifi_listener" ? m.listeners.name : heard
+    || (!source.native && (integrationNames.get(source.key) || hass?.localize?.("component." + source.key + ".title"))) || source.name;
 }
 
 /** The name of an integration: the one Home Assistant gives, else that of its manifest, else the one its makers use, else its key in words. */

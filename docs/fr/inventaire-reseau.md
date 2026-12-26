@@ -14,14 +14,14 @@ Dans **Également signalé par**, validez le rapprochement pour le conserver sur
 
 ## Découverte et supervision
 
-Les neuf interrupteurs de **Configuration → Fonctionnement** sont indépendants et s’appliquent tout de suite : **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS** et **Identification SNMP**. Les sondes, le balayage des adresses, le DNS inverse et les trois sondes d’identification, sont désactivées par défaut ; le guide explique [ce qu’elles font et ne font pas](user-guide.md#adresses--mac-ip-et-balayage). Dans **Supervision**, les délais et la conservation des incidents modifiés attendent dans une barre : **Enregistrer** les applique d’un coup. Dans la liste des rubriques, chacune résume ses valeurs en vigueur, par exemple le délai avant incident ou les destinataires.
+**Configuration** contient neuf interrupteurs indépendants, chacun avec son sujet, qui s’appliquent tout de suite : **Supervision du réseau** dans **Supervision** ; **Découverte automatique**, **Notifications de nouveaux équipements** et **Événements de découverte** dans **Découverte** ; **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS** et **Identification SNMP** dans **Sources réseau**. Les sondes, le balayage des adresses, le DNS inverse et les trois sondes d’identification, sont désactivées par défaut ; le guide explique [ce qu’elles font et ne font pas](user-guide.md#adresses--mac-ip-et-balayage). Dans **Supervision**, les délais et la conservation des incidents modifiés attendent dans une barre : **Enregistrer** les applique d’un coup. Dans la liste des rubriques, chacune résume ses valeurs en vigueur, par exemple le délai avant incident ou les destinataires.
 
-Ouvrez **Configuration → Découverte** pour préparer les destinataires, même lorsque les notifications sont désactivées. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes ont les leurs, dans **Configuration → [Alertes](user-guide.md#alertes)**. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. **Périmètre de découverte** permet d’inclure les voisins ARP des interfaces de conteneurs lors des prochaines recherches. Dans l’inventaire, **Régler la découverte…** ouvre ces réglages dans une fenêtre par-dessus l’inventaire, sans lancer de recherche et sans quitter l’onglet.
+Ouvrez **Configuration → Découverte** pour préparer les destinataires, même lorsque les notifications sont désactivées : **Choisir…** les ouvre sous leur ligne. Les destinataires choisis apparaissent en pastilles ; retirez-en un avec sa ×, et ajoutez-en un depuis **Ajouter un destinataire**, qui liste les autres entités `notify.*`. Ces destinataires reçoivent les notifications de nouveaux appareils ; les alertes ont les leurs, dans **Configuration → [Alertes](user-guide.md#alertes)**. Une liste vide utilise les notifications persistantes de Home Assistant lorsque les notifications sont activées. Sous **Périmètre de découverte**, **Réseaux de conteneurs** inclut les appareils des réseaux internes de conteneurs dans les prochaines recherches. Dans l’inventaire, **Régler la découverte…** ouvre ces réglages dans une fenêtre par-dessus l’inventaire, sans lancer de recherche et sans quitter l’onglet.
 
-![Les interrupteurs de Configuration → Fonctionnement](../screenshots/network-controls-fr.png)
+![Configuration → Supervision, avec l’interrupteur qui surveille le réseau](../screenshots/network-controls-fr.png)
 ![Découverte, destinataires et filtre ARP](../screenshots/discovery-settings-fr.png)
 
-Dans **Paramètres → Appareils et services → Centre réseau → Configurer → Inventaire réseau**, le formulaire porte les quatre réglages ci-dessous. Chacun d’eux, comme chacune des neuf commandes de **Configuration → Fonctionnement**, a aussi un interrupteur Home Assistant utilisable dans un tableau de bord ou une automatisation.
+Dans **Paramètres → Appareils et services → Centre réseau → Configurer → Inventaire réseau**, le formulaire porte les quatre réglages ci-dessous. Chacun d’eux, comme chacune des neuf commandes de **Configuration**, a aussi un interrupteur Home Assistant utilisable dans un tableau de bord ou une automatisation.
 
 | Réglage | Valeur initiale | Effet |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Vu pour la première fois à 15:16
 | Adresse MAC privée | L’adresse a été choisie par l’appareil, comme le font les téléphones : c’est peut-être un appareil que vous connaissez déjà |
 | Probablement …, déjà connu | L’appareil porte le nom d’un de vos équipements, que rien ne voit en ce moment (voir [Un téléphone qui change d’adresse MAC](#un-téléphone-qui-change-dadresse-mac)) |
 
-**Plus il y a de mécanismes de découverte activés, plus elle en dit.** Avec la sonde mDNS, NetBIOS ou SNMP activée (**Configuration → Fonctionnement**), le nouvel appareil est interrogé tout de suite et la notification attend sa réponse 10 secondes au plus. Un appareil qui ne répond pas est annoncé avec ce que l’on sait. Aucune sonde n’est activée pour une notification.
+**Plus il y a de mécanismes de découverte activés, plus elle en dit.** Avec la sonde mDNS, NetBIOS ou SNMP activée (**Configuration → Sources réseau → Noms et fabricants**), le nouvel appareil est interrogé tout de suite et la notification attend sa réponse 10 secondes au plus. Un appareil qui ne répond pas est annoncé avec ce que l’on sait. Aucune sonde n’est activée pour une notification.
 
 Plusieurs appareils prennent une ligne chacun, dix au plus, suivies du nombre des autres.
 
@@ -165,9 +165,9 @@ Dans **Inventaire → À examiner**, comparez la fiche connue et la source propo
 
 Pour deux fiches de topologie déjà configurées, ouvrez **Suivi et signalements…** sur la fiche à conserver et choisissez **Comparer et fusionner…**. Recherchez la seconde fiche, examinez les rattachements, les sondes et la liste des entités Centre réseau qui seront retirées. Adaptez les automatisations qui utilisent ces entités. Choisissez la valeur à garder pour chaque réglage en conflit, puis **Fusionner ces fiches**. Les appareils des intégrations d’origine restent dans Home Assistant.
 
-**Configuration → Fonctionnement** présente la découverte et la surveillance. **Configuration → Sources réseau** permet de choisir les sources utilisées par Centre réseau. Chaque interrupteur agit uniquement sur cette intégration. La même sélection est accessible dans les options Home Assistant sous **Inventaire réseau**. Les fiches et les associations configurées sont conservées lors de la désactivation d’une source.
+**Configuration → Sources réseau** permet de choisir les sources utilisées par Centre réseau. Chaque interrupteur agit uniquement sur cette intégration. La même sélection est accessible dans les options Home Assistant sous **Inventaire réseau**. Les fiches et les associations configurées sont conservées lors de la désactivation d’une source.
 
-![Sélection des fonctions natives et des intégrations disponibles](../screenshots/providers-fr.png)
+![Les sources réseau par groupe, les noms et fabricants ouverts](../screenshots/providers-fr.png)
 
 **À examiner** compte chaque rapprochement et chaque proposition d’interface en attente ; une correspondance acceptée d’office n’est pas comptée. Une adresse partagée sans paire proposée ne compte pas. Dans **Sources réseau**, chaque ligne précise les données fournies. Un traceur réseau présent dans l’inventaire compte comme utilisé, même avant le rapprochement de son équipement. Un capteur générique de puissance ou de durée ne suffit pas à faire apparaître son intégration.
 

@@ -10,6 +10,7 @@ interface LanTopologyView {
   showRecord: typeof lanTopologyShowRecord;
   showDiscoveryWindow: typeof lanTopologyShowDiscoveryWindow;
   showSourcesWindow: typeof lanTopologyShowSourcesWindow;
+  showAgentsWindow: typeof lanTopologyShowAgentsWindow;
   showAlertsWindow: typeof lanTopologyShowAlertsWindow;
   openHomeAssistantNotifications: typeof lanTopologyOpenHomeAssistantNotifications;
   showInconsistenciesWindow: typeof lanTopologyShowInconsistenciesWindow;
@@ -23,6 +24,8 @@ interface LanTopologyView {
   renderNotices: typeof lanTopologyRenderNotices;
   sourcesSummary: typeof lanTopologySourcesSummary;
   sourcesNeedAttention: typeof lanTopologySourcesNeedAttention;
+  agentsNeedAttention: typeof lanTopologyAgentsNeedAttention;
+  missingAccessPoints: typeof lanTopologyMissingAccessPoints;
   settingsSummary: typeof lanTopologySettingsSummary;
 }
 
@@ -35,6 +38,7 @@ LanTopologyView.prototype.wireEmbeddedView = lanTopologyWireEmbeddedView;
 LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
 LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
 LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
+LanTopologyView.prototype.showAgentsWindow = lanTopologyShowAgentsWindow;
 LanTopologyView.prototype.showAlertsWindow = lanTopologyShowAlertsWindow;
 LanTopologyView.prototype.openHomeAssistantNotifications = lanTopologyOpenHomeAssistantNotifications;
 LanTopologyView.prototype.showInconsistenciesWindow = lanTopologyShowInconsistenciesWindow;
@@ -48,6 +52,8 @@ LanTopologyView.prototype.renderPanel = lanTopologyRenderPanel;
 LanTopologyView.prototype.renderNotices = lanTopologyRenderNotices;
 LanTopologyView.prototype.sourcesSummary = lanTopologySourcesSummary;
 LanTopologyView.prototype.sourcesNeedAttention = lanTopologySourcesNeedAttention;
+LanTopologyView.prototype.agentsNeedAttention = lanTopologyAgentsNeedAttention;
+LanTopologyView.prototype.missingAccessPoints = lanTopologyMissingAccessPoints;
 LanTopologyView.prototype.settingsSummary = lanTopologySettingsSummary;
 
 // Writes the open view into the panel address (see ViewNavigation.writeAddress): each change
@@ -231,9 +237,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   // positions of the views being hidden are saved.
   this.viewSwitch.hidden = this.subviewBar.hidden = !activeGroup;
   this.subviewPath.hidden = this.view !== "explorer";
-  // Settings are reached from the Configuration tab only: no shortcut bar on the overview.
-  this.operationShortcut.hidden = true;
-  this.operationShortcut.textContent = this.messages.workflow.operation;
   this.journalButton.textContent = this.messages.changes.tab;
   this.journalButton.setAttribute("aria-pressed", String(this.view === "journal"));
   this.qualityButton.textContent = this.messages.tabs.quality;
@@ -295,8 +298,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.optionsHint.textContent = this.messages.integration_options_hint;
   this.optionsLink.textContent = this.messages.open_integration_options;
   this.optionsLink.title = this.messages.opens_in_home_assistant;
-  this.sourceSearch.placeholder = this.messages.panel_tasks.filter_list;
-  this.sourceSearch.setAttribute("aria-label",this.messages.panel_tasks.filter_list);
   this.deviceMaintenance.textContent = this.messages.maintenance + "…";
   this.deviceMaintenance.disabled = this.busy;
   this.workspace.hidden = (admin || inventory || quality || settings || this.view === "journal") && !!this.snapshot;
@@ -310,11 +311,9 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.networkQuality.update(this.locale, this.snapshot.nodes, id => { this.showRecord(id); }, this.snapshot.thresholds);
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }
-  summarize(this.sourcesTitle, this.messages.discovery.sources, this.sourcesSummary(), this.sourcesNeedAttention());
   if (this.settingsWindow?.open) this.alertSettings.update();
   if (settings) this.settingsLayout.update();
-  this.renderSourceSettings();
-  this.readSourceCounts(settings && this.settingsLayout.current === "sources");
+  this.readSources(settings && (this.settingsLayout.current === "sources" || this.settingsLayout.current === "agents"));
   this.renderMaintenance();
   this.networkInventory.localize(this.messages);
   this.wifiInventory.localize(this.messages);
@@ -322,43 +321,49 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined);
 }
 
-// The network sources in one line: a router that does not say which access point serves its
-// clients is named with the cause, otherwise nothing needs doing.
-function lanTopologySourcesSummary(this: LanTopologyView): string {
+/** What a router that names no access point for its clients is missing, by the integration that reads it; undefined when it names them. */
+function lanTopologyMissingAccessPoints(this: LanTopologyView, integration?: string): string | undefined {
+  const missing = (this.snapshot?.access_point_detail_missing ?? []).filter(item => !integration || item.domain === integration);
+  if (!missing.length) return undefined;
   const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
-  const missing = this.snapshot?.access_point_detail_missing ?? [], listeners = this.snapshot?.listener_attention ?? [];
-  // The listeners say more of themselves than their source does.
-  const failing = failingSources(sourceGroups(this.messages, this.current, this.snapshot)).map(({item}) => item).filter(item => item.key !== "wifi_listener");
-  if (!missing.length && !listeners.length && !failing.length) return this.messages.admin_summary.sources_ok;
-  // What a router no longer gives, then each listener that is offline or whose capture stopped.
-  return [...missing.map(item => this.format(item.cause === "collection_stopped"
+  return missing.map(item => this.format(item.cause === "collection_stopped"
     ? this.messages.admin_summary.sources_stopped : this.messages.admin_summary.sources_option_off,
-  {router: names.get(item.router_id) ?? this.messages.unknown})),
-  ...listeners.map(item => this.format(this.messages.listeners.summary,
-    {name: item.name || this.messages.listeners.unnamed, state: this.messages.listeners.states[item.state]})),
-  ...failing.map(item => item.name + " · " + sourceTrouble(this.messages, this.locale.language, item))].join(" ; ");
+  {router: names.get(item.router_id) ?? this.messages.unknown})).join(" ; ");
+}
+
+/** The sources that fail, the Wi-Fi listeners left out: they belong to the agents, which say more of themselves. */
+const failingNetworkSources = (view: LanTopologyView) =>
+  failingSources(sourceGroups(view.messages, view.current, view.snapshot)).map(({item}) => item).filter(item => item.key !== "wifi_listener");
+
+// The network sources in one line: a router that does not say which access point serves its
+// clients is named with the cause, then each source that fails; otherwise nothing needs doing.
+function lanTopologySourcesSummary(this: LanTopologyView): string {
+  const missing = this.missingAccessPoints();
+  return [...(missing ? [missing] : []), ...failingNetworkSources(this).map(item => item.name + " · " + sourceTrouble(this.messages, this.locale.language, item))]
+    .join(" ; ") || this.messages.admin_summary.sources_ok;
 }
 
 function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
-  return !!this.snapshot?.access_point_detail_missing?.length || !!this.snapshot?.listener_attention?.length
-    || !!this.snapshot?.sources?.some(source => sourceFails(source.state));
+  return !!this.snapshot?.access_point_detail_missing?.length || failingNetworkSources(this).length > 0;
+}
+
+/** Whether an agent needs a look: it is offline, its capture stopped, or it no longer hears the radio it follows. */
+function lanTopologyAgentsNeedAttention(this: LanTopologyView): boolean {
+  return !!this.snapshot?.listener_attention?.length;
 }
 
 /** The one-line summary of a Configuration section, as its list shows it. */
 function lanTopologySettingsSummary(this: LanTopologyView, section: SettingsSection) {
   const s = this.messages.settings;
   const state = (element: Element) => element.querySelector(".section-state")?.textContent ?? "";
-  if (section === "operation") {
-    const controls = this.snapshot?.network_controls;
-    return [controls?.supervision_enabled === false ? s.summary_paused : s.summary_supervising,
-      controls?.automatic_discovery ? s.summary_discovery_auto : s.summary_discovery_manual].join(" · ");
-  }
-  if (section === "supervision") return state(this.supervisionSettings.element);
+  if (section === "supervision") return [this.snapshot?.network_controls?.supervision_enabled === false ? s.summary_paused : s.summary_supervising,
+    state(this.supervisionSettings.element)].filter(Boolean).join(" · ");
+  if (section === "discovery") return this.discoverySettings.summary(this.messages, this.snapshot);
+  if (section === "sources") return this.sourcesNeedAttention() ? this.sourcesSummary() : this.sourceSettings.summary();
+  if (section === "agents") return this.agentSettings.summary();
   if (section === "alerts") return this.alertSettings.summary();
   // The list is drawn before the section: it reads the published values, not the ones the section last showed.
   if (section === "thresholds") return this.thresholdSettings.summary(this.snapshot?.thresholds);
-  if (section === "discovery") return state(this.discoverySettings.element);
-  if (section === "sources") return this.sourcesSummary();
   const display = this.snapshot?.display;
   return [display?.appearance === "home_assistant" ? s.colours_theme : s.colours_integration,
     display?.animations === false ? this.messages.config_summary.animations_off : this.messages.config_summary.animations_on].join(" · ");
@@ -452,66 +457,53 @@ function settingsWindowShell(view: LanTopologyView, title: string, subtitle: str
   return shell;
 }
 
-/** The discovery settings over the inventory: the discovery switches, the recipients and the scope. */
+/** The discovery settings over the inventory: the search for new devices, who is told, and its scope. */
 function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
-  const shell = settingsWindowShell(this, this.messages.discovery.title, "", "mdi:radar", () => {
-    this.windowControls = undefined;
-    this.discoveryWindowSettings = undefined;
-  });
-  // Its switches and recipients are saved as they change: the window says so under its title.
+  const shell = settingsWindowShell(this, this.messages.discovery.title, "", "mdi:radar", () => { this.discoveryWindowSettings = undefined; });
+  // Everything in it is saved as it changes: the window says so under its title. It tells its own
+  // refusals: the section, behind it, cannot be seen.
   shell.setSaveMode("now", this.messages.settings.save_now);
-  const switches = document.createElement("div");
-  switches.className = "network-switches";
-  // The window tells its own refusals: Operation, behind it, cannot be seen.
-  const status = document.createElement("p");
-  status.className = "display-hint";
-  status.setAttribute("role", "status");
-  status.hidden = true;
-  this.windowControls = new Map();
-  for (const key of discoveryControlKeys) {
-    const row = networkControlRow(key, input => void this.setNetworkControl(key, input, status));
-    this.windowControls.set(key, row);
-    switches.append(row.label);
-  }
-  this.discoveryWindowSettings = new DiscoverySettings(() => this.current);
-  shell.body.replaceChildren(switches, status, this.discoveryWindowSettings.element);
-  this.renderNetworkControls();
-  this.discoveryWindowSettings.element.open = true;
-  this.discoveryWindowSettings.expand();
+  this.discoveryWindowSettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status));
+  shell.body.replaceChildren(this.discoveryWindowSettings.element);
   shell.show(this.shadowRoot!);
+  this.renderNetworkControls();
   shell.focusTitle();
   console.debug("[ha_network_center] Discovery settings shown as a window");
 }
 
-/** The network sources over Administration: the section of Configuration, shown here while the window is open. */
-function lanTopologyShowSourcesWindow(this: LanTopologyView) {
-  const section = this.sourcesSection, home = section.parentNode, after = section.nextSibling, hidden = section.hidden, open = section.open;
-  const shell = settingsWindowShell(this, this.messages.discovery.sources, this.sourcesSummary(), "mdi:lan-connect", () => {
-    // The section goes back where Configuration shows it, as it was.
-    section.hidden = hidden;
-    section.open = open;
-    home?.insertBefore(section, after);
-  });
-  section.hidden = false;
-  section.open = true;
-  shell.setSaveMode("now", this.messages.settings.save_now);
+/** A section of Configuration shown over the view in use while its window is open; it then goes back to its place. */
+function showSectionWindow(view: LanTopologyView, section: HTMLElement, title: string, summary: string, icon: string) {
+  const home = section.parentNode, after = section.nextSibling;
+  const shell = settingsWindowShell(view, title, summary, icon, () => home?.insertBefore(section, after));
   shell.body.replaceChildren(section);
-  this.renderNetworkControls();
-  this.readSourceCounts(true);
-  shell.show(this.shadowRoot!);
+  shell.show(view.shadowRoot!);
   shell.focusTitle();
+  return shell;
+}
+
+/** The network sources over Administration: what fails is unfolded. */
+function lanTopologyShowSourcesWindow(this: LanTopologyView) {
+  showSectionWindow(this, this.sourceSettings.element, this.messages.settings.sections.sources, this.sourcesSummary(), "mdi:lan-connect")
+    .setSaveMode("now", this.messages.settings.save_now);
+  this.renderNetworkControls();
+  this.sourceSettings.unfoldTroubled();
+  void this.refreshSources();
   console.debug("[ha_network_center] Network sources shown as a window");
+}
+
+/** The agents over Administration, where one of them needs a look. */
+function lanTopologyShowAgentsWindow(this: LanTopologyView) {
+  showSectionWindow(this, this.agentSettings.element, this.messages.settings.sections.agents, this.agentSettings.summary(), "mdi:access-point-network")
+    .setSaveMode("now", this.messages.settings.save_now);
+  this.renderNetworkControls();
+  void this.refreshSources();
+  console.debug("[ha_network_center] Agents shown as a window");
 }
 
 /** The alert settings over the view in use: who is told, when, and what is told without a rule. */
 function lanTopologyShowAlertsWindow(this: LanTopologyView) {
-  const section = this.alertSettings.element, home = section.parentNode, after = section.nextSibling;
-  const shell = settingsWindowShell(this, this.messages.settings.sections.alerts, this.alertSettings.summary(), "mdi:bell-outline",
-    () => home?.insertBefore(section, after));
-  shell.body.replaceChildren(section);
+  showSectionWindow(this, this.alertSettings.element, this.messages.settings.sections.alerts, this.alertSettings.summary(), "mdi:bell-outline");
   this.alertSettings.update();
-  shell.show(this.shadowRoot!);
-  shell.focusTitle();
   console.debug("[ha_network_center] Alert settings shown as a window");
 }
 

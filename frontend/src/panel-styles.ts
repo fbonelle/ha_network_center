@@ -141,35 +141,71 @@ const panelStyleSheet = `
       .administration > details[open] {padding-bottom:12px}
       .changes-area {padding:8px 16px}
       .changes-area[hidden] {display:none}
-      .discovery-settings fieldset {margin:10px 0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;min-width:0;overflow-wrap:anywhere}
       .display-switch {display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
-      /* The network sources: the settings that have one value, then each list in its own block, closed or open. */
-      .source-block {margin:0;border:1px solid var(--divider-color);border-radius:12px;padding:0 16px}
-      .source-block + .source-block {margin-top:12px}
-      .source-block[open] {padding-bottom:12px}
-      .source-block ha-icon {--mdc-icon-size:20px;color:var(--secondary-text-color)}
-      .source-setting {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0}
-      .source-setting + .source-setting {border-block-start:1px solid var(--divider-color)}
+      /* A block of settings read line by line: a name and what it says on the left, its command on the right. */
+      .setting-rows {gap:0}
+      .setting-rows > h4 {margin:0 0 8px;font-size:var(--nc-font-l,16px);font-weight:500}
+      .setting-rows > :is(.display-switch,.source-setting) {border-block-start:1px solid var(--divider-color)}
+      .setting-rows > :first-child {border-block-start:0}
+      .setting-rows > .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-height:44px;padding:10px 0}
+      .setting-rows > [role=status]:not([hidden]) {padding-block:4px 8px}
+      .recipient-editor {display:grid;gap:8px;padding:0 0 12px}
+      .recipient-editor[hidden] {display:none}
+      .discovery-settings,.source-settings,.agent-settings {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+      .source-setting {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;min-height:44px;box-sizing:border-box}
+      .source-setting[hidden] {display:none}
       .source-setting .network-switch-text {flex:1 1 9rem;overflow-wrap:anywhere}
-      .source-setting .nc-button {margin-inline-start:auto}
-      details.source-block > summary {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:12px 0}
-      details.source-block > summary > ha-icon {grid-row:1 / span 2}
-      details.source-block > summary > .section-name {grid-column:2;overflow-wrap:break-word}
-      details.source-block > summary > .section-state {grid-column:2;margin-inline:0;overflow-wrap:anywhere}
-      details.source-block > summary > .section-state:empty {display:none}
-      details.source-block > summary::after {grid-column:3;grid-row:1 / span 2}
-      /* A source: its name and what it gives on the left, its box on the right, one source per line. */
-      [data-providers] fieldset {min-width:0;margin:12px 0 0;padding:0;border:0}
-      [data-providers] legend {padding:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-      [data-providers] .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;overflow-wrap:anywhere}
-      [data-providers] .display-switch > input {grid-column:2;grid-row:1 / span 2;margin:0}
-      [data-providers] .display-switch + .display-switch, [data-providers] .source-listeners + .display-switch {border-block-start:1px solid var(--divider-color)}
-      [data-providers] small {grid-column:1;color:var(--secondary-text-color);overflow-wrap:anywhere}
-      [data-providers] .display-switch small[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .source-setting :is(.nc-button,select) {margin-inline-start:auto}
+      .source-setting > select {flex:none;max-width:100%;min-height:36px;padding:4px 8px;font:inherit;font-size:var(--nc-font-m);
+        color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px}
+      /* The network sources: a search and three choices, then one folded block per group of the first page. */
+      .source-tools {display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+      .source-tools > .source-search {flex:1 1 16rem;margin:0;box-sizing:border-box;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
+        border-radius:12px;font:inherit;color:inherit;background:transparent}
+      .source-tools > .filter-chip-group {display:flex;flex-wrap:wrap;gap:6px}
+      :is(.source-settings,.agent-settings) > [role=status]:empty {display:none}
+      .source-block {min-width:0;margin:0;border:1px solid var(--divider-color);border-radius:16px;padding:0 20px}
+      .source-block[hidden] {display:none}
+      .source-block[open] {padding-bottom:10px}
+      .source-block > summary {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:2px 14px;padding:14px 0;
+        list-style:none;cursor:pointer}
+      .source-block > summary::-webkit-details-marker {display:none}
+      .source-block > summary > ha-icon {grid-row:1 / span 2;--mdc-icon-size:22px;color:var(--topology-accent)}
+      .source-block-title {grid-column:2;grid-row:1;font-size:var(--nc-font-l,16px);font-weight:500;overflow-wrap:break-word}
+      .source-block-names {grid-column:2;grid-row:2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+      .source-block-names[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .source-block-share {grid-column:3;grid-row:1 / span 2;font-weight:400;color:var(--secondary-text-color);font-size:var(--nc-font-s);font-variant-numeric:tabular-nums}
+      .source-block > summary::after {content:"";grid-column:4;grid-row:1 / span 2;width:8px;height:8px;margin-inline:4px;border:solid var(--secondary-text-color);
+        border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+      .source-block[open] > summary::after {transform:translateY(2px) rotate(-135deg)}
+      .source-block > summary:focus-visible {outline:2px solid var(--primary-color);outline-offset:4px;border-radius:8px}
+      .source-caption {margin:12px 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .source-caption[hidden] {display:none}
+      /* Two sources per line where the width allows, each with its mark, its name, what it says, then its switch. */
+      .source-rows {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(21rem,100%),1fr));gap:0 32px;margin:6px 0 0;padding:0;border:0;list-style:none}
+      .source-rows:empty {display:none}
+      .agent-settings > .source-rows > li {border:0}
+      .source-rows > li {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:start;align-items:center;gap:2px 12px;min-width:0;min-height:44px;margin:0;
+        padding:10px 0;border-block-start:1px solid var(--divider-color);overflow-wrap:anywhere}
+      .source-rows > li[hidden] {display:none}
+      .source-rows > li > label {display:contents;cursor:pointer}
+      .source-rows > li strong {grid-column:2;grid-row:1;font-weight:400;font-size:var(--nc-font-m);cursor:pointer}
+      .source-rows > li .source-mark {grid-column:1;grid-row:1}
+      .source-rows > li input[role=switch] {grid-column:3;grid-row:1 / span 2}
+      .source-rows > li > :is(small,div,a) {grid-column:2;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .source-rows > li > a {justify-self:start;min-height:24px;line-height:24px;color:var(--lt-accent-ink)}
+      .source-rows > li > small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .source-block-settings > :first-child {margin-top:6px}
+      .source-block-settings > :not([hidden]) {border-block-start:1px solid var(--divider-color)}
+      .source-block-settings > .wifi-inventory > summary {padding:12px 0;cursor:pointer}
+      @container (max-width:520px) {
+        .source-block {padding-inline:14px}
+        .source-block > summary {column-gap:12px}
+        .source-block-names {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+      }
       /* The listeners of a source, one block each, and the block shown while none is installed. */
-      .source-listeners {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 8px}
-      .source-listeners[hidden], .source-absent[hidden] {display:none}
-      .source-listener, .source-absent {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;overflow-wrap:anywhere}
+      .source-listeners {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:12px}
+      .source-listener, .source-absent {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;min-width:0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;overflow-wrap:anywhere}
       .source-listener-head {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
       .source-listener-state {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       .source-listener[data-attention] {border-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
@@ -177,10 +213,9 @@ const panelStyleSheet = `
       .source-listener small, .source-absent small {grid-column:auto}
       .source-listener small.source-listener-behind {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .source-listener[data-attention] small {color:var(--primary-text-color)}
-      .source-absent {margin:10px 0}
       /* The radio a listener follows: its caption, then a list that takes the width left, whole on a phone. */
       .source-listener-follow {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;margin-top:4px}
-      .source-listener-follow select {flex:1 1 14rem;min-width:0;max-width:100%;min-height:36px;padding:4px 8px;font:inherit;
+      .source-listener-follow select {flex:1 1 14rem;min-width:0;max-width:100%;min-height:36px;padding:4px 8px;font:inherit;font-size:var(--nc-font-m);
         color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:6px}
       .display-switch input {width:18px;height:18px;accent-color:var(--topology-accent)}
       /* Immediate controls are drawn as Home Assistant switches: a track with a knob. */
@@ -193,9 +228,6 @@ const panelStyleSheet = `
       .display-switch input[role="switch"]:disabled {opacity:.5;cursor:default}
       .display-switch input[role="switch"]:focus-visible {outline:2px solid var(--topology-accent);outline-offset:2px}
       @media (prefers-reduced-motion:reduce) {.display-switch input[role="switch"], .display-switch input[role="switch"]::after {transition:none}}
-      .network-switches {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:8px 16px}
-      .network-switches .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
-      .network-switches .display-switch > input {order:2}
       .display-hint {margin:0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       .options-link {justify-self:start;margin-top:10px;min-height:34px;padding:0 16px;border:0;border-radius:17px;font:inherit;font-weight:500;cursor:pointer;
         color:var(--lt-accent-ink,var(--primary-color));background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}

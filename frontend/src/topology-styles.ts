@@ -894,8 +894,6 @@ const designStyles = `
   .inventory-main {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .inventory-main > :is(input,div,details,p,section) {margin-block:0}
   /* Closed sections of Configuration share one row height: the 56 px summary, nothing more. */
-  .operation > details {padding:0}
-  .operation > details[open] {padding-bottom:12px}
   .network-changes ol {list-style:none;padding:0;margin:0}
   .network-changes ol > li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;border-top:1px solid var(--divider-color);padding:10px 0;overflow-wrap:anywhere}
   .network-changes ol > li :is(span,small,p) {grid-column:1/-1}
@@ -1003,16 +1001,16 @@ const designStyles = `
     .configuration p:empty,.network-changes [role="status"]:empty{display:none}
   .network-changes [role=status]:empty {display:none}
   .administration > details {margin:0;border:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:0 16px}
-  :is(.administration,.operation,.view-content) > details:not([open]) > :not(summary) {display:none}
+  :is(.administration,.view-content) > details:not([open]) > :not(summary) {display:none}
   .administration > details[open] {padding-bottom:16px}
   .view-content > .view-settings > summary {padding-inline:10px;min-height:40px}
-  :is(.administration,.operation) > details > summary,.view-content > details > summary {list-style:none;display:flex;align-items:center;
+  .administration > details > summary,.view-content > details > summary {list-style:none;display:flex;align-items:center;
     justify-content:space-between;gap:12px;min-height:56px;padding:0;font-weight:500}
-  :is(.administration,.operation,.view-content) > details > summary::-webkit-details-marker {display:none}
-  :is(.administration,.operation,.view-content) > details > summary::after {content:"";flex:none;width:8px;height:8px;
+  :is(.administration,.view-content) > details > summary::-webkit-details-marker {display:none}
+  :is(.administration,.view-content) > details > summary::after {content:"";flex:none;width:8px;height:8px;
     border-inline-end:2px solid var(--secondary-text-color);border-block-end:2px solid var(--secondary-text-color);
     transform:translateY(-2px) rotate(45deg)}
-  :is(.administration,.operation,.view-content) > details[open] > summary::after {transform:translateY(2px) rotate(-135deg)}
+  :is(.administration,.view-content) > details[open] > summary::after {transform:translateY(2px) rotate(-135deg)}
   section {border:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent);border-radius:12px}
 
   /* Header: health sentence under the title, Internet and its measurements as tiles. */
@@ -1658,28 +1656,19 @@ const designStyles = `
     .inventory-actions button {margin:0}
   }
   /* Administration and Configuration: a closed section says what it holds or whether something needs doing there. */
-  .operation > h3 .section-name::after {content:" ·"}
-  /* On a phone the state goes under the title rather than wrapping beside it. */
-  @container (max-width:560px) {
-    .operation > h3 .section-name::after {content:none}
-    .operation > h3 .section-state {display:block;margin:2px 0 0}
-  }
-  :is(summary,.operation > h3) .section-state {margin-inline-start:8px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
-  :is(.administration,.operation) > details > summary .section-name {flex:none}
-  :is(.administration,.operation) > details > summary .section-state {flex:1;min-width:0;margin-inline:16px 12px;font-size:var(--nc-font-s);font-weight:400;
+  summary .section-state {margin-inline-start:8px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  .administration > details > summary .section-name {flex:none}
+  .administration > details > summary .section-state {flex:1;min-width:0;margin-inline:16px 12px;font-size:var(--nc-font-s);font-weight:400;
     color:var(--secondary-text-color);text-align:end}
-  :is(.administration,.operation) > details > summary .section-state[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,CanvasText))}
+  .administration > details > summary .section-state[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,CanvasText))}
   /* On a phone the state moves under the section name instead of being squeezed beside it. */
   @container (max-width:560px) {
-    :is(.administration,.operation) > details > summary {flex-wrap:wrap;row-gap:2px}
-    :is(.administration,.operation) > details > summary .section-name {flex:1 1 0;min-width:0}
-    :is(.administration,.operation) > details > summary::after {order:2}
-    :is(.administration,.operation) > details > summary .section-state {order:3;flex:1 0 100%;margin:0;text-align:start}
+    .administration > details > summary {flex-wrap:wrap;row-gap:2px}
+    .administration > details > summary .section-name {flex:1 1 0;min-width:0}
+    .administration > details > summary::after {order:2}
+    .administration > details > summary .section-state {order:3;flex:1 0 100%;margin:0;text-align:start}
   }
   /* Configuration: one switch per line, its name and effect on the left. */
-  .network-switches {display:flex;flex-direction:column;gap:0}
-  .network-switches > label {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:8px 0;
-    border-block-start:1px solid var(--divider-color)}
   .network-switch-text {display:flex;flex-direction:column;gap:2px;min-width:0}
   .network-switch-text small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .configuration > .alert-rules {margin:0;padding:12px 16px;border-radius:var(--lt-radius);background:var(--lt-raised)}

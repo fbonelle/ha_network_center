@@ -1,75 +1,120 @@
+// Configuration › Discovery, and the window the inventory opens over its list: the search for
+// new devices, who is told of them, the events for automations, then the scope of the search.
+// Both places are this component, so they hold the same settings in the same order.
 class DiscoverySettings {
-  readonly element = document.createElement("details");
-  private defaultDestination = document.createElement("p");
-  private scope = document.createElement("p");
-  readonly status = document.createElement("p");
-  private title = document.createElement("summary");
-  private targets = document.createElement("fieldset");
-  private legend = document.createElement("legend");
+  readonly element = document.createElement("div");
+  /** The three switches, whose state the panel writes with that of the others. */
+  readonly controls = new Map<NetworkControlKey, ReturnType<typeof networkControlRow>>();
+  /** A refused switch is told here, where it was turned. */
+  readonly controlStatus = document.createElement("p");
+  private devicesTitle = document.createElement("h4");
+  private scopeTitle = document.createElement("h4");
+  private recipientsName = document.createElement("span");
+  private recipientsNow = document.createElement("small");
+  private choose = document.createElement("button");
+  private editor = document.createElement("div");
+  private hint = document.createElement("p");
   private choices = document.createElement("div");
-  private advanced = document.createElement("details");
-  private advancedTitle = document.createElement("summary");
-  private virtual = document.createElement("input");
-  private virtualCaption = document.createElement("span");
+  private containers = document.createElement("input");
+  private containersName = document.createElement("span");
+  private containersNow = document.createElement("small");
+  private status = document.createElement("p");
   private signature = "";
   private messages?: TopologyMessages;
   private settings?: Snapshot["discovery_settings"];
 
-  constructor(private hass: () => TopologyHass | undefined) {
+  constructor(private hass: () => TopologyHass | undefined,
+      turn: (key: NetworkControlKey, input: HTMLInputElement, status: HTMLElement) => void) {
     this.element.className = "discovery-settings";
-    this.scope.className = "display-hint";
-    this.targets.append(this.legend, this.scope, this.defaultDestination, this.choices);
-    this.virtual.type = "checkbox";
-    this.virtual.onchange = () => void this.save(this.virtual);
-    const label = document.createElement("label");
+    const devices = document.createElement("section"), scope = document.createElement("section");
+    devices.className = scope.className = "nc-settings-block setting-rows";
+    const row = (key: NetworkControlKey) => {
+      const control = networkControlRow(key, input => turn(key, input, this.controlStatus));
+      this.controls.set(key, control);
+      return control.label;
+    };
+    // The recipients read on their line; the list to choose from opens under it.
+    const recipients = document.createElement("div"), text = document.createElement("span");
+    recipients.className = "source-setting";
+    text.className = "network-switch-text";
+    text.append(this.recipientsName, this.recipientsNow);
+    this.choose.type = "button";
+    this.choose.className = "nc-button";
+    this.choose.dataset.kind = "secondary";
+    this.choose.onclick = () => this.unfold(this.editor.hidden === true);
+    recipients.append(text, this.choose);
+    this.editor.className = "recipient-editor";
+    this.hint.className = this.status.className = "display-hint";
+    this.controlStatus.className = "display-hint control-status";
+    this.controlStatus.setAttribute("role", "status");
+    this.controlStatus.hidden = true;
+    this.status.setAttribute("role", "status");
+    this.editor.append(this.hint, this.choices);
+    const label = document.createElement("label"), name = document.createElement("span");
     label.className = "display-switch";
-    label.append(this.virtual, this.virtualCaption);
-    this.advanced.append(this.advancedTitle, label);
-    this.status.setAttribute("role","status");
-    this.element.append(this.title, this.targets, this.advanced, this.status);
-    this.element.ontoggle = () => this.updateChoices();
+    name.className = "network-switch-text";
+    name.append(this.containersName, this.containersNow);
+    this.containers.type = "checkbox";
+    this.containers.setAttribute("role", "switch");
+    this.containers.onchange = () => void this.save(this.containers);
+    label.append(name, this.containers);
+    devices.append(this.devicesTitle, row("automatic_discovery"), row("discovery_notifications"), recipients, this.editor,
+      row("discovery_events"), this.controlStatus);
+    scope.append(this.scopeTitle, label);
+    this.element.append(devices, scope, this.status);
+    this.unfold(false);
   }
 
-
-
-  /** In a window the recipients and the scope are both in view. */
-  expand() {
-    this.advanced.open = true;
+  /** Shows or hides the choice of the recipients. */
+  private unfold(open: boolean) {
+    this.editor.hidden = !open;
+    this.choose.setAttribute("aria-expanded", String(open));
     this.updateChoices();
+  }
+
+  /** The section in a few words: how new devices are looked for, then who is told. */
+  summary(messages: TopologyMessages, snapshot: Snapshot | undefined): string {
+    const count = snapshot?.discovery_settings?.targets?.length ?? 0, words = messages.config_summary;
+    return [snapshot?.network_controls?.automatic_discovery ? messages.settings.summary_discovery_auto : messages.settings.summary_discovery_manual,
+      count ? fillText(pluralText(pluralForms(words, "recipients"), this.hass()?.language ?? "en", count),
+        {count: count.toLocaleString(this.hass()?.language)}) : words.recipients_none].join(" · ");
   }
 
   update(messages: TopologyMessages, settings: Snapshot["discovery_settings"]) {
     this.messages = messages;
     this.settings = settings;
-    // Closed, each section says what it holds: the recipients, then the scope of the search.
-    const count = settings?.targets?.length ?? 0;
-    const summary = messages.config_summary;
-    summarize(this.title, messages.discovery.title, count ? fillText(pluralText(pluralForms(summary, "recipients"), this.hass()?.language ?? "en", count),
-      {count: count.toLocaleString(this.hass()?.language)}) : summary.recipients_none);
-    // Saved as they change; the discovery window says it once under its title instead.
-    this.legend.replaceChildren(messages.discovery.targets, " ", saveModeLabel("now", messages.settings.save_now));
-    this.scope.textContent = messages.discovery.targets_scope;
-    this.defaultDestination.textContent=messages.panel_tasks.destination;
-    this.defaultDestination.hidden=!!settings?.targets?.length;
-    summarize(this.advancedTitle, messages.discovery.advanced, settings?.virtual_neighbors ? summary.containers_on : summary.containers_off);
-    this.virtualCaption.textContent = messages.discovery.arp;
-    this.virtual.checked = settings?.virtual_neighbors ?? false;
-    this.targets.disabled = !settings;
-    this.virtual.disabled = !settings || this.virtual.dataset.pending === "true";
+    const words = messages.discovery, targets = settings?.targets ?? [];
+    this.devicesTitle.textContent = words.new_devices;
+    this.scopeTitle.textContent = words.advanced;
+    this.recipientsName.textContent = words.targets;
+    this.recipientsNow.textContent = targets.length
+      ? new Intl.ListFormat(this.hass()?.language, {type: "conjunction"}).format(targets.map(id => this.recipientName(id))) : messages.panel_tasks.destination;
+    this.choose.textContent = words.choose;
+    this.choose.setAttribute("aria-label", words.choose + " " + words.targets);
+    this.choose.disabled = !settings;
+    this.hint.textContent = words.targets_scope;
+    this.containersName.textContent = words.arp;
+    this.containersNow.textContent = settings?.virtual_neighbors ? words.containers_on : words.containers_off;
+    this.containers.checked = settings?.virtual_neighbors ?? false;
+    this.containers.disabled = !settings || this.containers.dataset.pending === "true";
     this.updateChoices();
+  }
+
+  private recipientName(id: string) {
+    return String(this.hass()?.states?.[id]?.attributes?.friendly_name ?? id);
   }
 
   // Chosen recipients appear as removable chips; the other notification entities of
   // Home Assistant are offered in one list, so a long list of services stays compact.
   private updateChoices() {
-    if (!this.element.open || !this.messages) return;
+    if (this.editor.hidden || !this.messages) return;
     const hass = this.hass();
     const selected = this.settings?.targets ?? [];
-    const ids = Object.keys(hass?.states ?? {}).filter(id=>id.startsWith("notify."));
-    const name = (id:string) => String(hass?.states?.[id]?.attributes?.friendly_name ?? id);
-    const order = (a:string, b:string) => name(a).localeCompare(name(b),hass?.language) || a.localeCompare(b);
-    const available = ids.filter(id=>!selected.includes(id)).sort(order);
-    const signature = JSON.stringify([[...selected].sort(order).map(id=>[id,name(id)]), available.map(id=>[id,name(id)]), this.targets.disabled]);
+    const ids = Object.keys(hass?.states ?? {}).filter(id => id.startsWith("notify."));
+    const name = (id: string) => this.recipientName(id);
+    const order = (a: string, b: string) => name(a).localeCompare(name(b), hass?.language) || a.localeCompare(b);
+    const available = ids.filter(id => !selected.includes(id)).sort(order);
+    const signature = JSON.stringify([[...selected].sort(order).map(id => [id, name(id)]), available.map(id => [id, name(id)])]);
     if (signature === this.signature) return;
     this.signature = signature;
     const chips = document.createElement("div");

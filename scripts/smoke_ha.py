@@ -659,11 +659,11 @@ async def verify_insights(request, entry):
     unknown = await request("failure_impact", node_id="00000000-0000-4000-8000-0000000000ff")
     assert unknown["error"]["code"] == "not_found", unknown
     print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
-    advice = (await request("wifi_advice"))["result"]
+    advice = (await request("wifi_advice", arranged=True))["result"]
     assert set(advice) == {"advice", "home", "radios", "fine"}, advice
-    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True)
+    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, arranged=True)
     assert refused["error"]["code"] == "not_found", refused
-    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False))["result"] == advice
+    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, arranged=True))["result"] == advice
     print("Wi-Fi advice verified: read, refused for advice nobody gives, taken back", flush=True)
     week = (await request("week_summary"))["result"]
     assert {"internet", "faults", "absences", "look", "changes"} <= set(week) and week["end"] > week["start"], week
@@ -713,7 +713,7 @@ async def verify_channel_analysis(request, hass, entry):
         channel = {"band": "2.4", "channel": 6, "frequency": 2437, "heard": 21, "own": 8, "counted": None, "announced": 55, "networks": 5}
         done = await read("done", started_ts=now - 114, finished_ts=now, channels=[channel])
         assert done == {"hourly": False, "ready": True, "at": now, "passes": 1}, done
-        advice = (await request("wifi_advice"))["result"]
+        advice = (await request("wifi_advice", arranged=True))["result"]
         assert advice["channels"] == [{"band_ghz": 2.4, "channel": 6, "busy": 55, "own": 8, "networks": 5, "peak": 55}], advice
         assert (await request("analyze_channels", hourly=True))["success"]
         await hass.async_block_till_done()

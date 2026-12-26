@@ -391,7 +391,7 @@ writing a slot only when its published value differs, and empties every slot whi
 **Wi-Fi listeners** source is turned off, supervision paused or not, writing again until the
 listener publishes the empty value (during a pause: at once, when a slot takes a value again,
 and after 10 s then twice as long each time, up to 5 minutes). It fills the `follow` entity of a listener the same
-way, with the BSSIDs of the radio chosen for it in **Configuration → Network sources**, and
+way, with the BSSIDs of the radio chosen for it in **Configuration → Agents**, and
 lists a listener among those to check once it has searched that radio for two minutes. A client tracker that is `home` with a declared BSSID
 places that client under the access point of the BSSID, as an estimate below what a router or
 the client's own BSSID names, and counts as presence evidence of the rank of a network scan; the
@@ -409,7 +409,7 @@ the administrator, and the BSSID a client is heard with tells which radio of its
 serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
 a network broadcast without a password, or protected differently by its access points, is
 listed among the inconsistencies of the inventory, and a channel or a protection that changes
-and holds is told in the Journal. Under **Configuration → Network sources**, each listener
+and holds is told in the Journal. Under **Configuration → Agents**, each listener
 says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
 the signal of each radio), which ones weakly, and the frames it hears and drops a minute.
 It reads the analysis of the channels field by field too: a share that is no whole percentage, or a channel that does not exist on its band, is left out alone, and the highest of the three shares tells how busy a channel was.

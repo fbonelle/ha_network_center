@@ -93,6 +93,25 @@ class DiscoveryDetailsTests(IsolatedAsyncioTestCase):
         with patch.object(info, "monotonic", return_value=address.created / 1000 + 61):
             self.assertEqual(info.mdns_services(cache, ip), [])
 
+    async def test_the_addresses_that_announce_themselves_are_read_from_what_home_assistant_holds(self):
+        cache = DNSCache()
+        fresh = DNSAddress("demo.local.", 1, 1, 120, ip_address("192.0.2.4").packed)
+        cache.async_add_records([fresh, DNSAddress("demo.local.", 28, 1, 120, ip_address("2001:db8::4").packed),
+                                 DNSAddress("gone.local.", 1, 1, 60, ip_address("192.0.2.5").packed)])
+        hass = Obj(config=Obj(components={"zeroconf", "ssdp"}))
+        roots = [Obj(ssdp_headers={"_remote_addr": ("192.0.2.9", 1900)}), Obj(ssdp_headers={})]
+        with (patch.object(info.zeroconf, "async_get_async_zeroconf", return_value=Obj(zeroconf=Obj(cache=cache))),
+              patch.object(info.ssdp, "async_get_discovery_info_by_st", AsyncMock(return_value=roots)) as read):
+            with patch.object(info, "monotonic", return_value=fresh.created / 1000 + 90):
+                self.assertEqual(await info.announcing_addresses(hass, ()), {"mdns": {"192.0.2.4"}, "ssdp": {"192.0.2.9"}})
+            read.reset_mock()
+            self.assertEqual(await info.announcing_addresses(hass, ("mdns", "ssdp")), {}, "a source turned off is not read")
+            read.assert_not_awaited()
+        with (patch.object(info.zeroconf, "async_get_async_zeroconf", side_effect=KeyError),
+              patch.object(info.ssdp, "async_get_discovery_info_by_st", side_effect=TimeoutError)):
+            self.assertEqual(await info.announcing_addresses(hass, ()), {}, "what cannot be read is left out")
+        self.assertEqual(await info.announcing_addresses(Obj(config=Obj(components=set())), ()), {})
+
     async def test_ssdp_filters_sender_and_description(self):
         ip = ip_address("192.0.2.9")
         def record(sender, kind):

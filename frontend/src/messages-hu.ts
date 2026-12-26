@@ -6,7 +6,7 @@ const topologyMessagesHu = {
   "wifi_advice": {"mode_clients": "Kliensek", "mode": "Tanácsok", "intro": "Az alapján, amit a Wi-Fi-figyelők az Ön hozzáférési pontjaiból hallanak, és az egyes eszközök leolvasott jele alapján. Az eszközein semmi sem változik.", "no_radio": "Jelenleg egyetlen Wi-Fi-figyelő sem hallja az Ön hozzáférési pontjait: a csatornáikról semmit sem lehet mondani.", "none": "Egyelőre nincs tanács.", "failed": "A tanácsokat nem sikerült beolvasni.", "do": "Teendő:", "aside": "Most nem", "take_back": "Visszavétel", "aside_title": "Félretéve", "shared_title": "{band}: több hálózat ugyanazon a helyen", "load_under": "A csatorna az idő {load} részében foglalt, a(z) {limit} küszöb alatt.", "load_over": "A csatorna az idő {load} részében foglalt, a(z) {limit} küszöb felett.", "loaded_title": "{band}: egy nagyon foglalt csatorna", "loaded_text": "{channel}. csatorna itt: {radios}, az idő {load} részében foglalt.", "idle_title": "{name}: terhelt csatorna kliens nélkül", "idle_text": "A(z) {channel}. csatorna az idő {load} részében foglalt, pedig egyetlen eszköz sem csatlakozik hozzá: a terhelés más adóktól jön.", "weak_title_one": "{count} eszköz rosszul veszi a jelet", "weak_title_other": "{count} eszköz rosszul veszi a jelet", "weak_text": "{limit} alatt valószínűek a megszakadások.", "fine_title": "Ami rendben van", "fine_signal": "Jó jel: {good} · megfelelő: {fair}", "fine_protected": "Egyetlen hallott hálózat sem nyitott, és egyik sem védett kétféleképpen.", "fine_together": "{names} szándékosan osztoznak egy csatornán: ugyanazt a hálózatot viszik.", "chart_title": "{band}, csatornánként", "radar_note": "Ezeken a frekvenciákon a hozzáférési pont előbb a radarokat figyeli: pár percbe telhet, mire visszatér.", "near_title": "A Wi-Fi alatt: {home}", "loaded_none": "egyik másik csatorna sem egyértelműen nyugodtabb.", "loaded_faster": "Csatlakoztassa 5 GHz-re az erre képes eszközöket.", "fine_spread": "2,4 GHz: egyik másik csatorna sem lenne jobb a hálózatainak.", "fine_clear": "A Wi-Fi-n kívül: {home}.", "plan_all": "{band}: minden {width} MHz-en", "plan_width": "{band}: váltás {width} MHz-re", "plan_spread": "{band}: a hálózatok jobb elosztása", "why_wide": "40 MHz-en egy hozzáférési pont két csatorna helyét foglalja el, és zavarja a szomszédait.", "why_overlap": "Egy két másikra ráfekvő csatorna mindkettőt zavarja.", "why_crowded": "Hálózatok osztoznak egy csatornán, pedig máshol van hely.", "why_near": "A Wi-Fi lefedi: {home}. A Zigbee és a Thread sokkal gyengébben sugároz: az eszközeik késve válaszolhatnak.", "why_load": "Más adók foglalnak egy csatornát; egy másik sokkal nyugodtabb.", "why_shared": "Hálózatok ugyanazokat a frekvenciákat használják, és felváltva beszélnek.", "why_apart": "{from} MHz-en hálózatok osztoznak ugyanazon a helyen. {width} MHz-en mindegyiknek saját helye van.", "only_slow": "Csak akkor hasznos, ha lelassul.", "stuck": "Egyelőre nincs jobb hely.", "home_clear": "már szabad", "home_freed": "szabad lesz", "home_under": "a Wi-Fi alatt", "pair_again": "Ha egy Zigbee- vagy Thread-hálózat csatornát vált, néhány eszközét talán újra kell párosítani.", "no_analysis": "A szomszédos hálózatok nincsenek beszámítva: a csatornák nem voltak elemezve.", "loaded_own": "Ez főleg a saját eszközei forgalma: egy másik csatorna nem változtatna rajta.", "loaded_unknown": "A csatornák nem voltak elemezve: nem tudni, hogy ez a saját forgalma-e.", "weak_do_one": "vigye közelebb egy hozzáférési ponthoz, vagy egy hozzáférési pontot közelebb hozzá.", "weak_do_other": "vigye őket közelebb egy hozzáférési ponthoz, vagy egy hozzáférési pontot közelebb hozzájuk.", "weak_network_one": "csatlakoztassa ehhez a hálózathoz: {network}, 2,4 GHz-en, amely messzebbre ér, vagy tegyen közelebb egy hozzáférési pontot.", "weak_network_other": "csatlakoztassa őket ehhez a hálózathoz: {network}, 2,4 GHz-en, amely messzebbre ér, vagy tegyen közelebb egy hozzáférési pontot.", "stay_moves": "Maradjon 40 MHz? Így nem: miért?", "stay_no": "Maradjon 40 MHz? Nem: miért?"},
   "week": {"mode_day": "Nap", "mode": "Hét", "title": "Az Ön hete", "calm": "Nyugodt hét", "busy": "Mozgalmas hét", "nothing": "nincs teendő", "to_look_one": "{count} megnézendő pont", "to_look_other": "{count} megnézendő pont", "calm_text": "Nem volt hiba, sem internetkimaradás.", "partial": "A Home Assistant már nem őrzi e hét elejét.", "unmeasured": "{duration} ideig nem volt mérés: a Home Assistant állt vagy újraindult.", "outages_one": "internetkimaradás", "outages_other": "internetkimaradás", "unknown": "az internetelérés nincs mérve", "faults_one": "hiba", "faults_other": "hiba", "absences_one": "rövid távollét", "absences_other": "rövid távollét", "discovered_one": "felderített eszköz", "discovered_other": "felderített eszköz", "latency": "medián késleltetés", "look_title": "Megnézendő", "look_none": "Nincs megnézendő.", "sources": "Már nem válaszolnak: {names}", "high_latency": "Magas késleltetés {start} és {end} között", "against": "{median} ms, máskor {baseline} ms", "wan": "Internetkimaradások {start} és {end} között", "lan": "Helyi hálózati zavar {start} és {end} között", "unstable": "gyakran vált állapotot", "times_one": "{count} alkalommal", "times_other": "{count} alkalommal", "weak": "Gyenge Wi-Fi-jel: {names}", "wifi": "Elolvasandó Wi-Fi-tanácsok: {count}", "waiting": "Besorolandó új eszközök: {count}", "changes_title": "Ami megváltozott", "changes_none": "Semmi sem változott.", "equipment": "Eszközök", "added": "hozzáadva: {count}", "removed": "eltávolítva: {count}", "moved": "áthelyezve: {count}", "merged": "egyesítve: {count}", "channel": "csatorna: {path}", "addresses": "További megváltozott címek: {count}", "settings": "Mentett beállítások: {count}", "faults_title": "A hét hibái", "ongoing": "még tart", "send": "Összefoglaló küldése", "send_hint": "Címzett: {names}. Ha a héten nincs mit jelenteni, nem megy ki semmi.", "send_day": "Nap", "send_hour": "Óra"},
   "impact": {"tab": "Hatás", "mode": "Gyenge pontok", "heading": "Ha ez az eszköz leáll", "intro": "Mi áll le az egyes eszközökkel együtt, az Ön által megadott vagy a források által látott kapcsolatok alapján. A hálózattól semmit sem kérdezünk és semmit sem mérünk.", "cut": "Leszakadnak", "movable": "Átkapcsolódhatnának", "movable_title": "Máshová csatlakozhatnának", "movable_text": "A Wi-Fi-hálózatukat ez is sugározza: {names}. Semmi sem mutatja, hogy a jel elér-e hozzájuk.", "local": "Megmarad a helyi hálózatuk, internet nélkül", "silences_title": "A Home Assistant e mögött az eszköz mögött van", "silences_self": "A Home Assistant ezen az eszközön fut", "silences_text": "Egyetlen riasztás sem jutna ki az otthonából: sem hiba, sem internetkimaradás.", "shortcut": "Közvetlenül ide csatlakoztatva: {router}, már nem függne tőle.", "out_title_one": "{count} eszköz elnémíthatja a Home Assistantot", "out_title_other": "{count} eszköz elnémíthatja a Home Assistantot", "out_text": "Ahhoz, hogy riasztást küldjön az otthonán kívülre, a Home Assistant ezeken megy át: {path}. Ha csak egy is leáll, egy sem jut ki.", "out_shortcut_one": "Ha közvetlenül ide csatlakoztatja: {router}, {count} eszköz kiesne közülük.", "out_shortcut_other": "Ha közvetlenül ide csatlakoztatja: {router}, {count} eszköz kiesne közülük.", "out_unplaced": "Nem tudni, mihez csatlakozik a Home Assistant: az adatlapjának nincs szülője.", "out_unknown": "Adja meg, melyik eszközön fut a Home Assistant, hogy lássa, mi némíthatja el: Beállítások → {sources} → {setting}.", "note_holds": "A Home Assistant ettől függ", "note_local_one": "{count} eszköznek megmarad a helyi hálózata, internet nélkül", "note_local_other": "{count} eszköznek megmarad a helyi hálózata, internet nélkül", "note_router": "Egyetlen másik útválasztó sem venné át", "note_alone": "Egyetlen másik hozzáférési pont sem venné át", "note_others_one": "{count} másik hozzáférési pont sugározza ugyanezt a hálózatot", "note_others_other": "{count} másik hozzáférési pont sugározza ugyanezt a hálózatot", "unplaced_one": "{count} ismert kapcsolat nélküli eszköz nincs beszámítva.", "unplaced_other": "{count} ismert kapcsolat nélküli eszköz nincs beszámítva.", "network_only_one": "{count} ismeretlen hozzáférési pontú Wi-Fi-kliens csak az útválasztójánál számít.", "network_only_other": "{count} ismeretlen hozzáférési pontú Wi-Fi-kliens csak az útválasztójánál számít.", "empty": "Egyelőre egyik eszköz sem visz másikat.", "failed": "A hatást nem sikerült kiszámítani.", "nothing": "Egyetlen eszköz sem függ ettől."},
-  "source_map": {"title": "Információforrások", "hub": "Hálózati központ", "open": "Részletek megtekintése", "share": "{count} / {total}", "active_one": "{count} aktív", "active_other": "{count} aktív", "silent_one": "{count} néma", "silent_other": "{count} néma", "failing_one": "{count} nem válaszol", "failing_other": "{count} nem válaszol", "off_one": "{count} kikapcsolva", "off_other": "{count} kikapcsolva", "groups": {"presence": "Ki csatlakozik", "addresses": "Címek", "names": "Nevek és gyártók", "internet": "Internet", "measures": "Forgalom és energia", "records": "Home Assistant eszközök"}, "hints": {"presence": "Megmondják, mely eszközök vannak jelen, és mihez csatlakoznak.", "addresses": "Összekapcsolják a hálózat IP- és MAC-címeit.", "names": "Megtalálják egy eszköz nevét és gyártóját.", "internet": "Az internet-hozzáférést mérik.", "measures": "Az eszközök forgalmát és fogyasztását mérik.", "records": "Leírják az eszközeit: helyiség, gyártó, MAC-cím."}, "setup": "A Home Assistant {age} óta nem tudja elindítani.", "sign_in": "{age} óta új bejelentkezést kér a Home Assistantban.", "unavailable": "{age} óta nem válaszol.", "listener": "{age} óta nem figyel.", "partial_one": "{total} kapcsolatból {count} nem válaszol {age} óta.", "partial_other": "{total} kapcsolatból {count} nem válaszol {age} óta.", "trackers_off_one": "{count} eszközt ismer, de nem mondja meg, hogy jelen van-e: a követője ki van kapcsolva a Home Assistantban.", "trackers_off_other": "{count} eszközt ismer, de nem mondja meg, hogy jelen vannak-e: a követőik ki vannak kapcsolva a Home Assistantban.", "unused": "Elérhető, de egyetlen eszköz sem használja.", "not_loaded": "A Home Assistant nem töltötte be.", "device_away": "Az eszköze nem válaszol: talán ki van kapcsolva.", "turned_off": "Kikapcsolva.", "present_one": "{count} eszköz jelen", "present_other": "{count} eszköz jelen", "address_one": "{count} eszköz címét adja", "address_other": "{count} eszköz címét adja", "tested_one": "{count} eszközt ellenőriz", "tested_other": "{count} eszközt ellenőriz", "services_one": "{count} szolgáltatást figyel", "services_other": "{count} szolgáltatást figyel", "measured_one": "{count} eszközt mér", "measured_other": "{count} eszközt mér", "described_one": "{count} eszközt ír le", "described_other": "{count} eszközt ír le", "maker_one": "{count} eszköz gyártóját adja", "maker_other": "{count} eszköz gyártóját adja", "affected_one": "{count} eszközről emiatt nincs hír", "affected_other": "{count} eszközről emiatt nincs hír", "affected_title": "Emiatt nincs róluk hír", "watch_group": "Hibás forrás", "watch_title": "{name} forrás", "watch_action_one": "Az eszköz megtekintése", "watch_action_other": "A(z) {count} eszköz megtekintése", "integration": "Az integráció megnyitása", "journal_partial_one": "{total} kapcsolatból {count} már nem válaszol", "journal_partial_other": "{total} kapcsolatból {count} már nem válaszol"},
+  "source_map": {"title": "Információforrások", "hub": "Hálózati központ", "open": "Részletek megtekintése", "share": "{count} / {total}", "active_one": "{count} aktív", "active_other": "{count} aktív", "silent_one": "{count} néma", "silent_other": "{count} néma", "failing_one": "{count} nem válaszol", "failing_other": "{count} nem válaszol", "off_one": "{count} kikapcsolva", "off_other": "{count} kikapcsolva", "groups": {"presence": "Ki csatlakozik", "addresses": "Címek", "names": "Nevek és gyártók", "internet": "Internet-hozzáférés", "measures": "Forgalom és energia", "records": "Home Assistant eszközök"}, "hints": {"presence": "Megmondják, mely eszközök vannak jelen, és mihez csatlakoznak.", "addresses": "Összekapcsolják a hálózat IP- és MAC-címeit.", "names": "Megtalálják egy eszköz nevét és gyártóját.", "internet": "Az internet-hozzáférést mérik.", "measures": "Az eszközök forgalmát és fogyasztását mérik.", "records": "Leírják az eszközeit: helyiség, gyártó, MAC-cím."}, "setup": "A Home Assistant {age} óta nem tudja elindítani.", "sign_in": "{age} óta új bejelentkezést kér a Home Assistantban.", "unavailable": "{age} óta nem válaszol.", "listener": "{age} óta nem figyel.", "partial_one": "{total} kapcsolatból {count} nem válaszol {age} óta.", "partial_other": "{total} kapcsolatból {count} nem válaszol {age} óta.", "trackers_off_one": "{count} eszközt ismer, de nem mondja meg, hogy jelen van-e: a követője ki van kapcsolva a Home Assistantban.", "trackers_off_other": "{count} eszközt ismer, de nem mondja meg, hogy jelen vannak-e: a követőik ki vannak kapcsolva a Home Assistantban.", "unused": "Elérhető, de egyetlen eszköz sem használja.", "not_loaded": "A Home Assistant nem töltötte be.", "device_away": "Az eszköze nem válaszol: talán ki van kapcsolva.", "turned_off": "Kikapcsolva.", "present_one": "{count} eszköz jelen", "present_other": "{count} eszköz jelen", "address_one": "{count} eszköz címét adja", "address_other": "{count} eszköz címét adja", "tested_one": "{count} eszközt ellenőriz", "tested_other": "{count} eszközt ellenőriz", "services_one": "{count} szolgáltatást figyel", "services_other": "{count} szolgáltatást figyel", "measured_one": "{count} eszközt mér", "measured_other": "{count} eszközt mér", "described_one": "{count} eszközt ír le", "described_other": "{count} eszközt ír le", "maker_one": "{count} eszköz gyártóját adja", "maker_other": "{count} eszköz gyártóját adja", "affected_one": "{count} eszközről emiatt nincs hír", "affected_other": "{count} eszközről emiatt nincs hír", "affected_title": "Emiatt nincs róluk hír", "watch_group": "Hibás forrás", "watch_title": "{name} forrás", "watch_action_one": "Az eszköz megtekintése", "watch_action_other": "A(z) {count} eszköz megtekintése", "integration": "Az integráció megnyitása", "journal_partial_one": "{total} kapcsolatból {count} már nem válaszol", "journal_partial_other": "{total} kapcsolatból {count} már nem válaszol", "announced_one": "{count} eszköz hirdeti magát", "announced_other": "{count} eszköz hirdeti magát"},
   "uses": {"title": "Az entitásait máshol is használják", "title_many": "Az entitásaikat máshol is használják", "automations": "Automatizálások: {names}", "scripts": "Szkriptek: {names}", "scenes": "Jelenetek: {names}", "groups": "Csoportok: {names}", "dashboard": "Irányítópult: {name}, {cards}", "default_dashboard": "az alapértelmezett", "cards_one": "{count} kártya", "cards_other": "{count} kártya", "untouched": "A Network Center nem nyúl hozzájuk: ezeket az entitásokat már nem fogják megtalálni.", "yaml_one": "{count} YAML-ben írt irányítópult nem lett beolvasva.", "yaml_other": "{count} YAML-ben írt irányítópult nem lett beolvasva.", "unread": "A Home Assistant egy részét nem sikerült beolvasni: más felhasználás is lehet."},
   "known": {"title": "Ez valószínűleg egy eszköz, amelyet ismer", "text": "Ugyanaz a neve, mint ennek: {name}, és maga által kitalált címe van.", "last_seen": "A korábbi címet utoljára ekkor látták: {when}.", "why": "Az újabb telefonok maguktól változtatják a MAC-címüket.", "question": "Ez {name}?", "same": "Igen, ez ugyanaz az eszköz", "same_hint": "Az adatlapja átveszi az új MAC-címet, a korábbi megszűnik. A neve, a beállításai és az előzményei megmaradnak.", "other": "Nem, ez egy másik eszköz", "other_hint": "Az új eszközök között marad, és a kérdés erre a kettőre többé nem merül fel.", "later": "Később", "nothing_chosen": "Semmi nincs előre kiválasztva.", "done": "{name} átvette az új MAC-címét.", "former": "Korábbi MAC-cím", "former_note": "nem látták ennyi ideje: {period}", "former_drop": "Cím eltávolítása", "former_done": "A korábbi cím eltávolítva.", "former_failed": "A címet nem sikerült eltávolítani.", "journal_taken": "Új MAC-cím, a korábbi eltávolítva", "journal_dropped": "Korábbi MAC-cím eltávolítva"},
   "selection": {"actions": "Műveletek…", "move": "a szülőeszköz módosítása", "tracking": "felügyelet, megfigyelés vagy mellőzés", "address": "dinamikus, fenntartott vagy rögzített", "maintenance": "a riasztások szüneteltetése egy időre", "remove": "eltávolítás a Network Centerből"},
@@ -118,7 +118,6 @@ const topologyMessagesHu = {
     "changed_other": "{count} módosított küszöbérték",
     "intro": "Egy küszöbérték a következő olvasástól érvényes. Módosítása nem hoz létre incidenst vagy riasztást: a Napló csak a mentést jegyzi fel, a Rendszer alatt.",
     "fixed": "A szondák korlátai (címpásztázás, fordított DNS) és a műszaki korlátok rögzítettek.",
-    "scope": "Minden felhasználóra érvényes.",
     "groups": {
       "link": "Kapcsolat minősége",
       "wifi": "Wi-Fi-változások a Naplóban",
@@ -726,13 +725,6 @@ const topologyMessagesHu = {
       "settings_saved": "Beállítások mentve",
       "settings_one": "{count} beállítás",
       "settings_other": "{count} beállítás",
-      "groups": {
-        "operation": "Működés",
-        "supervision": "Felügyelet", "alerts": "Riasztások", "thresholds": "Küszöbértékek",
-        "discovery": "Felderítés",
-        "sources": "Hálózati források",
-        "display": "Megjelenítés"
-      },
       "names": {
         "listener_radio": "Követendő rádió",
         "probe_start_hour": "A lekérdezési ciklus kezdő órája",
@@ -975,15 +967,7 @@ const topologyMessagesHu = {
       "incident_retention_days": "Az ennél régebbi lezárt incidensek kikerülnek az előzményekből; a Naplónak szüksége van rájuk az elmúlt napokhoz.",
       "incident_history_limit": "Legfeljebb ennyi lezárt incidens marad meg."
     },
-    "sections": {
-      "thresholds": "Küszöbértékek",
-      "operation": "Működés",
-      "supervision": "Felügyelet",
-      "alerts": "Riasztások",
-      "discovery": "Felderítés",
-      "sources": "Hálózati források",
-      "display": "Megjelenítés"
-    },
+    "sections": {"supervision": "Felügyelet", "discovery": "Felderítés", "sources": "Hálózati források", "agents": "Ügynökök", "alerts": "Riasztások", "thresholds": "Küszöbértékek", "display": "Megjelenítés"},
     "unit": "Mértékegység",
     "unit_count": "incidens",
     "restore": "visszaállítás",
@@ -993,7 +977,7 @@ const topologyMessagesHu = {
     "invalid": "Adjon meg egy egész számot {low} és {high} között.",
     "search": "Beállítás keresése",
     "no_match": "Egyetlen beállítás sem felel meg a keresésnek.",
-    "scope": "Minden felhasználónak · az integráció beállításaiban is",
+    "scope": "Minden felhasználónak",
     "integration": "Az integráció beállításai",
     "device_title": "Csak ezen az eszközön",
     "device_text": "Az újra megnyitott nézet, a szűrők és a Napló napja addig maradnak meg, amíg a panel nyitva van; ebben a böngészőben semmi sem tárolódik.",
@@ -1014,10 +998,10 @@ const topologyMessagesHu = {
     "outcome_timeout": "10 mp-en belül nincs válasz",
     "last_delivery": "Utolsó küldés: {outcome}, {when}.",
     "no_delivery": "Még nem ment értesítés szolgáltatásnak.",
-    "summary_supervising": "Felügyelet bekapcsolva",
-    "summary_paused": "Felügyelet szüneteltetve",
-    "summary_discovery_auto": "automatikus felderítés",
-    "summary_discovery_manual": "felderítés kérésre"
+    "summary_supervising": "Bekapcsolva",
+    "summary_paused": "Szüneteltetve",
+    "summary_discovery_auto": "Automatikus",
+    "summary_discovery_manual": "Kérésre"
   },
   "removal": {"menu": "Eltávolítás…", "title": "Eltávolítás: {name}", "title_many_one": "{count} eszköz eltávolítása", "title_many_other": "{count} eszköz eltávolítása", "cancel": "Mégse", "found": "Felfedezett eszköz", "connected": "most csatlakozik", "absent": "most nem látható", "goes_title": "Ami eltűnik", "found_goes": "Minden törlődik, amit a Hálózati központ tud róla.", "records_one": "{count} adatlap, az entitásai, a beállításai és az előzményei", "records_other": "{count} adatlap, az entitásaik, a beállításaik és az előzményeik", "rules_one": "{count} riasztási szabály", "rules_other": "{count} riasztási szabály", "bssids_one": "{count} megadott BSSID: a Wi-Fi-figyelők többé nem hallgatják", "bssids_other": "{count} megadott BSSID: a Wi-Fi-figyelők többé nem hallgatják őket", "ranges": "a megadott címtartományok", "network_one": "{count} eszköz routerhálózata", "network_other": "{count} eszköz routerhálózata", "observer": "a hely, ahonnan a hálózat felügyelete történik; a Konfigurációban újra ki kell választani", "below_one": "Alatta: {count} eszköz", "below_other": "Alatta: {count} eszköz", "levels_one": "{count} szint", "levels_other": "{count} szint", "line_removed": "eltávolítva", "line_stays": "itt marad: {name}", "line_moves": "ide kerül: {name}", "line_loose": "csatolás nélkül marad", "line_waits": "elveszti a hozzáférési pontját, utána el kell helyezni", "line_observer": "innen történik a hálózat felügyelete", "returns": "újra felfedezve", "question_one": "Mi legyen az alatta lévő eszközzel?", "question_other": "Mi legyen az alatta lévő {count} eszközzel?", "attach": "Csatolás máshová", "attach_hint": "A követés, a beállítások és az előzmények megmaradnak.", "attach_to": "Csatolás ehhez", "above": "közvetlenül felette", "nowhere": "Csatolás nélkül", "remove_too": "A teljes ág eltávolítása", "remove_too_hint_one": "Az alatta lévő eszköz is el lesz távolítva.", "remove_too_hint_other": "Az alatta lévő {count} eszköz is el lesz távolítva.", "connected_title": "Most csatlakozik", "connected_text": "Látja: {sources}. Törlés után a felfedezés azonnal újra megtalálja. Ha nem akarja többé látni, mellőzze.", "own_presence": "a saját jelenlétforrása", "connected_many_one": "{count} eszköz most csatlakozik", "connected_many_other": "{count} eszköz most csatlakozik", "connected_many_text": "A felfedezés azonnal újra megtalálja: {names}.", "back": "Ha egyszer visszatér a hálózatra, újra átmegy a felfedezésen, mint egy sosem látott eszköz.", "back_many": "Amelyek egyszer visszatérnek a hálózatra, újra átmennek a felfedezésen, mint sosem látott eszközök.", "kept_home": "A Home Assistant, a router és a többi integráció érintetlen marad.", "kept_mqtt": "A Home Assistant és az MQTT-üzenete érintetlen marad: egy másik integrációhoz tartoznak.", "open_device": "Az oldala megnyitása", "apply": "Eltávolítás", "apply_many_one": "{count} eszköz eltávolítása", "apply_many_other": "Mind a(z) {count} eltávolítása", "ignore_instead": "Inkább mellőzés", "answer_first": "Előbb mondja meg, mi legyen az alatta lévő eszközökkel.", "done_one": "{count} eszköz eltávolítva.", "done_other": "{count} eszköz eltávolítva.", "failed": "Az eltávolítást nem sikerült menteni. Semmi sem lett eltávolítva.", "changed": "A hálózat időközben megváltozott. Az ablak most a jelenlegi állapotát mutatja.", "came_back": "Az eszköz időközben visszatért a hálózatra.", "gone_already": "Ez az eszköz már nincs a listában.", "fate": "Eltávolítás", "fate_hint": "Eltűnik, és csak akkor tér vissza, ha újra csatlakozik.", "log_removed_one": "alatta {count} eszközzel", "log_removed_other": "alatta {count} eszközzel", "log_attached_one": "{count} alatta lévő eszköz ide csatolva: {name}", "log_attached_other": "{count} alatta lévő eszköz ide csatolva: {name}", "log_loose_one": "{count} alatta lévő eszköz csatolás nélkül", "log_loose_other": "{count} alatta lévő eszköz csatolás nélkül", "broker_failed": "A Wi-Fi-figyelő üzeneteit még nem sikerült törölni az MQTT-kiszolgálóról: ez megtörténik, amint az válaszol."},
   "workshop": {
@@ -1322,14 +1306,13 @@ const topologyMessagesHu = {
     "removed": "Ez az adatlap már nem létezik."
   },
   "open_sources": "Hálózati források megnyitása…",
+  "open_agents": "Ügynökök megnyitása…",
   "options_summary": "Eszközök, DHCP-ellenőrzés, oldalsáv",
   "config_summary": {
-    "supervision": "Türelmi idő {grace} · az olvasás érvényessége {age} · előzmények {days}",
+    "supervision": "türelmi idő {grace} · előzmények {days}",
     "recipients_none": "Címzettek: állandó értesítés",
     "recipients_one": "Címzettek: {count}",
     "recipients_other": "Címzettek: {count}",
-    "containers_on": "Konténerhálózatok beszámítva",
-    "containers_off": "Konténerhálózatok kihagyva",
     "animations_on": "Animációk bekapcsolva",
     "animations_off": "Animációk kikapcsolva"
   },
@@ -1420,7 +1403,22 @@ const topologyMessagesHu = {
   "unknown_view": "Ez a cím nem nevez meg nézetet a panelen: az alapértelmezett nézet nyílt meg.",
   "setting_save_failed": "Ezt a beállítást nem sikerült menteni.",
   "listeners": {
-    "version": "{version} verzió", "version_older": "{version} verzió · javasolt frissítés: {integration}", "version_newer": "{version} verzió, újabb, mint a Hálózati központ ({integration})", "update_title_one": "{count} Wi-Fi-figyelő frissítendő", "update_title_other": "{count} Wi-Fi-figyelő frissítendő", "update_text_one": "{names} verziója {version}, a Hálózati központé {integration}.", "update_text_other": "{names} verziója {version}, a Hálózati központé {integration}.", "update_image": "Telepítendő képfájl:", "update_copy": "Képfájl másolása", "update_copied": "A képfájl neve a vágólapra került.", "update_copy_failed": "Jelölje ki a képfájl nevét a másoláshoz.", "update_how": "Hogyan?", "update_ignore": "Ne jelezze többet", "update_ignored": "Félretéve a következő verzióváltásig.", "integration_title": "Frissítendő: Hálózati központ", "integration_action": "Frissítések megtekintése",
+    "version": "{version} verzió",
+    "version_older": "{version} verzió · javasolt frissítés: {integration}",
+    "version_newer": "{version} verzió, újabb, mint a Hálózati központ ({integration})",
+    "update_title_one": "{count} Wi-Fi-figyelő frissítendő",
+    "update_title_other": "{count} Wi-Fi-figyelő frissítendő",
+    "update_text_one": "{names} verziója {version}, a Hálózati központé {integration}.",
+    "update_text_other": "{names} verziója {version}, a Hálózati központé {integration}.",
+    "update_image": "Telepítendő képfájl:",
+    "update_copy": "Képfájl másolása",
+    "update_copied": "A képfájl neve a vágólapra került.",
+    "update_copy_failed": "Jelölje ki a képfájl nevét a másoláshoz.",
+    "update_how": "Hogyan?",
+    "update_ignore": "Ne jelezze többet",
+    "update_ignored": "Félretéve a következő verzióváltásig.",
+    "integration_title": "Frissítendő: Hálózati központ",
+    "integration_action": "Frissítések megtekintése",
     "followed_good": "Követett rádió: jól hallható.",
     "followed_fair": "Követett rádió: közepesen hallható.",
     "followed_weak": "Követett rádió: gyengén hallható.",
@@ -1459,8 +1457,6 @@ const topologyMessagesHu = {
     "offline_since": "{time} óta. A klienseit már nem olvassuk; a többi figyelő folytatja.",
     "offline_hint": "A klienseit már nem olvassuk; a többi figyelő folytatja.",
     "error_hint": "A Wi-Fi-kártyája már nem figyel. A figyelő magától újrapróbálja; ha ez sokáig tart, indítsa újra.",
-    "to_check_one": "{count} ellenőrizendő figyelő",
-    "to_check_other": "{count} ellenőrizendő figyelő",
     "summary": "{name}: {state}",
     "clients_one": "{count} hallott kliens",
     "clients_other": "{count} hallott kliens",
@@ -1510,7 +1506,6 @@ const topologyMessagesHu = {
     "path": "Felfelé vezető útvonal"
   },
   "panel_tasks": {
-    "probe": "Címolvasás",
     "private_addresses": "{count} privát cím",
     "private_address": "Privát cím",
     "manufacturer_origin": {
@@ -1533,21 +1528,17 @@ const topologyMessagesHu = {
     "newer_entries": "Új változások · Megjelenítés",
     "destination": "Alapértelmezett: állandó értesítés a Home Assistantban",
     "filter_inventory": "Keresés név, IP, MAC vagy integráció szerint",
-    "source_hint": "Válassza ki, mely forrásokat használhatja a Hálózati központ. Home Assistant-integrációik megtartják saját beállításaikat.",
-    "no_sources": "Nincs elérhető hálózati forrás.",
     "use_source": "Forrás használata",
     "removed": "Az eszköz adatlapja nem érhető el",
     "choose_another": "Másik adatlap választása",
     "filters": "Szűrők",
-    "filter_list": "A lista szűrése",
     "detect": "Hiány észlelése",
     "retention": "Incidensek megőrzése",
-    "immediate": "azonnal érvényes",
     "bulk": "Kliensek csatolása hozzáférési ponthoz",
     "export_tree": "YAML-fa exportálása",
     "backup": "A fa és a beállítások mentése",
     "import_data": "Visszaállítás vagy importálás",
-    "today": "Ma",
+    "today": "Ma"
   },
   "inventory_list": {
     "device": "Eszköz",
@@ -1561,6 +1552,7 @@ const topologyMessagesHu = {
     "known": "Talán „{name}” új címmel",
     "configure": "Beállítás…"
   },
+  "source_list": {"search": "Forrás keresése", "all": "Összes {count}", "check": "Ellenőrizendő {count}", "off": "Kikapcsolva {count}", "announced": "Amit az eszközök hirdetnek", "asked": "Amit a(z) Hálózati központ kérdez tőlük", "read_every": "újraolvasva: {interval}", "default_value": "{value} (alapértelmezett)", "maker": "Gyártó a MAC-cím alapján"},
   "source_settings": {
     "internet": "Internet-hozzáférés (WAN)",
     "missing": "A Home Assistantban nincs meg az egyik kiválasztott érzékelő. Válasszon másikat, vagy adja hozzá az azt biztosító integrációt.",
@@ -1575,10 +1567,6 @@ const topologyMessagesHu = {
     "observer_is": "Megfigyelő: {name}",
     "observer_none": "Nincs kiválasztott megfigyelő",
     "change": "Módosítás…",
-    "enabled_one": "{count} bekapcsolva",
-    "enabled_other": "{count} bekapcsolva",
-    "unavailable_one": "{count} nem érhető el",
-    "unavailable_other": "{count} nem érhető el",
     "wifi_one": "{count} talált entitás",
     "wifi_other": "{count} talált entitás"
   },
@@ -1587,20 +1575,15 @@ const topologyMessagesHu = {
     "new_short": "Új",
     "configured": "Beállított",
     "ignored": "Mellőzött",
-    "inconsistencies": "Ellentmondások", "comparison": "Összehasonlítás",
-    "source_selection": "Integrációk és hálózati protokollok",
-    "native": "Natív hálózati funkciók",
-    "available": "Elérhető",
-    "unavailable": "Nem érhető el",
-    "used": "Használatban",
-    "operation": "A hálózat működése",
+    "inconsistencies": "Ellentmondások",
+    "comparison": "Összehasonlítás",
     "same": "Társítás ezzel",
     "compare": "Meglévő adatlapok egyesítése…",
     "merge": "Az adatlapok egyesítése",
     "retire": "Az egyesítés után visszavont entitások. Frissítse az őket használó automatizálásokat.",
     "redirect": "Átirányított kapcsolatok",
     "undo": "Döntés visszavonása",
-    "empty": "Nincs eszköz ebben a csoportban.",
+    "empty": "Nincs eszköz ebben a csoportban."
   },
   "alert_rules": {
     "order": "Ebben a sorrendben érvényesül: eszköz, címke, terület, majd hálózat. A saját hiánykésleltetéssel rendelkező eszköz megtartja azt.",
@@ -1646,7 +1629,11 @@ const topologyMessagesHu = {
     "configure": "Felderítés beállítása…",
     "advanced": "A felderítés hatóköre",
     "targets": "Értesítések címzettjei",
-    "arp": "A belső konténerhálózatok ARP-szomszédainak beszámítása"
+    "arp": "Konténerhálózatok",
+    "new_devices": "Új eszközök",
+    "choose": "Kiválasztás…",
+    "containers_on": "Az eszközeiket felajánlja",
+    "containers_off": "Az eszközeiket nem ajánlja fel"
   },
   "band_unknown": "Ismeretlen sáv",
   "mark_switched_off": "Megjelölés szándékosan kikapcsoltként",

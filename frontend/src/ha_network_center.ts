@@ -33,7 +33,8 @@ class LanTopologyView extends HTMLElement {
   // The open record: its details and the readings that produced them.
   record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
   // The detail of the information sources: what each one brings, whether a switch is being saved, and whether the last one was refused.
-  sources: {brings?: SourceContributions; turning: boolean; refused: boolean} = {turning: false, refused: false};
+  // `readFor` is what the sources were read for: nothing while no section shows them.
+  sources: {brings?: SourceContributions; listeners?: ListenerRow[]; readFor?: string; turning: boolean; refused: boolean} = {turning: false, refused: false};
   // What stops with an equipment: the answer for the open record, the one for the whole network, and the group shown in full.
   impact: {record: ImpactReading<NodeImpact>; network: ImpactReading<WeakPoints>; expanded?: string} = {record: {}, network: {}};
   // The Wi-Fi tab of the panel shows the clients or the advice; the choice stays while the panel is open.
@@ -183,8 +184,6 @@ class LanTopologyView extends HTMLElement {
   workspace = document.createElement("div");
   changesArea = document.createElement("section");
   panelOptions = new PanelOptions();
-  sourcesSection = document.createElement("details");
-  sourcesTitle = document.createElement("summary");
   // The alert rules, listed in Configuration; each opens the native rule form.
   alertRules = new AlertRulesList(() => this.current, () => !!this.snapshot?.alert_settings?.targets.length, (title, first, saved) => {
     if (this.current) void this.panelOptions.open(this.current, "alert_rules", title, this.messages, first, saved);
@@ -195,12 +194,10 @@ class LanTopologyView extends HTMLElement {
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     openNode: nodeId => { this.showRecord(nodeId); }, showToast: text => this.showToast(text),
   }, this.alertRules);
-  // The two settings above the lists of sources: the Internet sensors and the point the network is watched from.
-  internetSetting = sourceSettingRow("mdi:web", () => this.openNativeOptions("wan", this.messages.source_settings.internet));
-  observerSetting = sourceSettingRow("mdi:eye-outline", () => this.openNativeOptions("observer", this.messages.source_settings.observer));
-  // What the closed list of sources says it holds, once the sources were read, and whether they were read for this visit.
-  sourceCounts?: {enabled: number; unavailable: number};
-  sourceCountsRead = false;
+  // The settings that open a native form: the Internet sensors, set with the sources of the
+  // Internet access, and the point the network is watched from, set with the supervision.
+  internetSetting = sourceSettingRow(() => this.openNativeOptions("wan", this.messages.source_settings.internet));
+  observerSetting = sourceSettingRow(() => this.openNativeOptions("observer", this.messages.source_settings.observer));
   editEquipment = document.createElement("button");
   networkChanges = new NetworkChanges(() => this.current, () => this.snapshot?.change_entity_id, id=>!!id && !!this.snapshot?.nodes.some(node=>node.node_id===id), async subject => {
     // An equipment named by the Journal opens over the Journal: its record when the topology
@@ -210,10 +207,9 @@ class LanTopologyView extends HTMLElement {
     this.networkInventory.localize(this.messages);
     return await this.networkInventory.openEquipment(subject.key) ?? false;
   }, () => this.snapshot?.alert_settings, change => this.alertSettings.save(change));
-  discoverySettings = new DiscoverySettings(() => this.current);
+  discoverySettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status));
   // The discovery settings shown as a window: a second set of the same controls.
   discoveryWindowSettings?: DiscoverySettings;
-  windowControls?: Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>;
   // The settings window in view, if any: its controls follow the published settings.
   settingsWindow?: DialogShell;
   networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
@@ -238,20 +234,21 @@ class LanTopologyView extends HTMLElement {
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.
   configuration = document.createElement("div");
-  operation = document.createElement("section");
+  // Configuration › Supervision, first block: whether the network is watched, and from where.
+  watching = document.createElement("section");
   controlStatus = document.createElement("p");
-  // The line of Operation that asks every known device once more (see renderInterrogation).
-  interrogation?: ReturnType<typeof interrogateRow>;
-  operationTitle = document.createElement("h3");
-  sourceHint = document.createElement("p");
-  sourceFeedback = document.createElement("p");
-  sourceEmpty = document.createElement("p");
-  operationShortcut = inventoryButton("",()=>this.openConfiguration());
-  sourceControls = document.createElement("details");
-  sourceControlsTitle = document.createElement("summary");
-  sourceSearch = document.createElement("input");
+  // The line that asks every known device once more (see renderInterrogation).
+  interrogation = interrogateRow(() => void this.interrogateNow());
+  // Configuration › Network sources and Agents: their lines are those of the detail of the first page.
+  sourceSettings = new SourceSettings({
+    hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,
+    row: (item, victims) => this.sourceDetailRow(item, victims), needsLook: item => this.sourceNeedsLook(item),
+  }, {presence: [this.wifiInventory.element], names: [this.interrogation.row], internet: [this.internetSetting.row]});
+  agentSettings = new AgentSettings({
+    hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,
+    listeners: () => this.sources.listeners, row: (item, victims) => this.sourceDetailRow(item, victims), read: () => this.refreshSources(),
+  });
   lastPanelTab?: HTMLElement;
-  sourceControlsBody = document.createElement("div");
   journalButton = document.createElement("button");
   // Panel tabs of the network quality report and of the device inventory.
   qualityButton = document.createElement("button");
@@ -259,7 +256,7 @@ class LanTopologyView extends HTMLElement {
   qualityPage = document.createElement("div");
   inventoryPage = document.createElement("div");
   configButton = document.createElement("button");
-  // Configuration › Supervision: shared grace period, connectivity age and incident history.
+  // The switches of Configuration › Supervision; those of Discovery stand in its own component.
   networkControls = new Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>();
   // Set once someone edits a field: published values then no longer overwrite the form.
   optionsSection = document.createElement("details");
@@ -354,14 +351,17 @@ class LanTopologyView extends HTMLElement {
   thresholdSettings = new ThresholdSettings({
     hass: () => this.current, connection: () => this.feed.connection, format: (message, values) => this.format(message, values),
   });
-  // Configuration: operation, supervision, alerts, thresholds, discovery, network sources, display.
+  // Configuration: supervision, discovery, network sources, agents, alerts, thresholds, display.
   settingsLayout = new SettingsLayout({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
     summary: section => this.settingsSummary(section),
-    attention: section => section === "sources" && this.sourcesNeedAttention(),
-    shown: section => this.readSourceCounts(section === "sources"),
+    attention: section => section === "sources" ? this.sourcesNeedAttention() : section === "agents" && this.agentsNeedAttention(),
+    shown: section => {
+      this.readSources(section === "sources" || section === "agents");
+      if (section === "sources") this.sourceSettings.unfoldTroubled();
+    },
     drawAlerts: () => this.alertSettings.update(),
     openIntegration: () => this.optionsLink.click(),
     setAppearance: appearance => this.setAppearance(appearance),
@@ -398,6 +398,9 @@ class LanTopologyView extends HTMLElement {
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
     openSources: () => this.showSourcesWindow(),
+    agentsSummary: () => this.agentSettings.summary(),
+    agentsNeedAttention: () => this.agentsNeedAttention(),
+    openAgents: () => this.showAgentsWindow(),
     openAlerts: () => this.showAlertsWindow(),
     openNotifications: () => this.openHomeAssistantNotifications(),
     yaml: () => this.yamlTransfer.element,

@@ -803,12 +803,6 @@ interface SharedFeed {
 }
 
 type NetworkControlKey = keyof typeof topologyMessagesEn.network_controls;
-// The switches of Configuration › Operation, in the order they are listed.
-/** The discovery switches: shown in Configuration → Operation and in the discovery window over the inventory. */
-const discoveryControlKeys: NetworkControlKey[] = ["automatic_discovery", "discovery_events", "discovery_notifications"];
-/** Every switch of Configuration → Operation, in its order, the discovery ones defined once above. */
-const networkControlOrder: NetworkControlKey[] = ["supervision_enabled", ...discoveryControlKeys,
-  "address_sweep", "reverse_dns", "probe_mdns", "probe_netbios", "probe_snmp"];
 /** The identification probes, in the order a proposed name is taken from them. */
 type ProbeName = "mdns" | "netbios" | "snmp";
 

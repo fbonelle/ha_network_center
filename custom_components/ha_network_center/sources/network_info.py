@@ -72,6 +72,30 @@ async def ssdp_devices(hass: HomeAssistant, ip: str) -> list[str]:
     return [value for field, value in await ssdp_identity(hass, ip) if field == "type"]
 
 
+async def announcing_addresses(hass: HomeAssistant, disabled: Collection[str]) -> dict[str, set[str]]:
+    """The IPv4 addresses heard announcing themselves now, by source, from what Home Assistant already holds.
+
+    ``mdns``: those with a fresh address record in the shared DNS-SD cache; ``ssdp``: the senders
+    of the UPnP root descriptions. A source that is turned off or cannot be read is left out.
+    """
+    found: dict[str, set[str]] = {}
+    if "mdns" not in disabled and "zeroconf" in hass.config.components:
+        try:
+            cache, now = zeroconf.async_get_async_zeroconf(hass).zeroconf.cache, monotonic() * 1000
+            found["mdns"] = {str(IPv4Address(record.address)) for host in cache.names() for record in cache.async_entries_with_name(host)
+                             if isinstance(record, DNSAddress) and len(record.address) == 4 and not record.is_expired(now)}
+        except Exception:
+            _LOGGER.debug("mDNS service cache unavailable")
+    if "ssdp" not in disabled and "ssdp" in hass.config.components:
+        try:
+            async with asyncio.timeout(3):
+                infos = await ssdp.async_get_discovery_info_by_st(hass, "upnp:rootdevice")
+            found["ssdp"] = {str(sender[0]) for info in infos if (sender := info.ssdp_headers.get("_remote_addr"))}
+        except Exception:
+            _LOGGER.debug("Network detail source unavailable: %s", "ssdp")
+    return found
+
+
 # What the vendor file writes for a prefix that names nobody: IEEE cut it into smaller blocks
 # held by several makers, or its holder asked not to be named.
 NO_VENDOR = frozenset({"IEEE Registration Authority", "Private"})

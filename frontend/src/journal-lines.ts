@@ -28,19 +28,19 @@ const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equ
   "interrogation_requested", "review_confirmed", "review_rejected", "review_cleared"]);
 
 /** The Configuration section each setting belongs to: a save of one section is named after it. */
-const journalSettingGroups: Record<string, "operation" | "supervision" | "alerts" | "discovery" | "sources" | "display"> = {
-  supervision_enabled: "operation", automatic_discovery: "operation", discovery_events: "operation", discovery_notifications: "operation",
-  address_sweep: "operation", reverse_dns: "operation", probe_mdns: "operation", probe_netbios: "operation", probe_snmp: "operation",
+const journalSettingGroups: Record<string, "supervision" | "alerts" | "discovery" | "sources" | "agents" | "display"> = {
+  supervision_enabled: "supervision", automatic_discovery: "discovery", discovery_events: "discovery", discovery_notifications: "discovery",
+  address_sweep: "sources", reverse_dns: "sources", probe_mdns: "sources", probe_netbios: "sources", probe_snmp: "sources",
   failure_grace_seconds: "supervision", connectivity_max_age_default: "supervision", incident_retention_days: "supervision",
-  incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "supervision",
-  probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "alerts",
+  incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "sources",
+  probe_interval_hours: "sources", probe_start_hour: "sources", alert_rules: "alerts",
   alert_targets: "alerts", alert_quiet_start: "alerts", alert_quiet_end: "alerts", outage_alert: "alerts",
   outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
   week_report: "alerts", week_report_day: "alerts", week_report_hour: "alerts",
   backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
-  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", channel_analysis_hourly: "sources", wan_connectivity_entity: "sources",
+  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", channel_analysis_hourly: "agents", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
-  wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "sources", show_sidebar_panel: "display",
+  wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "supervision", show_sidebar_panel: "display",
   status_animations: "display", appearance: "display"};
 /** Settings kept in seconds, and in days, written as durations. */
 const journalSecondSettings = ["failure_grace_seconds", "connectivity_max_age_default", "wan_connectivity_max_age", "wan_metrics_max_age"];
@@ -194,8 +194,8 @@ class JournalWording {
       if (changes.length === 1) return this.settingChange(changes[0]);
       // A save of one Configuration section is named after it; a save across sections counts its settings.
       const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
-        : change.key.startsWith(journalListenerRadio) ? "sources" : journalSettingGroups[change.key] ?? "other"));
-      const group = groups.size === 1 ? (system.groups as Record<string, string>)[[...groups][0]] : undefined;
+        : change.key.startsWith(journalListenerRadio) ? "agents" : journalSettingGroups[change.key] ?? "other"));
+      const group = groups.size === 1 ? (this.m.settings.sections as Record<string, string>)[[...groups][0]] : undefined;
       return group ?? this.plural(pluralForms(system, "settings"), changes.length);
     }
     if (entry.kind === "discovery_run") {

@@ -6,7 +6,7 @@ const topologyMessagesSv = {
   "wifi_advice": {"mode_clients": "Klienter", "mode": "Råd", "intro": "Utifrån vad Wi-Fi-lyssnarna hör av dina åtkomstpunkter och den avlästa signalen för varje enhet. Inget ändras på din utrustning.", "no_radio": "Ingen Wi-Fi-lyssnare hör dina åtkomstpunkter just nu: inget kan sägas om deras kanaler.", "none": "Inga råd just nu.", "failed": "Råden kunde inte läsas.", "do": "Att göra:", "aside": "Inte nu", "take_back": "Ta tillbaka", "aside_title": "Lagda åt sidan", "shared_title": "{band}: flera nätverk på samma plats", "load_under": "Kanalen är upptagen {load} av tiden, under gränsen på {limit}.", "load_over": "Kanalen är upptagen {load} av tiden, över gränsen på {limit}.", "loaded_title": "{band}: en mycket upptagen kanal", "loaded_text": "Kanal {channel} på {radios}, upptagen {load} av tiden.", "idle_title": "{name}: en belastad kanal utan klient", "idle_text": "Kanal {channel} är upptagen {load} av tiden fast ingen enhet är ansluten till den: belastningen kommer från andra sändare.", "weak_title_one": "{count} enhet har svag signal", "weak_title_other": "{count} enheter har svag signal", "weak_text": "Under {limit} är avbrott troliga.", "fine_title": "Det som är bra", "fine_signal": "Bra signal: {good} · godtagbar: {fair}", "fine_protected": "Inget hört nätverk är öppet eller skyddat på två sätt.", "fine_together": "{names} delar en kanal med avsikt: de bär samma nätverk.", "chart_title": "{band}, per kanal", "radar_note": "På de här frekvenserna lyssnar en åtkomstpunkt först efter radar: det kan ta några minuter innan den är tillbaka.", "near_title": "Under ditt Wi-Fi: {home}", "loaded_none": "ingen annan kanal är tydligt lugnare.", "loaded_faster": "Anslut de enheter som kan till 5 GHz.", "fine_spread": "2,4 GHz: ingen annan kanal skulle passa dina nätverk bättre.", "fine_clear": "Utanför ditt Wi-Fi: {home}.", "plan_all": "{band}: allt på {width} MHz", "plan_width": "{band}: gå ner till {width} MHz", "plan_spread": "{band}: fördela dina nätverk bättre", "why_wide": "På 40 MHz tar en åtkomstpunkt två kanalers plats och stör sina grannar.", "why_overlap": "En kanal som ligger över två andra stör båda.", "why_crowded": "Nätverk delar en kanal fast det finns plats på en annan.", "why_near": "Ditt Wi-Fi täcker {home}. Zigbee och Thread sänder mycket svagare: deras enheter kan svara sent.", "why_load": "Andra sändare upptar en kanal; en annan är mycket lugnare.", "why_shared": "Nätverk använder samma frekvenser och turas om att tala.", "why_apart": "På {from} MHz delar nätverk samma plats. På {width} MHz har vart och ett sin egen.", "only_slow": "Behövs bara om det blir långsamt.", "stuck": "Ingen annan plats passar bättre just nu.", "home_clear": "redan fri", "home_freed": "blir fri", "home_under": "under ditt Wi-Fi", "pair_again": "När ett Zigbee- eller Thread-nätverk byter kanal kan vissa av dess enheter behöva parkopplas igen.", "no_analysis": "Grannarnas nätverk räknas inte: kanalerna har inte analyserats.", "loaded_own": "Det är mest trafiken från dina egna enheter: en annan kanal skulle inte ändra något.", "loaded_unknown": "Kanalerna har inte analyserats: inget visar om trafiken är din.", "weak_do_one": "flytta den närmare en åtkomstpunkt, eller en åtkomstpunkt närmare den.", "weak_do_other": "flytta dem närmare en åtkomstpunkt, eller en åtkomstpunkt närmare dem.", "weak_network_one": "anslut den till nätverket {network}, på 2,4 GHz, som når längre, eller flytta en åtkomstpunkt närmare.", "weak_network_other": "anslut dem till nätverket {network}, på 2,4 GHz, som når längre, eller flytta en åtkomstpunkt närmare.", "stay_moves": "Stanna på 40 MHz? Inte som det är nu: se varför", "stay_no": "Stanna på 40 MHz? Nej: se varför"},
   "week": {"mode_day": "Dag", "mode": "Vecka", "title": "Din vecka", "calm": "En lugn vecka", "busy": "En händelserik vecka", "nothing": "inget att titta på", "to_look_one": "{count} sak att titta på", "to_look_other": "{count} saker att titta på", "calm_text": "Inget fel, inget internetavbrott.", "partial": "Home Assistant sparar inte längre början av den här veckan.", "unmeasured": "Ingen mätning under {duration}: Home Assistant var stoppat eller startade om.", "outages_one": "internetavbrott", "outages_other": "internetavbrott", "unknown": "internetåtkomsten mäts inte", "faults_one": "fel", "faults_other": "fel", "absences_one": "kort frånvaro", "absences_other": "korta frånvaron", "discovered_one": "enhet upptäckt", "discovered_other": "enheter upptäckta", "latency": "medianlatens", "look_title": "Att titta på", "look_none": "Inget att titta på.", "sources": "Svarar inte längre: {names}", "high_latency": "Hög latens från {start} till {end}", "against": "{median} ms, mot {baseline} ms", "wan": "Internetavbrott från {start} till {end}", "lan": "Störningar i det lokala nätverket från {start} till {end}", "unstable": "byter ofta status", "times_one": "{count} gång", "times_other": "{count} gånger", "weak": "Svag Wi-Fi-signal: {names}", "wifi": "Wi-Fi-råd att läsa: {count}", "waiting": "Nya enheter att sortera: {count}", "changes_title": "Vad som har ändrats", "changes_none": "Inget har ändrats.", "equipment": "Utrustning", "added": "tillagda: {count}", "removed": "borttagna: {count}", "moved": "flyttade: {count}", "merged": "sammanslagna: {count}", "channel": "kanal {path}", "addresses": "Andra ändrade adresser: {count}", "settings": "Sparade inställningar: {count}", "faults_title": "Veckans fel", "ongoing": "pågår fortfarande", "send": "Få den här sammanfattningen", "send_hint": "Skickas till {names}. En vecka utan något att rapportera skickar inget.", "send_day": "Dag", "send_hour": "Tid"},
   "impact": {"tab": "Påverkan", "mode": "Svaga punkter", "heading": "Om den här enheten slutar fungera", "intro": "Vad som slutar fungera med varje enhet, enligt anslutningarna du har angett eller som källorna ser. Inget efterfrågas av nätverket och inget mäts.", "cut": "Avskurna", "movable": "Kan flytta", "movable_title": "Kan ansluta någon annanstans", "movable_text": "Deras Wi-Fi-nätverk sänds också av {names}. Inget säger att signalen når dem.", "local": "Behåller det lokala nätverket, utan internet", "silences_title": "Home Assistant finns bakom den här enheten", "silences_self": "Home Assistant finns på den här enheten", "silences_text": "Ingen varning skulle kunna lämna hemmet: varken ett fel eller ett internetavbrott.", "shortcut": "Ansluten direkt till {router} skulle den inte längre vara beroende av den.", "out_title_one": "{count} enhet kan tysta Home Assistant", "out_title_other": "{count} enheter kan tysta Home Assistant", "out_text": "För att skicka en varning utanför hemmet går Home Assistant via {path}. Om en enda slutar fungera skickas ingen.", "out_shortcut_one": "Att ansluta den direkt till {router} skulle ta bort {count} av dem.", "out_shortcut_other": "Att ansluta den direkt till {router} skulle ta bort {count} av dem.", "out_unplaced": "Det är okänt vad Home Assistant är ansluten till: dess kort har ingen överordnad enhet.", "out_unknown": "Ange vilken enhet Home Assistant körs på för att se vad som kan tysta den: Konfiguration → {sources} → {setting}.", "note_holds": "Home Assistant är beroende av den", "note_local_one": "{count} behåller det lokala nätverket, utan internet", "note_local_other": "{count} behåller det lokala nätverket, utan internet", "note_router": "Ingen annan router skulle ta över", "note_alone": "Ingen annan åtkomstpunkt skulle ta över", "note_others_one": "{count} annan åtkomstpunkt sänder samma nätverk", "note_others_other": "{count} andra åtkomstpunkter sänder samma nätverk", "unplaced_one": "{count} enhet utan känd anslutning räknas inte.", "unplaced_other": "{count} enheter utan känd anslutning räknas inte.", "network_only_one": "{count} Wi-Fi-klient med okänd åtkomstpunkt räknas bara för sin router.", "network_only_other": "{count} Wi-Fi-klienter med okänd åtkomstpunkt räknas bara för sin router.", "empty": "Ännu bär ingen enhet någon annan.", "failed": "Påverkan kunde inte beräknas.", "nothing": "Ingen enhet är beroende av den här."},
-  "source_map": {"title": "Informationskällor", "hub": "Nätverkscenter", "open": "Visa detaljer", "share": "{count} av {total}", "active_one": "{count} aktiv", "active_other": "{count} aktiva", "silent_one": "{count} tyst", "silent_other": "{count} tysta", "failing_one": "{count} svarar inte längre", "failing_other": "{count} svarar inte längre", "off_one": "{count} avstängd", "off_other": "{count} avstängda", "groups": {"presence": "Vem är ansluten", "addresses": "Adresser", "names": "Namn och tillverkare", "internet": "Internet", "measures": "Trafik och energi", "records": "Home Assistant-enheter"}, "hints": {"presence": "De säger vilka enheter som är där och vad de är anslutna till.", "addresses": "De kopplar ihop nätverkets IP- och MAC-adresser.", "names": "De hittar en enhets namn och tillverkare.", "internet": "De mäter internetanslutningen.", "measures": "De mäter utrustningens trafik och elförbrukning.", "records": "De beskriver dina enheter: rum, tillverkare, MAC-adress."}, "setup": "Home Assistant har inte lyckats starta den på {age}.", "sign_in": "Den har bett om en ny inloggning i Home Assistant i {age}.", "unavailable": "Har inte svarat på {age}.", "listener": "Har inte lyssnat på {age}.", "partial_one": "{count} av {total} anslutningar har inte svarat på {age}.", "partial_other": "{count} av {total} anslutningar har inte svarat på {age}.", "trackers_off_one": "Känner till {count} enhet, men säger inte om den är där: dess spårare är avstängd i Home Assistant.", "trackers_off_other": "Känner till {count} enheter, men säger inte om de är där: deras spårare är avstängda i Home Assistant.", "unused": "Tillgänglig, men ingen utrustning använder den.", "not_loaded": "Home Assistant har inte läst in den.", "device_away": "Dess enhet svarar inte: den kan vara avstängd.", "turned_off": "Avstängd.", "present_one": "{count} enhet närvarande", "present_other": "{count} enheter närvarande", "address_one": "ger adressen till {count} enhet", "address_other": "ger adressen till {count} enheter", "tested_one": "testar {count} enhet", "tested_other": "testar {count} enheter", "services_one": "bevakar {count} tjänst", "services_other": "bevakar {count} tjänster", "measured_one": "mäter {count} enhet", "measured_other": "mäter {count} enheter", "described_one": "beskriver {count} enhet", "described_other": "beskriver {count} enheter", "maker_one": "ger tillverkaren av {count} enhet", "maker_other": "ger tillverkaren av {count} enheter", "affected_one": "{count} enhet utan nyheter på grund av den", "affected_other": "{count} enheter utan nyheter på grund av den", "affected_title": "Utan nyheter på grund av den", "watch_group": "Källa ur funktion", "watch_title": "Källan {name}", "watch_action_one": "Visa enheten", "watch_action_other": "Visa de {count} enheterna", "integration": "Öppna integrationen", "journal_partial_one": "{count} av {total} anslutningar svarar inte längre", "journal_partial_other": "{count} av {total} anslutningar svarar inte längre"},
+  "source_map": {"title": "Informationskällor", "hub": "Nätverkscenter", "open": "Visa detaljer", "share": "{count} av {total}", "active_one": "{count} aktiv", "active_other": "{count} aktiva", "silent_one": "{count} tyst", "silent_other": "{count} tysta", "failing_one": "{count} svarar inte längre", "failing_other": "{count} svarar inte längre", "off_one": "{count} avstängd", "off_other": "{count} avstängda", "groups": {"presence": "Vem är ansluten", "addresses": "Adresser", "names": "Namn och tillverkare", "internet": "Internetåtkomst", "measures": "Trafik och energi", "records": "Home Assistant-enheter"}, "hints": {"presence": "De säger vilka enheter som är där och vad de är anslutna till.", "addresses": "De kopplar ihop nätverkets IP- och MAC-adresser.", "names": "De hittar en enhets namn och tillverkare.", "internet": "De mäter internetanslutningen.", "measures": "De mäter utrustningens trafik och elförbrukning.", "records": "De beskriver dina enheter: rum, tillverkare, MAC-adress."}, "setup": "Home Assistant har inte lyckats starta den på {age}.", "sign_in": "Den har bett om en ny inloggning i Home Assistant i {age}.", "unavailable": "Har inte svarat på {age}.", "listener": "Har inte lyssnat på {age}.", "partial_one": "{count} av {total} anslutningar har inte svarat på {age}.", "partial_other": "{count} av {total} anslutningar har inte svarat på {age}.", "trackers_off_one": "Känner till {count} enhet, men säger inte om den är där: dess spårare är avstängd i Home Assistant.", "trackers_off_other": "Känner till {count} enheter, men säger inte om de är där: deras spårare är avstängda i Home Assistant.", "unused": "Tillgänglig, men ingen utrustning använder den.", "not_loaded": "Home Assistant har inte läst in den.", "device_away": "Dess enhet svarar inte: den kan vara avstängd.", "turned_off": "Avstängd.", "present_one": "{count} enhet närvarande", "present_other": "{count} enheter närvarande", "address_one": "ger adressen till {count} enhet", "address_other": "ger adressen till {count} enheter", "tested_one": "testar {count} enhet", "tested_other": "testar {count} enheter", "services_one": "bevakar {count} tjänst", "services_other": "bevakar {count} tjänster", "measured_one": "mäter {count} enhet", "measured_other": "mäter {count} enheter", "described_one": "beskriver {count} enhet", "described_other": "beskriver {count} enheter", "maker_one": "ger tillverkaren av {count} enhet", "maker_other": "ger tillverkaren av {count} enheter", "affected_one": "{count} enhet utan nyheter på grund av den", "affected_other": "{count} enheter utan nyheter på grund av den", "affected_title": "Utan nyheter på grund av den", "watch_group": "Källa ur funktion", "watch_title": "Källan {name}", "watch_action_one": "Visa enheten", "watch_action_other": "Visa de {count} enheterna", "integration": "Öppna integrationen", "journal_partial_one": "{count} av {total} anslutningar svarar inte längre", "journal_partial_other": "{count} av {total} anslutningar svarar inte längre", "announced_one": "{count} enhet annonserar sig själv", "announced_other": "{count} enheter annonserar sig själva"},
   "uses": {"title": "Dess entiteter används på andra ställen", "title_many": "Deras entiteter används på andra ställen", "automations": "Automationer: {names}", "scripts": "Skript: {names}", "scenes": "Scener: {names}", "groups": "Grupper: {names}", "dashboard": "Kontrollpanel: {name}, {cards}", "default_dashboard": "standardpanelen", "cards_one": "{count} kort", "cards_other": "{count} kort", "untouched": "Network Center rör dem inte: de kommer inte längre att hitta de här entiteterna.", "yaml_one": "{count} kontrollpanel skriven i YAML lästes inte.", "yaml_other": "{count} kontrollpaneler skrivna i YAML lästes inte.", "unread": "En del av Home Assistant kunde inte läsas: det kan finnas annan användning."},
   "known": {"title": "Det här är troligen en enhet du känner till", "text": "Den har samma namn som {name} och en adress den hittat på själv.", "last_seen": "Den tidigare adressen sågs senast: {when}.", "why": "Nyare telefoner byter MAC-adress av sig själva.", "question": "Är det {name}?", "same": "Ja, det är samma enhet", "same_hint": "Dess kort får den nya MAC-adressen och den tidigare försvinner. Den behåller namn, inställningar och historik.", "other": "Nej, det är en annan enhet", "other_hint": "Den stannar bland de nya enheterna, och frågan ställs inte längre för de här två.", "later": "Senare", "nothing_chosen": "Inget är valt i förväg.", "done": "{name} har fått sin nya MAC-adress.", "former": "Tidigare MAC-adress", "former_note": "inte sedd på {period}", "former_drop": "Ta bort den här adressen", "former_done": "Den tidigare adressen har tagits bort.", "former_failed": "Adressen kunde inte tas bort.", "journal_taken": "Ny MAC-adress, den tidigare borttagen", "journal_dropped": "Tidigare MAC-adress borttagen"},
   "selection": {"actions": "Åtgärder…", "move": "byt överordnad enhet", "tracking": "övervaka, observera eller ignorera", "address": "dynamisk, reserverad eller fast", "maintenance": "pausa larmen en stund", "remove": "ta bort från Network Center"},
@@ -118,7 +118,6 @@ const topologyMessagesSv = {
     "changed_other": "{count} ändrade tröskelvärden",
     "intro": "Ett tröskelvärde gäller från nästa avläsning. Att ändra det skapar varken incident eller larm: Journalen berättar bara om sparandet, under System.",
     "fixed": "Sondernas gränser (adressvepning, omvänd DNS) och de tekniska gränserna är fasta.",
-    "scope": "Gäller för alla användare.",
     "groups": {
       "link": "Länkkvalitet",
       "wifi": "Wi-Fi-ändringar i Journalen",
@@ -726,13 +725,6 @@ const topologyMessagesSv = {
       "settings_saved": "Inställningar sparade",
       "settings_one": "{count} inställning",
       "settings_other": "{count} inställningar",
-      "groups": {
-        "operation": "Drift",
-        "supervision": "Övervakning", "alerts": "Larm", "thresholds": "Tröskelvärden",
-        "discovery": "Upptäckt",
-        "sources": "Nätverkskällor",
-        "display": "Visning"
-      },
       "names": {
         "listener_radio": "Radio att följa",
         "probe_start_hour": "Timme då utfrågningscykeln börjar",
@@ -975,15 +967,7 @@ const topologyMessagesSv = {
       "incident_retention_days": "Lösta incidenter som är äldre än så lämnar historiken; Journalen behöver dem för att berätta om tidigare dagar.",
       "incident_history_limit": "Högst så här många lösta incidenter behålls."
     },
-    "sections": {
-      "thresholds": "Tröskelvärden",
-      "operation": "Drift",
-      "supervision": "Övervakning",
-      "alerts": "Larm",
-      "discovery": "Upptäckt",
-      "sources": "Nätverkskällor",
-      "display": "Visning"
-    },
+    "sections": {"supervision": "Övervakning", "discovery": "Upptäckt", "sources": "Nätverkskällor", "agents": "Agenter", "alerts": "Larm", "thresholds": "Tröskelvärden", "display": "Visning"},
     "unit": "Enhet",
     "unit_count": "incidenter",
     "restore": "återställ",
@@ -993,7 +977,7 @@ const topologyMessagesSv = {
     "invalid": "Ange ett heltal mellan {low} och {high}.",
     "search": "Sök en inställning",
     "no_match": "Ingen inställning matchar sökningen.",
-    "scope": "För alla användare · även i integrationens alternativ",
+    "scope": "För alla användare",
     "integration": "Integrationens alternativ",
     "device_title": "Endast på den här enheten",
     "device_text": "Vyn som öppnas på nytt, filtren och Journalens dag finns kvar så länge panelen är öppen; inget lagras i den här webbläsaren.",
@@ -1014,10 +998,10 @@ const topologyMessagesSv = {
     "outcome_timeout": "inget svar inom 10 s",
     "last_delivery": "Senaste sändning: {outcome}, {when}.",
     "no_delivery": "Ingen avisering har skickats till en tjänst än.",
-    "summary_supervising": "Övervakning på",
-    "summary_paused": "Övervakning pausad",
-    "summary_discovery_auto": "automatisk upptäckt",
-    "summary_discovery_manual": "upptäckt på begäran"
+    "summary_supervising": "På",
+    "summary_paused": "Pausad",
+    "summary_discovery_auto": "Automatisk",
+    "summary_discovery_manual": "På begäran"
   },
   "removal": {"menu": "Ta bort…", "title": "Ta bort {name}", "title_many_one": "Ta bort {count} enhet", "title_many_other": "Ta bort {count} enheter", "cancel": "Avbryt", "found": "Upptäckt enhet", "connected": "ansluten just nu", "absent": "syns inte just nu", "goes_title": "Det som försvinner", "found_goes": "Allt Nätverkscenter vet om den raderas.", "records_one": "{count} kort, dess entiteter, inställningar och historik", "records_other": "{count} kort, deras entiteter, inställningar och historik", "rules_one": "{count} larmregel", "rules_other": "{count} larmregler", "bssids_one": "{count} angivet BSSID: Wi-Fi-lyssnarna slutar lyssna på det", "bssids_other": "{count} angivna BSSID: Wi-Fi-lyssnarna slutar lyssna på dem", "ranges": "de angivna adressintervallen", "network_one": "routernätverket för {count} enhet", "network_other": "routernätverket för {count} enheter", "observer": "platsen nätverket övervakas från, att välja på nytt i Konfiguration", "below_one": "Under: {count} enhet", "below_other": "Under: {count} enheter", "levels_one": "{count} nivå", "levels_other": "{count} nivåer", "line_removed": "tas bort", "line_stays": "stannar under {name}", "line_moves": "hamnar under {name}", "line_loose": "lämnas utan anslutning", "line_waits": "förlorar sin åtkomstpunkt, placeras sedan på nytt", "line_observer": "nätverket övervakas härifrån", "returns": "hittas igen", "question_one": "Vad händer med enheten under?", "question_other": "Vad händer med de {count} enheterna under?", "attach": "Anslut någon annanstans", "attach_hint": "Övervakning, inställningar och historik behålls.", "attach_to": "Anslut till", "above": "närmast ovanför", "nowhere": "Utan anslutning", "remove_too": "Ta bort hela grenen", "remove_too_hint_one": "Enheten under tas också bort.", "remove_too_hint_other": "De {count} enheterna under tas också bort.", "connected_title": "Ansluten just nu", "connected_text": "Sedd av: {sources}. När den raderats hittar upptäckten den genast igen. Ignorera den för att slippa se den.", "own_presence": "dess närvarokälla", "connected_many_one": "{count} enhet är ansluten just nu", "connected_many_other": "{count} enheter är anslutna just nu", "connected_many_text": "Hittas genast igen av upptäckten: {names}.", "back": "Om den en dag kommer tillbaka till nätverket går den genom upptäckten igen, som en aldrig sedd enhet.", "back_many": "De som en dag kommer tillbaka går genom upptäckten igen, som aldrig sedda enheter.", "kept_home": "Home Assistant, routern och andra integrationer rörs inte.", "kept_mqtt": "Home Assistant och MQTT-meddelandet rörs inte: de hör till en annan integration.", "open_device": "Öppna dess sida", "apply": "Ta bort", "apply_many_one": "Ta bort {count} enhet", "apply_many_other": "Ta bort alla {count}", "ignore_instead": "Ignorera i stället", "answer_first": "Säg först vad som händer med enheterna under.", "done_one": "{count} enhet borttagen.", "done_other": "{count} enheter borttagna.", "failed": "Borttagningen kunde inte sparas. Ingenting har tagits bort.", "changed": "Nätverket har ändrats under tiden. Fönstret visar nu dess aktuella läge.", "came_back": "Enheten har kommit tillbaka till nätverket under tiden.", "gone_already": "Den här enheten finns inte längre i listan.", "fate": "Ta bort den", "fate_hint": "Den försvinner och kommer bara tillbaka om den ansluter igen.", "log_removed_one": "med {count} enhet under", "log_removed_other": "med {count} enheter under", "log_attached_one": "{count} enhet under ansluten till {name}", "log_attached_other": "{count} enheter under anslutna till {name}", "log_loose_one": "{count} enhet under utan anslutning", "log_loose_other": "{count} enheter under utan koppling", "broker_failed": "Wi-Fi-lyssnarens meddelanden kunde ännu inte raderas från MQTT-servern: det görs så snart den svarar."},
   "workshop": {
@@ -1322,14 +1306,13 @@ const topologyMessagesSv = {
     "removed": "Kortet finns inte längre."
   },
   "open_sources": "Öppna nätverkskällor…",
+  "open_agents": "Öppna agenterna…",
   "options_summary": "Enheter, DHCP-granskning, sidofält",
   "config_summary": {
-    "supervision": "Respit {grace} · avläsning giltig {age} · historik {days}",
+    "supervision": "respit {grace} · historik {days}",
     "recipients_none": "Mottagare: bestående avisering",
     "recipients_one": "Mottagare: {count}",
     "recipients_other": "Mottagare: {count}",
-    "containers_on": "Containernätverk medräknade",
-    "containers_off": "Containernätverk undantagna",
     "animations_on": "Animationer på",
     "animations_off": "Animationer av"
   },
@@ -1420,7 +1403,22 @@ const topologyMessagesSv = {
   "unknown_view": "Adressen anger ingen vy i panelen: standardvyn är öppen.",
   "setting_save_failed": "Inställningen kunde inte sparas.",
   "listeners": {
-    "version": "Version {version}", "version_older": "Version {version} · uppdatering rekommenderas: {integration}", "version_newer": "Version {version}, nyare än Nätverkscenter ({integration})", "update_title_one": "{count} Wi-Fi-lyssnare att uppdatera", "update_title_other": "{count} Wi-Fi-lyssnare att uppdatera", "update_text_one": "{names} har version {version}, Nätverkscenter {integration}.", "update_text_other": "{names} har version {version}, Nätverkscenter {integration}.", "update_image": "Avbild att installera:", "update_copy": "Kopiera avbilden", "update_copied": "Avbilden har kopierats.", "update_copy_failed": "Markera avbilden för att kopiera den.", "update_how": "Så gör du", "update_ignore": "Säg inte till igen", "update_ignored": "Åsidosatt tills versionen ändras.", "integration_title": "Nätverkscenter att uppdatera", "integration_action": "Visa uppdateringarna",
+    "version": "Version {version}",
+    "version_older": "Version {version} · uppdatering rekommenderas: {integration}",
+    "version_newer": "Version {version}, nyare än Nätverkscenter ({integration})",
+    "update_title_one": "{count} Wi-Fi-lyssnare att uppdatera",
+    "update_title_other": "{count} Wi-Fi-lyssnare att uppdatera",
+    "update_text_one": "{names} har version {version}, Nätverkscenter {integration}.",
+    "update_text_other": "{names} har version {version}, Nätverkscenter {integration}.",
+    "update_image": "Avbild att installera:",
+    "update_copy": "Kopiera avbilden",
+    "update_copied": "Avbilden har kopierats.",
+    "update_copy_failed": "Markera avbilden för att kopiera den.",
+    "update_how": "Så gör du",
+    "update_ignore": "Säg inte till igen",
+    "update_ignored": "Åsidosatt tills versionen ändras.",
+    "integration_title": "Nätverkscenter att uppdatera",
+    "integration_action": "Visa uppdateringarna",
     "followed_good": "Följd radio: hörs bra.",
     "followed_fair": "Följd radio: hörs någorlunda.",
     "followed_weak": "Följd radio: hörs svagt.",
@@ -1459,8 +1457,6 @@ const topologyMessagesSv = {
     "offline_since": "Sedan {time}. Dess klienter läses inte längre; de andra lyssnarna fortsätter.",
     "offline_hint": "Dess klienter läses inte längre; de andra lyssnarna fortsätter.",
     "error_hint": "Dess Wi-Fi-kort lyssnar inte längre. Lyssnaren försöker igen av sig själv; starta om den om det håller i sig.",
-    "to_check_one": "{count} lyssnare att kontrollera",
-    "to_check_other": "{count} lyssnare att kontrollera",
     "summary": "{name}: {state}",
     "clients_one": "{count} klient hörd",
     "clients_other": "{count} klienter hörda",
@@ -1510,7 +1506,6 @@ const topologyMessagesSv = {
     "path": "Väg uppströms"
   },
   "panel_tasks": {
-    "probe": "Adressavläsning",
     "private_addresses": "{count} privata adresser",
     "private_address": "Privat adress",
     "manufacturer_origin": {
@@ -1533,21 +1528,17 @@ const topologyMessagesSv = {
     "newer_entries": "Nya ändringar · Visa",
     "destination": "Standard: bestående avisering i Home Assistant",
     "filter_inventory": "Sök på namn, IP, MAC eller integration",
-    "source_hint": "Välj vilka källor Nätverkscenter får använda. Deras Home Assistant-integrationer behåller sina egna inställningar.",
-    "no_sources": "Inga nätverkskällor finns tillgängliga.",
     "use_source": "Använd den här källan",
     "removed": "Enhetens kort är otillgängligt",
     "choose_another": "Välj ett annat kort",
     "filters": "Filter",
-    "filter_list": "Filtrera listan",
     "detect": "Upptäckt av frånvaro",
     "retention": "Hur länge incidenter behålls",
-    "immediate": "gäller direkt",
     "bulk": "Anslut klienter till en åtkomstpunkt",
     "export_tree": "Exportera YAML-trädet",
     "backup": "Säkerhetskopiera trädet och inställningarna",
     "import_data": "Återställ eller importera",
-    "today": "I dag",
+    "today": "I dag"
   },
   "inventory_list": {
     "device": "Enhet",
@@ -1561,6 +1552,7 @@ const topologyMessagesSv = {
     "known": "Kanske ”{name}” med en ny adress",
     "configure": "Ställ in…"
   },
+  "source_list": {"search": "Sök en källa", "all": "Alla {count}", "check": "Att kontrollera {count}", "off": "Avstängda {count}", "announced": "Vad enheterna annonserar", "asked": "Vad Nätverkscenter frågar dem", "read_every": "läses om var {interval}", "default_value": "{value} (standard)", "maker": "Tillverkare enligt MAC-adressen"},
   "source_settings": {
     "internet": "Internetåtkomst (WAN)",
     "missing": "Home Assistant har inte en av de valda sensorerna. Välj en annan, eller lägg till integrationen som tillhandahåller den.",
@@ -1575,10 +1567,6 @@ const topologyMessagesSv = {
     "observer_is": "Observatör: {name}",
     "observer_none": "Ingen observatör vald",
     "change": "Ändra…",
-    "enabled_one": "{count} på",
-    "enabled_other": "{count} på",
-    "unavailable_one": "{count} otillgänglig",
-    "unavailable_other": "{count} otillgängliga",
     "wifi_one": "{count} entitet hittad",
     "wifi_other": "{count} entiteter hittade"
   },
@@ -1587,20 +1575,15 @@ const topologyMessagesSv = {
     "new_short": "Nya",
     "configured": "Konfigurerade",
     "ignored": "Ignorerade",
-    "inconsistencies": "Motsägelser", "comparison": "Jämförelse",
-    "source_selection": "Integrationer och protokoll",
-    "native": "Inbyggda nätverksfunktioner",
-    "available": "Tillgänglig",
-    "unavailable": "Otillgänglig",
-    "used": "Används",
-    "operation": "Nätverkets drift",
+    "inconsistencies": "Motsägelser",
+    "comparison": "Jämförelse",
     "same": "Koppla till",
     "compare": "Slå ihop befintliga kort…",
     "merge": "Slå ihop de här korten",
     "retire": "Entiteter som dras in efter sammanslagningen. Uppdatera automationer som använder dem.",
     "redirect": "Omdirigerade anslutningar",
     "undo": "Ångra beslutet",
-    "empty": "Inga enheter i den här gruppen.",
+    "empty": "Inga enheter i den här gruppen."
   },
   "alert_rules": {
     "order": "Tillämpas i denna ordning: enhet, etikett, område och sedan nätverk. En enhet med egen frånvarofördröjning behåller den.",
@@ -1646,7 +1629,11 @@ const topologyMessagesSv = {
     "configure": "Konfigurera upptäckten…",
     "advanced": "Upptäcktens omfattning",
     "targets": "Mottagare av aviseringar",
-    "arp": "Ta med ARP-grannar i interna containernätverk"
+    "arp": "Containernätverk",
+    "new_devices": "Nya enheter",
+    "choose": "Välj…",
+    "containers_on": "Deras enheter föreslås",
+    "containers_off": "Deras enheter föreslås inte"
   },
   "band_unknown": "Okänt band",
   "mark_switched_off": "Markera som avsiktligt avstängd",

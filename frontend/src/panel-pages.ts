@@ -44,45 +44,25 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.optionsSection.append(this.optionsTitle, this.optionsHint, this.optionsLink);
     this.configuration.className = "administration configuration";
     this.configuration.hidden = true;
-    const switches = document.createElement("div");
-    switches.className="network-switches";
-    for (const key of networkControlOrder) {
-      const row = networkControlRow(key, input => void this.setNetworkControl(key, input));
-      this.networkControls.set(key, row);
-      switches.append(row.label);
-    }
-    // Under the probes, the line that asks every known device once more.
-    this.interrogation = interrogateRow(() => void this.interrogateNow());
-    switches.append(this.interrogation.row);
-    // The settings that have one value each come first, then the lists, each in its own block.
-    const sourceSettings = document.createElement("div");
-    sourceSettings.className = "source-block source-settings";
-    sourceSettings.append(this.internetSetting.row, this.observerSetting.row);
-    this.sourceControls.classList.add("source-block");
-    this.wifiInventory.element.classList.add("source-block");
-    this.sourcesSection.append(this.sourcesTitle, sourceSettings, this.sourceControls, this.wifiInventory.element);
-    this.operation.className = "operation";
+    // Supervision opens on whether the network is watched, and from where; its delays follow.
+    this.watching.className = "nc-settings-block setting-rows";
+    const supervising = networkControlRow("supervision_enabled", input => void this.setNetworkControl("supervision_enabled", input));
+    this.networkControls.set("supervision_enabled", supervising);
+    this.controlStatus.className = "display-hint";
     this.controlStatus.setAttribute("role","status");
     this.controlStatus.hidden = true;
-    this.operation.append(this.operationTitle,switches,this.controlStatus);
-    this.sourceControls.dataset.providers = "";
-    this.sourceSearch.type = "search";
-    this.sourceSearch.oninput = () => this.filterSourceControls();
-    this.sourceFeedback.setAttribute("role","status");
-    this.sourceControls.append(this.sourceControlsTitle,this.sourceHint,this.sourceSearch,this.sourceFeedback,this.sourceEmpty,this.sourceControlsBody);
-    this.sourceControls.ontoggle = () => { if (this.sourceControls.open) void this.loadSourceControls(); };
+    this.watching.append(supervising.label, this.observerSetting.row, this.controlStatus);
     // Configuration in seven sections.
     this.configuration.append(this.settingsLayout.element);
     this.settingsLayout.mount({
-      operation: [this.operation],
-      supervision: [this.supervisionSettings.element],
+      supervision: [this.watching, this.supervisionSettings.element],
+      discovery: [this.discoverySettings.element],
+      sources: [this.sourceSettings.element],
+      agents: [this.agentSettings.element],
       alerts: [this.alertSettings.element],
       thresholds: [this.thresholdSettings.element],
-      discovery: [this.discoverySettings.element],
-      sources: [this.sourcesSection],
       display: [this.displaySection],
     });
-    root.append(this.operationShortcut);
     root.append(this.administration, this.configuration, this.changesArea, this.qualityPage, this.inventoryPage);
   }
 }

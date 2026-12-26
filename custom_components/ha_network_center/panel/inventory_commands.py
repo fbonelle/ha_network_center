@@ -81,8 +81,8 @@ def wifi_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     vol.Optional("change"): {vol.Required("key"): str, vol.Required("enabled"): bool},
 })
 @websocket_api.require_admin
-@callback
-def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Read or patch one source without changing the HA integration that provides it."""
     if not (entry := _entry(hass, connection, msg)):
         return
@@ -102,7 +102,7 @@ def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     # What the watch published of each source, and what it brings now: the counts of an open detail.
     runtime = entry.runtime_data
     published = {row["key"]: row for row in runtime.sources or ()}
-    brings = runtime.source_watch.contributions() if runtime.source_watch else {}
+    brings = await runtime.source_watch.contributions() if runtime.source_watch else {}
     connection.send_result(msg["id"], [
         {**row, "enabled": row["key"] not in disabled,
          # A change just made is not read by the watch yet: the panel then goes by the switch.

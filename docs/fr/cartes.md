@@ -416,7 +416,7 @@ Ouvrez le NAS pour voir son chemin physique et ses détails. Ouvrez Incidents po
 
 La carte `custom:network-center-conflicts-card` liste les écarts à examiner. Sélectionnez une ligne pour consulter la fiche, comparer les SSID actuel et habituel, le BSSID, la liaison déclarée et le parent physique. Quand un [écouteur Wi-Fi](user-guide.md#écouteurs-wi-fi) entend vos radios, la carte commence par les constats sur la sécurité de vos réseaux (un réseau sans mot de passe, un réseau que ses bornes ne protègent pas de la même façon), chacun avec **Vu**.
 
-Dans le panneau latéral, ouvrez **Configuration → Sources réseau → Entités Wi-Fi de Home Assistant**. Filtrez par SSID ou BSSID, sélectionnez les entrées désactivées, puis activez la sélection. L’inventaire inclut les attributs des traceurs et affiche la dernière valeur, sa date et les associations configurées. Actualisez après réception des premières mesures. Si le capteur est absent, activez sa publication sur l’appareil source.
+Dans le panneau latéral, ouvrez **Configuration → Sources réseau → Qui est connecté → Entités Wi-Fi de Home Assistant**. Filtrez par SSID ou BSSID, sélectionnez les entrées désactivées, puis activez la sélection. L’inventaire inclut les attributs des traceurs et affiche la dernière valeur, sa date et les associations configurées. Actualisez après réception des premières mesures. Si le capteur est absent, activez sa publication sur l’appareil source.
 
 La liste contient aussi un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas : complétez les radios de la borne, ou vérifiez le rattachement du client.
 

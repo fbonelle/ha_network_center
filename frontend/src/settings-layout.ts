@@ -1,10 +1,10 @@
 // Configuration: seven sections in a fixed order, each with its one-line summary in a list on
 // the side, and one section shown at a time. A search finds a setting by its words and opens
 // its section. Shared settings say that they apply to every user; what belongs to this
-// device alone is stated apart. The sections keep their own components: the network
-// switches, the supervision delays, the alerts, the thresholds, discovery, the sources and display.
+// device alone is stated apart. Each section gathers what concerns its subject, whatever way
+// it is saved, and keeps its own components.
 
-type SettingsSection = "operation" | "supervision" | "alerts" | "thresholds" | "discovery" | "sources" | "display";
+type SettingsSection = "supervision" | "discovery" | "sources" | "agents" | "alerts" | "thresholds" | "display";
 /**
  * Show or hide the bar that holds unsaved edits. The bar stays at the bottom of the view:
  * when it appears, the field being edited is moved clear of it.
@@ -18,7 +18,9 @@ function showSaveBar(bar: HTMLElement, visible: boolean) {
   if (row) requestAnimationFrame(() => row.scrollIntoView({block: "nearest"}));
 }
 
-const settingsSections: SettingsSection[] = ["operation", "supervision", "alerts", "thresholds", "discovery", "sources", "display"];
+const settingsSections: SettingsSection[] = ["supervision", "discovery", "sources", "agents", "alerts", "thresholds", "display"];
+/** The sections whose every setting applies at once: said once beside their title. */
+const immediateSections: SettingsSection[] = ["discovery", "sources", "agents"];
 
 interface SettingsLayoutHost {
   hass(): TopologyHass | undefined;
@@ -50,7 +52,7 @@ class SettingsLayout {
   private buttons = new Map<SettingsSection, HTMLButtonElement>();
   private device = document.createElement("aside");
   private integration = document.createElement("button");
-  private section: SettingsSection = "operation";
+  private section: SettingsSection = "supervision";
   private colours = document.createElement("div");
 
   constructor(private host: SettingsLayoutHost) {
@@ -151,26 +153,34 @@ class SettingsLayout {
       const button = this.buttons.get(section)!;
       const name = document.createElement("span");
       name.textContent = s.sections[section];
-      const line = document.createElement("small");
-      line.textContent = this.host.summary(section);
-      line.toggleAttribute("data-attention", this.host.attention(section));
-      button.replaceChildren(name, line);
+      button.replaceChildren(name, document.createElement("small"));
       const selected = section === this.section;
       button.setAttribute("aria-selected", String(selected));
       button.tabIndex = selected ? 0 : -1;
       this.panels.get(section)!.hidden = !selected;
     }
+    this.summarizeSections();
     const title = document.createElement("h3");
     title.textContent = s.sections[this.section];
     const scope = document.createElement("small");
-    // The thresholds and the alerts are set here only: the integration options do not repeat them.
-    scope.textContent = this.section === "thresholds" || this.section === "alerts" ? m.thresholds.scope : s.scope;
-    this.heading.replaceChildren(title, scope);
+    scope.textContent = s.scope;
+    this.heading.replaceChildren(title, scope, ...(immediateSections.includes(this.section) ? [saveModeLabel("now", s.save_now)] : []));
     this.integration.textContent = s.integration;
     this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
     if (snapshot) this.renderColours(snapshot);
     this.host.drawAlerts();
+  }
+
+  /** Writes what each section holds now beside its name: done at every revision, the rest when the tab is drawn. */
+  summarizeSections() {
+    for (const [section, button] of this.buttons) {
+      const line = button.querySelector("small");
+      if (!line) continue;
+      const text = this.host.summary(section);
+      if (line.textContent !== text) line.textContent = text;
+      line.toggleAttribute("data-attention", this.host.attention(section));
+    }
   }
 
   /** Keeps the sections whose words contain the search; opens the first when the current one goes. */
@@ -181,6 +191,9 @@ class SettingsLayout {
     for (const section of settingsSections) this.buttons.get(section)!.hidden = !matches.includes(section);
     this.noMatch.hidden = matches.length > 0;
     if (matches.length && !matches.includes(this.section)) this.show(matches[0]);
+    // What is found in a folded block of the section in view is unfolded.
+    if (term) for (const block of this.panels.get(this.section)!.querySelectorAll<HTMLDetailsElement>(".source-block"))
+      if (block.textContent?.toLocaleLowerCase(this.host.language()).includes(term)) block.open = true;
   }
 
   /** What belongs to this device alone, apart from the settings shared by every user. */

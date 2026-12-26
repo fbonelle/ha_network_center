@@ -25,7 +25,7 @@ interface SourceRow {
   // How many trackers of a silent source Home Assistant holds turned off.
   count?: number;
 }
-type SourceContribution = "present" | "address" | "tested" | "services" | "measured" | "described" | "maker";
+type SourceContribution = "present" | "address" | "tested" | "services" | "measured" | "described" | "maker" | "announced";
 /** What each source brings now, read when its detail is open: counts, by source. */
 type SourceContributions = Map<string, Partial<Record<SourceContribution, number>>>;
 
@@ -52,7 +52,7 @@ const sourceGroupIcons: [SourceGroupKey, string][] = [
   ["presence", "mdi:wifi"], ["addresses", "mdi:ip-network-outline"], ["names", "mdi:tag-outline"],
   ["internet", "mdi:web"], ["measures", "mdi:lightning-bolt-outline"], ["records", "mdi:home-assistant"],
 ];
-const sourceContributions: SourceContribution[] = ["present", "address", "tested", "services", "measured", "maker", "described"];
+const sourceContributions: SourceContribution[] = ["present", "address", "tested", "services", "measured", "announced", "maker", "described"];
 // What fails comes first, then what says nothing, then what is turned off: never behind the count of the others.
 const sourceStateOrder: SourceState[] = ["failing", "partial", "silent", "off", "active"];
 /** The selection that opens the detail of the sources in the place of a record: all of them, or one group. */

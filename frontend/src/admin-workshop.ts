@@ -40,6 +40,9 @@ interface AdminWorkshopHost {
   sourcesSummary(): string;
   sourcesNeedAttention(): boolean;
   openSources(): void;
+  agentsSummary(): string;
+  agentsNeedAttention(): boolean;
+  openAgents(): void;
   /** The alert settings, over Administration. */
   openAlerts(): void;
   /** Home Assistant's own notification drawer. */

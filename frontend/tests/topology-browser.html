@@ -77,6 +77,13 @@
     let publish;
     // Every subscriber, for the checks that update all open cards and the panel at once.
     const receivers = new Set();
+    // The sources as the backend publishes them: one that fails in part, the address table, turned
+    // off or on by the checks, and the Wi-Fi listeners while one is installed.
+    const publishedSources = () => [
+      {key:"arp",name:"ARP",native:true,provides:["arp"],state:window.arpEnabled!==false ? "active" : "off"},
+      {key:"demo_tracker",name:"Demo tracker",native:false,provides:["tracker"],state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2},
+      ...(window.listenerRows?.length===0 ? [] : [{key:"wifi_listener",name:"Wi-Fi listeners",native:false,provides:["listener"],state:"partial",reason:"listener",
+        since:Date.now()/1000-7200,failing:1,total:2}])];
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
@@ -215,7 +222,10 @@
           read_at:"2026-03-29T15:00:00Z",router:"Archer",ap:null,band:null,link:"wifi",observations:{}};
         if (type === "ha_network_center/network_sources") {
           if (window.sourceFault) throw Error("synthetic sources failure");
-          if (message.change) window.arpEnabled=message.change.enabled;
+          if (message.change) {
+            window.arpEnabled=message.change.enabled;
+            if (snapshot.sources) publishAll(Object.assign(snapshot, {sources:publishedSources(), revision:snapshot.revision+1}));
+          }
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
                   {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used",
                    health:{state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2}},
@@ -364,6 +374,7 @@
           return {requested: true};
         }
         if (type === "ha_network_center/set_supervision") {
+          if (window.refuseSupervision) throw {code: "not_loaded", message: "refused"};
           window.__supervisionCalls = [...(window.__supervisionCalls ?? []), message];
           return message;
         }
@@ -576,14 +587,7 @@
         // Each picture shows the Configuration section that holds its settings.
         const section = {controls: "supervision", discovery: "discovery", providers: "sources"}[screenshot];
         panel.shadowRoot.querySelector('.nc-settings-list [data-section="'+section+'"]').click();
-        if (screenshot === "providers") {
-          const choice = panel.shadowRoot.querySelector(".configuration details[data-providers]");
-          choice.parentElement.open = choice.open = true;
-        } else {
-        panel.shadowRoot.querySelector(".operation").open = true;
-        panel.shadowRoot.querySelector(screenshot === "controls" ? ".supervision-fields" : ".discovery-settings").closest("details").open = true;
-        if (screenshot === "discovery") panel.shadowRoot.querySelector(".discovery-settings details").open = true;
-        }
+        if (screenshot === "providers") panel.shadowRoot.querySelector('.source-block[data-group="names"]').open = true;
       } else {
         panel.shadowRoot.querySelector('[data-view="journal"]').click();
       }
@@ -707,23 +711,24 @@
       assert(!record.open && inv.querySelector('input[type="search"]').value===name.slice(0,4) && page.activeElement?.dataset.item,"Lost filtered return");
       assert(!window.inventoryDecision && !window.didScan,"Review journey changed inventory");
       await visit("configuration");
-      const providers = page.querySelector("[data-providers]");
-      providers.parentElement.open = providers.open = true;
+      // The sources of the network: a search says when it finds nothing, and a refused switch goes back to what holds.
+      publishAll(Object.assign(snapshot, {sources:publishedSources(), revision:snapshot.revision+1}));
+      page.querySelector('.nc-settings-list [data-section="sources"]').click();
       await settle();
+      const providers = page.querySelector(".source-settings");
       const filter = providers.querySelector('input[type="search"]');
+      const shownSources = () => [...providers.querySelectorAll(".source-rows > li")].filter(line=>line.getClientRects().length);
       filter.value="No matching source";
       filter.dispatchEvent(new Event("input"));
       assert(providers.textContent.includes("Aucun résultat"),"Missing provider search feedback");
       filter.value = "demo";
       filter.dispatchEvent(new Event("input"));
-      assert(providers.querySelectorAll("label:not([hidden])").length===1 && providers.querySelector("label:not([hidden])").textContent.includes("Demo tracker"),"Source filter did not isolate the provider");
-      assert(providers.querySelector("label:not([hidden]) small[data-attention]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures."
-        && !providers.querySelector('label:has([data-source="arp"]) [data-attention]'),"A source that fails must say why under its switch");
-      const usedSource=providers.querySelector("label:not([hidden]) input");
+      assert(shownSources().length===1 && shownSources()[0].textContent.includes("Demo tracker"),"Source filter did not isolate the provider: "+shownSources().map(line=>line.textContent));
+      assert(shownSources()[0].querySelector("small[data-trouble]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures.","A source that fails must say why under its name");
       window.sourceFault=true;
-      usedSource.click();
+      shownSources()[0].querySelector("input").click();
       await settle();
-      assert(usedSource.checked && providers.textContent.includes("Impossible d’enregistrer"),"Rejected source change did not restore its last known setting");
+      assert(shownSources()[0].querySelector("input").checked && providers.textContent.includes("Impossible d’enregistrer"),"Rejected source change did not restore its last known setting");
       window.sourceFault=false;
       await visit("journal");
       const journal = page.querySelector(".network-changes");
@@ -3428,32 +3433,36 @@
         const settingsTab = name => configPage.querySelector('.nc-settings-list [data-section="'+name+'"]');
         const settingsPanel = name => configPage.querySelector('.nc-settings-panel[data-section="'+name+'"]');
         const settings = [...configPage.querySelectorAll(".nc-settings-list button")].map(button => button.dataset.section);
-        assert(settings.join() === "operation,supervision,alerts,thresholds,discovery,sources,display" &&
-          configPage.querySelector(".operation > h3 .section-name").textContent === "Fonctionnement du réseau", `Unexpected configuration sections ${settings}`);
-        // Configuration › Supervision shows the published values and saves them at once.
+        assert(settings.join() === "supervision,discovery,sources,agents,alerts,thresholds,display", `Unexpected configuration sections ${settings}`);
+        // Configuration › Supervision: whether the network is watched and from where, then the published delays.
         const supervision = settingsPanel("supervision").querySelector(":scope > details");
         const discovery = configPage.querySelector(".discovery-settings");
-        // Each section states what it holds, in the list and in its own summary.
-        const supervisionSummary = /^Délai 2\smin · mesure valable 5\smin · historique 30\sj$/;
-        assert(supervisionSummary.test(supervision.querySelector(".section-state").textContent)
-          && supervisionSummary.test(settingsTab("supervision").querySelector("small").textContent)
-          && discovery.querySelector("summary .section-state").textContent==="Destinataires : notification persistante"
-          && settingsTab("operation").querySelector("small").textContent==="Supervision active · découverte à la demande"
-          && configPage.querySelector(".operation > h3 .section-state").textContent==="s’applique tout de suite","Configuration sections must summarize their state");
+        const watching = settingsPanel("supervision").querySelector(".setting-rows");
+        const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
+        assert(settingsTab("supervision").getAttribute("aria-selected")==="true" && watching.querySelector('[data-control="supervision_enabled"]')
+          && watching.querySelector(".source-setting small").textContent===(observing ? "Observateur : "+observing.name : "Aucun observateur choisi")
+          && watching.querySelector(".source-setting button").getAttribute("aria-label")==="Modifier… Réseau surveillé depuis",
+          "Supervision must open on what is watched and from where: "+watching.textContent);
+        // Each section states what it holds, in the list.
+        assert(/^Active · délai 2\smin · historique 30\sj$/.test(settingsTab("supervision").querySelector("small").textContent)
+          && settingsTab("discovery").querySelector("small").textContent==="À la demande · Destinataires : notification persistante",
+          "Configuration sections must summarize their state: "+settingsTab("supervision").textContent+" / "+settingsTab("discovery").textContent);
         // Each block says how it saves: the delays with the bar's Save, a rule in its own window.
-        assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged,staged"
-          && configPage.querySelector(".alert-rules .nc-save-mode")?.dataset.mode==="rule",
+        assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged"
+          && watching.querySelector(".nc-save-mode")?.dataset.mode==="now" && configPage.querySelector(".alert-rules .nc-save-mode")?.dataset.mode==="rule",
           "Configuration blocks must say whether they apply at once or with Save");
         // A search keeps the sections whose words match and opens the first one.
         const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
         settingsSearch.value = "Destinataires";
         settingsSearch.dispatchEvent(new Event("input"));
-        assert(settingsTab("alerts").getAttribute("aria-selected")==="true" && !settingsTab("discovery").hidden && settingsTab("display").hidden,
+        assert(settingsTab("discovery").getAttribute("aria-selected")==="true" && !settingsTab("alerts").hidden && settingsTab("display").hidden,
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
         // A router with two 5 GHz radios and a 6 GHz one, and an access point: the radios a listener may follow.
-        publishAll({...snapshot, revision: 911, nodes: [
+        // The sources as the backend publishes them: one that fails in part, and the listeners.
+        snapshot.sources = publishedSources();
+        publishAll(Object.assign(snapshot, {revision: 911, nodes: [
           {...nodes[0], node_type:"router", wifi_radios:[
             {band_ghz:2.4, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:04"}]},
             {band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:05"}]},
@@ -3462,83 +3471,95 @@
             {networks:[{ssid:"Demo-Guests", bssid:"02:00:00:00:00:08"}]}],
             heard_radios:[{bssid:"02:00:00:00:00:16", band_ghz:5, channel:100}]},
           {...nodes[1], node_type:"access_point", wifi_radios:[{band_ghz:5, networks:[{ssid:"Demo", bssid:"02:00:00:00:00:25"}]}]},
-          ...nodes.slice(2)]});
+          ...nodes.slice(2)]}));
         await settle();
         settingsTab("sources").click();
         await settle();
-        // The two settings come first, each with what is set and its own button, then the two lists,
-        // which say what they hold while they are still closed.
-        const sourceBlocks = [...settingsPanel("sources").querySelectorAll(".source-block")];
-        const settingLines = [...sourceBlocks[0].querySelectorAll(".source-setting")];
-        const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
-        const observerName = observing ? "Observateur : "+observing.name : "Aucun observateur choisi";
-        assert(sourceBlocks.length===3 && settingLines.length===2 &&
-          settingLines[0].querySelector(".network-switch-text span").textContent==="Accès Internet (WAN)" &&
-          settingLines[1].querySelector(".network-switch-text span").textContent==="Réseau surveillé depuis" &&
-          settingLines[1].querySelector("small").textContent===observerName &&
-          settingLines.map(line=>line.querySelector("button").getAttribute("aria-label")).join()==="Modifier… Accès Internet (WAN),Modifier… Réseau surveillé depuis",
-          "The network sources must start with their two settings: "+sourceBlocks[0]?.textContent);
-        assert(!sourceBlocks[1].open && sourceBlocks[1].querySelector(".section-state").textContent==="3 activées" &&
-          !sourceBlocks[2].open && sourceBlocks[2].querySelector(".section-state").textContent==="2 entités trouvées",
-          "A closed list of sources must say what it holds: "+sourceBlocks.slice(1).map(block=>block.querySelector("summary").textContent).join(" | "));
-        // A list that can no longer be read says no count, until it is read again.
-        const closedCounts = () => sourceBlocks.slice(1).map(block=>block.querySelector(".section-state").textContent).join(" | ");
-        window.sourceFault = true;
-        await Promise.all([panel.loadSourceControls(), panel.wifiInventory.load()]);
-        assert(closedCounts()===" | ", "Sources that cannot be read must say no count: "+closedCounts());
-        window.sourceFault = false;
-        settingsTab("display").click();
-        settingsTab("sources").click();
-        await settle();
-        assert(closedCounts()==="3 activées | 2 entités trouvées", "Coming back to the section must read the sources again: "+closedCounts());
+        // The sources stand in the groups of the first page, one folded block each, which says how many are
+        // active and who they are, what fails first; the one that holds a source to check is open. The listeners are not among them.
+        const sourcesPage = settingsPanel("sources"), block = key => sourcesPage.querySelector('.source-block[data-group="'+key+'"]');
+        const shownBlocks = () => [...sourcesPage.querySelectorAll(".source-block")].filter(item=>!item.hidden).map(item=>item.dataset.group).join();
+        const chip = choice => sourcesPage.querySelector('[data-choice="'+choice+'"]');
+        const sourceLine = key => sourcesPage.querySelector('[data-key="'+key+'"]');
+        assert(shownBlocks()==="presence,addresses,names,internet" && block("presence").open && !block("addresses").open &&
+          block("presence").querySelector(".source-block-share").textContent==="0 sur 1" &&
+          block("presence").querySelector(".source-block-names").textContent==="1 ne répond plus · Demo tracker" && "attention" in block("presence").querySelector(".source-block-names").dataset &&
+          /^ARP, Balayage des adresses · relues toutes les 5\smin$/.test(block("addresses").querySelector(".source-block-names").textContent) &&
+          !sourcesPage.textContent.includes("Écouteurs Wi-Fi") && configPage.querySelector(".nc-settings-heading .nc-save-mode")?.textContent.includes("S’applique tout de suite"),
+          "The sources must stand in their groups: "+shownBlocks()+" / "+[...sourcesPage.querySelectorAll("summary")].map(item=>item.textContent).join(" | "));
+        assert(["all","check","off"].map(choice=>chip(choice).textContent).join()==="Toutes 7,À vérifier 1,Coupées 5" && chip("all").getAttribute("aria-pressed")==="true" &&
+          settingsTab("sources").querySelector("small").textContent.startsWith("Demo tracker · 1 connexion sur 2 ne répond plus depuis"),
+          "The choices must count the sources: "+["all","check","off"].map(choice=>chip(choice).textContent).join()+" / "+settingsTab("sources").textContent);
+        assert(sourceLine("demo_tracker").querySelector("small[data-trouble]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures." &&
+          sourceLine("demo_tracker").querySelector("a").href.endsWith("/config/integrations/integration/demo_tracker") && !sourceLine("arp").querySelector("[data-trouble]"),
+          "A source that fails must say why, with the way to its integration: "+sourceLine("demo_tracker").textContent);
+        // The names come from what the devices announce, then from what Network Center asks them, with how often.
+        assert([...block("names").querySelectorAll(".source-caption")].filter(item=>!item.hidden).map(item=>item.textContent).join()==="Ce que Centre réseau leur demande" &&
+          [...block("names").querySelectorAll(".source-block-settings > *")].map(item=>item.querySelector("select,button").dataset.setting ?? item.querySelector("button").textContent).join()===
+            "probe_interval_hours,probe_start_hour,Interroger maintenant", "The names must hold their questions and their rhythm: "+block("names").textContent);
+        // A choice, then a search, keep the lines that answer it and open their block; cleared, the blocks are as they were.
+        chip("off").click();
+        assert(shownBlocks()==="addresses,names" && block("addresses").open && block("names").open && sourceLine("arp").hidden && chip("off").getAttribute("aria-pressed")==="true",
+          "The sources that are off must be shown alone: "+shownBlocks());
+        chip("all").click();
+        assert(shownBlocks()==="presence,addresses,names,internet" && !block("addresses").open && !block("names").open && !sourceLine("arp").hidden,
+          "Every source again, the blocks must be as they were");
+        const sourceSearch = sourcesPage.querySelector(".source-search");
+        const look = word => { sourceSearch.value = word; sourceSearch.dispatchEvent(new Event("input")); };
+        look("snmp");
+        assert(shownBlocks()==="names" && block("names").open && !sourceLine("probe_snmp").hidden && sourceLine("probe_mdns").hidden, "The search must find a source by its name: "+shownBlocks());
+        look("zzzz");
+        assert(!shownBlocks() && sourcesPage.textContent.includes("Aucun résultat"), "A search that finds nothing must say so");
+        [...sourcesPage.querySelectorAll("button")].find(item=>item.textContent==="Effacer la recherche").click();
+        assert(sourceSearch.value==="" && panelRoot.activeElement===sourceSearch && shownBlocks()==="presence,addresses,names,internet" && !block("names").open, "Clearing the search must show every block again");
         // The sensors read for the Internet access are named by kind, those that are not chosen left out.
+        const internetRow = block("internet").querySelector(".source-setting");
         const internetLine = wan => {
           panel.renderSourceSettings.call(Object.create(panel, {snapshot:{value:{...panel.snapshot, wan}}}));
-          return settingLines[0].querySelector("small").textContent;
+          return internetRow.querySelector("small").textContent;
         };
         const quality = {connectivity:"observed", download:"observed", upload:"not_configured", latency:"failed_measurement"};
         assert(internetLine({status:"online", quality, metrics:{}, line_entities:["sensor.demo_rx","sensor.demo_tx"]})==="Capteurs lus : connexion, débits, latence et 2 mesures de la ligne" &&
           internetLine({status:"online", quality:{...quality, download:"not_configured", latency:"not_configured"}, metrics:{}})==="Capteurs lus : connexion" &&
           internetLine({status:"not_configured", quality:{}, metrics:{}})==="Aucun capteur choisi",
-          "The Internet line must name the kinds of sensors read: "+settingLines[0].textContent);
+          "The Internet line must name the kinds of sensors read: "+internetRow.textContent);
         panel.renderSourceSettings();
-        const providerSection = [...configPage.querySelectorAll("details")].find(d=>d.querySelector(".section-name")?.textContent==="Intégrations et protocoles réseau");
-        providerSection.open = true;
-        await settle();
-        const arp = providerSection.querySelector("fieldset:nth-of-type(2) input");
-        assert(arp.checked && providerSection.textContent.includes("Demo tracker") && providerSection.textContent.includes("Traceurs de présence réseau"),"Dynamic network sources missing");
-        // The list says that its boxes act at once, and the box just answered keeps the focus, saved or refused.
-        assert(providerSection.querySelector(".nc-save-mode")?.textContent.includes("S’applique tout de suite"), "The list of sources must say how it is saved");
-        const arpBox = () => providerSection.querySelector('input[data-source="arp"]');
+        // A switch applies at once and keeps the focus, saved or refused; a refusal is told above and the state in force comes back.
+        const arpSwitch = () => sourceLine("arp").querySelector("input");
+        block("addresses").open = true;
         for (const refused of [false, true]) {
           window.sourceFault = refused;
-          arpBox().focus();
-          arpBox().click();
+          const before = arpSwitch().checked;
+          arpSwitch().focus();
+          arpSwitch().click();
           await settle();
-          assert(panelRoot.activeElement===arpBox(), "The box just answered must keep the focus: refused="+refused);
+          assert(panelRoot.activeElement===arpSwitch() && arpSwitch().checked===(refused ? before : !before) &&
+            !!sourcesPage.querySelector('[role="status"]').textContent===refused, "The switch just turned must keep the focus and tell a refusal: refused="+refused+" checked="+arpSwitch().checked);
         }
         window.sourceFault = false;
-        window.arpEnabled = true;
-        await panel.loadSourceControls();
-        // The words of the native forms find the section: the Internet sensors are the WAN, the point of view the observer.
+        arpSwitch().click(); await settle();
+        assert(arpSwitch().checked && window.arpEnabled, "The switch must turn the source on again");
+        // The words of the native forms find their section: the Internet sensors are the WAN, the point of view the observer.
+        // A word found in a folded block opens it.
+        block("addresses").open = false;
         const settingSearch = configPage.querySelector(".nc-settings-nav input");
-        for (const word of ["wan", "observateur"]) {
+        for (const [word, section] of [["wan", "sources"], ["observateur", "supervision"], ["dhcp", undefined], ["arp", "sources"]]) {
           settingSearch.value = word;
           settingSearch.dispatchEvent(new Event("input"));
-          assert(!configPage.querySelector('.nc-settings-list [data-section="sources"]').hidden, "The search must find the network sources by: "+word);
+          if (section) assert(!settingsTab(section).hidden, "The search must find "+section+" by: "+word);
         }
+        assert(settingsTab("sources").getAttribute("aria-selected")==="true" && block("addresses").open, "The search must open the block that holds the word");
         settingSearch.value = "";
         settingSearch.dispatchEvent(new Event("input"));
-        settingsTab("sources").click();
-        await settle();
-        // The Wi-Fi listeners are named in the reader's language; each has its block under the switch,
+        // The Wi-Fi listeners stand in Agents, named in the reader's language: their switch, then a block each,
         // and the one that is offline is drawn in the warning tone with what it means.
-        const listenerSource = [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"));
-        const listenerBlocks = [...(listenerSource?.nextElementSibling.querySelectorAll(".source-listener") ?? [])];
-        assert(listenerSource?.firstChild.nextSibling?.textContent==="Écouteurs Wi-Fi" &&
-          listenerSource.querySelector("small").textContent==="Clients Wi-Fi entendus près des bornes déclarées" &&
-          listenerSource.querySelector("small[data-attention]")?.textContent==="1 écouteur à vérifier",
-          "The listeners must be named, with how many need attention: "+listenerSource?.textContent);
+        settingsTab("agents").click();
+        await settle();
+        const agentsPage = settingsPanel("agents"), listenerSource = agentsPage.querySelector('[data-key="wifi_listener"]');
+        const listenerBlocks = [...agentsPage.querySelectorAll(".source-listener")];
+        assert(listenerSource?.querySelector("strong").textContent==="Écouteurs Wi-Fi" && listenerSource.querySelector("[data-trouble]") &&
+          settingsTab("agents").querySelector("small").textContent==="À l’écoute",
+          "The listeners must be named in the Agents section: "+agentsPage.textContent+" / "+settingsTab("agents").textContent);
         assert(listenerBlocks.length===2 && !("attention" in listenerBlocks[0].dataset) &&
           listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
           listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
@@ -3559,14 +3580,14 @@
           "A listener to check must be drawn in the warning tone");
         // The radio to follow: a list of the declared radios the listener can hear, by equipment, band,
         // place and channel; an offline listener offers none, and no BSSID is ever shown or typed.
-        const followList = () => providerSection.querySelector('select[data-listener="020000000001"]');
+        const followList = () => agentsPage.querySelector('select[data-listener="020000000001"]');
         const followOptions = [...followList().options].map(option => option.textContent);
         assert(listenerBlocks[0].querySelector(".source-listener-follow span").textContent==="Radio à suivre" &&
           followList().getAttribute("aria-label")==="Radio à suivre · Garage listener" && followList().value==="" &&
           followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
             `${nodes[0].name} · 5 GHz – 2 (canal 100)`, `${nodes[1].name} · 5 GHz`].join(" | ") &&
           [...followList().querySelectorAll("optgroup")].map(group => group.label).join()===[nodes[0].name, nodes[1].name].join() &&
-          !listenerBlocks[1].querySelector("select") && !providerSection.textContent.includes("02:00:00"),
+          !listenerBlocks[1].querySelector("select") && !agentsPage.textContent.includes("02:00:00"),
           "The radio to follow must offer the radios of the listener's bands by their names: "+followOptions.join(" | "));
         assert(listenerBlocks[0].querySelector(".source-listener-hint").textContent==="Il partage son temps entre les canaux de vos radios.",
           "Without a radio to follow the listener must say that it shares its time");
@@ -3583,111 +3604,131 @@
         followList().dispatchEvent(new Event("change"));
         await settle();
         assert(window.listenerWrite.bssid===null && window.listenerWrite.previous==="02:00:00:00:00:06" && followList().value==="02:00:00:00:00:06" &&
-          providerSection.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
+          agentsPage.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
           "A refused choice must be told and the list must show what holds");
         delete window.listenerRefusal;
         // A followed radio that stays silent makes the listener one to check, in the warning tone.
         window.listenerFollowState = "silent";
-        const arpSwitch = () => providerSection.querySelector("fieldset:nth-of-type(2) input");
-        arpSwitch().click(); await settle();
+        await panel.refreshSources(); await settle();
         const silentBlock = followList().closest(".source-listener");
         assert("attention" in silentBlock.dataset && silentBlock.querySelector(".source-listener-state").textContent==="n’entend plus la radio suivie" &&
           new RegExp(`^${nodes[0].name} · 5 GHz – 2 \\(canal 100\\) est silencieuse depuis .+\\. L’écouteur la cherche sur les autres canaux\\.$`)
-            .test(silentBlock.querySelectorAll("small")[2].textContent) && !silentBlock.querySelector(".source-listener-hint") &&
-          [...providerSection.querySelectorAll("label")].find(label => label.nextElementSibling?.matches(".source-listeners"))
-            .querySelector("small[data-attention]").textContent==="2 écouteurs à vérifier",
+            .test(silentBlock.querySelectorAll("small")[2].textContent) && !silentBlock.querySelector(".source-listener-hint"),
           "A listener that no longer hears its radio must say so: "+silentBlock.textContent);
         delete window.listenerFollowState; delete window.listenerFollow;
-        arpSwitch().click(); await settle();
-        publishAll({...snapshot, revision: 91});
+        await panel.refreshSources(); await settle();
+        publishAll(Object.assign(snapshot, {revision: 912, nodes}));
         await settle();
-        // Without a listener the source is no switch and no unavailable integration: one block says it is optional.
+        // Listeners that cannot be read say so, with the way to try again.
+        window.sourceFault = true;
+        await panel.refreshSources();
+        assert(agentsPage.querySelector('[role="status"]').textContent==="Impossible de charger les sources Réessayer", "Agents that cannot be read must say so: "+agentsPage.textContent);
+        window.sourceFault = false;
+        agentsPage.querySelector('[role="status"] button').click();
+        await settle();
+        assert(!agentsPage.querySelector('[role="status"]').textContent && agentsPage.querySelectorAll(".source-listener").length===2, "Trying again must read the listeners");
+        // Without a listener there is nothing to turn on: one block says that it is optional.
         window.listenerRows = [];
-        arpSwitch().click(); await settle();
-        assert(window.arpEnabled===false && !providerSection.querySelector("fieldset:nth-of-type(2) input").checked &&
-          providerSection.querySelector("fieldset:first-of-type input").checked,"Source selection affected another integration");
-        const absentListener = providerSection.querySelector(".source-absent");
+        publishAll(Object.assign(snapshot, {sources:publishedSources(), revision:snapshot.revision+1}));
+        await panel.refreshSources(); await settle();
+        const absentListener = agentsPage.querySelector(".source-absent");
         assert(absentListener?.querySelector("strong").textContent==="Écouteurs Wi-Fi" &&
-          absentListener.querySelector("span").textContent==="Aucun écouteur installé (optionnel)" &&
-          !absentListener.querySelector("input") && !absentListener.closest("fieldset") &&
-          ![...providerSection.querySelectorAll("fieldset label")].some(label => label.textContent.includes("Écouteurs Wi-Fi")) &&
-          ![...providerSection.querySelectorAll("legend")].some(legend => legend.textContent==="Indisponible"),
-          "Without a listener the source must say it is optional, outside the groups: "+providerSection.textContent);
-        const sourceFilter = providerSection.querySelector('input[type="search"]');
-        sourceFilter.value = "optionnel"; sourceFilter.dispatchEvent(new Event("input"));
-        assert(!absentListener.hidden && !providerSection.querySelector("label:not([hidden])") && !providerSection.textContent.includes("Aucun résultat"),
-          "The search must find the block of the absent listeners");
-        sourceFilter.value = "arp"; sourceFilter.dispatchEvent(new Event("input"));
-        assert(absentListener.hidden, "The search must hide the block it does not match");
-        sourceFilter.value = ""; sourceFilter.dispatchEvent(new Event("input"));
+          absentListener.querySelector("span").textContent==="Aucun écouteur installé (optionnel)" && !agentsPage.querySelector("input") &&
+          settingsTab("agents").querySelector("small").textContent==="Aucun écouteur installé (optionnel)",
+          "Without a listener the section must say it is optional: "+agentsPage.textContent+" / "+settingsTab("agents").textContent);
         delete window.listenerRows;
-        const switches = [...configPage.querySelectorAll('.network-switches input[data-control]')];
-        // Nine switches, the probes last: the sweep, reverse DNS, then the three identification probes,
-        // all off until an administrator turns them on.
-        const controlKeys = [...configPage.querySelectorAll(".network-switches [data-control]")].map(input=>input.dataset.control);
-        assert(controlKeys.length === 9 && controlKeys[0] === "supervision_enabled" && controlKeys[4] === "address_sweep" &&
-          controlKeys.slice(5).join() === "reverse_dns,probe_mdns,probe_netbios,probe_snmp","Wrong control grouping: "+controlKeys);
-        // #55: the discovery window holds the same discovery switches as Operation, in the same
+        // How often the addresses are read and the devices asked is chosen in a list, saved at once; refused, what holds comes back.
+        publishAll(Object.assign(snapshot, {probe_cycle:{...snapshot.probe_cycle, start_hour:3}, revision:snapshot.revision+1}));
+        settingsTab("sources").click();
+        await settle();
+        const rhythm = key => sourcesPage.querySelector('select[data-setting="'+key+'"]');
+        assert(rhythm("address_sweep_minutes").value==="5" && /^5\sminutes .par défaut.$/.test(rhythm("address_sweep_minutes").selectedOptions[0].textContent) &&
+          /^1\sjour .par défaut.$/.test(rhythm("probe_interval_hours").selectedOptions[0].textContent) && rhythm("probe_start_hour").value==="3" && rhythm("probe_start_hour").options.length===25 &&
+          rhythm("probe_start_hour").options[0].textContent==="aucune heure fixe (par défaut)" && rhythm("probe_interval_hours").getAttribute("aria-labelledby"),
+          "The rhythms must read as published: "+["address_sweep_minutes","probe_interval_hours","probe_start_hour"].map(key=>rhythm(key).selectedOptions[0]?.textContent).join(" | "));
+        choose(rhythm("probe_start_hour"), ""); await settle();
+        choose(rhythm("address_sweep_minutes"), "30"); await settle();
+        assert(JSON.stringify(window.__supervisionCalls?.map(({type, ...values})=>values))===JSON.stringify([{probe_start_hour:null},{address_sweep_minutes:30}]) &&
+          rhythm("address_sweep_minutes").value==="5", "A rhythm must be sent alone, and the list must show what is published: "+JSON.stringify(window.__supervisionCalls));
+        window.refuseSupervision = true;
+        choose(rhythm("probe_interval_hours"), "6"); await settle();
+        assert(rhythm("probe_interval_hours").value==="24" && sourcesPage.querySelector('[role="status"]').textContent, "A refused rhythm must be told and the list must show what holds");
+        delete window.refuseSupervision; delete window.__supervisionCalls;
+        // A value typed in the integration options stays among the choices.
+        publishAll(Object.assign(snapshot, {supervision:{...snapshot.supervision, address_sweep_minutes:7}, probe_cycle:{...snapshot.probe_cycle, start_hour:null, next:null}, revision:snapshot.revision+1}));
+        await settle();
+        assert(/^7\sminutes$/.test(rhythm("address_sweep_minutes").selectedOptions[0].textContent) && rhythm("probe_start_hour").value==="", "A rhythm outside the choices must be shown: "+rhythm("address_sweep_minutes").value);
+        snapshot.supervision = {...snapshot.supervision, address_sweep_minutes:5};
+        publishAll({...snapshot, revision:++snapshot.revision});
+        await settle();
+        // Nine switches, each with its subject: supervision, the three of the discovery, then among the sources
+        // the sweep, reverse DNS and the three identification probes, all off until an administrator turns them on.
+        const questions = ["address_sweep", "probe_mdns", "probe_netbios", "probe_snmp", "reverse_dns"];
+        const switches = () => [configPage.querySelector('[data-control="supervision_enabled"]'), ...discovery.querySelectorAll("[data-control]"),
+          ...questions.map(key=>sourceLine(key).querySelector("input"))];
+        assert(switches().length === 9 && [...discovery.querySelectorAll("[data-control]")].map(input=>input.dataset.control).join() ===
+          "automatic_discovery,discovery_notifications,discovery_events","Wrong control grouping: "+switches().map(input=>input?.dataset.control ?? input?.dataset.source));
+        // #55: the discovery window holds the same settings as the Discovery section, in the same
         // order and with one state; a refusal is told in the window, and the switch keeps the focus.
         const writesBeforeWindow = window.controlWrites ?? 0;
         panel.showDiscoveryWindow();
         await settle();
-        const switchesWindow = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
-        const windowKeys = [...switchesWindow.querySelectorAll(".network-switches [data-control]")].map(input => input.dataset.control);
-        assert(windowKeys.join() === controlKeys.slice(1, 4).join(), "The discovery window must hold Operation's discovery switches: " + windowKeys);
+        const switchesWindow = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".discovery-settings"));
+        const windowKeys = [...switchesWindow.querySelectorAll("[data-control]")].map(input => input.dataset.control);
+        assert(windowKeys.join() === [...discovery.querySelectorAll("[data-control]")].map(input => input.dataset.control).join(), "The discovery window must hold the switches of the section: " + windowKeys);
         const inWindow = switchesWindow.querySelector('[data-control="automatic_discovery"]');
-        const inOperation = configPage.querySelector('[data-control="automatic_discovery"]');
-        const wasOn = inOperation.checked;
+        const inSection = configPage.querySelector('[data-control="automatic_discovery"]');
+        const wasOn = inSection.checked;
         inWindow.focus();
         inWindow.click();
         await settle();
         await settle();
-        assert(inWindow.checked === !wasOn && inOperation.checked === !wasOn && switchesWindow.getRootNode().activeElement === inWindow,
-          "A switch turned in the window must be turned in Operation too, and keep the focus");
-        inOperation.click();
+        assert(inWindow.checked === !wasOn && inSection.checked === !wasOn && switchesWindow.getRootNode().activeElement === inWindow,
+          "A switch turned in the window must be turned in the section too, and keep the focus");
+        inSection.click();
         await settle();
         await settle();
-        assert(inWindow.checked === wasOn && inOperation.checked === wasOn, "A switch turned in Operation must be turned in the window too");
+        assert(inWindow.checked === wasOn && inSection.checked === wasOn, "A switch turned in the section must be turned in the window too");
         window.refuseControls = true;
         inWindow.focus();
         inWindow.click();
         await settle();
         await settle();
-        const windowStatus = switchesWindow.querySelector('.network-switches + [role="status"]');
-        assert(!windowStatus.hidden && windowStatus.textContent && inWindow.checked === wasOn && inOperation.checked === wasOn
+        const windowStatus = switchesWindow.querySelector(".control-status");
+        assert(!windowStatus.hidden && windowStatus.textContent && inWindow.checked === wasOn && inSection.checked === wasOn
           && switchesWindow.getRootNode().activeElement === inWindow,
           "A refused switch must be told in the window, keep its state and its focus");
-        // The refusal is told where the switch was turned, and there only: Operation shows none of it.
-        const operationStatus = configPage.querySelector('.network-switches + [role="status"]');
-        assert(operationStatus && (operationStatus.hidden || !operationStatus.textContent),
-          "A switch refused in the window must not be told in Operation: " + operationStatus?.textContent);
+        // The refusal is told where the switch was turned, and there only: the section shows none of it.
+        const sectionStatus = discovery.querySelector(".control-status");
+        assert(sectionStatus && (sectionStatus.hidden || !sectionStatus.textContent),
+          "A switch refused in the window must not be told in the section: " + sectionStatus?.textContent);
         window.refuseControls = false;
         // The writes of this check are its own: the count of the switches below starts again from before it.
         window.controlWrites = writesBeforeWindow;
         switchesWindow.querySelector(".nc-dialog-close").click();
         await settle();
-        // The other way round, once the window is closed (it stands over Operation while it is open):
-        // refused in Operation, the switch is told there, keeps its state and its focus, and the
+        // The other way round, once the window is closed (it stands over the section while it is open):
+        // refused in the section, the switch is told there, keeps its state and its focus, and the
         // window opened again shows the same state and no refusal of its own.
         const sectionBefore = [...configPage.querySelectorAll(".nc-settings-panel")].find(section => !section.hidden)?.dataset.section;
-        settingsTab("operation").click();
+        settingsTab("discovery").click();
         await settle();
         window.refuseControls = true;
-        inOperation.focus();
-        inOperation.click();
+        inSection.focus();
+        inSection.click();
         await settle();
         await settle();
-        assert(!operationStatus.hidden && operationStatus.textContent && inOperation.checked === wasOn
-          && configPage.getRootNode().activeElement === inOperation,
-          "A switch refused in Operation must be told in Operation, keep its state and its focus: hidden=" + operationStatus.hidden +
-          " checked=" + inOperation.checked + " focus=" + (configPage.getRootNode().activeElement === inOperation));
+        assert(!sectionStatus.hidden && sectionStatus.textContent && inSection.checked === wasOn
+          && configPage.getRootNode().activeElement === inSection,
+          "A switch refused in the section must be told there, keep its state and its focus: hidden=" + sectionStatus.hidden +
+          " checked=" + inSection.checked + " focus=" + (configPage.getRootNode().activeElement === inSection));
         window.refuseControls = false;
         panel.showDiscoveryWindow();
         await settle();
-        const windowAgain = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".network-switches"));
-        const statusAgain = windowAgain.querySelector('.network-switches + [role="status"]');
+        const windowAgain = [...panelRoot.querySelectorAll("dialog")].find(dialog => dialog.open && dialog.querySelector(".discovery-settings"));
+        const statusAgain = windowAgain.querySelector(".control-status");
         assert(windowAgain.querySelector('[data-control="automatic_discovery"]').checked === wasOn && (statusAgain.hidden || !statusAgain.textContent),
-          "The window opened again must show the state Operation kept, and no refusal of its own: " + statusAgain.textContent);
+          "The window opened again must show the state the section kept, and no refusal of its own: " + statusAgain.textContent);
         windowAgain.querySelector(".nc-dialog-close").click();
         await settle();
         window.controlWrites = writesBeforeWindow;
@@ -3695,18 +3736,26 @@
         await settle();
         settingsTab("discovery").click();
         await settle();
-        const addRecipient = discovery.querySelector("fieldset select");
-        choose(addRecipient,"notify.demo");
+        // The recipients read on their line; the list to choose from opens under it.
+        const chooseRecipients = discovery.querySelector(".source-setting button"), recipients = () => discovery.querySelector(".recipient-editor");
+        assert(recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="false" && discovery.textContent.includes("Par défaut : notification persistante dans Home Assistant"),
+          "The recipients must read on their line: "+discovery.textContent);
+        chooseRecipients.click();
+        assert(!recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="true", "The recipients must open under their line");
+        choose(recipients().querySelector("select"),"notify.demo");
         await settle();
-        discovery.querySelector(':scope > details input').click();
+        const containers = [...discovery.querySelectorAll(".display-switch")].find(item=>item.textContent.includes("Réseaux de conteneurs"));
+        assert(containers.querySelector("small").textContent==="Leurs appareils ne sont pas proposés", "The scope must say what it leaves out: "+containers.textContent);
+        containers.querySelector("input").click();
         await settle();
         assert(snapshot.discovery_settings.targets.join()==="notify.demo" && snapshot.discovery_settings.virtual_neighbors,"Discovery preferences not saved");
-        assert(discovery.querySelector(".recipient-chip")?.textContent.startsWith("Demo") && discovery.querySelector("fieldset select").hidden,
+        assert(discovery.querySelector(".recipient-chip")?.textContent.startsWith("Demo") && recipients().querySelector("select").hidden && discovery.querySelector(".source-setting small").textContent==="Demo" && containers.querySelector("small").textContent==="Leurs appareils sont proposés",
           "A chosen recipient must appear as a chip and leave the list of choices");
         discovery.querySelector(".recipient-chip button").click();
         await settle();
         assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
         const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet (WAN)");
+        settingsTab("sources").click();
         wan.closest("details").open = true;
         wan.click();
         await settle();
@@ -3728,22 +3777,22 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches.length === 9 && switches.map(el=>el.checked).join() === "true,false,false,false,false,false,false,false,false","Network defaults");
-        for (const control of switches) {
-          control.click();
+        assert(switches().map(el=>el.checked).join() === "true,false,false,false,false,false,false,false,false","Network defaults: "+switches().map(el=>el.checked));
+        for (const index of switches().keys()) {
+          switches()[index].click();
           await settle();
-          assert(!control.disabled && control.checked === (control.dataset.control !== "supervision_enabled"), "Control state was not confirmed");
+          assert(!switches()[index].disabled && switches()[index].checked === (index > 0), "Control state was not confirmed: "+index);
         }
         assert(window.controlWrites === 9, "Expected nine independent writes");
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
         // Its last questions are a minute old: from yesterday when these checks run just after midnight.
-        const probeText = key => configPage.querySelector(`[data-control="${key}"]`).closest("label").textContent;
-        assert(/ · dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
+        const probeText = key => sourceLine(key).textContent;
+        assert(/dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
           && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
           && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
           "The identification probes must say when they last asked and what: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
         // Once on, the reverse DNS probe says when it last asked and what it obtained, or that every equipment has a name.
-        const reverseText = () => configPage.querySelector('[data-control="reverse_dns"]').closest("label").textContent;
+        const reverseText = () => sourceLine("reverse_dns").textContent;
         assert(/dernière interrogation .+ : 4 noms demandés, 1 obtenu$/.test(reverseText()),
           "The reverse DNS probe must say what it asked: "+reverseText());
         snapshot.reverse_dns = {...snapshot.reverse_dns, unnamed: 0};
@@ -3767,9 +3816,9 @@
         assert(!interrogateButton.disabled && / · prochain cycle demain à \d\d:\d\d$/.test(interrogate.querySelector("small").textContent),
           "The next cycle must be named as people say it: "+interrogate.textContent);
         // Once on, the sweep says what it covers beside its switch.
-        assert(configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent
+        assert(sourceLine("address_sweep").textContent
           .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
-          "The address sweep must say what it covers and what answered: "+configPage.querySelector('[data-control="address_sweep"]').closest("label").textContent);
+          "The address sweep must say what it covers and what answered: "+sourceLine("address_sweep").textContent);
         // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
         const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
         const graceUnit = supervision.querySelector('select[data-unit="failure_grace_seconds"]');
@@ -3789,31 +3838,8 @@
         [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
         await settle();
         assert(window.__supervisionCalls?.[0]?.failure_grace_seconds === 300 && window.__supervisionCalls[0].incident_history_limit === 500
-          && window.__supervisionCalls[0].stale_fault_days === 3 && window.__supervisionCalls[0].probe_interval_hours === 24
-          && !("probe_start_hour" in window.__supervisionCalls[0]), "Supervision settings did not reach the integration");
-        // The interrogation of the devices: an interval in hours or days, and the hour the cycle opens at,
-        // in one block with the period of the address readings.
-        const probeInterval = supervision.querySelector('input[data-setting="probe_interval_hours"]');
-        const readingBlock = probeInterval.closest("fieldset");
-        assert(readingBlock.querySelector("legend").textContent.startsWith("Lecture des adresses")
-          && readingBlock.querySelector('input[data-setting="address_sweep_minutes"]')
-          && readingBlock.querySelector('select[data-setting="probe_start_hour"]'),
-          "The address readings and the interrogation cycle must share one block: "+readingBlock.textContent);
-        const startHour = supervision.querySelector('select[data-setting="probe_start_hour"]');
-        assert(probeInterval.value === "1" && supervision.querySelector('select[data-unit="probe_interval_hours"]').value === "24" &&
-          startHour.value === "3" && startHour.options.length === 25 && startHour.options[0].textContent === "aucune heure fixe",
-          "The interval must read in days and the hour as published: "+probeInterval.value+" "+startHour.value);
-        startHour.value = "-1";
-        startHour.dispatchEvent(new Event("change"));
-        assert(!saveBar.hidden && startHour.closest(".nc-setting-control").querySelector(".nc-setting-state").textContent === "",
-          "Back to its default, the hour must count as an edit without a restore note: "+saveBar.hidden+" "+saveBar.querySelector("span").textContent+" "+startHour.closest(".nc-setting-control").querySelector(".nc-setting-state").textContent);
-        [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
-        await settle();
-        assert(window.__supervisionCalls[1].probe_start_hour === null, "Clearing the hour must send null");
-        window.__supervisionCalls.pop();
-        snapshot.probe_cycle = {...snapshot.probe_cycle, start_hour: null, next: null};
-        publishAll({...snapshot, revision: ++snapshot.revision});
-        await settle();
+          && window.__supervisionCalls[0].stale_fault_days === 3
+          && !["probe_interval_hours", "address_sweep_minutes", "probe_start_hour"].some(key => key in window.__supervisionCalls[0]), "Supervision settings did not reach the integration");
         // A lower retention cuts the incident history for good: the count is read and confirmed before anything is saved.
         const retention = supervision.querySelector('input[data-setting="incident_retention_days"]');
         retention.value = "7";
@@ -3843,7 +3869,7 @@
         const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
         assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===23 &&
           limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
-          configPage.querySelector(".nc-settings-heading small").textContent==="S’applique à tous les utilisateurs." &&
+          configPage.querySelector(".nc-settings-heading small").textContent==="Pour tous les utilisateurs" &&
           settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
           "Thresholds must show the values in force in four groups: "+thresholds.querySelectorAll("input").length+" "+limit("signal_good_dbm").value);
         // From where a radio counts as loaded is a threshold of the link quality, in percent.
@@ -4069,7 +4095,8 @@
         await settle();
         assert(!conflicts.open && !inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden,
           "Closing conflicts left its workspace visible");
-        const inventory = [...panelRoot.querySelector(".configuration").querySelectorAll("details")].find(el=>el.querySelector(".section-name")?.textContent === "Entités Wi-Fi de Home Assistant");
+        const inventory = panelRoot.querySelector(".configuration .wifi-inventory");
+        inventory.closest(".source-block").open = true;
         inventory.open = true;
         await settle();
         assert(inventory.textContent.includes("sensor.demo_bssid"), "Disabled Wi-Fi source missing");

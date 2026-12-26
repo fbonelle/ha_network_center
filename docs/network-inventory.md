@@ -14,14 +14,14 @@ Under **Also reported by**, confirm a match to retain it on that equipment, or r
 
 ## Discovery and supervision controls
 
-**Configuration → Operation** shows nine independent switches, which apply immediately: **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS** and **Identification by SNMP**. The probes, the address sweep, reverse DNS and the three identification probes, are off by default; the user guide explains [what they do and do not do](user-guide.md#addresses-mac-ip-and-the-address-sweep). Under **Supervision**, edited delays and incident retention wait behind one bar: **Save** applies them at once. In the list of sections, each one sums up its values in force, for example the delay before an incident or the recipients.
+**Configuration** holds nine independent switches, each with its subject, which apply immediately: **Network supervision** in **Supervision**; **Automatic discovery**, **New device notifications** and **Discovery events** in **Discovery**; **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS** and **Identification by SNMP** in **Network sources**. The probes, the address sweep, reverse DNS and the three identification probes, are off by default; the user guide explains [what they do and do not do](user-guide.md#addresses-mac-ip-and-the-address-sweep). Under **Supervision**, edited delays and incident retention wait behind one bar: **Save** applies them at once. In the list of sections, each one sums up its values in force, for example the delay before an incident or the recipients.
 
-Open **Configuration → Discovery** to prepare recipients even when notifications are off. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; alerts have their own, under **Configuration → [Alerts](user-guide.md#alerts)**. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Expand **Discovery scope** to include container-interface ARP neighbors in subsequent searches. From inventory, **Configure discovery…** opens these settings in a window over the inventory, without starting a scan and without leaving the tab.
+Open **Configuration → Discovery** to prepare recipients even when notifications are off: **Choose…** opens them under their line. Chosen recipients appear as chips; remove one with its ×, and add another from **Add a recipient**, which lists the remaining `notify.*` entities. These recipients receive new-device notifications; alerts have their own, under **Configuration → [Alerts](user-guide.md#alerts)**. An empty selection uses Home Assistant persistent notifications when notifications are enabled. Under **Discovery scope**, **Container networks** includes the devices of the internal container networks in the next searches. From inventory, **Configure discovery…** opens these settings in a window over the inventory, without starting a scan and without leaving the tab.
 
-![The switches of Configuration → Operation](screenshots/network-controls-en.png)
+![Configuration → Supervision, with the switch that watches the network](screenshots/network-controls-en.png)
 ![Discovery, recipients and the ARP filter](screenshots/discovery-settings-en.png)
 
-Open **Settings → Devices & services → Network Center → Configure → Network inventory**. This form holds the four settings below. Each of them, like every one of the nine controls of **Configuration → Operation**, also has a Home Assistant switch for use in dashboards and automations.
+Open **Settings → Devices & services → Network Center → Configure → Network inventory**. This form holds the four settings below. Each of them, like every one of the nine controls of **Configuration**, also has a Home Assistant switch for use in dashboards and automations.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ First seen at 15:16
 | Private MAC address | The address was chosen by the device, as phones do: it may be a device you already know |
 | Probably …, already known | The device carries the name of one of your equipment, which nothing sees now (see [A phone that changes its MAC address](#a-phone-that-changes-its-mac-address)) |
 
-**The more discovery mechanisms are on, the more it says.** With the mDNS, NetBIOS or SNMP probe on (**Configuration → Operation**), the new device is asked at once, and the notification waits for its answer for 10 seconds at most. A device that does not answer is told with what is known. No probe is turned on for a notification.
+**The more discovery mechanisms are on, the more it says.** With the mDNS, NetBIOS or SNMP probe on (**Configuration → Network sources → Names and makers**), the new device is asked at once, and the notification waits for its answer for 10 seconds at most. A device that does not answer is told with what is known. No probe is turned on for a notification.
 
 Several devices take one line each, ten at most, followed by the count of the others.
 
@@ -165,9 +165,9 @@ Open **Inventory → To review**. Compare the configured equipment with the prop
 
 To merge two configured topology records, open **Tracking and reports…** on the equipment you want to keep and choose **Compare and merge…**. Search for the other record. Review the connections, service monitors and Network Center entities that will be retired. Adjust automations using those entities. Resolve each conflicting setting, then choose **Merge these records**. The original integrations retain their Home Assistant devices.
 
-**Configuration → Operation** groups discovery and supervision. **Configuration → Network sources** controls which providers Network Center uses. Each switch applies only to Network Center. The same selection is available in Home Assistant integration options under **Network inventory**. Disabling a source preserves configured records and bindings.
+**Configuration → Network sources** controls which providers Network Center uses. Each switch applies only to Network Center. The same selection is available in Home Assistant integration options under **Network inventory**. Disabling a source preserves configured records and bindings.
 
-![Native features and installed integration sources](screenshots/providers-en.png)
+![The network sources by group, the names and makers open](screenshots/providers-en.png)
 
 **To review** counts pending reports and interface proposals individually; a match accepted on its own is not counted. A shared address with no proposed pair adds nothing to the count. Network sources show what each integration contributes. A network tracker included in the inventory counts as in use before its equipment is linked. Generic power or duration sensors alone do not qualify an integration.
 

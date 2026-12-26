@@ -26,7 +26,7 @@ test("a source stands where what it provides puts it, never by its name", () => 
     row("meter", ["power"]), row("speaker", ["mac"]), row("pinger", ["reachability", "power"])]));
   assert.deepEqual(placed(groups), {
     presence: ["box", "pinger", "some_probe", "some_router"], addresses: ["arp", "address_sweep"],
-    names: ["probe_snmp", "probe_mdns", "probe_netbios", "reverse_dns", "oui"], internet: ["box", "some_line"],
+    names: ["probe_snmp", "oui", "probe_mdns", "probe_netbios", "reverse_dns"], internet: ["box", "some_line"],
     measures: ["meter"], records: ["speaker"]});
   // A source of two groups counts once; the question that is turned off is counted apart.
   assert.deepEqual(plain(sourceCounts(groups)), {active: 13, failing: 0, silent: 0, off: 1, total: 14});

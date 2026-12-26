@@ -64,7 +64,7 @@ function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
   const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
   return (alertsStayLocal(snapshot) ? 1 : 0) + (snapshot.alerts_unreached?.length ?? 0) + (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
     + unknownAccessPointsByRouter(accessPointsToIdentify(snapshot)).size
-    + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0)
+    + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0) + (this.host.agentsNeedAttention() ? 1 : 0)
     + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
     + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
     + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
@@ -510,6 +510,10 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   if (this.host.sourcesNeedAttention()) {
     cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),
       [this.button(m.open_sources, "secondary", () => this.host.openSources())]));
+  }
+  if (this.host.agentsNeedAttention()) {
+    cards.push(this.card("warning", m.settings.sections.agents, this.host.agentsSummary(),
+      [this.button(m.open_agents, "secondary", () => this.host.openAgents())]));
   }
   if (!cards.length) {
     const empty = document.createElement("p");

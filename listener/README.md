@@ -115,7 +115,7 @@ Network Center says when a listener and the integration are not on the same vers
    or Arcane, deploy the project again and ask it to pull the image.
 
 The listener comes back within a minute. What it had heard is kept by the broker, and the new
-version shows under **Configuration → Network sources → Wi-Fi listeners**.
+version shows under **Configuration → Agents**.
 
 ## Settings
 
@@ -314,7 +314,7 @@ record of an access point shows what its radios announce (protection of each net
 aids to roaming), and the record of a device what it said it can do when it joined. The
 listener publishes a client when it joins, moves, leaves or comes back, never on a schedule:
 Network Center holds a client present for as long as the listener is online and listening.
-**Radio to follow**, under **Configuration → Network sources → Wi-Fi listeners**, is written to
+**Radio to follow**, under **Configuration → Agents**, is written to
 the listener's entity of that name, with the BSSIDs of the radio chosen. Turning
-**Wi-Fi listeners** off in **Configuration → Network sources** empties those entities: the
+**Wi-Fi listeners** off in **Configuration → Agents** empties those entities: the
 listener then keeps nothing. See [Wi-Fi listeners](../docs/user-guide.md#wi-fi-listeners).

@@ -127,7 +127,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
 | **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
 | **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
-| **Configuration** | **Fonctionnement**, **Supervision**, **Alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
+| **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents** (les écouteurs Wi-Fi), **Alertes**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
 
@@ -158,7 +158,8 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 | Pour… | Ouvrez |
 | --- | --- |
 | Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
-| Choisir l’observateur et les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
+| Choisir l’observateur | Le panneau, **Configuration → Supervision** |
+| Choisir les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
 | Régler les délais, les règles d’alerte, les seuils, la découverte et les sondes facultatives | Le panneau, **Configuration** |
 | Passer par les formulaires de Home Assistant | **Paramètres → Appareils et services → Centre réseau → Configurer** : Équipements, Configurer Internet (WAN), Supervision, Règles d’alerte, Inventaire réseau, Affichage, Sauvegarder et restaurer |
 
@@ -167,7 +168,7 @@ L’**observateur** est la fiche qui représente Home Assistant : les états son
 ### Votre première topologie
 
 1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
-2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Sources réseau**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
+2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Supervision**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
 3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte **Centre réseau · Schéma du réseau** à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
 4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
@@ -185,14 +186,14 @@ L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP
 
 | Source | Apport | Configuration |
 | --- | --- | --- |
-| Balayage des adresses | L’adresse IP des équipements qu’aucune source ne signale : Home Assistant résout chaque adresse de ses propres réseaux privés (ARP), puis lit la table ci-dessus | Désactivé par défaut. **Configuration → Fonctionnement → Balayage des adresses** |
+| Balayage des adresses | L’adresse IP des équipements qu’aucune source ne signale : Home Assistant résout chaque adresse de ses propres réseaux privés (ARP), puis lit la table ci-dessus | Désactivé par défaut. **Configuration → Sources réseau → Adresses → Balayage des adresses** |
 | Cache DHCP de Home Assistant | L’adresse MAC, l’adresse IP et le nom d’hôte des baux que la découverte DHCP de Home Assistant a observés | Lu automatiquement quand la [découverte DHCP](https://www.home-assistant.io/integrations/dhcp/) est chargée |
 | Capteur de signal de vos appareils | Le signal Wi-Fi qu’un appareil mesure lui-même, en dBm (le capteur **WiFi Signal** d’un appareil ESPHome, le capteur RSSI de nombreux appareils Wi-Fi) | Lu sur l’appareil Home Assistant lié à l’équipement quand son routeur ne donne pas de signal, et seulement si l’appareil n’a qu’un seul capteur de ce type |
 | Capteurs d’adresse de vos appareils | L’adresse IPv4 qu’un appareil indique dans l’un de ses capteurs (le capteur **Adresse IP** d’un appareil MQTT ou ESPHome, par exemple), et l’adresse de sa page de configuration | Lus sur l’appareil Home Assistant lié à l’équipement, tant qu’aucune source réseau ne donne d’adresse |
-| DNS inverse | Un nom pour les équipements encore nommés par leur adresse MAC : une question inverse par équipement, au plus une fois par cycle d’interrogation (un jour par défaut), au serveur DNS privé que votre réseau a donné à Home Assistant. Le nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Fonctionnement → Noms par DNS inverse** |
-| Identification SNMP | Le nom, le fabricant et le modèle qu’un appareil déclare en SNMP : une seule lecture (GET, version 2c, communauté `public`), au plus une fois par cycle d’interrogation. Le fabricant et le modèle remplissent la fiche au-dessus du seul préfixe MAC ; le nom est proposé | Désactivé par défaut. **Configuration → Fonctionnement → Identification SNMP** |
+| DNS inverse | Un nom pour les équipements encore nommés par leur adresse MAC : une question inverse par équipement, au plus une fois par cycle d’interrogation (un jour par défaut), au serveur DNS privé que votre réseau a donné à Home Assistant. Le nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Sources réseau → Noms et fabricants → Noms par DNS inverse** |
+| Identification SNMP | Le nom, le fabricant et le modèle qu’un appareil déclare en SNMP : une seule lecture (GET, version 2c, communauté `public`), au plus une fois par cycle d’interrogation. Le fabricant et le modèle remplissent la fiche au-dessus du seul préfixe MAC ; le nom est proposé | Désactivé par défaut. **Configuration → Sources réseau → Noms et fabricants → Identification SNMP** |
 | [Nmap Tracker](https://www.home-assistant.io/integrations/nmap_tracker/) | Trackers réseau déjà enregistrés par HA pour les plages que vous avez configurées ; un tracker rattaché à un équipement compte aussi pour sa présence, après le tracker du routeur | [![Ajouter Nmap Tracker](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=nmap_tracker) |
-| Noms mDNS et NetBIOS | Le nom qu’un appareil s’attribue sur le réseau local (mDNS) ou publie en NetBIOS (ordinateurs, NAS, imprimantes) : une question à chaque appareil connu, au plus une fois par cycle d’interrogation. Les noms qu’un appareil annonce s’affichent sur sa fiche ; un nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Fonctionnement → Noms mDNS** et **Noms NetBIOS** |
+| Noms mDNS et NetBIOS | Le nom qu’un appareil s’attribue sur le réseau local (mDNS) ou publie en NetBIOS (ordinateurs, NAS, imprimantes) : une question à chaque appareil connu, au plus une fois par cycle d’interrogation. Les noms qu’un appareil annonce s’affichent sur sa fiche ; un nom est proposé, jamais appliqué | Désactivé par défaut. **Configuration → Sources réseau → Noms et fabricants → Noms mDNS** et **Noms NetBIOS** |
 | Table ARP locale | Voisins IPv4 résolus visibles par Core, même sans nom | Lecture automatique si disponible sous Linux |
 
 [DHCP Discovery de Home Assistant](https://www.home-assistant.io/integrations/dhcp/) permet de rapprocher à la demande des équipements existants du registre. Vérifiez chaque proposition sous **Configurer → Équipements → Examiner les associations DHCP**. [Règles de rapprochement, en anglais](../network-discovery.md).
@@ -262,7 +263,7 @@ Chaque équipement configuré est un appareil Home Assistant, relié aux apparei
 | **Maintenance** (interrupteur) | Chaque équipement supervisé | Suspend sa supervision. |
 | **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans sa fenêtre **Suivi et signalements** | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
 | **Réseau local**, **Incidents actifs**, **Accès Internet** (capteurs) | Le réseau | La santé du réseau local avec ses compteurs, les incidents ouverts et l’accès Internet. |
-| **Maintenance**, **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS**, **Identification SNMP** (interrupteurs) | Le réseau | La maintenance de tout le réseau et les neuf commandes de **Configuration → Fonctionnement**. |
+| **Maintenance**, **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS**, **Identification SNMP** (interrupteurs) | Le réseau | La maintenance de tout le réseau et les neuf commandes de **Configuration** (la supervision, la découverte et les questions rangées parmi les sources réseau). |
 | **Changements du réseau** (événement) | Le réseau | Chaque changement du Journal : un nouvel appareil, une adresse, une borne, une intervention. |
 
 Pour les automatisations, l’intégration émet aussi `ha_network_center_incident_opened`, `ha_network_center_incident_updated` et `ha_network_center_incident_resolved` sur le bus d’événements de Home Assistant et, quand **Événements de découverte** est activé, `ha_network_center_device_discovered` et `ha_network_center_source_discovered`. [États et entités](user-guide.md#interpréter-les-états) · [Entités facultatives](inventaire-reseau.md)

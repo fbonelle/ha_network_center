@@ -50,8 +50,6 @@ SUPERVISION_DEFAULTS = {FAILURE_GRACE: 120, CONNECTIVITY_DEFAULT_AGE: 300, INCID
 SUPERVISION_RANGES = {FAILURE_GRACE: (0, 3600), CONNECTIVITY_DEFAULT_AGE: (10, 604800),
                       INCIDENT_RETENTION: (1, 365), INCIDENT_LIMIT: (50, 5000), STALE_FAULT_DAYS: (1, 30),
                       ADDRESS_SWEEP_MINUTES: (1, 1440), PROBE_INTERVAL_HOURS: (1, 720)}
-# Settings added after the first release of the panel: a client that does not send them keeps the stored value.
-OPTIONAL_SUPERVISION = frozenset({STALE_FAULT_DAYS, ADDRESS_SWEEP_MINUTES, PROBE_INTERVAL_HOURS})
 ASSET_URL = f"/ha_network_center/{VERSION}/ha_network_center.js"
 # The quality charts and their drawing library, loaded only when the Quality tab opens.
 CHARTS_URL = f"/ha_network_center/{VERSION}/quality-charts.js"

@@ -51,7 +51,7 @@
     "src/scrollbars.ts", "src/graph-gestures.ts", "src/full-view.ts",
     "src/drawing-bar.ts", "src/network-map.ts", "src/graph-layout.ts", "src/network-graph.ts",
     "src/network-explorer.ts",
-    "src/network-sources.ts", "src/network-quality.ts", "src/network-overview.ts", "src/failure-impact.ts", "src/paper-pdf.ts", "src/network-file.ts", "src/channel-analysis.ts", "src/wifi-advice.ts", "src/network-infrastructure.ts",
+    "src/network-sources.ts", "src/source-settings.ts", "src/agent-settings.ts", "src/network-quality.ts", "src/network-overview.ts", "src/failure-impact.ts", "src/paper-pdf.ts", "src/network-file.ts", "src/channel-analysis.ts", "src/wifi-advice.ts", "src/network-infrastructure.ts",
     "src/attachment-commit.ts",
     "src/waiting-placement.ts",
     "src/access-point-window.ts",

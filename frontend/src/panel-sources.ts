@@ -1,6 +1,7 @@
 // The detail of the information sources, in the place of a record: one group or all of them,
 // what each source brings or why it says nothing, its switch, and the equipment it leaves
-// without news. It opens over the view in use, like the record of an equipment.
+// without news. It opens over the view in use, like the record of an equipment. Configuration
+// draws the same lines, in the blocks of Network sources and in Agents.
 
 interface LanTopologyView {
   renderSourceDetails: typeof lanTopologyRenderSourceDetails;
@@ -8,6 +9,7 @@ interface LanTopologyView {
   readSourceContributions: typeof lanTopologyReadSourceContributions;
   turnSource: typeof lanTopologyTurnSource;
   sourceOfSilence: typeof lanTopologySourceOfSilence;
+  sourceNeedsLook: typeof lanTopologySourceNeedsLook;
 }
 
 LanTopologyView.prototype.renderSourceDetails = lanTopologyRenderSourceDetails;
@@ -15,6 +17,7 @@ LanTopologyView.prototype.sourceDetailRow = lanTopologySourceDetailRow;
 LanTopologyView.prototype.readSourceContributions = lanTopologyReadSourceContributions;
 LanTopologyView.prototype.turnSource = lanTopologyTurnSource;
 LanTopologyView.prototype.sourceOfSilence = lanTopologySourceOfSilence;
+LanTopologyView.prototype.sourceNeedsLook = lanTopologySourceNeedsLook;
 
 function lanTopologyRenderSourceDetails(this: LanTopologyView) {
   const m = this.messages, words = m.source_map, language = this.locale.language;
@@ -76,6 +79,7 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
   const m = this.messages, words = m.source_map, language = this.locale.language;
   const row = document.createElement("li"), label = document.createElement("label"), name = document.createElement("strong");
   row.dataset.state = item.state === "partial" ? "failing" : item.state;
+  row.dataset.key = item.key;
   label.className = "display-switch";
   name.textContent = item.name;
   const input = document.createElement("input");
@@ -98,10 +102,15 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
     line.toggleAttribute("data-trouble", trouble);
     row.append(line);
   };
-  const trouble = sourceTrouble(m, language, item);
-  say(trouble, item.state !== "off" && item.state !== "active");
-  // A source that fails or is off brings nothing now; the others say what they give.
-  if (item.state === "active" || item.state === "silent" && !item.row?.reason) say(sourceBrings(m, language, item, this.sources.brings));
+  // The hint of a question that is off says enough beside its switch.
+  if (!item.control || item.said) say(sourceTrouble(m, language, item), item.state !== "off" && item.state !== "active");
+  // A router that lists its clients without naming the access points that serve them says which option to turn on.
+  const unnamed = item.state === "off" ? undefined : this.missingAccessPoints(item.key);
+  if (unnamed) say(unnamed, true);
+  // A source that fails or is off brings nothing now; the others say what they give. A question
+  // Network Center asks says what it obtained once it is on, and what it would do otherwise.
+  if (item.control) { if (!item.said) say(this.askedText(item.control) || m.network_control_hints[item.control]); }
+  else if (item.state === "active" || item.state === "silent" && !item.row?.reason) say(sourceBrings(m, language, item, this.sources.brings));
   if (victims.length) {
     const title = document.createElement("small"), list = document.createElement("div");
     title.textContent = words.affected_title + " · " + victims.length.toLocaleString(language);
@@ -111,13 +120,14 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
       open.type = "button";
       open.textContent = node.name;
       open.dataset.source = item.key + ":" + node.node_id;
-      open.onclick = () => void this.selectNode(node.node_id);
+      // A page of the panel has no column for a record: it opens over the page.
+      open.onclick = () => { if (isPanelPage(this.view)) this.showRecord(node.node_id); else void this.selectNode(node.node_id); };
       list.append(open);
     }
     row.append(title, list);
   }
   // Home Assistant alone can start an integration again, sign in or turn its trackers on.
-  if (item.row && !item.row.native && item.key !== "wifi_listener" && item.state !== "active" && item.state !== "off") {
+  if (item.row && !item.row.native && item.key !== "wifi_listener" && item.state !== "off" && (item.state !== "active" || unnamed)) {
     const link = document.createElement("a");
     link.href = "/config/integrations/integration/" + encodeURIComponent(item.key);
     link.dataset.external = "";
@@ -136,12 +146,20 @@ function lanTopologySourceOfSilence(this: LanTopologyView, nodeId: string | unde
   return found && sourceSelection(found.group);
 }
 
-/** Reads what each source brings, once each time the detail opens and after a switch was turned. */
+/** Whether a source needs a look: it fails, or it is a router that names no access point. */
+function lanTopologySourceNeedsLook(this: LanTopologyView, item: SourceItem): boolean {
+  return sourceFails(item.state) || item.state !== "off" && !!this.missingAccessPoints(item.key);
+}
+
+/** Reads what each source brings and the listeners, each time a detail or a section opens and after a switch was turned. */
 async function lanTopologyReadSourceContributions(this: LanTopologyView, change?: {key: string; enabled: boolean}) {
   const hass = this.current;
   if (!hass) return;
-  const rows = await hass.callWS<{key: string; brings?: Partial<Record<SourceContribution, number>>}[]>({
+  const rows = await hass.callWS<{key: string; native: boolean; brings?: Partial<Record<SourceContribution, number>>; listeners?: ListenerRow[]}[]>({
     type: "ha_network_center/network_sources", ...(change ? {change} : {})});
+  // Integrations are named as Home Assistant names them, from their manifests.
+  await learnIntegrationNames(hass, this.messages, rows.filter(row => !row.native).map(row => row.key));
+  this.sources.listeners = rows.find(row => row.key === "wifi_listener")?.listeners ?? [];
   this.sources.brings = new Map(rows.filter(row => row.brings).map(row => [row.key, row.brings!]));
 }
 
@@ -160,6 +178,10 @@ async function lanTopologyTurnSource(this: LanTopologyView, item: SourceItem, en
     console.warn("[ha_network_center] Source update failed: code=%s", requestErrorCode(error));
   } finally {
     this.sources.turning = false;
+    // In Configuration a refusal is told above the list the switch belongs to.
+    const refusal = this.sources.refused ? this.messages.setting_save_failed : "";
+    (item.key === "wifi_listener" ? this.agentSettings : this.sourceSettings).status.textContent = refusal;
+    this.renderNetworkControls();
     // Refused, the switch goes back to the state in force; saved, the next revision brings the new one.
     this.record.renderKey = "";
     if (selectsSources(this.selection)) this.renderSourceDetails();

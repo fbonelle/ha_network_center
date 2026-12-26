@@ -9,7 +9,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from homeassistant import config_entries, core, loader
@@ -311,12 +311,17 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         probe, service, power = (self.entity(monitor, name) for name in ("probe", "service", "power"))
         self.runtime.topology = parse_nodes([{"node_id": NAS, "name": "Demo NAS", "is_root": True, "state_entity": probe,
                                               "service_entities": [service], "power_sensor": power, "device_id": device.id},
-                                             {"node_id": LAMP, "name": "Demo lamp", "parent_id": NAS, "device_id": "gone"}])
+                                             {"node_id": LAMP, "name": "Demo lamp", "parent_id": NAS, "device_id": "gone",
+                                              "ip": "192.0.2.20"}])
         self.runtime.snapshot = {"nodes": [{"ip_source": "demo_router", "identity": {"manufacturer_source": "oui"}}, {"ip_source": None}]}
         self.read()
-        self.assertEqual(self.watch.contributions(), {
+        heard = {"mdns": {"192.0.2.20", "192.0.2.99"}, "ssdp": {"192.0.2.98"}}
+        with patch.object(source_watch, "announcing_addresses", AsyncMock(return_value=heard)):
+            brought = await self.watch.contributions()
+        self.assertEqual(brought, {
             "demo_router": {"present": 1, "address": 1, "described": 1}, "oui": {"maker": 1},
-            "demo_monitor": {"tested": 1, "services": 1, "measured": 1}})
+            "demo_monitor": {"tested": 1, "services": 1, "measured": 1}, "mdns": {"announced": 1}},
+            "a device that announces itself counts once it is an equipment")
 
     async def test_the_watch_follows_the_registries_and_the_integrations_and_ends_with_the_entry(self):
         # A registry that saves itself waits for the last write of Home Assistant: that is not the watch's.

@@ -118,7 +118,7 @@ Centre réseau prévient quand un écouteur et l'intégration n'ont pas la même
    Dockge ou Arcane, redéployez le projet en lui demandant de télécharger l'image.
 
 L'écouteur revient en moins d'une minute. Le broker garde ce qu'il avait entendu, et sa nouvelle
-version s'affiche sous **Configuration → Sources réseau → Écouteurs Wi-Fi**.
+version s'affiche sous **Configuration → Agents**.
 
 ## Réglages
 
@@ -331,7 +331,7 @@ d'une borne montre ce que ses radios annoncent (sécurité de chaque réseau, ch
 l'itinérance), et la fiche d'un appareil ce qu'il a dit savoir faire en se connectant. L'écouteur
 publie un client quand il arrive, change de borne, part ou revient, jamais à intervalle fixe :
 Centre réseau tient un client pour présent tant que l'écouteur est en ligne et à l'écoute.
-**Radio à suivre**, dans **Configuration → Sources réseau → Écouteurs Wi-Fi**, est écrite dans
+**Radio à suivre**, dans **Configuration → Agents**, est écrite dans
 l'entité de ce nom de l'écouteur, avec les BSSID de la radio choisie. Couper
-**Écouteurs Wi-Fi** dans **Configuration → Sources réseau** vide ces entités : l'écouteur ne
+**Écouteurs Wi-Fi** dans **Configuration → Agents** vide ces entités : l'écouteur ne
 garde alors plus rien. Voir [Écouteurs Wi-Fi](../docs/fr/user-guide.md#écouteurs-wi-fi).

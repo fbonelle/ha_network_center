@@ -29,7 +29,8 @@ from homeassistant.util import dt as dt_util
 
 from ..model.finite import is_finite
 from ..sources.listeners import LISTENER_SOURCE, listener_object
-from ..sources.provider_settings import device_entry_ids, listener_source, source_catalog
+from ..sources.network_info import announcing_addresses
+from ..sources.provider_settings import DISABLED_SOURCES, device_entry_ids, listener_source, source_catalog
 from ..sources.source_health import (
     ACTIVE,
     DEVICE_AWAY,
@@ -227,14 +228,14 @@ class SourceWatch:
         record_change(self.hass, self.entry.entry_id, kind, key=f"source:{row['key']}", name=row["name"],
                       sources=[row["key"]], occurred_at=now, facts=facts)
 
-    def contributions(self) -> dict[str, dict[str, int]]:
+    async def contributions(self) -> dict[str, dict[str, int]]:
         """What each source brings now, by source: counts of equipment or of devices, never of zero.
 
         ``present``: the devices its trackers say are there; ``address``, ``maker``: the equipment
         whose address or manufacturer comes from it; ``tested``, ``services``, ``measured``: the
         equipment it says answers, the services it watches, the equipment it measures;
-        ``described``: the equipment linked to one of its devices. Read when the detail of a
-        source is open, never published: these counts move all the time.
+        ``described``: the equipment linked to one of its devices; ``announced``: the equipment
+        heard announcing itself on the local network. Read when the detail of a source is open, never published: these counts move all the time.
         """
         found: dict[str, Counter[str]] = {}
         entities, devices = er.async_get(self.hass), dr.async_get(self.hass)
@@ -265,4 +266,6 @@ class SourceWatch:
             if node.device_id and (device := devices.async_get(node.device_id)) is not None:
                 for domain in {domains.get(entry_id) for entry_id in device_entry_ids(device)}:
                     add(domain, "described")
+        for key, addresses in (await announcing_addresses(self.hass, self.entry.options.get(DISABLED_SOURCES, ()))).items():
+            add(key, "announced", sum(node.ip is not None and str(node.ip) in addresses for node in self.runtime.topology.nodes.values()))
         return {key: dict(counts) for key, counts in found.items()}
