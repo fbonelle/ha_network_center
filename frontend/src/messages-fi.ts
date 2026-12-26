@@ -731,23 +731,7 @@ const topologyMessagesFi = {
       },
       "names": {
         "listener_radio": "Seurattava radio",
-        "probe_interval_hours": "Kahden kyselyn väli",
         "probe_start_hour": "Tunti, jolloin kyselyjakso alkaa",
-        "supervision_enabled": "Valvonta",
-        "automatic_discovery": "Automaattinen etsintä",
-        "discovery_events": "Etsintätapahtumat",
-        "discovery_notifications": "Etsintäilmoitukset",
-        "address_sweep": "Osoitehaku",
-        "reverse_dns": "Käänteinen DNS",
-        "probe_mdns": "Nimet mDNS:llä",
-        "probe_netbios": "Nimet NetBIOSilla",
-        "probe_snmp": "Tunnistus SNMP:llä",
-        "failure_grace_seconds": "Viive ennen vikaa",
-        "connectivity_max_age_default": "Yhteyden oletusvoimassaolo",
-        "incident_retention_days": "Ratkaistujen häiriöiden säilytys",
-        "incident_history_limit": "Ratkaistuja häiriöitä enintään",
-        "stale_fault_days": "Jatkuva vika tehtäviin, kun aikaa on kulunut",
-        "address_sweep_minutes": "Osoitteiden lukuväli",
         "alert_rules": "Hälytyssäännöt",
         "backbone_ip_alert": "Runkoverkon osoitehälytys",
         "backbone_ip_alert_target": "Runkoverkon osoitehälytyksen vastaanottaja",
@@ -1692,7 +1676,7 @@ const topologyMessagesFi = {
     "supervision_enabled": "Verkon valvonta",
     "automatic_discovery": "Automaattinen etsintä",
     "discovery_events": "Etsintätapahtumat",
-    "discovery_notifications": "Etsintäilmoitukset"
+    "discovery_notifications": "Ilmoitukset uusista laitteista"
   },
   "insights": {
     "gateway_mac": "Yhdyskäytävän MAC vaihtui (ARP)",

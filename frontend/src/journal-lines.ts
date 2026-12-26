@@ -206,7 +206,7 @@ class JournalWording {
     if (entry.kind === "interrogation_requested") {
       // What asked: the probes turned on, then reverse DNS, by the names Configuration gives them.
       const probes = Array.isArray(entry.detail.probes) ? entry.detail.probes.map(String) : [];
-      return probes.map(probe => probe === "reverse_dns" ? system.names.reverse_dns
+      return probes.map(probe => probe === "reverse_dns" ? system.mechanisms.reverse_dns
         : (this.m.source_labels as Record<string, string>)[probe] ?? probe).join(", ");
     }
     if (entry.kind === "runs") {
@@ -276,7 +276,7 @@ class JournalWording {
     // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
       : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
-      : (system.names as Record<string, string>)[change.key] ?? change.key;
+      : ({...this.m.network_controls, ...this.m.supervision_fields, ...system.names} as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
   /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */

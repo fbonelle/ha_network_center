@@ -787,23 +787,7 @@ const topologyMessagesRo = {
       },
       "names": {
         "listener_radio": "Radio de urmărit",
-        "probe_interval_hours": "Intervalul dintre două interogări",
         "probe_start_hour": "Ora la care se deschide ciclul de interogare",
-        "supervision_enabled": "Supraveghere",
-        "automatic_discovery": "Descoperire automată",
-        "discovery_events": "Evenimente de descoperire",
-        "discovery_notifications": "Notificări de descoperire",
-        "address_sweep": "Scanarea adreselor",
-        "reverse_dns": "DNS invers",
-        "probe_mdns": "Nume prin mDNS",
-        "probe_netbios": "Nume prin NetBIOS",
-        "probe_snmp": "Identificare prin SNMP",
-        "failure_grace_seconds": "Răgaz înainte de defecțiune",
-        "connectivity_max_age_default": "Valabilitatea implicită a conectivității",
-        "incident_retention_days": "Păstrarea incidentelor rezolvate",
-        "incident_history_limit": "Numărul maxim de incidente rezolvate",
-        "stale_fault_days": "Defecțiune persistentă trecută la De făcut după",
-        "address_sweep_minutes": "Citirea adreselor la fiecare",
         "alert_rules": "Reguli de alertă",
         "backbone_ip_alert": "Alertă la adresa infrastructurii",
         "backbone_ip_alert_target": "Destinatarul alertei la adresa infrastructurii",
@@ -1824,7 +1808,7 @@ const topologyMessagesRo = {
     "supervision_enabled": "Supravegherea rețelei",
     "automatic_discovery": "Descoperire automată",
     "discovery_events": "Evenimente de descoperire",
-    "discovery_notifications": "Notificări de descoperire"
+    "discovery_notifications": "Notificări despre dispozitive noi"
   },
   "insights": {
     "gateway_mac": "MAC-ul gateway-ului s-a schimbat (ARP)",

@@ -194,10 +194,10 @@
         "name": "Mantenimiento"
       },
       "automatic_discovery": {
-        "name": "Detección automática"
+        "name": "Descubrimiento automático"
       },
       "discovery_events": {
-        "name": "Eventos de detección"
+        "name": "Eventos de descubrimiento"
       },
       "discovery_notifications": {
         "name": "Notificaciones de dispositivos nuevos"
@@ -528,7 +528,7 @@
       },
       "discovery_exclusions": {
         "title": "Gestionar dispositivos ocultos",
-        "description": "Selecciona los dispositivos que quieres ocultar de la detección. Desmárcalos para volver a mostrarlos.",
+        "description": "Selecciona los dispositivos que quieres ocultar del descubrimiento. Desmárcalos para volver a mostrarlos.",
         "data": {
           "discovery_excluded_devices": "Dispositivos que ocultar"
         }
@@ -768,8 +768,8 @@
         "data": {
           "disabled_network_sources": "Fuentes desactivadas en Centro de red",
           "inventory_virtual_neighbors": "Incluir vecinos ARP de las redes internas de contenedores",
-          "automatic_discovery": "Detección automática",
-          "discovery_events": "Eventos de detección",
+          "automatic_discovery": "Descubrimiento automático",
+          "discovery_events": "Eventos de descubrimiento",
           "discovery_notifications": "Notificaciones de dispositivos nuevos",
           "supervision_enabled": "Supervisión de la red",
           "discovery_notify_targets": "Destinos de notificación (vacío para Home Assistant)",

@@ -731,23 +731,7 @@ const topologyMessagesPtBr = {
       },
       "names": {
         "listener_radio": "Rádio a seguir",
-        "probe_interval_hours": "Intervalo entre duas consultas",
         "probe_start_hour": "Hora em que o ciclo de consulta se abre",
-        "supervision_enabled": "Supervisão",
-        "automatic_discovery": "Descoberta automática",
-        "discovery_events": "Eventos de descoberta",
-        "discovery_notifications": "Notificações de descoberta",
-        "address_sweep": "Varredura de endereços",
-        "reverse_dns": "DNS reverso",
-        "probe_mdns": "Nomes por mDNS",
-        "probe_netbios": "Nomes por NetBIOS",
-        "probe_snmp": "Identificação por SNMP",
-        "failure_grace_seconds": "Tolerância antes da falha",
-        "connectivity_max_age_default": "Validade padrão da conectividade",
-        "incident_retention_days": "Incidentes resolvidos mantidos",
-        "incident_history_limit": "Máximo de incidentes resolvidos",
-        "stale_fault_days": "Falha persistente listada em A fazer após",
-        "address_sweep_minutes": "Leitura de endereços a cada",
         "alert_rules": "Regras de alerta",
         "backbone_ip_alert": "Alerta de endereço da infraestrutura",
         "backbone_ip_alert_target": "Destinatário do alerta de endereço da infraestrutura",
@@ -1692,7 +1676,7 @@ const topologyMessagesPtBr = {
     "supervision_enabled": "Supervisão da rede",
     "automatic_discovery": "Descoberta automática",
     "discovery_events": "Eventos de descoberta",
-    "discovery_notifications": "Notificações de descoberta"
+    "discovery_notifications": "Notificações de novos dispositivos"
   },
   "insights": {
     "gateway_mac": "MAC do gateway alterado (ARP)",

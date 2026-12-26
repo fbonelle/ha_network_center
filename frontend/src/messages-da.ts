@@ -731,23 +731,7 @@ const topologyMessagesDa = {
       },
       "names": {
         "listener_radio": "Radio at følge",
-        "probe_interval_hours": "Tid mellem to forespørgsler",
         "probe_start_hour": "Time, hvor forespørgselscyklussen åbner",
-        "supervision_enabled": "Overvågning",
-        "automatic_discovery": "Automatisk registrering",
-        "discovery_events": "Registreringshændelser",
-        "discovery_notifications": "Notifikationer om registrering",
-        "address_sweep": "Adressesøgning",
-        "reverse_dns": "Omvendt DNS",
-        "probe_mdns": "Navne via mDNS",
-        "probe_netbios": "Navne via NetBIOS",
-        "probe_snmp": "Identifikation via SNMP",
-        "failure_grace_seconds": "Frist før fejl",
-        "connectivity_max_age_default": "Forbindelsens standardgyldighed",
-        "incident_retention_days": "Løste hændelser gemmes",
-        "incident_history_limit": "Højst antal løste hændelser",
-        "stale_fault_days": "Vedvarende fejl vises under At gøre efter",
-        "address_sweep_minutes": "Adresseaflæsning hver",
         "alert_rules": "Alarmregler",
         "backbone_ip_alert": "Alarm om backbone-adresse",
         "backbone_ip_alert_target": "Modtager af alarm om backbone-adresse",
@@ -1692,7 +1676,7 @@ const topologyMessagesDa = {
     "supervision_enabled": "Netværksovervågning",
     "automatic_discovery": "Automatisk registrering",
     "discovery_events": "Registreringshændelser",
-    "discovery_notifications": "Notifikationer om registrering"
+    "discovery_notifications": "Notifikationer om nye enheder"
   },
   "insights": {
     "gateway_mac": "Gatewayens MAC har ændret sig (ARP)",

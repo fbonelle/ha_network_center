@@ -787,23 +787,7 @@ const topologyMessagesCs = {
       },
       "names": {
         "listener_radio": "Rádio ke sledování",
-        "probe_interval_hours": "Interval mezi dvěma dotazováními",
         "probe_start_hour": "Hodina, kdy začíná cyklus dotazování",
-        "supervision_enabled": "Dohled",
-        "automatic_discovery": "Automatické objevování",
-        "discovery_events": "Události objevování",
-        "discovery_notifications": "Oznámení o objevení",
-        "address_sweep": "Prohledání adres",
-        "reverse_dns": "Reverzní DNS",
-        "probe_mdns": "Názvy přes mDNS",
-        "probe_netbios": "Názvy přes NetBIOS",
-        "probe_snmp": "Identifikace přes SNMP",
-        "failure_grace_seconds": "Odklad před poruchou",
-        "connectivity_max_age_default": "Výchozí platnost připojení",
-        "incident_retention_days": "Uchování vyřešených incidentů",
-        "incident_history_limit": "Nejvýše vyřešených incidentů",
-        "stale_fault_days": "Trvalá porucha k vyřízení po",
-        "address_sweep_minutes": "Čtení adres každých",
         "alert_rules": "Pravidla upozornění",
         "backbone_ip_alert": "Upozornění na adresu páteře",
         "backbone_ip_alert_target": "Příjemce upozornění na adresu páteře",
@@ -1824,7 +1808,7 @@ const topologyMessagesCs = {
     "supervision_enabled": "Dohled nad sítí",
     "automatic_discovery": "Automatické objevování",
     "discovery_events": "Události objevování",
-    "discovery_notifications": "Oznámení o objevení"
+    "discovery_notifications": "Oznámení o nových zařízeních"
   },
   "insights": {
     "gateway_mac": "Změnila se MAC brány (ARP)",

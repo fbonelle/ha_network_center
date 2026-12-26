@@ -787,23 +787,7 @@ const topologyMessagesPl = {
       },
       "names": {
         "listener_radio": "Radio do śledzenia",
-        "probe_interval_hours": "Odstęp między dwoma odpytywaniami",
         "probe_start_hour": "Godzina otwarcia cyklu odpytywania",
-        "supervision_enabled": "Nadzór",
-        "automatic_discovery": "Automatyczne wykrywanie",
-        "discovery_events": "Zdarzenia wykrywania",
-        "discovery_notifications": "Powiadomienia o wykryciu",
-        "address_sweep": "Skanowanie adresów",
-        "reverse_dns": "Odwrotny DNS",
-        "probe_mdns": "Nazwy przez mDNS",
-        "probe_netbios": "Nazwy przez NetBIOS",
-        "probe_snmp": "Identyfikacja przez SNMP",
-        "failure_grace_seconds": "Zwłoka przed awarią",
-        "connectivity_max_age_default": "Domyślna aktualność łączności",
-        "incident_retention_days": "Przechowywanie zamkniętych incydentów",
-        "incident_history_limit": "Najwięcej zamkniętych incydentów",
-        "stale_fault_days": "Trwała awaria trafia do zrobienia po",
-        "address_sweep_minutes": "Odczyt adresów co",
         "alert_rules": "Reguły alertów",
         "backbone_ip_alert": "Alert o adresie szkieletu",
         "backbone_ip_alert_target": "Odbiorca alertu o adresie szkieletu",
@@ -1824,7 +1808,7 @@ const topologyMessagesPl = {
     "supervision_enabled": "Nadzór sieci",
     "automatic_discovery": "Automatyczne wykrywanie",
     "discovery_events": "Zdarzenia wykrywania",
-    "discovery_notifications": "Powiadomienia o wykryciu"
+    "discovery_notifications": "Powiadomienia o nowych urządzeniach"
   },
   "insights": {
     "gateway_mac": "Zmienił się MAC bramy (ARP)",

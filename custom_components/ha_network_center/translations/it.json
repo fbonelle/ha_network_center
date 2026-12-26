@@ -203,7 +203,7 @@
         "name": "Notifiche dei nuovi dispositivi"
       },
       "supervision_enabled": {
-        "name": "Monitoraggio della rete"
+        "name": "Supervisione della rete"
       },
       "address_sweep": {
         "name": "Scansione degli indirizzi"
@@ -771,7 +771,7 @@
           "automatic_discovery": "Rilevamento automatico",
           "discovery_events": "Eventi di rilevamento",
           "discovery_notifications": "Notifiche dei nuovi dispositivi",
-          "supervision_enabled": "Monitoraggio della rete",
+          "supervision_enabled": "Supervisione della rete",
           "discovery_notify_targets": "Destinatari delle notifiche (vuoto per Home Assistant)",
           "address_sweep": "Scansione degli indirizzi (risolve ogni indirizzo delle reti di Home Assistant)",
           "reverse_dns": "Nomi tramite DNS inverso (chiede al server DNS privato della rete il nome dei dispositivi noti solo dal loro indirizzo MAC)",

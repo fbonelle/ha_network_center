@@ -731,23 +731,7 @@ const topologyMessagesNb = {
       },
       "names": {
         "listener_radio": "Radio å følge",
-        "probe_interval_hours": "Tid mellom to forespørsler",
         "probe_start_hour": "Timen da forespørselssyklusen åpner",
-        "supervision_enabled": "Overvåking",
-        "automatic_discovery": "Automatisk oppdagelse",
-        "discovery_events": "Oppdagelseshendelser",
-        "discovery_notifications": "Varsler om oppdagelse",
-        "address_sweep": "Adressesøk",
-        "reverse_dns": "Omvendt DNS",
-        "probe_mdns": "Navn via mDNS",
-        "probe_netbios": "Navn via NetBIOS",
-        "probe_snmp": "Identifikasjon via SNMP",
-        "failure_grace_seconds": "Frist før feil",
-        "connectivity_max_age_default": "Standard gyldighet for tilkobling",
-        "incident_retention_days": "Løste hendelser beholdes",
-        "incident_history_limit": "Høyst antall løste hendelser",
-        "stale_fault_days": "Vedvarende feil vises under Å gjøre etter",
-        "address_sweep_minutes": "Adresseavlesning hvert",
         "alert_rules": "Varslingsregler",
         "backbone_ip_alert": "Varsel om stamnettadresse",
         "backbone_ip_alert_target": "Mottaker av varsel om stamnettadresse",
@@ -1692,7 +1676,7 @@ const topologyMessagesNb = {
     "supervision_enabled": "Nettverksovervåking",
     "automatic_discovery": "Automatisk oppdagelse",
     "discovery_events": "Oppdagelseshendelser",
-    "discovery_notifications": "Varsler om oppdagelse"
+    "discovery_notifications": "Varsler om nye enheter"
   },
   "insights": {
     "gateway_mac": "Gatewayens MAC er endret (ARP)",

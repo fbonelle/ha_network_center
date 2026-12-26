@@ -194,10 +194,10 @@
         "name": "Manteniment"
       },
       "automatic_discovery": {
-        "name": "Detecció automàtica"
+        "name": "Descobriment automàtic"
       },
       "discovery_events": {
-        "name": "Esdeveniments de detecció"
+        "name": "Esdeveniments de descobriment"
       },
       "discovery_notifications": {
         "name": "Notificacions de dispositius nous"
@@ -528,7 +528,7 @@
       },
       "discovery_exclusions": {
         "title": "Gestiona els dispositius ocults",
-        "description": "Selecciona els dispositius que vols ocultar de la detecció. Desmarca’ls per tornar-los a mostrar.",
+        "description": "Selecciona els dispositius que vols ocultar del descobriment. Desmarca’ls per tornar-los a mostrar.",
         "data": {
           "discovery_excluded_devices": "Dispositius per ocultar"
         }
@@ -768,8 +768,8 @@
         "data": {
           "disabled_network_sources": "Fonts desactivades a Centre de xarxa",
           "inventory_virtual_neighbors": "Inclou els veïns ARP de les xarxes internes de contenidors",
-          "automatic_discovery": "Detecció automàtica",
-          "discovery_events": "Esdeveniments de detecció",
+          "automatic_discovery": "Descobriment automàtic",
+          "discovery_events": "Esdeveniments de descobriment",
           "discovery_notifications": "Notificacions de dispositius nous",
           "supervision_enabled": "Supervisió de la xarxa",
           "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)",

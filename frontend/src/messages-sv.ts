@@ -731,23 +731,7 @@ const topologyMessagesSv = {
       },
       "names": {
         "listener_radio": "Radio att följa",
-        "probe_interval_hours": "Tid mellan två utfrågningar",
         "probe_start_hour": "Timme då utfrågningscykeln börjar",
-        "supervision_enabled": "Övervakning",
-        "automatic_discovery": "Automatisk upptäckt",
-        "discovery_events": "Upptäcktshändelser",
-        "discovery_notifications": "Aviseringar om upptäckt",
-        "address_sweep": "Adressvepning",
-        "reverse_dns": "Omvänd DNS",
-        "probe_mdns": "Namn via mDNS",
-        "probe_netbios": "Namn via NetBIOS",
-        "probe_snmp": "Identifiering via SNMP",
-        "failure_grace_seconds": "Respit före fel",
-        "connectivity_max_age_default": "Standardgiltighet för anslutning",
-        "incident_retention_days": "Lösta incidenter behålls",
-        "incident_history_limit": "Högst antal lösta incidenter",
-        "stale_fault_days": "Ihållande fel listas under Att göra efter",
-        "address_sweep_minutes": "Adressavläsning var",
         "alert_rules": "Larmregler",
         "backbone_ip_alert": "Larm om stomnätsadress",
         "backbone_ip_alert_target": "Mottagare av larm om stomnätsadress",
@@ -1692,7 +1676,7 @@ const topologyMessagesSv = {
     "supervision_enabled": "Nätverksövervakning",
     "automatic_discovery": "Automatisk upptäckt",
     "discovery_events": "Upptäcktshändelser",
-    "discovery_notifications": "Aviseringar om upptäckt"
+    "discovery_notifications": "Aviseringar om nya enheter"
   },
   "insights": {
     "gateway_mac": "Gatewayens MAC ändrades (ARP)",

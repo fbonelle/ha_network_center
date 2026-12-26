@@ -787,23 +787,7 @@ const topologyMessagesUk = {
       },
       "names": {
         "listener_radio": "Радіо для стеження",
-        "probe_interval_hours": "Проміжок між двома опитуваннями",
         "probe_start_hour": "Година, коли відкривається цикл опитування",
-        "supervision_enabled": "Нагляд",
-        "automatic_discovery": "Автоматичне виявлення",
-        "discovery_events": "Події виявлення",
-        "discovery_notifications": "Сповіщення про виявлення",
-        "address_sweep": "Опитування адрес",
-        "reverse_dns": "Зворотний DNS",
-        "probe_mdns": "Назви через mDNS",
-        "probe_netbios": "Назви через NetBIOS",
-        "probe_snmp": "Ідентифікація через SNMP",
-        "failure_grace_seconds": "Відстрочка перед збоєм",
-        "connectivity_max_age_default": "Типова актуальність з’єднання",
-        "incident_retention_days": "Зберігання вирішених інцидентів",
-        "incident_history_limit": "Найбільше вирішених інцидентів",
-        "stale_fault_days": "Тривалий збій потрапляє до виконання через",
-        "address_sweep_minutes": "Читання адрес кожні",
         "alert_rules": "Правила сповіщень",
         "backbone_ip_alert": "Сповіщення про адресу магістралі",
         "backbone_ip_alert_target": "Одержувач сповіщення про адресу магістралі",
@@ -1824,7 +1808,7 @@ const topologyMessagesUk = {
     "supervision_enabled": "Нагляд за мережею",
     "automatic_discovery": "Автоматичне виявлення",
     "discovery_events": "Події виявлення",
-    "discovery_notifications": "Сповіщення про виявлення"
+    "discovery_notifications": "Сповіщення про нові пристрої"
   },
   "insights": {
     "gateway_mac": "MAC шлюзу змінилася (ARP)",

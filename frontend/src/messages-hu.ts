@@ -731,23 +731,7 @@ const topologyMessagesHu = {
       },
       "names": {
         "listener_radio": "Követendő rádió",
-        "probe_interval_hours": "Két lekérdezés közötti idő",
         "probe_start_hour": "A lekérdezési ciklus kezdő órája",
-        "supervision_enabled": "Felügyelet",
-        "automatic_discovery": "Automatikus felderítés",
-        "discovery_events": "Felderítési események",
-        "discovery_notifications": "Felderítési értesítések",
-        "address_sweep": "Címpásztázás",
-        "reverse_dns": "Fordított DNS",
-        "probe_mdns": "Nevek mDNS-sel",
-        "probe_netbios": "Nevek NetBIOS-szal",
-        "probe_snmp": "Azonosítás SNMP-vel",
-        "failure_grace_seconds": "Türelmi idő hiba előtt",
-        "connectivity_max_age_default": "A kapcsolódás alapértelmezett érvényessége",
-        "incident_retention_days": "Lezárt incidensek megőrzése",
-        "incident_history_limit": "Lezárt incidensek legfeljebb",
-        "stale_fault_days": "Tartós hiba teendőként ennyi idő után",
-        "address_sweep_minutes": "Címolvasás gyakorisága",
         "alert_rules": "Riasztási szabályok",
         "backbone_ip_alert": "Riasztás a gerinchálózat címváltozásáról",
         "backbone_ip_alert_target": "A gerinchálózati címriasztás címzettje",
@@ -1692,7 +1676,7 @@ const topologyMessagesHu = {
     "supervision_enabled": "Hálózatfelügyelet",
     "automatic_discovery": "Automatikus felderítés",
     "discovery_events": "Felderítési események",
-    "discovery_notifications": "Felderítési értesítések"
+    "discovery_notifications": "Értesítések új eszközökről"
   },
   "insights": {
     "gateway_mac": "Megváltozott az átjáró MAC-címe (ARP)",

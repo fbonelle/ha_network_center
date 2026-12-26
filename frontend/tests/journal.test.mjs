@@ -216,7 +216,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
   assert.equal(wording.action(cycle),"Supervision");
   assert.equal(wording.details(cycle,0).replace(/\s/g," "),
-    "Intervalle entre deux interrogations : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
+    "Interroger les appareils tous les : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
   assert.equal(wording.subject(one).label,"Réglage modifié");
   assert.equal(wording.subject(one).link,undefined);
@@ -232,7 +232,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   const mixed=line("settings_changed",{count:2,sources:["switch"],settings:[
     {key:"wan_latency_entity",before:null,after:"sensor.synthetic_ping"},{key:"failure_grace_seconds",before:120,after:90}]});
   assert.equal(wording.action(mixed),"2 réglages");
-  assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai de grâce d’une panne : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
+  assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai avant d’ouvrir un incident : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
   assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
     "Règles d’alerte : 1 règle → 2 règles");
   // The radio a listener follows: named with its listener, the radio as the list names it, automatic without one.
