@@ -324,6 +324,54 @@ async def verify_alert_settings(request, hass, entry):
     hass.states.async_remove("notify.synthetic_phone")
 
 
+async def verify_associations(request, hass, entry):
+    """A new device joined to an equipment: undone at once, then joined again and taken apart, both giving everything back."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    registry, entities = dr.async_get(hass), er.async_get(hass)
+    before, reviews = [dict(record) for record in entry.data["nodes"]], entry.options.get("inventory_report_reviews")
+    own, other = (registry.async_get_or_create(config_entry_id=entry.entry_id, name=name, connections={("mac", mac)})
+                  for name, mac in (("tablet-synthetic", "02:00:00:00:02:01"), ("dock-synthetic", "02:00:00:00:02:02")))
+    trackers = [entities.async_get_or_create("device_tracker", "nmap_tracker", device.id, device_id=device.id).entity_id for device in (own, other)]
+    tablet = {"node_id": "00000000-0000-4000-8000-0000000000ad", "name": "Tablet of Synthetic", "is_root": True, "mac_addresses": ["02:00:00:00:02:01"], "device_id": own.id}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*before, tablet]})
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+
+    def record():
+        return {key: value for key, value in next(item for item in entry.data["nodes"] if item["node_id"] == tablet["node_id"]).items() if key != "yaml_key"}
+
+    async def listed(**message):
+        return (await request("network_inventory", **message))["result"]
+
+    async def join():
+        read = await listed()
+        return await listed(decision={"key": other.id, "token": read["token"], "policy": "observe", "publish": [], "target": tablet["node_id"]})
+
+    alone, joined = record(), await join()
+    assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"] and other.id not in {row["key"] for row in joined["rows"]}
+    assert (await request("undo_inventory_answer", token=joined["undo"]))["success"] and record() == alone, record()
+    assert (await request("undo_inventory_answer", token=joined["undo"]))["error"]["code"] == "not_found"
+    joined = await join()
+    row = next(row for row in joined["rows"] if row["node"] == tablet["node_id"])
+    assert row["gathered"] == [{"kind": "report", "macs": ["02:00:00:00:02:02"], "keys": [other.id], "by_hand": True, "name": "dock-synthetic"}], row
+    refused = await request("separate_device", node_id=tablet["node_id"], mac_addresses=["02:00:00:00:02:02"], token="stale")
+    assert refused["error"]["code"] == "inventory_changed"
+    apart = await request("separate_device", node_id=tablet["node_id"], mac_addresses=["02:00:00:00:02:02"], token=joined["token"])
+    assert apart["success"] and record() == alone, record()
+    rows = {row["key"]: row for row in (await listed())["rows"]}
+    assert rows[other.id]["policy"] == "review" and not rows[other.id]["conflict"] and "gathered" not in rows[tablet["node_id"]]
+    # Undone, the two are one again; then nothing of this is left.
+    assert (await request("undo_inventory_answer", token=apart["result"]["undo"]))["success"]
+    assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"]
+    for device, tracker in zip((own, other), trackers, strict=True):
+        entities.async_remove(tracker)
+        registry.async_remove_device(device.id)
+    options = {key: value for key, value in entry.options.items() if key not in ("inventory_report_reviews", "known_refused")}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options={**options, **({"inventory_report_reviews": reviews} if reviews else {})})
+    entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+    await hass.async_block_till_done()
+    print("Associations verified: undone at once, or taken apart later, each giving everything back", flush=True)
+
+
 async def verify_known_device(request, hass, entry):
     """A phone that made up another MAC address: proposed, taken by its equipment, its former address erased."""
     from custom_components.ha_network_center.model.topology import parse_nodes
@@ -590,6 +638,7 @@ async def verify_addresses(request, entry, client):
     await verify_agents(request, hass, entry)
     await verify_direct_agent(request, hass, entry)
     await verify_known_device(request, hass, entry)
+    await verify_associations(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
     await verify_device_pages(hass, entry)

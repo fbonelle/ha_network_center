@@ -12,7 +12,7 @@ export const WINDOWS = 3;
 /** Every screen of the panel and every card a phone shows. */
 const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
   "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
+  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","agents","agenttrouble","agentlistener","agentfollow","agentadd","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
   // constellation for its contrast, its stage and targets having their own check below).
   "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
@@ -50,6 +50,7 @@ export function pageChecks() {
   // about a new device that is probably one already known, and those about the access points a
   // router names, wide and at phone width.
   for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"],
+    ["en",1050,"apart","undo"],["fr",390,"apart","undo"],
     ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) pages.push({language,width,shot,check});
   // What stops with an equipment: the weak points of the network, then the record of one of them.
   // Then the Wi-Fi advice beside the clients, the channels heard, the file to print, the updates,

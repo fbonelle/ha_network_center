@@ -209,7 +209,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
+  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
   sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
@@ -416,6 +416,13 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
         .map(item => ({...item, report_review: {owner: "phone-router", status: "confirmed", auto: true}}))},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"], ips: ["192.0.2.31"],
         macs: ["02:00:5e:10:00:14"], trackers: [], conflict: false, publish: []}] : []),
+    // A phone an administrator associated with a configured one, on the window that takes it apart again.
+    ...(view === "apart" ? [{key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"],
+      ips: ["192.0.2.31"], macs: ["02:00:5e:10:00:14", "02:00:5e:10:00:72"], trackers: [], conflict: false, publish: [],
+      gathered: [{kind: "report", macs: ["02:00:5e:10:00:72"], keys: ["phone-router", "phone-mesh"], by_hand: true, name: "phone-demo"}],
+      reports: [{...report("phone-router", "phone-demo", "02:00:5e:10:00:72", ["demo_router"]), report_review: {owner: "phone1", status: "confirmed"}},
+        {...report("phone-mesh", "Demo", "02:00:5e:10:00:72", ["demo_mesh"]), report_review: {owner: "phone1", status: "confirmed", auto: true}},
+        {...report("phone-app", "Demo application", "02:00:5e:10:00:14", ["demo_scan"]), report_review: {owner: "phone1", status: "confirmed", auto: true}}]}] : []),
     // The list of new devices: a manufacturer, a name a probe obtained, and a phone under two private addresses.
     ...(view === "inventorylist" ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
       ["plug", "02:00:5e:10:01:41", "192.0.2.41", "02:00:5e:10:01:41", ["dhcp", "arp"], {vendor: "Synthetic Networks", probe_name: {value: "plug-demo", source: "mdns"}}],
@@ -467,7 +474,17 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         window.updatesAsked = (window.updatesAsked ?? 0) + 1;
         if (window.refuseUpdates) throw {code: "not_loaded", message: "refused"};
         return {equipment: structuredClone(demoUpdates)};
-      case "ha_network_center/network_inventory": return inventory;
+      case "ha_network_center/network_inventory":
+        // An association is answered with what undoes it.
+        if (message.decision) (window.sent ??= []).push(message);
+        return message.decision?.target ? {...inventory, undo: "a".repeat(32)} : inventory;
+      case "ha_network_center/separate_device": case "ha_network_center/undo_inventory_answer":
+        (window.sent ??= []).push(message);
+        if (window.refuseAnswer) throw {code: window.refuseAnswer};
+        // Taken apart, the device stands alone; undone, it is back.
+        inventory.rows = message.token === "demo" ? inventory.rows.map(row => row.key === "phone1" ? {...row, gathered: undefined, reports: row.reports.slice(2), was: row} : row)
+          : inventory.rows.map(row => row.was ?? row);
+        return message.token === "demo" ? {undo: "b".repeat(32)} : {};
       // What a removal changes: every device below at each level, those that answer coming back at once.
       case "ha_network_center/removal_preview": {
         const below = (ids, depth) => nodes.filter(node => ids.includes(node.parent_id) && !message.node_ids.includes(node.node_id))
@@ -1345,6 +1362,59 @@ if (cardViews[view]) {
     dialog.querySelector(".nc-dialog-body").scrollTop = 0;
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+  }
+  if (view === "apart") {
+    // The tracking window of the equipment says what it gathers; taking the device apart says first what that changes.
+    await settle(400);
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const press = async button => { button.focus(); button.click(); await settle(300); };
+    await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Configurés" : "Configured")));
+    await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Téléphone 1" : "Phone 1")));
+    const dialog = root.querySelector("dialog.inventory-record[open]"), body = dialog.querySelector(".nc-dialog-body");
+    const apart = () => dialog.querySelectorAll("[data-separate]"), group = () => dialog.querySelector(".nc-separation");
+    const result = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
+    must(apart().length === 1, "One device, whatever the number of its reports: " + apart().length);
+    must(body.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
+    if (params.get("check") === "undo") {
+      await press(apart()[0]);
+      must(group() && !apart().length && root.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
+      must(group().textContent.includes("02:00:5E:10:00:72"), "The question must name the address given back");
+      await press(group().querySelector("button"));
+      must(!group() && root.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
+      window.refuseAnswer = "inventory_changed";
+      await press(apart()[0]);
+      await press(group().querySelectorAll("button")[1]);
+      must(!dialog.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
+      window.refuseAnswer = undefined;
+      await press(group().querySelectorAll("button")[1]);
+      const asked = window.sent.at(-1);
+      must(asked.type.endsWith("separate_device") && asked.node_id === "phone1" && asked.mac_addresses.join() === "02:00:5e:10:00:72" && asked.token === "demo", JSON.stringify(asked));
+      must(!group() && !apart().length && result()?.textContent.includes("phone-demo"), "The device leaves, and it is told");
+      window.refuseAnswer = "settings_changed";
+      await press(result().querySelector("button"));
+      must(!dialog.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
+      window.refuseAnswer = undefined;
+      await press(root.querySelector("dialog.inventory-record[open] .nc-dialog-close"));
+      // A new device associated, then given back: the way back is offered beside the outcome.
+      await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Nouveaux" : "New")));
+      await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Station météo" : "Weather station")));
+      dialog.querySelectorAll('input[name^="fate-"]')[1].click();
+      await settle(100);
+      const select = dialog.querySelector(".nc-choice select");
+      select.value = "phone1";
+      select.dispatchEvent(new Event("change"));
+      await settle(100);
+      await press(dialog.querySelector('.nc-dialog-footer [data-kind="primary"]'));
+      must(window.sent.at(-1).decision.target === "phone1" && result()?.querySelector("button"), "An association must offer its way back");
+      await press(result().querySelector("button"));
+      must(window.sent.at(-1).type.endsWith("undo_inventory_answer") && window.sent.at(-1).token === "a".repeat(32), JSON.stringify(window.sent.at(-1)));
+      must(result().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
+    } else {
+      await press(apart()[0]);
+      group().scrollIntoView({block: "end"});
+      const box = dialog.getBoundingClientRect();
+      document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+    }
   }
   if (view === "uses") {
     const panel = document.querySelector("ha-network-center-panel");

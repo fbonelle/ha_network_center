@@ -79,7 +79,7 @@ class Missing:
         self.devices: set[str] = set()
 
 
-def _follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
+def follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
     """Point each entity field at the entity's current ID, or drop it with what depended on it."""
     for field in fields:
         if old := record.get(field):
@@ -152,7 +152,7 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     for the Journal (``notes``).
     """
     options = dict(current)
-    _follow_fields(options, WAN_FIELDS.values(), entity)
+    follow_fields(options, WAN_FIELDS.values(), entity)
     if WAN_LINE in options:
         # Follow renamed line entities and drop deleted ones, keeping the chosen order.
         options[WAN_LINE] = list(dict.fromkeys(value for old in options[WAN_LINE] if (value := entity(old))))
@@ -303,8 +303,8 @@ class _Sources:
         relinked = self._restore_fields(record, memory, device_id)
         before = {field: record[field] for field in SOURCE_FIELDS if record.get(field)}
         depended = {field: record[field] for field in DEPENDENT_FIELDS if record.get(field)}
-        _follow_fields(record, SOURCE_FIELDS, resolve)
-        _follow_fields(record, (RECIPIENT_FIELD,), self.setting)
+        follow_fields(record, SOURCE_FIELDS, resolve)
+        follow_fields(record, (RECIPIENT_FIELD,), self.setting)
         relinked += sorted(field for field, old in before.items() if old in self.replaced and field not in relinked)
         lost = sorted(field for field in before if not record.get(field))
         for field in lost:

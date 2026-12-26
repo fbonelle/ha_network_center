@@ -13,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.runtime.inventory_monitor import sightings
 from custom_components.ha_network_center.inventory.discovery import routers_by_entry
+from custom_components.ha_network_center.inventory.known_devices import separated
 from custom_components.ha_network_center.inventory.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, inventory_rows, listed_tracker, presentation, preview, readable,
 )
@@ -306,6 +307,48 @@ class InventoryTests(TestCase):
         row, = presentation(preview(self.hass, self.entry))["rows"]
         self.assertEqual({report["key"]: report["report_review"]["status"] for report in row["reports"]},
                          {"router": "confirmed", "cast": "confirmed", "scan": "confirmed"}, "one answer is for every report")
+
+    def separate(self, macs, keys=()):
+        """The equipment without a device it gathered, as the panel asks it."""
+        devices = {device.id: device for device in self.devices}
+        with patch("custom_components.ha_network_center.inventory.known_devices.dr.async_get", return_value=Obj(async_get=devices.get)), \
+                patch("custom_components.ha_network_center.inventory.known_devices.er.async_get", return_value=Obj(async_get={}.get)):
+            record, self.entry.options = separated(self.hass, self.entry.options, self.entry.data["nodes"][0], macs, keys)
+        self.entry.data["nodes"][0] = record
+
+    def view(self):
+        return {row["key"]: row for row in presentation(preview(self.hass, self.entry))["rows"]}
+
+    def test_a_device_associated_with_an_equipment_is_taken_apart_again(self):
+        self.phone()
+        self.reported("known", self.other, name="Phone")
+        self.entry.data["nodes"][0].update(device_id="known", mac_addresses=[self.other], ip="192.0.2.60", state_entity="binary_sensor.phone")
+        before, alone = dict(self.entry.data["nodes"][0]), self.view()
+        self.assertNotIn("gathered", alone[self.node])
+        self.decide("router", "observe", target=self.node)
+        row, = self.view().values()
+        self.assertEqual(row["gathered"], [{"kind": "report", "macs": [self.mac], "keys": ["cast", "router", "scan"], "by_hand": True, "name": "phone-of-lea"}],
+                         "one device whatever the number of integrations that report it, and the one of the equipment is not offered")
+        self.separate([self.mac], ["cast", "router", "scan"])
+        self.assertEqual({key: value for key, value in self.entry.data["nodes"][0].items() if key != "yaml_key"}, before, "it keeps all it had")
+        after = self.view()
+        self.assertEqual(set(after), set(alone))
+        self.assertFalse(any(row["conflict"] or row.get("report_review") for row in after.values()), "two devices, and nothing shared")
+        self.assertEqual((after["router"]["policy"], after["router"]["name"], len(after["router"]["reports"])), ("review", "phone-of-lea", 2))
+        self.assertEqual(self.entry.options, {"inventory_report_reviews": {}, "known_refused": {self.node: [self.mac]}},
+                         "the inventory does not ask again whether the two are one")
+
+    def test_a_device_kept_apart_by_an_earlier_version_gets_its_address_back(self):
+        self.reported("known", self.other, name="Phone")
+        self.reported("router", self.mac, name="phone-of-lea")
+        self.entry.data["nodes"][0].update(device_id="known", mac_addresses=[self.mac, self.other])
+        self.entry.options = {"inventory_report_reviews": {"router": {"owner": self.node, "status": "rejected"}}}
+        row = self.view()[self.node]
+        self.assertTrue(row["conflict"], "the address stayed with the equipment")
+        self.assertEqual([(part["kind"], part["macs"], part["name"]) for part in row["gathered"]],
+                         [("report", [self.mac], "phone-of-lea"), ("own", [self.other], "Phone")])
+        self.separate([self.mac], ["router"])
+        self.assertFalse(any(row["conflict"] for row in self.view().values()))
 
     def test_a_device_that_joins_adds_the_entities_the_request_publishes(self):
         self.reported("lamp", self.mac)

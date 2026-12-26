@@ -180,7 +180,7 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_device_that_joins_an_equipment_has_its_journal_line(self):
         hass, entry, runtime = self.loaded()
-        runtime.update_topology, runtime.observer_id = MagicMock(), None
+        runtime.update_topology, runtime.observer_id, runtime.inventory_answers = MagicMock(), None, {}
         record = {"node_id": str(NODE), "name": "Phone", "device_id": "known"}
         entry.data = {"nodes": [record]}
         registry = SimpleNamespace(async_get=lambda key: SimpleNamespace(name_by_user=None, name="phone-of-lea") if key == "router" else None)

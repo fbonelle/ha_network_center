@@ -229,7 +229,7 @@ class LanTopologyView extends HTMLElement {
     if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
   }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
-  request => this.removeEquipment(request), text => this.showToast(text));
+  request => this.removeEquipment(request), (text, follow) => this.showToast(text, follow));
   wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.

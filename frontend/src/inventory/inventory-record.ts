@@ -28,6 +28,12 @@ interface InventoryRecordHost {
   decide(decision: Record<string, unknown>): Promise<string | undefined>;
   /** Whether a new device is the equipment the inventory proposes; resolves with the refusal code. */
   answerKnown(row: InventoryRow, same: boolean): Promise<string | undefined>;
+  /** Takes apart a device an equipment gathers; resolves with the refusal code. */
+  separate(row: InventoryRow, part: GatheredDevice): Promise<string | undefined>;
+  /** Names the last association, or its end, while it can be undone. */
+  undoToken(): string | undefined;
+  /** Undoes it; resolves with the refusal code. */
+  undoAnswer(token: string): Promise<string | undefined>;
   sourceNames(row: InventoryRow): string[];
   providerName(key: string): string;
   compare(row: InventoryRow): void;
@@ -41,7 +47,7 @@ interface InventoryRecordHost {
   node(nodeId: string): TopologyNode | undefined;
   identity(key: string): HTMLElement | undefined;
   /** Tells the outcome of an answer whose record left with it, over the list the window gave way to. */
-  told(text: string): void;
+  told(text: string, follow?: {label: string; onClick: () => void}): void;
   /** The row's own line in the list, to focus once the dialog closes. */
   closed(key: string): void;
 }
@@ -84,6 +90,8 @@ class InventoryRecordDialog {
   private staged = new Map<string, StagedRecord>();
   private unignoring = new Set<string>();
   private warnedClose = false;
+  // The device about to be taken apart, by its addresses: its line says what that changes and asks.
+  private separating = "";
   // The report whose line opened the record: its question is asked first.
   private asked = "";
   // Opened from the record of an equipment: the window does not offer to open that record again.
@@ -106,6 +114,7 @@ class InventoryRecordDialog {
     this.fromRecord = fromRecord;
     this.asked = asked;
     this.key = key;
+    this.separating = "";
     this.warnedClose = false;
     const shell = this.ensureShell(m);
     this.render();
@@ -356,12 +365,36 @@ class InventoryRecordDialog {
       // The queue is over and the record left the inventory with its answer: there is nothing left to
       // show here, and the outcome is told over the list.
       this.shell?.dialog.close();
-      this.host.told(said);
+      this.host.told(said, undo);
       return;
     }
     if (next) this.show(next);
     else this.render();
     this.shell?.showResult(said, undo);
+  }
+
+  /** The way back from the association just made, or from its end: the record of `key` then asks again. */
+  private undoing(key: string) {
+    const token = this.host.undoToken(), m = this.host.messages();
+    return token && m ? {label: m.record.undo, onClick: () => void this.takeBack(token, key)} : undefined;
+  }
+
+  private async takeBack(token: string, key: string) {
+    const shell = this.isOpen ? this.shell : undefined, r = this.host.messages()!.record;
+    shell?.clearBanner();
+    shell?.setBusy(true);
+    const code = await this.host.undoAnswer(token);
+    shell?.setBusy(false);
+    if (code !== undefined) {
+      if (!shell) { this.host.told(r.not_undone); return; }
+      const changed = code === "settings_changed" || code === "not_found";
+      shell.showBanner("warning", changed ? r.not_undone : r.failed_title, changed ? "" : r.failed_text);
+      this.render();
+      return;
+    }
+    this.handled.delete(key);
+    if (shell && this.row(key)) { this.show(key); shell.showResult(r.undone); }
+    else this.host.told(r.undone);
   }
 
   /** The next record of the queue nobody answered yet, once this one is answered or left. */
@@ -374,6 +407,7 @@ class InventoryRecordDialog {
 
   private show(key: string) {
     this.key = key;
+    this.separating = "";
     this.render();
     this.shell?.focusTitle();
   }
@@ -463,7 +497,7 @@ class InventoryRecordDialog {
       shell.showBanner("info", fillText(r.interface_title, {name: near.name}), r.interface_text,
         {label: r.interface_action, onClick: () => void this.send(
           {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key,
-            fillText(r.associated, {name: macLike(row.name) ? r.unidentified : row.name, target: near.name})))});
+            fillText(r.associated, {name: macLike(row.name) ? r.unidentified : row.name, target: near.name}), this.undoing(row.key)))});
     } else shell.clearBanner();
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
@@ -554,7 +588,7 @@ class InventoryRecordDialog {
             : fillText(r.added, {name: display});
           console.info("[ha_network_center] Triaged an inventory device: fate=%s", staged.fate);
           this.staged.delete(row.key);
-          this.advance(row.key, text);
+          this.advance(row.key, text, this.undoing(row.key));
         });
       },
     }]);
@@ -678,6 +712,84 @@ class InventoryRecordDialog {
       }}]);
   }
 
+  /** The devices an equipment gathers, each with the way to take it apart. */
+  private gathered(row: InventoryRow, gathered: GatheredDevice[], m: TopologyMessages) {
+    const r = m.record;
+    const list = document.createElement("div");
+    const heading = document.createElement("span");
+    heading.className = "nc-section-title";
+    heading.textContent = r.gathered;
+    list.append(heading);
+    for (const part of gathered) {
+      const id = part.macs.join(), addresses = part.macs.map(mac => mac.toUpperCase()).join(", ");
+      const named = part.name && !macLike(part.name) ? part.name : addresses;
+      if (this.separating === id) { list.append(this.separation(row, part, named, addresses, m)); continue; }
+      const line = document.createElement("div");
+      line.className = "nc-report-row";
+      const text = document.createElement("span"), name = document.createElement("span"), detail = document.createElement("small");
+      const providers = [...new Set((row.reports ?? []).filter(report => part.keys.includes(report.key)).flatMap(report => report.providers ?? []))];
+      name.textContent = [named, ...providers.map(key => this.host.providerName(key))].join(" · ");
+      detail.textContent = [part.by_hand ? r.gathered_by_you : part.kind === "own" ? r.gathered_own : part.kind === "address" ? r.gathered_address : "",
+        named === addresses ? "" : addresses].filter(Boolean).join(" · ");
+      text.append(name, detail);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = "quiet";
+      button.dataset.separate = id;
+      button.textContent = r.separate;
+      button.setAttribute("aria-label", r.separate + " " + named);
+      button.onclick = () => {
+        this.separating = id;
+        this.render();
+        this.shell?.body.querySelector<HTMLElement>(".nc-separation button")?.focus();
+      };
+      line.append(text, button);
+      list.append(line);
+    }
+    return list;
+  }
+
+  /** What taking a device apart changes, said in place of its line before it is done. */
+  private separation(row: InventoryRow, part: GatheredDevice, named: string, addresses: string, m: TopologyMessages) {
+    const r = m.record;
+    const box = document.createElement("div");
+    box.className = "nc-separation";
+    box.setAttribute("role", "group");
+    const title = document.createElement("strong");
+    title.id = "nc-separation-title";
+    title.textContent = fillText(r.separate_question, {name: named});
+    box.setAttribute("aria-labelledby", title.id);
+    const lines = [fillText(r.separate_effect, {category: m.workflow.new_short}), fillText(r.separate_gives, {name: row.name, addresses})].map(text => {
+      const line = document.createElement("p");
+      line.textContent = text;
+      return line;
+    });
+    const actions = document.createElement("div");
+    const action = (label: string, kind: ShellAction["kind"], onClick: () => void) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = kind;
+      button.textContent = label;
+      button.onclick = onClick;
+      actions.append(button);
+    };
+    action(r.separate_keep, "quiet", () => {
+      this.separating = "";
+      this.render();
+      this.shell?.body.querySelector<HTMLElement>('[data-separate="' + CSS.escape(part.macs.join()) + '"]')?.focus();
+    });
+    action(r.dissociate, "primary", () => void this.send(() => this.host.separate(row, part), () => {
+      this.separating = "";
+      this.render();
+      this.shell?.focusTitle();
+      this.shell?.showResult(fillText(r.separated, {name: named, target: row.name}), this.undoing(row.key));
+    }));
+    box.append(title, ...lines, actions);
+    return box;
+  }
+
   /** A record kept apart from an owner, with the way back. */
   private rejection(row: InventoryRow, m: TopologyMessages) {
     const review = row.report_review;
@@ -734,7 +846,10 @@ class InventoryRecordDialog {
     }), effect);
     parts.push(tracking);
     if (row.node) parts.push(this.entities(row, staged, m));
-    const reports = row.reports ?? [];
+    const gathered = row.gathered ?? [], parted = new Set(gathered.flatMap(part => part.keys));
+    if (gathered.length) parts.push(this.gathered(row, gathered, m));
+    // A report that tells of a device listed above leaves with it.
+    const reports = (row.reports ?? []).filter(report => !parted.has(report.key));
     if (reports.length) {
       const list = document.createElement("div");
       const heading = document.createElement("span");

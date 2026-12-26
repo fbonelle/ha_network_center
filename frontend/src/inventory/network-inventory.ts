@@ -9,6 +9,8 @@ interface InventoryRow {
   known_as?: string;
   known_seen_at?: number;
   reports?: InventoryRow[]; providers?: string[]; mac_group?: string;
+  // The devices that can be taken apart from an equipment, when it gathers several.
+  gathered?: GatheredDevice[];
   sources: string[]; ip_conflict?: boolean; ips: string[]; macs: string[]; trackers: string[]; conflict: boolean; publish: InventoryRole[];
   // Reported identity facts (manufacturer, model, type) with the source of each.
   identity?: {field: string; value: string; source: string}[];
@@ -19,7 +21,10 @@ interface InventoryRow {
   // A name an identification probe obtained, when no source reports a host name.
   probe_name?: {value: string; source: ProbeName};
 }
-interface NetworkInventoryResult {aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
+/** One device an equipment gathers: its addresses, the reports that name it, and whether an administrator joined it. */
+interface GatheredDevice {kind: "own" | "report" | "address"; macs: string[]; keys: string[]; by_hand: boolean; name: string | null}
+// `undo` names the association a decision made, while it can be undone.
+interface NetworkInventoryResult {undo?: string; aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
 type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
 
@@ -104,7 +109,7 @@ class NetworkInventory {
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
               private removal: (request: RemovalRequest) => void = () => {},
-              private told: (text: string) => void = () => {}) {
+              private told: (text: string, follow?: {label: string; onClick: () => void}) => void = () => {}) {
     this.element.className = "wifi-inventory";
     this.element.setAttribute("role","region");
     this.body.className = "inventory-body";
@@ -118,12 +123,15 @@ class NetworkInventory {
       hass: this.hass,
       decide: decision => this.decide(decision),
       answerKnown: (row, same) => this.answerKnown(row, same),
+      separate: (row, part) => this.separate(row, part),
+      undoToken: () => this.undoToken,
+      undoAnswer: token => this.undoAnswer(token),
       sourceNames: row => this.sourceNames(row),
       providerName: key => this.providerName(key),
       compare: row => this.compare(row),
       remove: row => this.remove(row),
       identity: key => { const hass = this.hass(); return hass && this.messages ? inventoryIdentity(hass, this.messages, key) : undefined; },
-      told: text => this.told(text),
+      told: (text, follow) => this.told(text, follow),
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
         // Opened from the record of an equipment, the window gives the focus back to that record.
@@ -245,23 +253,41 @@ class NetworkInventory {
   }
   /** Answers whether a new device is the equipment proposed, then reads the inventory again. */
   private async answerKnown(row: InventoryRow, same: boolean) {
+    return row.known_as ? this.ask({type: "ha_network_center/known_device", key: row.key, node_id: row.known_as, same}, "Known device answered") : "failed";
+  }
+  // Names the last association, or its end, while it can be undone.
+  private undoToken?: string;
+  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
+  async decide(decision: Record<string, unknown>) {
+    this.undoToken = undefined;
+    const result = await this.load({...decision, token: this.data?.token ?? ""});
+    this.undoToken = result?.undo;
+    return result ? undefined : this.lastError || "failed";
+  }
+  /** Takes apart a device an equipment gathers, then reads the inventory again. */
+  private async separate(row: InventoryRow, part: GatheredDevice) {
+    this.undoToken = undefined;
+    return this.ask<{undo: string}>({type: "ha_network_center/separate_device", node_id: row.node, mac_addresses: part.macs, token: this.data?.token ?? ""},
+      "Device taken apart", answer => { this.undoToken = answer.undo; });
+  }
+  /** Gives back what an association, or its end, wrote, then reads the inventory again. */
+  private undoAnswer(token: string) {
+    return this.ask({type: "ha_network_center/undo_inventory_answer", token}, "Inventory answer undone");
+  }
+  /** Sends one command about a device, then reads the inventory again; resolves with the refusal code. */
+  private async ask<T>(command: Record<string, unknown>, what: string, done?: (answer: T) => void) {
     const hass = this.hass();
-    if (!hass || !row.known_as) return "failed";
+    if (!hass) return "failed";
     try {
-      await hass.callWS({type: "ha_network_center/known_device", key: row.key, node_id: row.known_as, same});
+      done?.(await hass.callWS<T>(command));
     } catch (error) {
       const code = requestErrorCode(error);
-      console.warn("[ha_network_center] Known device not answered: code=%s", code);
+      console.warn("[ha_network_center] Inventory answer refused: what=%s, code=%s", what, code);
       if (code === "inventory_changed") void this.load();
       return code;
     }
-    console.info("[ha_network_center] Known device answered: same=%s", same);
+    console.info("[ha_network_center] %s", what);
     return await this.load() ? undefined : this.lastError || "failed";
-  }
-  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
-  async decide(decision: Record<string, unknown>) {
-    const result = await this.load({...decision, token: this.data?.token ?? ""});
-    return result ? undefined : this.lastError || "failed";
   }
   providerName(key:string) {
     return providerTitle(this.hass(), key);

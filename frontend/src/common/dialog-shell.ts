@@ -234,7 +234,7 @@ class DialogShell {
     heading.textContent = title;
     const detail = document.createElement("span");
     detail.textContent = text;
-    this.banner.replaceChildren(heading, detail);
+    this.banner.replaceChildren(heading, ...(text ? [detail] : []));
     if (action) {
       const button = document.createElement("button");
       button.type = "button";
@@ -814,6 +814,10 @@ const dialogShellStyles = `
   .nc-report-row:last-child {border-bottom:0}
   .nc-report-row > span {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--nc-font-m)}
   .nc-report-row small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-separation {margin-top:10px;padding:14px 16px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
+  .nc-separation strong {font-weight:500}
+  .nc-separation p {margin:4px 0 0;font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .nc-separation > div {display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
   @media (max-width:600px) {
     .nc-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0}
     .nc-dialog-handle {display:block;align-self:center;width:36px;height:4px;margin:10px 0 0;border-radius:2px;

@@ -31,6 +31,7 @@ from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
 from ..sources.registry import declared_addresses, device_macs, follows_connection, hardware_identity, is_own_device, names_its_tool
 from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
+from .gathered_devices import gathered
 from .removed_devices import Traces
 
 if TYPE_CHECKING:
@@ -393,13 +394,14 @@ def _join_agent_findings(watch: Any, rows: Mapping[str, dict[str, Any]], owners:
                     _note_seen(item, AGENT, mac)
 
 
-def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
+def _join_registry_report(item: dict[str, Any], dev: Any, macs: set[str], companion: bool) -> dict[str, Any]:
     """Attach a registry device to the record it belongs to; a companion report keeps the record's device."""
     if "registry" not in item["sources"]:
         item["sources"].append("registry")
     if not companion:
-        item["device"] = device_id
+        item["device"], item["own_name"] = dev.id, dev.name_by_user or dev.name
     item["macs"] = sorted(set(item["macs"]) | macs)
+    item["own_macs"] = sorted({*item.get("own_macs", ()), *macs})
     return item
 
 
@@ -458,7 +460,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         key, companion = _registry_owner(dev.id, macs, trackers, by_device.get(dev.id), source_nodes.get(dev.id, set()),
                                          excluded, owners, rows, registry_mac_counts, apart)
         if key:
-            item = _join_registry_report(rows[key], dev.id, macs, companion)
+            item = _join_registry_report(rows[key], dev, macs, companion)
             for mac in macs:
                 owners[mac].add(key)
         else:
@@ -725,6 +727,13 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
         r["shared_macs"] = [m for m in r["macs"] if mac_counts[m] > 1]
         r["conflict"] = bool(r["shared_macs"])
         r["ip_conflict"] = any(ip_counts[placed_address(source, ip)] > 1 for source in [r, *r["reports"]] for ip in network_addresses(source))
+    refused: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        if (review := r.get("report_review")) and review["status"] == "rejected":
+            refused[review["owner"]].append(r)
+    for r in rows:
+        if r["node"] and (found := gathered(r, refused[r["key"]])):
+            r["gathered"] = found
     _group_shared(rows)
     _suggest_interfaces(rows)
     return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}

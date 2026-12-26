@@ -305,6 +305,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.access_points_left: frozenset[tuple[str, str]] = frozenset()
         self._unknown_aps: dict[UUID, str] = {}
         self.ap_answers: dict[str, dict[str, Any]] = {}
+        # What the last associations wrote, and their ends, so that each can be undone (``association_commands``).
+        self.inventory_answers: dict[str, dict[str, Any]] = {}
         self._ap_questions_told: Counter[str] = Counter()
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)

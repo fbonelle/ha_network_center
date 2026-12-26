@@ -682,6 +682,7 @@ def register(hass: HomeAssistant) -> None:
         wifi_sources,
     )
     from .insight_commands import analyze_channels, equipment_updates, failure_impact, set_aside_wifi_advice, wifi_advice
+    from .association_commands import separate_device, undo_inventory_answer
     from .known_commands import drop_address, known_device
     from .removal_commands import removal_preview, remove_equipment
     from .report_commands import equipment_life, inventory_report, journal_day, network_quality, week_summary
@@ -701,7 +702,7 @@ def register(hass: HomeAssistant) -> None:
     from .transfer_commands import export_topology, import_topology
 
     for command in (
-        removal_preview, remove_equipment, known_device, drop_address, identify_access_point, undo_access_point,
+        removal_preview, remove_equipment, known_device, drop_address, separate_device, undo_inventory_answer, identify_access_point, undo_access_point,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
