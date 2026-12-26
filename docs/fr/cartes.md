@@ -101,7 +101,7 @@ Suivre une liaison ou localiser une panne.
 
 Les équipements qui répondent ne portent que leur pastille d’état ; les autres états sont écrits sous le nom, ou tous avec `status_labels: all_devices`. Les liaisons se lisent sur les fils (plein pour Ethernet, pointillé pour le Wi-Fi) : le badge de liaison n’apparaît que si `show_link_speed` ajoute la vitesse déclarée. **−**, **Ajuster** et **+** restent au-dessus du dessin, en haut à droite ; le schéma s’ouvre ajusté à la vue et la légende sous le dessin reprend les liaisons et les états affichés. Quand l’intégration lit une connexion Internet et que le réseau n’a qu’une passerelle de premier niveau, **Internet** apparaît au-dessus d’elle même sans `wan_gateway`.
 
-Le bouton à côté de l’icône du switch replie sa branche. Le nombre affiché indique combien d’équipements sont masqués, tous niveaux compris. Une recherche ouvre temporairement le chemin correspondant. Les clients Wi-Fi sans point d’accès déclaré sont regroupés par famille sous le schéma. Renseignez leur parent physique pour les faire apparaître sur le schéma.
+Le bouton à côté de l’icône du switch replie sa branche. Le nombre affiché indique combien d’équipements sont masqués, tous niveaux compris. Une recherche ouvre temporairement le chemin correspondant. Les clients Wi-Fi sans borne déclarée sont regroupés par famille sous le schéma. Renseignez leur parent physique pour les faire apparaître sur le schéma.
 
 
 | Carte | Éditeur visuel |

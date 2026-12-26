@@ -298,7 +298,7 @@ class JournalWording {
       if (key.startsWith("thresholds.")) {
         const unit = thresholdGroups.flatMap(group => group.fields).find(([field]) => field === key.slice(11))?.[1];
         const text = (this.m.thresholds.units as Record<string, string>)[unit ?? ""];
-        return raw.toLocaleString(language) + (text ? " " + text : "");
+        return (unit === "dbm" ? dbmText(language, raw) : raw.toLocaleString(language)) + (text ? " " + text : "");
       }
       if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
       if (key === "address_sweep_minutes" || key === "outage_alert_minutes" || key === "internet_alert_minutes") return this.exactDuration(raw * 60);

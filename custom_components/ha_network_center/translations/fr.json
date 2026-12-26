@@ -840,8 +840,8 @@
       "options": {
         "gateway": "Passerelle",
         "router": "Routeur",
-        "switch": "Commutateur",
-        "access_point": "Point d’accès",
+        "switch": "Switch",
+        "access_point": "Borne Wi-Fi",
         "server": "Serveur",
         "device": "Équipement",
         "observer": "Observateur",

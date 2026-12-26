@@ -840,7 +840,7 @@
       "options": {
         "gateway": "Puerta de enlace",
         "router": "Router",
-        "switch": "Conmutador de red",
+        "switch": "Switch",
         "access_point": "Punto de acceso",
         "server": "Servidor",
         "device": "Dispositivo",

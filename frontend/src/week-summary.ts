@@ -94,7 +94,7 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   if (point.kind === "weak") {
     const [before, after] = w.weak.split("{names}");
     return {parts: [before, ...point.clients.flatMap((node, place) => [...(place ? [", "] : []), {node, name: point.names[place] ?? ""}]), after],
-      detail: number(point.signal_dbm) + " dBm"};
+      detail: dbmText(language, point.signal_dbm!) + " dBm"};
   }
   // The tab that answers is named, never opened: a click inside the Journal stays in it.
   return point.kind === "wifi" ? {parts: [fillText(w.wifi, {count: number(point.count)})], detail: m.wifi + " › " + m.wifi_advice.mode}

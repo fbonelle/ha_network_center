@@ -840,7 +840,7 @@
       "options": {
         "gateway": "Passarel·la",
         "router": "Encaminador",
-        "switch": "Commutador de xarxa",
+        "switch": "Commutador",
         "access_point": "Punt d’accés",
         "server": "Servidor",
         "device": "Dispositiu",

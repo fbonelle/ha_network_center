@@ -274,7 +274,11 @@ const settingsStyles = `
   .nc-save-bar > span {flex:1 1 12rem;font-size:var(--nc-font-m)}
   @container (max-width:720px) {
     .nc-settings {grid-template-columns:minmax(0,1fr)}
-    .nc-settings-nav {position:static}
+    /* On a phone the section stands right under the strip that opens it: what concerns this device,
+       and the way to the integration, come after it. */
+    .nc-settings-nav {display:contents}
+    .nc-settings-content {order:1}
+    .nc-settings-nav > .nc-settings-device, .nc-settings-nav > .nc-link {order:2}
     .nc-settings-list {grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;scrollbar-width:none}
     .nc-settings-list button small {display:none}
     .nc-setting-row {grid-template-columns:minmax(0,1fr)}

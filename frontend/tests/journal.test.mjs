@@ -227,7 +227,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"thresholds.signal_fair_dbm",before:-70,after:-72},{key:"thresholds.link_unknown_days",before:5,after:null}]});
   assert.equal(wording.subject(thresholds).label,"Réglages enregistrés");
   assert.equal(wording.action(thresholds),"Seuils");
-  assert.match(wording.details(thresholds,0).replace(/\s/g," "),/^Signal Wi-Fi faible en dessous de : -70 dBm → -72 dBm · .+ : 5 jours → par défaut · depuis les options de l’intégration$/);
+  assert.match(wording.details(thresholds,0).replace(/\s/g," "),/^Signal Wi-Fi faible en dessous de : −70 dBm → −72 dBm · .+ : 5 jours → par défaut · depuis les options de l’intégration$/);
   // A save across sections counts its settings; entities read by their name, a duration in its units.
   const mixed=line("settings_changed",{count:2,sources:["switch"],settings:[
     {key:"wan_latency_entity",before:null,after:"sensor.synthetic_ping"},{key:"failure_grace_seconds",before:120,after:90}]});

@@ -840,7 +840,7 @@
       "options": {
         "gateway": "Gateway",
         "router": "Router",
-        "switch": "Netwerkswitch",
+        "switch": "Switch",
         "access_point": "Toegangspunt",
         "server": "Server",
         "device": "Apparaat",

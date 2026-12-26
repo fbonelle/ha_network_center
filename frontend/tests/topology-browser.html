@@ -770,7 +770,7 @@
         "Routine shown by default: "+shown());
       // The System family: a save of one section names it and lists each change with its origin; a failed pass names its step.
       const saved=journal.querySelector('li[data-kind="settings_changed"]').textContent.replace(/\s/g," ");
-      assert(saved.includes("Réglages enregistrés") && saved.includes("Seuils") && saved.includes("-70 dBm → -72 dBm")
+      assert(saved.includes("Réglages enregistrés") && saved.includes("Seuils") && saved.includes("−70 dBm → −72 dBm")
         && saved.includes("3 jours → 5 jours") && saved.includes("depuis le panneau"),"Settings line: "+saved);
       assert(journal.querySelector('li[data-kind="discovery_run"]').textContent.includes("41 appareils lus, 2 nouveaux")
         && journal.querySelector('li[data-kind="discovery_failed"]').textContent.includes("la table ARP n’a pas pu être lue"),
@@ -2212,7 +2212,7 @@
         moveParent.value = "3";
         moveParent.dispatchEvent(new Event("change"));
         assert(wifiLink().disabled && moveDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="wired" &&
-          moveDialog.textContent.includes("Sous un commutateur, la liaison est filaire."),
+          moveDialog.textContent.includes("Sous un switch, la liaison est filaire."),
           "Under a switch the link must be wired, and the dialog must say so");
         moveDialog.close();
         equipmentRow(2).click();
