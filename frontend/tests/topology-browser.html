@@ -2594,7 +2594,7 @@
           "A listener ahead of the integration must ask to update the integration: "+newerCard?.textContent);
         const guide = olderCard.querySelector("a[data-external]");
         assert(guide.textContent==="Comment faire" && guide.target==="_blank" && guide.rel==="noopener noreferrer" &&
-          decodeURI(guide.href).endsWith("/agent/README.fr.md#mettre-à-jour-lécouteur"), "The guide must open apart, in the reader's language: "+guide.href);
+          decodeURI(guide.href).endsWith("/agent/README.fr.md#mettre-à-jour-lagent"), "The guide must open apart, in the reader's language: "+guide.href);
         // The image is copied by the browser's clipboard, or the older way on a page it does not trust.
         const cardButton = (card, label) => [...card.querySelectorAll("button")].find(b => b.textContent===label);
         const clipboardOf = value => Object.defineProperty(navigator, "clipboard", {value, configurable:true});

@@ -1,59 +1,51 @@
-# Network Center Wi-Fi listener
+# Network Center agent
 
 [Français](README.fr.md)
 
-The listener tells Network Center which access point each Wi-Fi client is talking to, when
-the router does not say it. It uses a spare Wi-Fi card in monitor mode: it only listens,
-transmits nothing, keeps only the frames of the access points Network Center declares, and
-never reads their content, which is encrypted anyway. When you ask for it, it also measures how
-busy each channel is, neighbours included ([Channel analysis](#channel-analysis)).
+The agent is a small Docker service. It sees the devices around it, on your network or on
+another one, and tells Network Center. It runs on a PC or a NAS (amd64) as on a 64-bit ARM board
+(a Raspberry Pi 3, 4 or 5 with a 64-bit system).
 
-It publishes to Home Assistant through MQTT discovery: one device tracker per client heard
-(with what the client said it can do when it joined: its Wi-Fi generation and its bands),
-one diagnostic sensor per declared radio heard (its channel, with what the radio announces:
-width, standard, protection of the network, aids to roaming), measure sensors for each radio
-(the signal the listener receives it with and, for a radio that announces its load, its
-clients and how busy its channel is), three measure sensors of its own (frames heard and
-dropped a minute, clients heard), and five text entities through which Network Center hands
-it the BSSIDs to listen to (four) and the radio to follow (one). Entity identifiers are in
-English and the same in every language (`sensor.hnc_listener_<id>_status`…); only the names
-follow `LISTENER_LANGUAGE`. The topics and payloads are described in
-[the listener contract](../docs/listener-contract.md).
+It does seven things, each turned on and off from Network Center, under **Configuration →
+Agents**. All are off when you install it.
+
+| Function | What it brings | What it sends on the network |
+| --- | --- | --- |
+| **Address sweep** | Who is there, with IP and MAC addresses | One empty packet per address, every 5 minutes, 510 addresses at most |
+| **Arrivals on the network (DHCP)** | A device that joins is seen at once, with the name it gives | Nothing, it listens |
+| **Bonjour (mDNS)** | The names and services devices announce | One question a day, then it listens |
+| **UPnP** | Boxes, televisions, loudspeakers, with their maker and model | One question a day, then it listens; it reads the page of each device that announces itself |
+| **Device names** | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day |
+| **Ping** | Whether the equipment you chose answers | One ping a minute per equipment |
+| **Wi-Fi listening** | Which access point serves each Wi-Fi client, and how busy the channels are | Nothing, it listens. It needs a spare Wi-Fi card |
+
+The agent asks only the private networks its host is attached to, never the Internet, and changes
+nothing on any device. It does not look for open ports.
 
 ## Requirements
 
-- A Linux host with a Wi-Fi card that supports monitor mode (`iw list` shows `monitor` among
-  the supported interface modes) and is not used for anything else.
-- The card left alone by NetworkManager. With NetworkManager, add
-  `/etc/NetworkManager/conf.d/hnc-listener.conf`:
-
-  ```ini
-  [keyfile]
-  unmanaged-devices=interface-name:wlan0
-  ```
-
-  then `sudo systemctl reload NetworkManager`.
-- An MQTT broker connected to Home Assistant, and a broker user for the listener (see
+- A Linux host with Docker, on the network you want to see.
+- An MQTT broker connected to Home Assistant, and a broker user for the agent (see
   [The broker account](#the-broker-account)).
+- For Wi-Fi listening only, a Wi-Fi card used for nothing else (see [Wi-Fi listening](#wi-fi-listening)).
 
 ## Installation
 
 ```yaml
 services:
-  wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-agent:2026.12.3.18
-    network_mode: host          # the card is an interface of the host
+  network-center-agent:
+    image: ghcr.io/fbonelle/ha-network-center-agent:latest
+    network_mode: host            # the agent sees the network of its host
     restart: unless-stopped
     cap_drop: [ALL]
-    cap_add: [NET_ADMIN, NET_RAW] # monitor mode and capture, nothing else
+    cap_add: [NET_RAW]            # ping, and devices that arrive
     read_only: true
     security_opt: [no-new-privileges:true]
-    tmpfs: [/run/hnc-listener]
     environment:
-      LISTENER_INTERFACE: wlan0
-      LISTENER_LANGUAGE: en
+      AGENT_NAME: Office agent
+      AGENT_LANGUAGE: en
       MQTT_HOST: homeassistant.local
-      MQTT_USERNAME: wifi-listener
+      MQTT_USERNAME: network-center-agent
       MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
     secrets: [mqtt_password]
 secrets:
@@ -61,52 +53,41 @@ secrets:
     file: ./mqtt_password
 ```
 
-The image is published under two tags. Its exact version (`2026.12.3.18`) is the one
-qualified with the integration of the same number: use it to stay on a version you chose, and
-change it when you update the integration. `latest` follows the highest version released: use
-it to follow the releases without editing the file. A listener and an integration
-of different releases work together while they share the version of the
-[listener contract](../docs/listener-contract.md) (1 today), within which a release only adds
-fields; update both before relying on what a release adds.
+1. Write the password of the broker user in a file named `mqtt_password`, beside the compose file.
+2. Run `docker compose up -d`.
+3. Open **Configuration → Agents** in Network Center: the agent is there within seconds. Turn on
+   the functions you want.
 
-`docker compose up -d`, then the **Wi-Fi listener** device appears in Home Assistant under
-Settings → Devices & services → MQTT. Stopping the container puts the card back in station
-mode. The image carries a health check: `docker ps` shows the container `unhealthy` when the
-capture has stopped, the card accepts none of the frequencies to listen on, the broker is out
-of reach or the service no longer reports.
+`network_mode: host` is what lets the agent see your network: without it, the agent only sees the
+network of the containers.
 
-**What recovers by itself.** A capture that stops (the interface went down for a moment, the
-card was unplugged and came back) is opened again by the listener, which puts the card back in
-monitor mode first: after 10 seconds, then twice as long after each failure, up to 5 minutes.
-A broker that went away is joined again within 30 seconds. Docker does not restart an
-`unhealthy` container: a listener that stays unhealthy for more than a few minutes needs a
-look at its log, which says by one line what fails. A listener that stops for good ends with
-one line too, and an exit code that names the cause: 1 the card, 2 the settings, 3 the
-capture (most often the `NET_RAW` and `NET_ADMIN` capabilities are missing), 4 the broker
-(for `remove` only), 70 anything else.
+`latest` follows the highest version released. To stay on a version you chose, put its number
+instead (`2026.12.3.18`), the one of the integration.
 
-A card whose radio is blocked is told as such in that line, before anything is asked of it.
-Blocked by a hardware switch or by the firmware of the host (rfkill hard block), it has to be
-switched on there. Blocked by the host (rfkill soft block), `rfkill unblock wifi` on the host
-lifts it. The listener does not lift a block itself: it changes nothing on the host beyond
-the mode of its own card.
+**Coming from the Wi-Fi listener.** Change one line, the name of the image. Your former file goes
+on working: the `LISTENER_…` variables are still read, the agent goes on listening to the Wi-Fi,
+and the entities keep their names and their history. The former image stays at 2026.12.3.17.
 
-**Removing a listener.** Stop the container, then clear what it retained on the broker:
+## Settings
 
-```sh
-docker compose run --rm wifi-listener remove
-```
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AGENT_NAME` | the name of the host | The name of the agent in Network Center. |
+| `AGENT_LANGUAGE` | `en` | Language of the entities of Wi-Fi listening: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Their identifiers stay in English. |
+| `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. Set it only if the host has no address of its own to read. |
+| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
+| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
+| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on your own network, to avoid between two networks. |
+| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. See [Reading the log](#reading-the-log). |
+| `WIFI_INTERFACE` | none | The Wi-Fi card to listen with. Without it the agent does everything else. |
+| `DISCOVERY_PREFIX` | `homeassistant` | Wi-Fi listening: Home Assistant's MQTT discovery prefix. |
+| `AWAY_AFTER_SECONDS` | `900` | Wi-Fi listening: a client not heard for this long is away (30–86,400). The card listens to each channel in turn and many devices talk every few minutes only: a shorter delay turns them away while they are there. |
+| `FORGET_AFTER_DAYS` | `7` | Wi-Fi listening: a client not heard for this long is removed from Home Assistant (1–365). At most 512 clients are kept: beyond, the one away for the longest leaves first. |
+| `DWELL_MS` | `1000` | Wi-Fi listening: time on each channel of the declared radios, when they use several (120–5,000). Shorter, a device that moves to another access point is seen sooner, and the agent costs more. A sweep of every channel stays 250 ms at most on each. |
 
-Its device then leaves Home Assistant, with its entities, and Network Center no longer lists
-it. Without that step the listener stays listed as offline, among the network sources to
-check. A listener whose host is gone can be removed by hand: delete its device under
-Settings → Devices & services → MQTT, and clear the retained messages under
-`ha_network_center/listener/<id>/` and `homeassistant/+/hnc_listener_<id>/+/config` on the
-broker.
+## Update the agent
 
-## Update the listener
-
-Network Center says when a listener and the integration are not on the same version, in
+Network Center says when an agent and the integration are not on the same version, in
 **Administration → To do** and in a notification, and gives the image to install.
 
 1. In your compose file, put the version Network Center names after
@@ -114,106 +95,135 @@ Network Center says when a listener and the integration are not on the same vers
 2. Run `docker compose pull`, then `docker compose up -d`. With a tool such as Portainer, Dockge
    or Arcane, deploy the project again and ask it to pull the image.
 
-The listener comes back within a minute. What it had heard is kept by the broker, and the new
-version shows under **Configuration → Agents**.
+The agent comes back within a minute, with the functions it was asked. An agent and an integration
+of different releases work together: a function an older agent does not have is simply not offered.
 
-## Settings
+## Remove the agent
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `LISTENER_INTERFACE` | required | The Wi-Fi interface to listen with. |
-| `LISTENER_NAME` | the translated "Wi-Fi listener" | Name of the device in Home Assistant. |
-| `LISTENER_LANGUAGE` | `en` | Language of the entity names: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. The entity identifiers stay in English. |
-| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
-| `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
-| `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on the host of the broker itself, to avoid across a network you do not control. |
-| `DISCOVERY_PREFIX` | `homeassistant` | Home Assistant's MQTT discovery prefix. |
-| `AWAY_AFTER_SECONDS` | `900` | A client not heard for this long is away (30–86,400). The card listens to each channel in turn and many devices talk every few minutes only: a shorter delay turns them away while they are there. |
-| `FORGET_AFTER_DAYS` | `7` | A client not heard for this long is removed from Home Assistant (1–365). The listener keeps at most 512 clients: beyond, the one away for the longest leaves first. |
-| `DWELL_MS` | `1000` | Time on each channel of the declared radios, when they use several (120–5,000). Shorter, a device that moves to another access point is seen sooner, and the listener costs more. A sweep of every channel stays 250 ms at most on each. |
-| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. The **Log level** entity of the listener changes it while it runs. See [Reading the log](#reading-the-log). |
+1. Stop the container.
+2. Clear what the agent left on the broker: `docker compose run --rm network-center-agent remove`.
+   From Network Center, **Remove this agent…** in **Configuration → Agents** does the same for an
+   agent that is offline.
+
+## When something does not work
+
+A function that cannot work stays off, says why in **Configuration → Agents**, and never stops the
+others. The agent looks again by itself, less and less often, and at once with **Check again**.
+
+| What Network Center says | What to do |
+| --- | --- |
+| The agent sees no private network | Add `network_mode: host` to the compose file. |
+| The network is too large | The sweep covers 510 addresses at most (a /23). The other functions work. The same message without `network_mode: host` means that the agent only sees the network of the containers. |
+| A right is missing in Docker | Add `cap_add: [NET_RAW]`, or `cap_add: [NET_RAW, NET_ADMIN]` for Wi-Fi listening. |
+| The Wi-Fi card does not exist, or is not a Wi-Fi card | Check `WIFI_INTERFACE` with `ip link`. |
+| The Wi-Fi is off on this machine | A switch of the machine, or its firmware, turned the radio off. If the system did, `rfkill unblock wifi` turns it on again. The agent does not do it for you. |
+| The card cannot listen to every exchange | Its driver has no monitor mode: another card is needed. |
+| The card carries the network of the agent | Listening would cut the agent off: use another card, or connect the machine with a cable. |
+
+`docker ps` shows the container `unhealthy` when the agent has not reached its broker, or when
+Wi-Fi listening is on and its capture has stopped. The agent then joins its broker again by itself,
+within 30 seconds of its return. A container that stops for good ends with one line in its log and
+an exit code: 2 the settings, 4 the broker (for `remove` only), 70 anything else.
 
 ## Reading the log
 
-`docker logs wifi-listener` (or your log viewer) shows what the listener does. One line is one
-fact: the fact in words, then its counts as `key=value`.
+`docker logs network-center-agent` (or your log viewer) shows what the agent does. One line is one
+fact: the fact in words, then its counts as `key=value`. No line carries an address, a name or a
+topic, at any level.
 
 | Level | What it says |
 | --- | --- |
-| `ERROR` | The listener cannot do its work: the card, the capture, no usable frequency, the broker. |
+| `ERROR` | A function failed, or the agent cannot do its work. |
 | `WARNING` | It works, degraded: what is degraded, and what happens next. |
-| `INFO` | Its life: the start, the card, the broker, the lists it receives, each sweep, a radio found or on another channel, the radio it follows, and a summary line every 15 minutes. |
-| `DEBUG` | Its decisions: each pass over the frequencies with the frames heard on each and the time a hop takes, why a sweep is due, what happens to each client. |
-
-A start, at `INFO`:
+| `INFO` | Its life: the start, the broker, what it is asked, each function that starts or stops, and for Wi-Fi listening the radios found and a summary every 15 minutes. |
+| `DEBUG` | Its decisions: each sweep and each question with its counts, each pass over the Wi-Fi channels. |
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.18 starting: language=en away_after=900s dwell=1000ms level=INFO
-2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
-2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
-2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
-2026-12-23 09:00:03 INFO    Sweep of every frequency: reason=no_radio_heard frequencies=38 declared=6
-2026-12-23 09:00:05 INFO    Radio found: radio=1.2 band=5 channel=36 width=80 standard=wifi6
-2026-12-23 09:00:13 INFO    Sweep done: heard=5 of declared=6 on frequencies=3 in 10 s
-2026-12-23 09:00:13 INFO    Not heard in this sweep: radio=1.4
-2026-12-23 09:01:03 INFO    Summary: state=listening broker=connected radios_heard=5 of declared=6 clients_present=7 of known=7 frames_per_minute=4210 dropped_per_minute=0 frequencies=3 following=off published=31
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.18 starting: language=en wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Taken back from the broker: functions=mdns,sweep followed=0
+2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
+2026-12-26 09:00:01 INFO    Function sweep: on
+2026-12-26 09:00:02 INFO    Function mdns: on
 ```
 
-No line carries an address, a network name or a topic, at any level. A radio is named by its
-place in the lists Network Center writes: `radio=1.4` is the fourth BSSID of **BSSIDs to
-listen to 1**, in the order that entity shows them in Home Assistant. A client is named by a
-number (`client=12`) that only means something until the listener restarts.
-
-A sweep says why it runs: `first_sweep`, `no_radio_heard`, `radio_not_found` (a declared BSSID
-never heard, looked for again after one minute, then less and less often, up to every 30 minutes), `radio_silent` (a radio that stopped
-beaconing where it was, without having announced where it went), `periodic` (every six hours) or `followed_radio_silent`. A sweep that
-finds the same radios as the one before is only told at `DEBUG`, so a listener out of reach of
-a radio does not repeat itself.
-
-To look closer, choose `DEBUG` in the **Log level** entity of the listener's device in Home
-Assistant: it applies at once and no restart is needed. The listener returns to the level of
-`LOG_LEVEL` when it restarts, so a level raised for a diagnosis does not stay.
+With Wi-Fi listening, a radio is named by its place in the lists Network Center writes:
+`radio=1.4` is the fourth BSSID of **BSSIDs to listen to 1**, in the order that entity shows them in
+Home Assistant. A client is named by a number (`client=12`) that only means something until the
+agent restarts. A sweep of the channels says why it runs: `first_sweep`, `no_radio_heard`,
+`radio_not_found`, `radio_silent`, `periodic` (every six hours) or `followed_radio_silent`. The
+**Log level** entity of the listener's device in Home Assistant changes the level while the agent
+runs; the agent returns to `LOG_LEVEL` when it restarts.
 
 ## The broker account
 
-Give the listener an account of its own on the broker, limited to what it publishes and reads.
-`<id>` is the MAC address of its Wi-Fi card, in twelve lowercase hexadecimal digits without
-separators (`ip link show <interface>` gives it; the listener's device in Home Assistant shows
-it too).
+Give the agent an account of its own on the broker, limited to its own topics. Without that limit,
+an agent somebody took over could command every MQTT device of your home.
+
+`<id>` is the MAC address of the interface that carries the agent's network, and `<card>` that of
+its Wi-Fi card, in twelve lowercase hexadecimal digits without separators (`ip link` gives both).
 
 | Topic | Access | What it carries |
 | --- | --- | --- |
-| `ha_network_center/listener/<id>/#` | read and write | Its status (which the broker turns to offline when it disappears), its state, the BSSID slots, the radio to follow and the analysis of the channels (which Network Center writes under `…/set`), the clients and the radios it hears. It reads them back when it starts, to take up where it stopped. |
-| `homeassistant/+/hnc_listener_<id>/+/config` | read and write | The discovery of its entities, and their removal. It reads them only when it is removed (`remove`), to clear an entity whose announcement was interrupted after its discovery; with write access alone, such an entity is left to delete by hand in Home Assistant. |
-| `homeassistant/status` | read | Home Assistant's start, after which the discovery is sent again. |
+| `ha_network_center/agent/<id>/#` | read and write | Whether the agent is there, its networks, what it is asked, and what each function found. It reads back what it is asked when it starts. |
+| `ha_network_center/listener/<card>/#` | read and write | Wi-Fi listening only: its state, the BSSIDs to listen to, the radio to follow, the clients and the radios it hears. |
+| `homeassistant/+/hnc_listener_<card>/+/config` | read and write | Wi-Fi listening only: the discovery of its entities, and their removal. |
+| `homeassistant/status` | read | Wi-Fi listening only: Home Assistant's start, after which the discovery is sent again. |
 
-With Mosquitto, an access control file (`acl_file`) that allows this and nothing else, for a
-listener whose card is `02:00:5e:00:ff:01` and whose account is `wifi-listener`:
+With Mosquitto, an access control file (`acl_file`) that allows this and nothing else, for an agent
+whose interface is `02:00:5e:00:aa:01`, whose Wi-Fi card is `02:00:5e:00:ff:01` and whose account is
+`network-center-agent` (the last three lines are for Wi-Fi listening only):
 
 ```text
-user wifi-listener
+user network-center-agent
+topic readwrite ha_network_center/agent/02005e00aa01/#
 topic readwrite ha_network_center/listener/02005e00ff01/#
 topic readwrite homeassistant/+/hnc_listener_02005e00ff01/+/config
 topic read homeassistant/status
 ```
 
-Replace `homeassistant` with your discovery prefix if you changed it. The account Home
-Assistant itself uses needs to read and write the same topics, as it already does for its
-other MQTT devices. A second listener gets its own account and its own three lines.
+Replace `homeassistant` with your discovery prefix if you changed it. The account Home Assistant
+itself uses needs to read and write the same topics, as it already does for its other MQTT devices.
+A second agent gets its own account and its own lines.
 
-**Who is trusted.** Network Center knows a listener by the identifiers of its MQTT entities.
-Any account allowed to publish under the discovery prefix can therefore announce a listener,
-and report clients, placements and radio facts as one would: such an account is trusted like
-Home Assistant's own. This is the usual trust of an MQTT broker; the access control list above
-is what keeps the listener's account, and any other, to its own topics. See the
+**Who is trusted.** Network Center reads what an agent says field by field, within limits, and
+nothing it says changes your network. An account that may publish under those topics can still
+announce devices that do not exist: it is trusted as far as its topics go. See the
 [security policy](../SECURITY.md#what-is-trusted-on-the-mqtt-broker).
 
-Network Center does not widen what this account can reach. It publishes the BSSID slots, the
-radio to follow and the request for an analysis itself, on the `…/set` topics above, and never through the listener's
-entities: whatever a discovery message says of an entity's own commands, Home Assistant is
-not made to publish anywhere else on the listener's behalf.
+## Wi-Fi listening
 
-## What to expect
+With a spare Wi-Fi card, the agent tells Network Center which access point each Wi-Fi client is
+talking to, when the router does not say it. It only listens, transmits nothing, keeps only the
+frames of the access points Network Center declares, and never reads their content, which is
+encrypted anyway.
+
+To turn it on:
+
+1. Check that the card supports monitor mode: `iw list` shows `monitor` among the supported
+   interface modes.
+2. Have NetworkManager leave the card alone, if your system uses it: write the two lines below in
+   `/etc/NetworkManager/conf.d/network-center-agent.conf`, then run
+   `sudo systemctl reload NetworkManager`.
+
+   ```ini
+   [keyfile]
+   unmanaged-devices=interface-name:wlan0
+   ```
+
+3. In the compose file, add the card and the right to drive it, then run `docker compose up -d`:
+
+   ```yaml
+       cap_add: [NET_RAW, NET_ADMIN]
+       environment:
+         WIFI_INTERFACE: wlan0
+   ```
+
+4. Turn on **Wi-Fi listening** under **Configuration → Agents**.
+
+A **Wi-Fi listener** device then appears in Home Assistant, under Settings → Devices & services →
+MQTT, with one tracker per client heard and the measures of each radio. Stopping the function, or
+the container, puts the card back in station mode. The topics and payloads are described in
+[the listener contract](../docs/listener-contract.md).
 
 One card hears one channel at a time: with access points on several channels, the listener
 goes from one to the other, so a client that sends little may be heard a few seconds late. On
@@ -278,7 +288,7 @@ that looks for a radio takes longer (a quarter of a second per channel, 24 more 
 Europe); **Radio to follow** avoids it. This part is covered by tests on synthetic frames and
 has not been run on a 6 GHz card yet.
 
-## What was checked on a real card
+### What was checked on a real card
 
 Every part of the listener is covered by tests on synthetic frames, with a card, a capture and
 a broker that are not real. On a real card, this much was checked, with version 2026.12.3.10,
@@ -298,15 +308,17 @@ network interface fed with synthetic frames, reading 100 frames a second takes 0
 processor core instead of 3.1 %, and 240 frames a second 1.0 % instead of 5.8 %, without losing
 any. What it uses with a real card has not been measured again yet.
 
+With version 2026.12.3.17, the same card ran its first analysis of the channels.
+
 Not checked on a real card yet: following an announced change of channel, multi-link clients,
-networks hosted by another beacon, 6 GHz, **Radio to follow**, the channel analysis, and cards of other makers. If your card behaves
+networks hosted by another beacon, 6 GHz, **Radio to follow**, and cards of other makers. If your card behaves
 otherwise, [open an issue](https://github.com/fbonelle/ha_network_center/issues) with the log
 of the listener at `DEBUG`, which carries no address.
 
-## In Network Center
+### In Network Center
 
-Network Center finds the listener by itself: nothing is set. A listener is optional, and several
-can run side by side. It writes the BSSIDs declared under **Radios and Wi-Fi networks**, on the
+Nothing else is set: Network Center finds the listener by itself, and several can run side by side.
+It writes the BSSIDs declared under **Radios and Wi-Fi networks**, on the
 bands this listener can hear, into the four **BSSIDs to listen to** entities, places each
 client heard under the access point of its BSSID, adds the clients the router does not list to
 the inventory, and offers what the listener hears of each radio in the radio window. The

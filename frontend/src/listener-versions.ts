@@ -13,8 +13,8 @@ interface ListenerVersion {
 const listenerImage = "ghcr.io/fbonelle/ha-network-center-agent";
 /** How to update a listener, in the guide of the reader's language when there is one. */
 const listenerUpdateGuide = {
-  en: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.md#update-the-listener",
-  fr: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.fr.md#mettre-à-jour-lécouteur",
+  en: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.md#update-the-agent",
+  fr: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.fr.md#mettre-à-jour-lagent",
 };
 
 /** The listeners older than the integration, or newer, in the order of the reader. */
