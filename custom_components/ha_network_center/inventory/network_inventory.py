@@ -24,6 +24,7 @@ from ..model.equipment_edits import edited_record, still_referenced, tracking
 from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
+from ..probes.names import readable
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
@@ -68,21 +69,6 @@ def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool =
     except OSError:
         return None
     return sorted(rows)
-
-
-def readable(text: str) -> str:
-    """Read again a name that its source decoded as Latin-1 while it was UTF-8.
-
-    A vendor name such as "Example Co.，Ltd" then reads "Example Co.ï¼\x8cLtd". Only a text
-    that is valid UTF-8 once written back as Latin-1 changes: an accented name that was read
-    correctly is not, and stays as it is.
-    """
-    if text.isascii():
-        return text
-    try:
-        return text.encode("latin-1").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        return text
 
 
 # How directly an address reading describes the equipment now, the most direct first: a

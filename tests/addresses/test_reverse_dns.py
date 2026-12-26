@@ -1,6 +1,4 @@
 """The reverse DNS probe: the question it sends, the names it keeps, who it asks and how often."""
-import asyncio
-import struct
 import unittest
 from ipaddress import IPv4Network
 from types import SimpleNamespace as Obj
@@ -8,13 +6,10 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from custom_components.ha_network_center.addresses import monitor as addresses, reverse_dns
+from custom_components.ha_network_center.addresses import monitor as addresses
 from custom_components.ha_network_center.addresses.monitor import AddressMonitor
 from custom_components.ha_network_center.const import NETWORK_CONTROLS, REVERSE_DNS
 from custom_components.ha_network_center.sources.infrastructure import _lease_name_servers
-from custom_components.ha_network_center.addresses.reverse_dns import (
-    MAX_PER_READING, answer, is_private, private_resolver, question, reverse_name, reverse_names, usable_name,
-)
 
 
 def published(mock, field):
@@ -25,106 +20,11 @@ MAC = "02:00:00:00:00:01"
 ADDRESS = "192.168.1.41"
 
 
-def name_bytes(name):
-    return b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + b"\x00"
-
-
-def reply(query_id, name="laptop.lan", flags=0x8180, kind=12, compressed=True):
-    """A reply to the question for ADDRESS: one answer, its owner name compressed as servers write it."""
-    asked = question(ADDRESS, query_id)[12:]
-    owner = b"\xc0\x0c" if compressed else name_bytes("41.1.168.192.in-addr.arpa")
-    data = name_bytes(name)
-    return (struct.pack("!HHHHHH", query_id, flags, 1, 1, 0, 0) + asked + owner
-            + struct.pack("!HHIH", kind, 1, 300, len(data)) + data)
-
-
-class PacketTests(TestCase):
-    def test_the_question_is_one_ptr_for_the_reversed_address_and_asks_for_no_recursion(self):
-        packet = question(ADDRESS, 0x1234)
-        self.assertEqual(struct.unpack("!HHHHHH", packet[:12]), (0x1234, 0x0000, 1, 0, 0, 0),
-                         "the server answers from what it knows itself and passes the question to nobody")
-        self.assertEqual(packet[12:], name_bytes("41.1.168.192.in-addr.arpa") + struct.pack("!HH", 12, 1))
-
-    def test_a_reply_gives_its_name_only_for_the_question_asked(self):
-        self.assertEqual(answer(reply(7), 7), "laptop.lan")
-        self.assertEqual(answer(reply(7, compressed=False), 7), "laptop.lan")
-        self.assertIsNone(answer(reply(8), 7), "another question's reply is not listened to")
-        self.assertIsNone(answer(reply(7, flags=0x8183), 7), "a name that does not exist gives nothing")
-        self.assertIsNone(answer(reply(7, flags=0x0100), 7), "a question is not a reply")
-        self.assertIsNone(answer(reply(7, kind=5), 7), "only a PTR answer names the address")
-        self.assertIsNone(answer(reply(7)[:-4], 7))
-        self.assertIsNone(answer(b"\x00\x07", 7))
-        # A pointer that points to itself ends the reading instead of looping.
-        loop = struct.pack("!HHHHHH", 7, 0x8180, 0, 1, 0, 0) + b"\xc0\x0c" + struct.pack("!HHIH", 12, 1, 0, 2) + b"\xc0\x0c"
-        self.assertIsNone(answer(loop, 7))
-
-    def test_names_that_say_nothing_are_set_aside(self):
-        kept = {"laptop.lan.": "laptop", "Living-Room-TV.home.arpa": "Living-Room-TV", "nas": "nas", "printer2.lan": "printer2",
-                "esp_kitchen.local": "esp_kitchen", "host12.lan": "host12"}
-        for name, expected in kept.items():
-            self.assertEqual(usable_name(name, ADDRESS), expected, name)
-        dropped = [None, "", "192-168-1-41.lan", "ip-192-168-1-41.eu.compute.internal", "41.1.168.192.in-addr.arpa", "41-1-168-192.lan",
-                   "localhost", "unknown.lan", "02-00-00-00-00-01.lan", "host41.lan", "client-41", "41", "bad name.lan", "é.lan",
-                   "-edge.lan", "x" * 64 + ".lan"]
-        for name in dropped:
-            self.assertIsNone(usable_name(name, ADDRESS), name)
-
-    def test_only_a_private_server_on_the_hosts_own_network_is_asked(self):
-        networks = (IPv4Network("192.168.1.0/24"),)
-        self.assertEqual(private_resolver(["1.1.1.1", "192.168.1.1"], networks), "192.168.1.1", "a public name server is passed over")
-        self.assertEqual(private_resolver(["192.168.9.1", None, "192.168.1.254"], networks), "192.168.1.254",
-                         "a private server on another network is not on the host's own")
-        self.assertIsNone(private_resolver(["8.8.8.8", "not-an-address", None], networks))
-        self.assertIsNone(private_resolver(["192.168.1.1"], ()))
-        self.assertEqual([is_private(value) for value in ("10.0.0.1", "172.31.0.1", "172.32.0.1", "100.64.0.1", "bad")],
-                         [True, True, False, False, False])
+class SettingTests(TestCase):
+    def test_the_probe_is_off_and_reads_the_name_servers_of_the_lease(self):
         self.assertEqual(_lease_name_servers({"domain_name_servers": Obj(value="192.168.1.1 bad 1.1.1.1")}), ["192.168.1.1", "1.1.1.1"])
         self.assertEqual(_lease_name_servers({}), [])
         self.assertIs(NETWORK_CONTROLS[REVERSE_DNS], False, "the probe is off unless an administrator turns it on")
-
-
-class QuestionTests(unittest.IsolatedAsyncioTestCase):
-    """The probe against a name server of this test, on the loopback address."""
-
-    async def server(self, respond):
-        received = []
-
-        class Server(asyncio.DatagramProtocol):
-            def connection_made(self, transport):
-                self.transport = transport
-
-            def datagram_received(self, data, addr):
-                received.append(data)
-                if (packet := respond(data)) is not None:
-                    self.transport.sendto(packet, addr)
-
-        transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(Server, local_addr=("127.0.0.1", 0))
-        self.addCleanup(transport.close)
-        self.enterContext(patch.object(reverse_dns, "DNS_PORT", transport.get_extra_info("sockname")[1]))
-        return received
-
-    async def test_one_question_one_name(self):
-        received = await self.server(lambda data: reply(struct.unpack("!H", data[:2])[0]))
-        self.assertEqual(await reverse_name("127.0.0.1", ADDRESS), ("laptop", True))
-        self.assertEqual(len(received), 1)
-        self.assertEqual(received[0][12:], question(ADDRESS, 0)[12:])
-
-    async def test_a_reply_to_another_question_and_a_silent_server_give_nothing(self):
-        await self.server(lambda data: reply((struct.unpack("!H", data[:2])[0] + 1) % 0x10000))
-        with patch.object(reverse_dns, "TIMEOUT_SECONDS", 0.05):
-            self.assertEqual(await reverse_name("127.0.0.1", ADDRESS), (None, False))
-
-    async def test_a_name_that_only_rewrites_the_address_counts_as_an_answer_without_a_name(self):
-        await self.server(lambda data: reply(struct.unpack("!H", data[:2])[0], "192-168-1-41.lan"))
-        self.assertEqual(await reverse_name("127.0.0.1", ADDRESS), (None, True))
-
-    async def test_a_silent_server_is_left_alone_and_a_reading_asks_fifty_names_at_most(self):
-        with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as asked:
-            found, sent = await reverse_names("192.168.1.1", [(str(n), ADDRESS) for n in range(10)])
-        self.assertEqual((sent, asked.await_count, found), (3, 3, {"0": None, "1": None, "2": None}))
-        with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=("laptop", True))) as asked:
-            found, sent = await reverse_names("192.168.1.1", [(str(n), ADDRESS) for n in range(MAX_PER_READING + 20)])
-        self.assertEqual((sent, asked.await_count, len(found)), (MAX_PER_READING, MAX_PER_READING, MAX_PER_READING))
 
 
 class MonitorTests(unittest.IsolatedAsyncioTestCase):

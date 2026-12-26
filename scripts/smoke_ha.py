@@ -401,10 +401,10 @@ async def verify_addresses(request, entry, client):
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
     # The reverse DNS probe is off until an administrator turns it on. Turned on, it reads the
     # addresses at once; with no anonymous equipment and no private name server it sends nothing.
-    from custom_components.ha_network_center.addresses import reverse_dns
+    from custom_components.ha_network_center.probes import dns_names
     assert runtime.get_snapshot()["network_controls"]["reverse_dns"] is False
     assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
-    with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
+    with patch.object(dns_names, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
             patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)), \
             patch("custom_components.ha_network_center.sources.infrastructure.host_network", AsyncMock(return_value={})):
         with patch.object(monitor, "tick", AsyncMock()) as started:

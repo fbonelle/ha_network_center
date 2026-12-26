@@ -1,0 +1,159 @@
+name: Agent
+# The agent (agent/) is a separate program with its own image, for PCs (amd64) and for ARM
+# boards (arm64): its lint, type check and tests run here, inside the image they ship in, on a
+# machine of each kind, only when it changes, and the packages of each image are inventoried
+# and scanned. Release qualification calls this workflow and keeps its images: what a release
+# publishes is what was tested here, never a new build. The Nightly workflow calls it too: an
+# image that did not change is scanned again against the advisories of the day.
+on:
+  workflow_call:
+    inputs:
+      keep:
+        description: Keep each image and its inventory as an artifact of the run
+        default: false
+        type: boolean
+  push:
+    # A release branch has no pull request until its end: the agent is tested there as it changes.
+    branches: [main, 'release/**']
+    paths: &paths
+      - agent/**
+      - custom_components/ha_network_center/probes/**
+      - .github/workflows/agent.yml
+      - scripts/scan_agent_image.sh
+      - scripts/in_image.sh
+      - .github/qualification-images.json
+      - mypy.ini
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  project:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      python: ${{ steps.python.outputs.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version matches the integration
+        id: version
+        run: |
+          integration=$(python3 -c 'import json; print(json.load(open("custom_components/ha_network_center/manifest.json"))["version"])')
+          agent=$(python3 -c 'import re; print(re.search(r"__version__ = \"([^\"]+)\"", open("agent/src/hnc_agent/__init__.py").read())[1])')
+          project=$(python3 -c 'import tomllib; print(tomllib.load(open("agent/pyproject.toml", "rb"))["project"]["version"])')
+          echo "integration $integration, agent $agent, project $project"
+          [[ "$agent" == "$integration" && "$project" == "$integration" ]]
+          echo "version=$agent" >> "$GITHUB_OUTPUT"
+      - name: Python version of the image
+        id: python
+        # Written once, in the tag of the base image: the lock files are compiled and the types
+        # checked for that version. `requires-python` is a floor: the image may run a later
+        # Python (a base image Dependabot proposes), never an earlier one.
+        run: |
+          python=$(sed -n 's/^FROM python:\([0-9]*\.[0-9]*\)-.* AS base$/\1/p' agent/Dockerfile)
+          [[ "$python" =~ ^3\.[0-9]+$ ]] || { echo "::error::The base image of the agent names no Python version."; exit 1; }
+          floor=$(python3 -c 'import tomllib; print(tomllib.load(open("agent/pyproject.toml", "rb"))["project"]["requires-python"])')
+          [[ "$floor" =~ ^\>=3\.([0-9]+)$ ]] || { echo "::error::agent/pyproject.toml must ask for Python as >=3.N, not $floor."; exit 1; }
+          (( ${python#3.} >= BASH_REMATCH[1] )) || { echo "::error::agent/pyproject.toml asks for Python $floor while the image runs $python."; exit 1; }
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+      - name: Lockfiles match the project
+        # Compiled over a copy of each lockfile, whose pins uv keeps: the check fails when the
+        # project's requirements change, not when a dependency publishes a new version.
+        env:
+          PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check uv==0.11.32
+          cd agent
+          cp requirements.lock /tmp/requirements.lock
+          cp requirements-test.lock /tmp/requirements-test.lock
+          uv pip compile pyproject.toml --python-version "$PYTHON" --generate-hashes --no-header -o /tmp/requirements.lock --quiet
+          diff -u requirements.lock /tmp/requirements.lock
+          uv pip compile requirements-test.in --python-version "$PYTHON" --generate-hashes --no-header -o /tmp/requirements-test.lock --quiet
+          diff -u requirements-test.lock /tmp/requirements-test.lock
+      - name: Base image pinned for both processors
+        run: |
+          base=$(sed -n 's/^FROM \([^ ]*\) AS base$/\1/p' agent/Dockerfile)
+          [[ "$base" == *@sha256:* ]] || { echo "::error::The base image of the agent is not pinned by its digest."; exit 1; }
+          platforms=$(docker buildx imagetools inspect "$base" --raw | jq -r '.manifests[]?.platform | "\(.os)/\(.architecture)"')
+          for platform in linux/amd64 linux/arm64; do
+            grep -qx "$platform" <<< "$platforms" || { echo "::error::The digest of the base image does not hold $platform."; exit 1; }
+          done
+  image:
+    needs: project
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.project.outputs.version }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ha-network-center-agent:${{ needs.project.outputs.version }}-${{ matrix.arch }}
+      ARCHIVE: agent-image-${{ matrix.arch }}.tar.gz
+      # One manifest per processor: publication lists them under one name.
+      BUILDX_NO_DEFAULT_ATTESTATIONS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests inside the image
+        run: docker build --pull --target test --progress plain -f agent/Dockerfile .
+      - name: Type check inside the image
+        env:
+          PYTHON: ${{ needs.project.outputs.python }}
+        run: |
+          docker build --target base --tag hnc-agent-base -f agent/Dockerfile .
+          docker run --rm -v "$PWD/mypy.ini:/app/mypy.ini:ro" hnc-agent-base \
+            sh -c "pip install --quiet --disable-pip-version-check mypy==2.4.1 && python -m mypy --config-file mypy.ini --python-version $PYTHON src/hnc_agent"
+      - name: Runtime image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker build --target runtime --build-arg "VERSION=$VERSION" --tag "$IMAGE" -f agent/Dockerfile .
+          read -r label arch < <(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }} {{ .Architecture }}' "$IMAGE")
+          [[ "$label" == "$VERSION" && "$arch" == "$ARCH" ]] || { echo "::error::The image is labelled $label for $arch, not $VERSION for $ARCH."; exit 1; }
+          docker run --rm --entrypoint python "$IMAGE" -c 'import hnc_agent.service, hnc_agent.wifi.capture_filter as f; f.compile_filter(f.NOTHING)'
+          docker run --rm --entrypoint iw "$IMAGE" --version
+      - name: Runtime image carries no test dependency
+        # Scapy is GPL-2.0-only and builds the test frames only: it must never reach the image
+        # that is distributed, whose code is GPL-3.0-only.
+        run: |
+          docker run --rm --entrypoint python "$IMAGE" -c 'import importlib.util as u, sys; sys.exit(any(u.find_spec(m) for m in ("scapy", "jsonschema", "coverage")))'
+      - name: Starts, and says what it lacks
+        # Without a broker nor a card, with the rights the guide gives: the agent waits for its
+        # broker and stops when it is asked to.
+        run: |
+          docker run --detach --name agent --network host --cap-drop ALL --cap-add NET_RAW --read-only --security-opt no-new-privileges \
+            --env MQTT_HOST=192.0.2.1 "$IMAGE"
+          sleep 8
+          docker logs agent
+          [[ "$(docker inspect --format '{{ .State.Running }}' agent)" == true ]] || { echo "::error::The agent did not stay at work."; exit 1; }
+          docker stop -t 15 agent
+          [[ "$(docker inspect --format '{{ .State.ExitCode }}' agent)" == 0 ]] || { echo "::error::The agent did not stop cleanly."; exit 1; }
+      - name: Inventory and scan the image
+        # A base image Dependabot proposes, or a new pin, is refused here for a fixed HIGH or
+        # CRITICAL vulnerability, before it reaches main or a release.
+        run: |
+          docker save "$IMAGE" | gzip -n > "$ARCHIVE"
+          scripts/scan_agent_image.sh "$ARCHIVE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.keep
+        with:
+          name: agent-image-${{ matrix.arch }}
+          path: |
+            agent-image-${{ matrix.arch }}.tar.gz
+            agent-sbom-${{ matrix.arch }}.cdx.json
+          if-no-files-found: error
+          overwrite: true

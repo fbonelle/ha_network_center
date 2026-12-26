@@ -22,17 +22,13 @@ from ..inventory.network_inventory import NETWORK
 from ..model.equipment_edits import tracking
 from ..model.finite import is_finite
 from ..model.probe_schedule import due, interval_hours, start_hour
+from ..probes.asking import ask_all
+from ..probes.dns_names import mdns_name
+from ..probes.netbios import netbios_name
+from ..probes.networks import is_private
+from ..probes.snmp import SnmpReader
 from .address_readings import IDENTITY_FIELDS, followed_addresses, reported_hostname
-from .identity_probes import (
-    FORGET_SECONDS,
-    PROBES,
-    SnmpReader,
-    ask_all,
-    mdns_name,
-    netbios_name,
-    proposed_name,
-)
-from .reverse_dns import is_private
+from .identity_probes import FORGET_SECONDS, PROBES, proposed_name
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

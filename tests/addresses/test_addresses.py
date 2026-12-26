@@ -6,16 +6,19 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from custom_components.ha_network_center.addresses import address_readings, address_sweep, monitor as addresses
+from custom_components.ha_network_center.addresses import address_readings, monitor as addresses
 from custom_components.ha_network_center.addresses.address_readings import (
     followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity,
 )
-from custom_components.ha_network_center.addresses.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_plan
+from custom_components.ha_network_center.addresses.address_sweep import sweep_plan
 from custom_components.ha_network_center.addresses.monitor import AddressMonitor
 from custom_components.ha_network_center.forms.equipment_form import _normalized_macs
 from custom_components.ha_network_center.sources.registry import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.model.equipment_edits import edited_record
-from custom_components.ha_network_center.model.models import meaningful_hostname, named_by_mac
+from custom_components.ha_network_center.model.models import meaningful_hostname
+from custom_components.ha_network_center.probes import sweep
+from custom_components.ha_network_center.probes.names import named_by_mac
+from custom_components.ha_network_center.probes.sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.inventory import network_inventory
 from custom_components.ha_network_center.inventory.network_inventory import DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview
@@ -79,7 +82,7 @@ class SweepSendTests(unittest.IsolatedAsyncioTestCase):
         sock = MagicMock()
         sock.__enter__.return_value = sock
         sock.sendto.side_effect = [None, OSError(), None]
-        with patch.object(address_sweep.socket, "socket", return_value=sock), patch.object(address_sweep.asyncio, "sleep", AsyncMock()):
+        with patch.object(sweep.socket, "socket", return_value=sock), patch.object(sweep.asyncio, "sleep", AsyncMock()):
             sent = await resolve_addresses(["192.0.2.1", "192.0.2.2", "192.0.2.3"])
         self.assertEqual(sent, 2)
         self.assertEqual([call.args for call in sock.sendto.call_args_list],

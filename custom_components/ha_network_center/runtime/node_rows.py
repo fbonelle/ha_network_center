@@ -21,11 +21,12 @@ from ..const import (
 from ..model.attachment import NETWORK_OWNERS, access_point_candidates
 from ..model.declared_radios import RADIO_NODES, reported_names
 from ..model.link_detection import detected_payload
-from ..model.models import Node, named_by_mac
+from ..model.models import Node
 from ..model.radios import radio_payload
 from ..model.refresh_readings import compact
 from ..model.thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from ..model.topology import Topology
+from ..probes.names import named_by_mac
 from ..sources.icons import equipment_icon
 from ..sources.link_quality import LinkSources
 from ..sources.organization import organization

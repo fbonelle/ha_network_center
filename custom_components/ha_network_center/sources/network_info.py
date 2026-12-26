@@ -13,8 +13,9 @@ from typing import TYPE_CHECKING, Any
 import aiooui
 from homeassistant.components import ssdp, zeroconf
 from homeassistant.helpers import device_registry as dr
-from zeroconf import DNSAddress, DNSPointer, DNSService
+from zeroconf import DNSAddress
 
+from ..probes.announced import mdns_services, upnp_facts
 from .provider_settings import device_enabled
 from .registry import device_macs
 
@@ -26,45 +27,17 @@ if TYPE_CHECKING:
 
 
 _LOGGER = logging.getLogger(__name__)
-_SERVICE = re.compile(r"(_[a-z0-9-]{1,63}\._(?:tcp|udp))\.local\.$", re.I)
-_UPNP = re.compile(r"urn:[a-z0-9.-]+:device:([a-z0-9_-]{1,80}):\d+", re.I)
-
-
-def mdns_services(cache: Any, ip: str) -> Any:
-    """Join fresh address, SRV and PTR records in the shared DNS-SD cache."""
-    packed_ip = IPv4Address(ip).packed
-    now = monotonic() * 1000
-    services = set()
-    for host in cache.names():
-        if not any(isinstance(record, DNSAddress) and record.address == packed_ip
-                   and not record.is_expired(now) for record in cache.async_entries_with_name(host)):
-            continue
-        for record in cache.async_entries_with_server(host):
-            if not isinstance(record, DNSService) or record.is_expired(now) or not record.port:
-                continue
-            match = _SERVICE.search(record.name)
-            if not match or not any(isinstance(ptr, DNSPointer) and ptr.alias.lower() == record.name.lower()
-                                    and not ptr.is_expired(now)
-                                    for ptr in cache.async_entries_with_name(match[0])):
-                continue
-            services.add(f"{match[1].lower()} · {record.port}")
-    return sorted(services)
 
 
 async def ssdp_identity(hass: HomeAssistant, ip: str) -> list[tuple[str, str]]:
     """Use only root descriptions whose announcement came from the configured IP."""
     infos = await ssdp.async_get_discovery_info_by_st(hass, "upnp:rootdevice")
-    facts = set()
+    facts: set[tuple[str, str]] = set()
     for info in infos:
         sender = info.ssdp_headers.get("_remote_addr")
         if not sender or sender[0] != str(ip):
             continue
-        match = _UPNP.fullmatch(str(info.upnp.get("deviceType", "")))
-        facts.add(("type", match[1] if match else "UPnP"))
-        for field, attr in (("manufacturer", "manufacturer"), ("model", "modelName")):
-            value = info.upnp.get(attr)
-            if isinstance(value, str) and value.strip():
-                facts.add((field, value[:160]))
+        facts.update((field, value) for field, value in upnp_facts(info.upnp).items() if field != "name")
     return sorted(facts)
 
 

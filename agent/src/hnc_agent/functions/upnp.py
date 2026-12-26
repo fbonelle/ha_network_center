@@ -1,0 +1,140 @@
+"""UPnP: boxes, televisions and loudspeakers, with the maker and the model they declare.
+
+The function listens to their announcements (SSDP). Once a day it also asks who is there, and
+reads the description each device names, once a day at most. That page is read from the device
+that announced it only: at its own private address, without following it anywhere else.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from typing import Any
+from urllib.parse import urlsplit
+
+from defusedxml import ElementTree
+from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar
+from async_upnp_client.const import SsdpSource
+from async_upnp_client.ssdp_listener import SsdpDevice, SsdpListener
+
+from ..core.clock import Clock
+from ..core.function import Function, Unavailable
+from ..core.host import Host, Neighbour
+from ..probes.announced import upnp_facts
+from .finds import Finds, text
+
+_LOGGER = logging.getLogger(__name__)
+ASK_EVERY = 86400.0
+ROOT_DEVICES = "upnp:rootdevice"
+# How long a device may take to give its description, how large it may be, and how many wait to be read.
+DESCRIPTION_WAIT, DESCRIPTION_LIMIT, WAITING_LIMIT = 5.0, 262_144, 128
+
+
+class Upnp(Function):
+    """What devices announce over UPnP."""
+
+    key = "upnp"
+
+    def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
+                 read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
+        self._time = clock
+        self._read_host = read_host
+        self._read_neighbours = read_neighbours
+        self._finds = Finds(clock, changed)
+        self._host = Host(None, None, (), frozenset())
+        # When each description was last asked for, and those that wait to be.
+        self._read: dict[str, float] = {}
+        self._waiting: asyncio.Queue[tuple[str, str]] = asyncio.Queue(WAITING_LIMIT)
+
+    async def check(self) -> None:
+        """Listening takes a private network."""
+        self._host = await self._read_host()
+        if not self._host.networks:
+            raise Unavailable("no_network")
+
+    async def run(self, working: Callable[[], None]) -> None:
+        """Listen on every private network, ask once a day, and read the descriptions one after the other."""
+        listeners = [SsdpListener(callback=self._hear, source=(str(ip), 0), search_target=ROOT_DEVICES)
+                     for ip in sorted({network.address.ip for network in self._host.networks})]
+        started: list[SsdpListener] = []
+        try:
+            for listener in listeners:
+                started.append(listener)
+                await listener.async_start()
+            working()
+            async with asyncio.TaskGroup() as group:
+                group.create_task(self._ask(listeners))
+                group.create_task(self._describe())
+        finally:
+            for listener in started:
+                await listener.async_stop()
+
+    async def _ask(self, listeners: list[SsdpListener]) -> None:
+        while True:
+            for listener in listeners:
+                await listener.async_search()
+            await asyncio.sleep(ASK_EVERY)
+
+    def _hear(self, device: SsdpDevice, kind: str, source: SsdpSource) -> None:
+        """A device announced itself: its description is read, unless it was today or names another host."""
+        sender, location = device.combined_headers(kind).get("_host"), device.location
+        if source is SsdpSource.ADVERTISEMENT_BYEBYE or not isinstance(sender, str) or self._host.holds(sender) is None:
+            return
+        self._finds.see(sender, {})
+        now = self._time.now()
+        if not location or not _own_page(location, sender) or now - self._read.get(location, now - 2 * ASK_EVERY) < ASK_EVERY:
+            return
+        if not self._waiting.full():
+            self._read = {page: at for page, at in self._read.items() if now - at < ASK_EVERY} | {location: now}
+            self._waiting.put_nowait((sender, location))
+
+    async def _describe(self) -> None:
+        """Read each description that waits."""
+        async with ClientSession(timeout=ClientTimeout(total=DESCRIPTION_WAIT), cookie_jar=DummyCookieJar(), trust_env=False) as session:
+            while True:
+                sender, location = await self._waiting.get()
+                try:
+                    facts = await _description(session, location)
+                except (ClientError, OSError, TimeoutError, ValueError, SyntaxError, RecursionError) as err:
+                    _LOGGER.debug("A UPnP description could not be read: error=%s", type(err).__name__)
+                    continue
+                self._finds.see(sender, {field: text(value) for field, value in facts.items()})
+                self._finds.name_macs(await self._read_neighbours())
+
+    def report(self) -> dict[str, object]:
+        """How many devices announce themselves."""
+        return {"every": round(ASK_EVERY), "count": len(self._finds)}
+
+    def found(self) -> dict[str, object] | None:
+        """Every device that announced itself, with its maker and its model."""
+        return {"devices": self._finds.devices()}
+
+    def forget(self, macs: frozenset[str]) -> None:
+        """Erase devices: one that announces itself again is heard again."""
+        self._finds.forget(macs)
+
+
+def _own_page(location: str, sender: str) -> bool:
+    """Whether a page is one of the device that names it: a plain address of its own, and nothing else."""
+    try:
+        page = urlsplit(location)
+        return page.scheme == "http" and page.hostname == sender and page.username is None and (page.port or 80) > 0
+    except ValueError:
+        return False
+
+
+async def _description(session: ClientSession, location: str) -> dict[str, str]:
+    """The facts of one description; ValueError when it is none, or is too large."""
+    async with session.get(location, allow_redirects=False) as answer:
+        if answer.status != 200:
+            raise ValueError("no description")
+        page = await answer.content.read(DESCRIPTION_LIMIT + 1)
+        while len(page) <= DESCRIPTION_LIMIT and (more := await answer.content.read(DESCRIPTION_LIMIT + 1 - len(page))):
+            page += more
+    if len(page) > DESCRIPTION_LIMIT:
+        raise ValueError("too large")
+    device: Any = ElementTree.fromstring(page).find("{*}device")
+    if device is None:
+        raise ValueError("no device")
+    return upnp_facts({field: device.findtext("{*}" + field) for field in ("deviceType", "manufacturer", "modelName", "friendlyName")})

@@ -46,16 +46,20 @@ from ..const import (
     VIRTUAL_NEIGHBORS,
 )
 from ..inventory.discovery import routers_by_entry
-from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview, readable
+from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview
 from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
 from ..model.document import NODE
 from ..model.equipment_edits import tracking
-from ..model.models import meaningful_hostname, named_by_mac
+from ..model.models import meaningful_hostname
 from ..model.probe_schedule import due, interval_hours, next_cycle, start_hour
 from ..model.thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
 from ..model.topology import parse_nodes
+from ..probes.dns_names import reverse_names
+from ..probes.names import named_by_mac, readable
+from ..probes.networks import is_private, private_resolver
+from ..probes.sweep import resolve_addresses
 from ..sources.network_info import NO_VENDOR, vendors
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi_networks import completed_radios
@@ -65,10 +69,9 @@ from ..storage.store_writes import GroupedWrites
 from ..storage.stored_records import decode_address_state, decode_list, decode_pending_change
 from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_readings import IDENTITY_FIELDS, address_readings, followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity
-from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
+from .address_sweep import host_interfaces, sweep_plan, sweep_status, unknown_devices
 from .identity_probes import proposed_name
 from .probe_runner import Interruptible, ProbeRunner, probe_key
-from .reverse_dns import is_private, private_resolver, reverse_names
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

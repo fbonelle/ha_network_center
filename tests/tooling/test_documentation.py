@@ -22,11 +22,11 @@ PAIRS = (
     ("docs/cards.md", "docs/fr/cartes.md"),
     ("docs/network-inventory.md", "docs/fr/inventaire-reseau.md"),
     ("docs/tree-yaml.md", "docs/fr/arbre-yaml.md"),
-    ("listener/README.md", "listener/README.fr.md"),
+    ("agent/README.md", "agent/README.fr.md"),
 )
 #: Every page a reader opens. The notes of a release tell what was true on its day.
 PAGES = sorted(
-    str(page.relative_to(ROOT)) for folder in (".", "docs", "docs/fr", "listener") for page in (ROOT / folder).glob("*.md"))
+    str(page.relative_to(ROOT)) for folder in (".", "docs", "docs/fr", "agent") for page in (ROOT / folder).glob("*.md"))
 NUMBERS = {"nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "seventeen": 17,
            "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "dix-sept": 17}
 

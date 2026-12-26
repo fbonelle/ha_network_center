@@ -1,4 +1,4 @@
-"""Which release moves the ``latest`` tag of the listener image.
+"""Which release moves the ``latest`` tag of the agent's image.
 
 Publication pushes the qualified image under its version, and under ``latest`` only when
 that version is the highest one released. The comparison is one shell function of the
@@ -39,5 +39,5 @@ class LatestTagTests(TestCase):
 
     def test_the_workflow_pushes_latest_only_for_the_highest_version(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertRegex(text, r'if \[ "\$highest" = "\$VERSION" \]; then\n\s+docker tag "\$IMAGE:\$VERSION" "\$IMAGE:latest"\n\s+docker push "\$IMAGE:latest"')
-        self.assertLess(text.index('docker push "$IMAGE:$VERSION"'), text.index('docker push "$IMAGE:latest"'), "the version first")
+        self.assertRegex(text, r'if \[ "\$highest" = "\$VERSION" \]; then\n\s+docker buildx imagetools create --tag "\$IMAGE:latest" "\$IMAGE@\$digest"')
+        self.assertLess(text.index('--tag "$IMAGE:$VERSION"'), text.index('--tag "$IMAGE:latest"'), "the version first")

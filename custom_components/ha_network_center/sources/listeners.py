@@ -1,6 +1,6 @@
 """Passive Wi-Fi listeners: what they hear, read through Home Assistant, and the BSSIDs they listen to.
 
-A listener (the Docker service in ``listener/`` or an ESPHome device) hears, without
+A listener (the Docker service in ``agent/`` or an ESPHome device) hears, without
 transmitting, the frames exchanged with the access points Network Center declares, and
 publishes them to Home Assistant through MQTT discovery, following ``docs/listener-contract.md``.
 Network Center reads a listener through its entities only. What it tells one (the BSSIDs to

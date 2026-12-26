@@ -2,11 +2,11 @@
 
 A Wi-Fi listener hears, without transmitting, the frames exchanged with the access points
 Network Center declares, and publishes what it hears to Home Assistant through standard
-MQTT discovery. The Docker service of this repository ([listener/](../listener/README.md))
+MQTT discovery. The Docker service of this repository ([agent/](../agent/README.md))
 follows this contract. The contract is not tied to it: any device that follows it, an ESPHome
 device for instance, is read by Network Center the same way; this repository holds no such
 firmware. The payloads of the attributes are described by
-[contract.schema.json](../listener/contract.schema.json).
+[contract.schema.json](../agent/contract.schema.json).
 
 Contract version: **1** (the `contract` field of every attributes payload). A later version
 adds fields; a field never changes meaning within a version.
@@ -75,7 +75,7 @@ that Home Assistant can graph it and keep its statistics; what describes a radio
 name, width, standard, protection, aids to roaming) stays in the attributes of its sensor.
 
 Entity names follow the listener's language, one of those Network Center speaks (the Docker
-service lists them under `LISTENER_LANGUAGE` in its [README](../listener/README.md)).
+service lists them under `LISTENER_LANGUAGE` in its [README](../agent/README.md)).
 
 ## BSSID slots
 
@@ -371,7 +371,7 @@ session, never the listener: it is logged by its type and the broker is joined a
 
 A listener that is stopped for good leaves its retained messages on the broker and its
 entities in Home Assistant, where Network Center keeps listing it as offline. The listener
-clears what it retained with `python -m hnc_listener remove`, run once it is stopped, with
+clears what it retained with `python -m hnc_agent remove`, run once it is stopped, with
 its settings: every topic under `ha_network_center/listener/<id>/` that holds a message, and
 the discovery of its entities, clients and radios included. It also reads its own discovery
 topics (`homeassistant/+/hnc_listener_<id>/+/config`) where the broker lets it, and clears

@@ -2587,14 +2587,14 @@
         const olderCard = todoCard("2 écouteurs Wi-Fi à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
         assert(olderCard?.dataset.tone==="warning" && versionCounts()===cardsBefore+2 &&
           olderCard.querySelector("p").textContent==="Écouteur du bureau et Écouteur du salon sont en 2026.12.3.15, le Centre réseau en "+integration+"." &&
-          olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-listener:"+integration,
+          olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-agent:"+integration,
           "The listeners to update must be named with their version and the image to install: "+olderCard?.textContent);
         assert(newerCard?.querySelector("p").textContent==="Écouteur du grenier est en 2026.12.3.17, le Centre réseau en "+integration+"." &&
           newerCard.querySelector("a[data-external]").getAttribute("href")==="/config/updates" && !newerCard.querySelector("code"),
           "A listener ahead of the integration must ask to update the integration: "+newerCard?.textContent);
         const guide = olderCard.querySelector("a[data-external]");
         assert(guide.textContent==="Comment faire" && guide.target==="_blank" && guide.rel==="noopener noreferrer" &&
-          decodeURI(guide.href).endsWith("/listener/README.fr.md#mettre-à-jour-lécouteur"), "The guide must open apart, in the reader's language: "+guide.href);
+          decodeURI(guide.href).endsWith("/agent/README.fr.md#mettre-à-jour-lécouteur"), "The guide must open apart, in the reader's language: "+guide.href);
         // The image is copied by the browser's clipboard, or the older way on a page it does not trust.
         const cardButton = (card, label) => [...card.querySelectorAll("button")].find(b => b.textContent===label);
         const clipboardOf = value => Object.defineProperty(navigator, "clipboard", {value, configurable:true});
@@ -2603,7 +2603,7 @@
         clipboardOf({writeText:async text => { copied = text; }});
         cardButton(olderCard, "Copier l’image").click();
         await settle();
-        assert(copied==="ghcr.io/fbonelle/ha-network-center-listener:"+integration && toastText().includes("Image copiée."),
+        assert(copied==="ghcr.io/fbonelle/ha-network-center-agent:"+integration && toastText().includes("Image copiée."),
           "The image must be copied and said so: "+copied+" / "+toastText());
         clipboardOf(undefined);
         const oldCopy = document.execCommand;
@@ -2611,7 +2611,7 @@
         cardButton(olderCard, "Copier l’image").focus();
         cardButton(olderCard, "Copier l’image").click();
         await settle();
-        assert(copied==="copy:ghcr.io/fbonelle/ha-network-center-listener:"+integration && !olderCard.querySelector("textarea") &&
+        assert(copied==="copy:ghcr.io/fbonelle/ha-network-center-agent:"+integration && !olderCard.querySelector("textarea") &&
           panelRoot.activeElement===cardButton(olderCard, "Copier l’image"), "Without the clipboard the image is copied the older way, the focus given back: "+copied);
         document.execCommand = () => false;
         cardButton(olderCard, "Copier l’image").click();

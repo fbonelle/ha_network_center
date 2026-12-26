@@ -1,6 +1,6 @@
 """The discovery payloads of the Wi-Fi listener, checked against Home Assistant's own MQTT schemas.
 
-The listener is tested on its own (``listener/tests``), without Home Assistant. Here its
+The listener is tested on its own (``agent/tests``), without Home Assistant. Here its
 contract is loaded beside the exact Core the integration is qualified on, so that a payload
 Home Assistant would refuse, or an option it no longer knows, fails a test.
 """
@@ -14,9 +14,9 @@ from unittest import TestCase
 
 from homeassistant.components.mqtt import device_tracker, select, sensor, text
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "listener" / "src"))
-from hnc_listener.contract import STATES, Contract  # noqa: E402
-from hnc_listener.strings import LANGUAGES  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agent" / "src"))
+from hnc_agent.wifi.contract import STATES, Contract  # noqa: E402
+from hnc_agent.core.strings import LANGUAGES  # noqa: E402
 
 LISTENER = "02005e00ff01"
 RADIO, CLIENT = "02:00:5e:00:00:01", "02:00:5e:10:00:01"

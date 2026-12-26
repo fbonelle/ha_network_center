@@ -1,37 +1,23 @@
 """Declared topology and provider observation contract."""
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import IPv4Address
 from uuid import UUID
 
+from ..probes.names import GENERIC_HOST_NAMES, named_by_mac
 from .radios import Radio
 
 DEFAULT_CONNECTIVITY_MAX_AGE = 300
 MAX_CONNECTIVITY_MAX_AGE = 604800
 # The longest name of an equipment.
 MAX_NAME_LENGTH = 120
-_MAC_NAME = re.compile(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", re.I)
-
-
-# Host names that say nothing about a device: the defaults operating systems, firmware and
-# routers send or show when a device names nothing, and the placeholders of name services.
-GENERIC_HOST_NAMES = frozenset({
-    "localhost", "unknown", "none", "null", "host", "client", "device", "dhcp",
-    "linux", "android", "espressif", "private", "network device",
-})
-
-def named_by_mac(name: str) -> bool:
-    """Whether a name is a MAC address: an equipment added before any source named it."""
-    return bool(_MAC_NAME.fullmatch(name.strip()))
 
 
 def meaningful_hostname(name: str | None) -> bool:
     """Whether a reported host name says something: not empty, not a MAC address, not a generic default."""
     text = (name or "").strip()
-    return bool(text) and not named_by_mac(text) and not named_by_mac(text.replace("-", ":")) \
-        and text.casefold() not in GENERIC_HOST_NAMES
+    return bool(text) and not named_by_mac(text) and text.casefold() not in GENERIC_HOST_NAMES
 
 
 class Status(StrEnum):

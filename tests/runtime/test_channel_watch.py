@@ -19,9 +19,9 @@ from custom_components.ha_network_center.runtime.channel_watch import ChannelWat
 from custom_components.ha_network_center.sources.channel_analysis import Analysis, analysis_command, read_analysis
 from custom_components.ha_network_center.sources.listeners import Listener, ListenerIndex
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "listener" / "src"))
-from hnc_listener.airtime import Occupancy  # noqa: E402
-from hnc_listener.contract import Contract, analysis_payload  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agent" / "src"))
+from hnc_agent.wifi.airtime import Occupancy  # noqa: E402
+from hnc_agent.wifi.contract import Contract, analysis_payload  # noqa: E402
 
 NOW = 1_798_000_000.0
 FIRST, SECOND = "02005e00ff01", "02005e00ff02"

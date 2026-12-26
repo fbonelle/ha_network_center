@@ -1,0 +1,127 @@
+"""Bonjour (mDNS): the names and the services devices announce to their network.
+
+The function listens. Once a day it also asks, in two packets: which kinds of service there
+are, then who offers each. It announces nothing and answers nobody.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from zeroconf import DNSAddress, DNSOutgoing, DNSPointer, DNSQuestion, DNSService, DNSText, IPVersion, RecordUpdate, RecordUpdateListener, Zeroconf
+from zeroconf.asyncio import AsyncZeroconf
+
+from ..core.clock import Clock
+from ..core.function import Function, Unavailable
+from ..core.host import Host, Neighbour
+from ..probes.announced import announced_host
+from .finds import SERVICES_LIMIT, Finds, text
+
+_LOGGER = logging.getLogger(__name__)
+ASK_EVERY = 86400.0
+# How long the kinds of service are given to come before each is asked who offers it.
+KINDS_AFTER = 5.0
+KINDS_LIMIT = 64
+# The question every responder answers with the kinds of service it offers (RFC 6763, §9).
+_KINDS = "_services._dns-sd._udp.local."
+_QUERY, _PTR, _IN = 0x0000, 12, 1
+
+
+class _Heard(RecordUpdateListener):
+    """Tells which hosts said something, once what they said can be read."""
+
+    def __init__(self, cache: Any, tell: Callable[[str], None]) -> None:
+        self._cache = cache
+        self._tell = tell
+        self._hosts: set[str] = set()
+
+    def async_update_records(self, zc: Zeroconf, now: float, records: list[RecordUpdate]) -> None:
+        """Note the hosts a packet is about."""
+        for update in records:
+            record = update.new
+            if isinstance(record, DNSAddress):
+                self._hosts.add(record.name)
+            elif isinstance(record, DNSService):
+                self._hosts.add(record.server)
+            elif isinstance(record, DNSText):
+                self._hosts.update(entry.server for entry in self._cache.async_entries_with_name(record.name) if isinstance(entry, DNSService))
+
+    def async_update_records_complete(self) -> None:
+        """The packet is in the cache: read what it changed."""
+        hosts, self._hosts = self._hosts, set()
+        for host in hosts:
+            self._tell(host)
+
+
+class Bonjour(Function):
+    """What devices announce over mDNS."""
+
+    key = "mdns"
+
+    def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
+                 read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
+        self._read_host = read_host
+        self._read_neighbours = read_neighbours
+        self._finds = Finds(clock, changed)
+        self._host = Host(None, None, (), frozenset())
+
+    async def check(self) -> None:
+        """Listening takes a private network."""
+        self._host = await self._read_host()
+        if not self._host.networks:
+            raise Unavailable("no_network")
+
+    async def run(self, working: Callable[[], None]) -> None:
+        """Listen on every private network, and ask once a day."""
+        joined = AsyncZeroconf(interfaces=sorted({str(network.address.ip) for network in self._host.networks}), ip_version=IPVersion.V4Only)
+        try:
+            await joined.zeroconf.async_wait_for_start()
+            cache = joined.zeroconf.cache
+            joined.zeroconf.async_add_listener(_Heard(cache, lambda host: self._hear(cache, host)), None)
+            working()
+            while True:
+                await self._ask(joined.zeroconf)
+                self._finds.name_macs(await self._read_neighbours())
+                await asyncio.sleep(ASK_EVERY)
+        finally:
+            await joined.async_close()
+
+    async def _ask(self, joined: Zeroconf) -> None:
+        """Ask which kinds of service there are, then who offers each one that was heard."""
+        joined.async_send(_question([_KINDS]))
+        await asyncio.sleep(KINDS_AFTER)
+        kinds = sorted({record.alias for record in joined.cache.async_entries_with_name(_KINDS) if isinstance(record, DNSPointer)})[:KINDS_LIMIT]
+        if kinds:
+            joined.async_send(_question(kinds))
+        _LOGGER.debug("Asked over mDNS: kinds=%d", len(kinds))
+
+    def _hear(self, cache: Any, host: str) -> None:
+        """Keep what a host announces, at each address of a network of the agent it says is its own."""
+        addresses, facts = announced_host(cache, host)
+        for ip in addresses:
+            if self._host.holds(ip) is not None:
+                self._finds.see(ip, {"name": text(facts.get("name")), "model": text(facts.get("model")), "manufacturer": text(facts.get("manufacturer")),
+                                     "services": facts.get("services", [])[:SERVICES_LIMIT]})
+
+    def report(self) -> dict[str, object]:
+        """How many devices announce themselves."""
+        return {"every": round(ASK_EVERY), "count": len(self._finds)}
+
+    def found(self) -> dict[str, object] | None:
+        """Every device that announced itself, with its name and its services."""
+        return {"devices": self._finds.devices()}
+
+    def forget(self, macs: frozenset[str]) -> None:
+        """Erase devices: one that announces itself again is heard again."""
+        self._finds.forget(macs)
+
+
+def _question(names: list[str]) -> DNSOutgoing:
+    """One question for each name: who points to it."""
+    packet = DNSOutgoing(_QUERY)
+    for name in names:
+        packet.add_question(DNSQuestion(name, _PTR, _IN))
+    return packet

@@ -10,11 +10,11 @@ interface ListenerVersion {
 }
 
 /** The image of the listener released with each version of the integration. */
-const listenerImage = "ghcr.io/fbonelle/ha-network-center-listener";
+const listenerImage = "ghcr.io/fbonelle/ha-network-center-agent";
 /** How to update a listener, in the guide of the reader's language when there is one. */
 const listenerUpdateGuide = {
-  en: "https://github.com/fbonelle/ha_network_center/blob/main/listener/README.md#update-the-listener",
-  fr: "https://github.com/fbonelle/ha_network_center/blob/main/listener/README.fr.md#mettre-à-jour-lécouteur",
+  en: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.md#update-the-listener",
+  fr: "https://github.com/fbonelle/ha_network_center/blob/main/agent/README.fr.md#mettre-à-jour-lécouteur",
 };
 
 /** The listeners older than the integration, or newer, in the order of the reader. */

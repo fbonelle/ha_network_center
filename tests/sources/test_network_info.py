@@ -9,6 +9,7 @@ from uuid import UUID
 
 from zeroconf import DNSAddress, DNSCache, DNSPointer, DNSService
 
+from custom_components.ha_network_center.probes import announced
 from custom_components.ha_network_center.sources import network_info as info
 from custom_components.ha_network_center.model.topology import parse_nodes
 
@@ -90,7 +91,7 @@ class DiscoveryDetailsTests(IsolatedAsyncioTestCase):
         cache.async_add_records([ptr])
         self.assertEqual(info.mdns_services(cache, ip), ["_ipp._tcp · 631"])
         self.assertEqual(info.mdns_services(cache, ip_address("192.0.2.5")), [])
-        with patch.object(info, "monotonic", return_value=address.created / 1000 + 61):
+        with patch.object(announced, "monotonic", return_value=address.created / 1000 + 61):
             self.assertEqual(info.mdns_services(cache, ip), [])
 
     async def test_the_addresses_that_announce_themselves_are_read_from_what_home_assistant_holds(self):

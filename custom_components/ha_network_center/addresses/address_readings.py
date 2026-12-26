@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import device_registry as dr
 
-from ..inventory.network_inventory import NETWORK, handed_out, readable
+from ..inventory.network_inventory import NETWORK, handed_out
+from ..probes.names import readable
 from ..model.models import meaningful_hostname
 from ..sources.registry import hardware_identity
 
