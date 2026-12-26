@@ -10,6 +10,7 @@
     "notify",
     "recorder",
     "ssdp",
+    "thread",
     "zeroconf"
   ],
   "categories": [

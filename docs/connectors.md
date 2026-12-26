@@ -159,7 +159,12 @@ own (`mqtt` for Zigbee2MQTT). Three rules hold:
 - it may raise while its integration is not ready. The caller logs the type of the error and goes
   on without that network; what was read serves for ten minutes.
 
-It imports the integration inside the coroutine, since its libraries are there only when it runs.
+An integration it imports is imported inside the coroutine and named in `after_dependencies` in the
+manifest: Home Assistant then installs its libraries for everyone and starts it before Network
+Center. That suits a light one, like Thread. For a heavy one, look for what it offers the others: ZHA
+has a platform that answers its channel and nothing else, loaded from the integration that runs, so a
+home without Zigbee installs nothing and waits for nothing.
+
 [`tests/connectors/test_home_radios.py`](../tests/connectors/test_home_radios.py) holds the checks.
 
 ### Steps

@@ -1,11 +1,15 @@
 """The Zigbee and Thread channels the Wi-Fi advice counts with: read from Home Assistant, the channel and nothing else."""
 
+import ast
 import json
 import sys
 from asyncio import get_running_loop
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
+
+from homeassistant import components
 
 from custom_components.ha_network_center.connectors import CONNECTORS, thread, zha, zigbee2mqtt
 from custom_components.ha_network_center.connectors.base import Connector, HomeRadio
@@ -24,10 +28,21 @@ def bridge(base, unique="bridge_0x00124b0000000001_version_", platform="mqtt"):
 
 
 class ReaderTests(IsolatedAsyncioTestCase):
-    async def test_zha_gives_the_channel_of_the_running_network(self):
-        settings = SimpleNamespace(network_info=SimpleNamespace(channel=20, network_key="never read"))
-        with patch.dict(sys.modules, {"homeassistant.components.zha": module(), "homeassistant.components.zha.api": module(async_get_active_network_settings=lambda hass: settings)}):
-            self.assertEqual(await zha.read_channels(None), [20])
+    async def test_zha_is_asked_for_its_channel_alone_and_only_while_it_runs(self):
+        platform = SimpleNamespace(async_get_channel=AsyncMock(return_value=20))
+        integration = SimpleNamespace(async_get_platform=AsyncMock(return_value=platform))
+        for loaded, expected in ((["entry"], [20]), ([], [])):
+            hass = SimpleNamespace(config_entries=SimpleNamespace(async_loaded_entries=MagicMock(return_value=loaded)))
+            with patch.object(zha, "async_get_integration", AsyncMock(return_value=integration)):
+                self.assertEqual(await zha.read_channels(hass), expected)
+        integration.async_get_platform.assert_awaited_once_with("silabs_multiprotocol")
+        platform.async_get_channel.assert_awaited_once()
+
+    def test_zha_still_offers_its_channel_on_this_core(self):
+        """Read in the source of the Core under test: the libraries of ZHA are not always installed."""
+        source = Path(components.__path__[0]) / zha.DOMAIN / f"{zha.CHANNEL_PLATFORM}.py"
+        offered = {node.name: [argument.arg for argument in node.args.args] for node in ast.parse(source.read_text()).body if isinstance(node, ast.AsyncFunctionDef)}
+        self.assertEqual(offered.get("async_get_channel"), ["hass"])
 
     async def test_thread_gives_the_preferred_network_only(self):
         entries = {"one": SimpleNamespace(channel=15), "old": SimpleNamespace(channel=12)}
