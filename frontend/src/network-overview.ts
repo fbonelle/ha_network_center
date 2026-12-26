@@ -7,6 +7,9 @@
 //   states (sleeping, maintenance, switched off on purpose). A filter keeps one group.
 // Each line names the equipment's IP address, or its MAC address when no IP is known.
 // The backbone has its own view (see network-infrastructure.ts).
+// In the panel, the information sources come first on a wide view, drawn around Network Center
+// (see network-sources.ts): a failing one is also a line of what needs attention, which stands
+// for the equipment it leaves without news.
 // Selecting a device hands it to the host, which shows its record beside the blocks; the
 // selected device is marked wherever it shows.
 
@@ -24,6 +27,8 @@ interface OverviewHandlers {
   identify(questions: UnknownAccessPoint[]): void;
   // Opens a Home Assistant integration page.
   openIntegration(domain: string): void;
+  // The information sources in their groups; empty in a card, or before they were read.
+  sources: SourceGroup[];
   // The device whose record the host shows, marked in the blocks.
   selected?: string;
 }
@@ -34,7 +39,7 @@ interface OverviewHandlers {
 const overviewAttention = ["offline", "unreachable"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-type OverviewGroup = "all" | "down" | "silent" | "todo" | "intended";
+type OverviewGroup = "all" | "sources" | "down" | "silent" | "todo" | "intended";
 
 /** What an equipment without news lacks: since when its source is silent, or why it says nothing. */
 function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
@@ -59,6 +64,7 @@ function adviceOption(advice: AccessPointAdvice, language: string): string {
 
 class NetworkOverview {
   private group: OverviewGroup = "all";
+  private sourceMap = new SourceMap();
 
   draw(host: HTMLElement, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: OverviewHandlers) {
     const m = locale.messages;
@@ -90,7 +96,11 @@ class NetworkOverview {
       .sort((x, y) => weight(x) - weight(y)
         || overviewAttention.indexOf(x.effective_status) - overviewAttention.indexOf(y.effective_status) || order(x, y));
     // Without news: nothing says whether the equipment answers. Each line says what is missing.
-    const silent = nodes.filter(node => node.effective_status === "unknown" && node.setup?.tracking !== "observe")
+    // Those a failing source leaves so are told by the line of that source, once for all of them.
+    const failing = failingSources(handlers.sources);
+    const explained = new Set(failing.map(({item}) => item.key));
+    const silent = nodes.filter(node => node.effective_status === "unknown" && node.setup?.tracking !== "observe"
+      && !(node.silent?.source && explained.has(node.silent.source)))
       .sort((x, y) => weight(x) - weight(y) || order(x, y));
     // To do on an equipment: an address it lacks while it answers, a name a source now gives.
     const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
@@ -99,20 +109,24 @@ class NetworkOverview {
       ["down", a.watch_down, a.watch_down, down], ["silent", m.silent.group, m.silent.group, silent],
       ["todo", a.watch_todo, a.watch_todo, todo],
       ["intended", a.watch_intended, home.intended, intended]];
-    if (this.group !== "all" && !groups.find(([key]) => key === this.group)?.[3].length) this.group = "all";
-    const filled = groups.filter(([, , , members]) => members.length);
+    // The failing sources come first: each explains the silence of several devices at once.
+    const filled: [OverviewGroup, string, string, number, TopologyNode[]][] = [
+      ["sources", m.source_map.watch_group, m.source_map.watch_group, failing.length, []] as [OverviewGroup, string, string, number, TopologyNode[]],
+      ...groups.map(([key, label, heading, members]) => [key, label, heading, members.length, members] as [OverviewGroup, string, string, number, TopologyNode[]])]
+      .filter(([, , , size]) => size);
+    if (this.group !== "all" && !filled.some(([key]) => key === this.group)) this.group = "all";
     // The filter is offered once two groups have something to show.
     if (filled.length > 1) {
       const chips = document.createElement("div");
       chips.className = "filter-chip-group overview-watch-chips";
       chips.setAttribute("role", "group");
       chips.setAttribute("aria-label", a.watch_filter);
-      for (const [key, label, , members] of [["all", a.watch_all, "", []] as typeof groups[number], ...filled]) {
+      for (const [key, label, , size] of [["all", a.watch_all, "", 0, []] as typeof filled[number], ...filled]) {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "filter-chip";
         chip.dataset.group = key;
-        chip.textContent = key === "all" ? label : label + " (" + members.length.toLocaleString(locale.language) + ")";
+        chip.textContent = key === "all" ? label : label + " (" + size.toLocaleString(locale.language) + ")";
         chip.setAttribute("aria-pressed", String(this.group === key));
         chip.onclick = () => {
           this.group = key;
@@ -124,7 +138,7 @@ class NetworkOverview {
     }
     const lines = document.createElement("div");
     lines.className = "overview-watch-lines";
-    const explain: Record<Exclude<OverviewGroup, "all">, (node: TopologyNode) => string> = {
+    const explain: Record<Exclude<OverviewGroup, "all" | "sources">, (node: TopologyNode) => string> = {
       down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
       silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
       todo: node => [missingAddressLabel(m, node),
@@ -133,19 +147,21 @@ class NetworkOverview {
       intended: node => [node.effective_status === "sleeping" ? home.sleep_allowed : statuses[node.effective_status] ?? m.unknown,
         address(node)].filter(Boolean).join(" · "),
     };
-    for (const [key, , heading, members] of filled) {
+    for (const [key, , heading, size, members] of filled) {
       if (this.group !== "all" && this.group !== key) continue;
       const section = document.createElement("div");
       section.className = "overview-watch-group";
       section.dataset.group = key;
       const title = document.createElement("h4");
-      title.textContent = heading + " · " + members.length.toLocaleString(locale.language);
+      title.textContent = heading + " · " + size.toLocaleString(locale.language);
       section.append(title);
+      if (key === "sources") section.append(...failing.map(({item, group}) => this.sourceLine(m, locale.language, nodes, item, sourceSelection(group), handlers)));
       for (const node of members) {
         // What is to do is not a fault: its line keeps the equipment's own state.
         const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name,
-          explain[key as Exclude<OverviewGroup, "all">](node), () => handlers.inspect(node.node_id));
+          explain[key as keyof typeof explain](node), () => handlers.inspect(node.node_id));
         item.dataset.group = key;
+        item.dataset.liveNode = node.node_id;
         if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
         section.append(item);
       }
@@ -316,9 +332,23 @@ class NetworkOverview {
     }
     points.append(...quiet);
     // The access points, then what needs attention. On a narrow view what needs attention
-    // comes first (see the styles).
+    // comes first (see the styles), then the access points, and the sources hold in one line.
+    if (handlers.sources.length) page.append(this.sourceMap.draw(m, locale.language, handlers.sources, handlers.selected, handlers.inspect));
     page.append(points, watch);
     replaceInPlace(host, page, ".overview-watch-lines");
+  }
+
+  /** A source that fails: why, how many devices it leaves without news, and its detail, which names them. */
+  private sourceLine(m: TopologyMessages, language: string, nodes: TopologyNode[], source: SourceItem, selection: string, handlers: OverviewHandlers) {
+    const words = m.source_map, count = sourceVictims(nodes, source.key).length;
+    const counted = (key: "affected" | "watch_action") => formatTopologyMessage(pluralText(pluralForms(words, key), language, count), language, {count});
+    const item = this.watchItem("device", "mdi:alert", "unassigned", formatTopologyMessage(words.watch_title, language, {name: source.name}),
+      [sourceTrouble(m, language, source), count ? counted("affected") : ""].filter(Boolean).join(" "), () => handlers.inspect(selection));
+    item.dataset.group = "sources";
+    item.dataset.liveNode = selection;
+    if (count) item.querySelector(".overview-watch-action")!.textContent = counted("watch_action");
+    if (handlers.selected === selection) item.setAttribute("aria-current", "true");
+    return item;
   }
 
   private watchItem(kind: string, icon: string | null | undefined, health: string, title: string, text: string,

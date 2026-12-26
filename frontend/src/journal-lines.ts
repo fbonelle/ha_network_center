@@ -36,8 +36,9 @@ const journalSettingGroups: Record<string, "operation" | "supervision" | "alerts
   probe_interval_hours: "supervision", probe_start_hour: "supervision", alert_rules: "alerts",
   alert_targets: "alerts", alert_quiet_start: "alerts", alert_quiet_end: "alerts", outage_alert: "alerts",
   outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
+  week_report: "alerts", week_report_day: "alerts", week_report_hour: "alerts",
   backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
-  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", wan_connectivity_entity: "sources",
+  inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", channel_analysis_hourly: "sources", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
   wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "sources", show_sidebar_panel: "display",
   status_animations: "display", appearance: "display"};
@@ -116,6 +117,11 @@ class JournalWording {
     if (["recurring_latency", "recurring_wan", "internet_down", "internet_degraded", "internet_back"].includes(entry.kind)) return {label: j.internet};
     if (["recurring_lan", "recurring_degraded"].includes(entry.kind)) return {label: this.m.local_network};
     if (entry.kind === "ha_started") return {label: j.home_assistant};
+    // An information source is no equipment: its name opens nothing.
+    if (entry.kind === "source_failed" || entry.kind === "source_recovered") {
+      const key = Array.isArray(entry.detail.sources) ? String(entry.detail.sources[0] ?? "") : "";
+      return {label: formatTopologyMessage(this.m.source_map.watch_title, this.hass.language, {name: networkSourceName(this.m, this.hass, {key, name: entry.name})})};
+    }
     // The System lines of the settings and of the discovery mechanisms have no equipment for subject.
     if (entry.kind === "settings_changed") return {label: Number(entry.detail.count ?? 0) > 1 ? j.system.settings_saved : j.system.setting_changed};
     if (entry.kind === "discovery_run") return {label: j.system.manual_run};
@@ -176,6 +182,11 @@ class JournalWording {
     if ((entry.kind === "source_relinked" || entry.kind === "source_lost") && Array.isArray(entry.detail.fields)) {
       return lines[entry.kind] + " · " + sourceFieldNames(this.hass.language, entry.detail.fields).join(", ");
     }
+    if (entry.kind === "source_failed") {
+      const failing = Number(entry.detail.failing ?? 0), total = Number(entry.detail.total ?? 0);
+      return failing && failing < total ? this.agreed(pluralForms(this.m.source_map, "journal_partial"), failing, {count: failing, total}) : lines.fault;
+    }
+    if (entry.kind === "source_recovered") return lines.fault_resolved;
     if (entry.kind === "ha_started") return this.plural(pluralForms(this.m.journal.lines, "ha_started"), count);
     const system = this.m.journal.system;
     if (entry.kind === "settings_changed") {
@@ -195,7 +206,7 @@ class JournalWording {
     if (entry.kind === "interrogation_requested") {
       // What asked: the probes turned on, then reverse DNS, by the names Configuration gives them.
       const probes = Array.isArray(entry.detail.probes) ? entry.detail.probes.map(String) : [];
-      return probes.map(probe => probe === "reverse_dns" ? system.names.reverse_dns
+      return probes.map(probe => probe === "reverse_dns" ? system.mechanisms.reverse_dns
         : (this.m.source_labels as Record<string, string>)[probe] ?? probe).join(", ");
     }
     if (entry.kind === "runs") {
@@ -265,7 +276,7 @@ class JournalWording {
     // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
       : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
-      : (system.names as Record<string, string>)[change.key] ?? change.key;
+      : ({...this.m.network_controls, ...this.m.supervision_fields, ...system.names} as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
   /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */
@@ -287,13 +298,15 @@ class JournalWording {
       if (key.startsWith("thresholds.")) {
         const unit = thresholdGroups.flatMap(group => group.fields).find(([field]) => field === key.slice(11))?.[1];
         const text = (this.m.thresholds.units as Record<string, string>)[unit ?? ""];
-        return raw.toLocaleString(language) + (text ? " " + text : "");
+        return (unit === "dbm" ? dbmText(language, raw) : raw.toLocaleString(language)) + (text ? " " + text : "");
       }
       if (journalSecondSettings.includes(key)) return this.exactDuration(raw);
       if (key === "address_sweep_minutes" || key === "outage_alert_minutes" || key === "internet_alert_minutes") return this.exactDuration(raw * 60);
       if (key === "probe_interval_hours") return this.exactDuration(raw * 3600);
-      // The hour a cycle opens at, in the reader's notation.
-      if (key === "probe_start_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
+      // The day of the weekly summary, Monday being 0: 1 January 2024 was one.
+      if (key === "week_report_day") return new Date(Date.UTC(2024, 0, 1 + raw, 12)).toLocaleDateString(language, {weekday: "long", timeZone: "UTC"});
+      // The hour a cycle opens at, or a summary leaves at, in the reader's notation.
+      if (key === "probe_start_hour" || key === "week_report_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
       if (journalDaySettings.includes(key)) return raw.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
       return raw.toLocaleString(language);
     }
@@ -388,7 +401,9 @@ class JournalWording {
     if (typeof detail.duration === "number") parts.push(this.format(d.for, {duration: journalDuration(detail.duration, this.hass.language)}));
     else if (["fault", "offline", "unreachable", "sleeping", "maintenance", "internet_down", "internet_degraded"].includes(entry.kind)
              && dayEnd * 1000 > Date.now()) parts.push(d.ongoing);
-    if (typeof detail.since === "number") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
+    // A source that answers again says how long it did not.
+    if (entry.kind === "source_recovered" && typeof detail.since === "number") parts.push(this.format(d.for, {duration: journalDuration(entry.at - detail.since, this.hass.language)}));
+    else if (typeof detail.since === "number") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
     if (Array.isArray(detail.affected) && detail.affected.length) parts.push(this.format(d.also, {names: detail.affected.join(", ")}));
     if (typeof detail.absence_alert === "number") parts.push(this.format(d.alert_sent, {time: this.time(detail.absence_alert)}));
     if (detail.long_absence) parts.push(d.long_absence);
@@ -403,7 +418,7 @@ class JournalWording {
       const when = day(detail.first) === day(detail.last) ? (seconds: number) => this.time(seconds) : (seconds: number) => this.moment(seconds);
       parts.push(this.format(d.between, {first: when(detail.first), last: when(detail.last)}));
     }
-    if (Array.isArray(detail.sources) && detail.sources.length && entry.kind !== "settings_changed") {
+    if (Array.isArray(detail.sources) && detail.sources.length && !["settings_changed", "source_failed", "source_recovered"].includes(entry.kind)) {
       const names = detail.sources.map(source => String(source)).map(source =>
         (this.m.source_labels as Record<string, string>)[source] ?? (this.hass.states?.[source]?.attributes?.friendly_name as string | undefined)
         ?? originLabel(this.m, this.hass, source));

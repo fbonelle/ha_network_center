@@ -387,7 +387,7 @@ class BridgedCableTests(TestCase):
         self.assertEqual((restored.radio_seen, rejected), ({PHONE.node_id: ("device_tracker.phone", 1000.0)}, 3))
         restored.last_answer, restored.last_seen, restored.last_radio, restored.switched_off, restored.maintenance = {}, {}, {}, {}, {}
         restored.global_maintenance, restored.global_maintenance_until, restored.last_export = False, None, None
-        restored.attachments, restored.radio_changes = MagicMock(export=dict), MagicMock(export=list)
+        restored.attachments, restored.radio_changes, restored.source_failures = MagicMock(export=dict), MagicMock(export=list), {}
         self.assertEqual(Runtime.maintenance_payload(restored)["radio_seen"], {str(PHONE.node_id): ["device_tracker.phone", 1000.0]})
 
 

@@ -36,9 +36,9 @@ function inventoryEntries(rows: InventoryRow[], category: InventoryCategory, all
   const words = m.inventory_list;
   const named = (key: string) => all.find(row => row.key === key)?.name ?? "";
   return rows.flatMap(item => [
-    ...pendingReports(item).map(report => ({item, shown: report, question: words.same.replace("{name}", item.name)})),
-    ...(item.suggested_owner ? [{item, shown: item, question: words.interface.replace("{name}", named(item.suggested_owner))}]
-      : item.known_as ? [{item, shown: item, question: words.known.replace("{name}", named(item.known_as))}] : []),
+    ...pendingReports(item).map(report => ({item, shown: report, question: fillText(words.same, {name: item.name})})),
+    ...(item.suggested_owner ? [{item, shown: item, question: fillText(words.interface, {name: named(item.suggested_owner)})}]
+      : item.known_as ? [{item, shown: item, question: fillText(words.known, {name: named(item.known_as)})}] : []),
   ]);
 }
 
@@ -104,7 +104,7 @@ function inventoryTable(entries: InventoryEntry[], category: InventoryCategory, 
     address.className = "inventory-address";
     address.textContent = inventoryAddress(shown);
     folded.append(address, quiet([state, hidden ? m.panel_tasks.private_address : maker.name + (maker.name && maker.origin ? " (" + maker.origin + ")" : ""),
-      asked || !sources.length ? "" : words.seen_by.replace("{names}", sources.join(", "))].filter(Boolean).join(" · ")));
+      asked || !sources.length ? "" : fillText(words.seen_by, {names: sources.join(", ")})].filter(Boolean).join(" · ")));
     if (entry.question) folded.append(quiet(entry.question, "inventory-question"));
     // What no column holds: a name a probe obtained, and where an ignored device without a record comes from.
     const notes = [inventoryProbeLine(shown, m.panel_tasks.name_line, actions.probeName),
@@ -144,7 +144,7 @@ function inventoryTable(entries: InventoryEntry[], category: InventoryCategory, 
     const row = role(document.createElement("tr"), "row"), cell = role(row.insertCell(), "cell");
     row.className = "inventory-private-group";
     cell.colSpan = titles.length;
-    const fold = inventoryButton(entry.item.name + " · " + m.panel_tasks.private_addresses.replace("{count}", number(members.length)), () => show(fold.getAttribute("aria-expanded") !== "true"));
+    const fold = inventoryButton(entry.item.name + " · " + fillText(m.panel_tasks.private_addresses, {count: number(members.length)}), () => show(fold.getAttribute("aria-expanded") !== "true"));
     const show = (open: boolean) => {
       fold.setAttribute("aria-expanded", String(open));
       for (const each of lines) each.hidden = !open;

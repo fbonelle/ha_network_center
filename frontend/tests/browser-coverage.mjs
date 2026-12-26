@@ -126,10 +126,13 @@ try {
     visualIssues.push(...verdict.issues);
     if (verdict.unreferenced) unreferenced.push(fixture);
   }
-  for (const [language, width, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
-    await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
+  for (const [language, size, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
     await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     for (const view of ["interactions", "filters", "diagram", "incidents", "sources"]) {
+      // At 1050 px the record of a device is as wide as its labels and its tabs: one font holds
+      // them on one line and another wraps them. Its reference is drawn with room for every font.
+      const width = view === "sources" && size > 1000 ? 1150 : size;
+      await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
       const url = new URL("topology-browser.html", import.meta.url);
       url.searchParams.set("language", language);
       if (view !== "interactions") url.searchParams.set("screenshot", view);
@@ -313,10 +316,40 @@ try {
         returnByValue:true})).result.value,"alerts and known devices",60_000);
       assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
     }
+    // What stops with an equipment: the weak points of the network, then the record of one of them.
+    // Then the Wi-Fi advice beside the clients, the week beside the day of the Journal, and the last days of a client.
+    for (const [language,width,shot,check] of [["en",1300,"weakpoints","impact"],["fr",390,"weakpoints","impact"],["uk",360,"weakpoints","impact"],
+      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"channels","channels"],["fr",390,"channels","channels"],["uk",360,"channels","channels"],["en",1300,"networkfile","networkfile"],["fr",390,"networkfile","networkfile"],["en",1300,"updates","updates"],["fr",390,"updates","updates"],["uk",360,"updates","updates"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"],
+      ["en",1300,"life","life"],["fr",390,"life","life"],["uk",360,"life","life"]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot",shot);
+      url.searchParams.set("check",check);
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,check,60_000);
+      assert.equal(result,"passed",`Conclusions: ${check} (${language}, ${width} px): ${result}`);
+    }
+    // The information sources on the first page: the drawing, its counts on a phone, their detail,
+    // a switch and its refusal, and the line of a source that fails.
+    for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language",language);
+      url.searchParams.set("shot","sourcefailure");
+      url.searchParams.set("check","sources");
+      await command("Page.navigate",{url:url.href});
+      const result = await untilReady(async () => (await command("Runtime.evaluate",{
+        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":sourcefailure")} && (document.body.dataset.failure || document.body.dataset.result)`,
+        returnByValue:true})).result.value,"information sources",60_000);
+      assert.equal(result,"passed",`Information sources (${language}, ${width} px): ${result}`);
+    }
     // A list keeps its place when a device is chosen and when the network changes: the list itself
     // where it scrolls, the whole view on a window too short for it. In the inventory, the list
     // alone scrolls under what stands above it.
-    for (const [language,shot,height,check] of [["en","overview",720,"place"],["fr","infrastructure",520,"place"],["en","overview",520,"place"],
+    for (const [language,shot,height,check] of [["en","overview",900,"place"],["fr","infrastructure",520,"place"],["en","overview",720,"place"],["en","overview",520,"place"],
       ["fr","inventory",600,"onelist"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
       const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
@@ -349,7 +382,7 @@ try {
     // At phone width every tab, and each window and screen of the declarations, holds in
     // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
     // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","infrastructure","wifi","quality","incidents","journal","inventory","administration","configuration",
+    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
       "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
       "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
       // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -397,7 +430,7 @@ try {
     // narrowest width with text twice as large; German for the statuses of the device list.
     await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
     for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
+      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
       for (const language of languages) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
@@ -643,14 +676,25 @@ try {
       await touch("touchEnd");
       const open = await read();
       assert.ok(open.opened && open.selected === one,"A tap on an equipment did not open its record");
-      // The keyboard reaches the next equipment, and zooms.
-      const typed = await run(`card.querySelector(".inspector-close").click(); await settle();
-        const first = card.querySelector('.graph-node[data-map-key="${one}"]'); first.focus();
-        for (const key of ["ArrowRight","ArrowLeft","ArrowDown","ArrowUp"]) first.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
-        const reached = card.activeElement !== first && card.activeElement.matches(".graph-node"), was = read();
-        card.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"+",bubbles:true,cancelable:true})); await settle();
-        const now = read(); return {reached,larger:Math.hypot(now.at["${one}"].x - now.at["${other}"].x,now.at["${one}"].y - now.at["${other}"].y) / Math.hypot(was.at["${one}"].x - was.at["${other}"].x,was.at["${one}"].y - was.at["${other}"].y)};`);
-      assert.ok(typed.reached && typed.larger > 1.3,`The keyboard does not lead the map: ${JSON.stringify(typed)}`);
+      // The keyboard, with real keys, reaches the next equipment, lights its links, and zooms.
+      const was = await run(`card.querySelector(".inspector-close").click(); await settle();
+        card.querySelector('.graph-node[data-map-key="${one}"]').focus(); return read();`);
+      const press = async (key) => { for (const type of ["keyDown","keyUp"]) await page("Input.dispatchKeyEvent",{type,key,...(key === "+" && type === "keyDown" ? {text:key} : {})}); };
+      const focus = () => run(`const at = card.activeElement?.dataset.mapKey, wires = [...card.querySelectorAll(".graph-wire")];
+        return {at,lit:wires.filter(line => line.hasAttribute("data-lit")).map(line => line.dataset.linkNode),own:wires.some(line => line.dataset.linkNode === at),links:wires.length};`);
+      let reached;
+      for (const key of ["ArrowRight","ArrowLeft","ArrowDown","ArrowUp"]) {
+        await press(key);
+        reached = await focus();
+        if (reached.at !== one) break;
+      }
+      assert.ok(reached.at && reached.at !== one,"The arrows do not reach the next equipment of the map");
+      assert.ok(reached.lit.length && reached.lit.length < reached.links && reached.lit.includes(reached.at) === reached.own,`The keyboard does not light the links it reaches: ${JSON.stringify(reached)}`);
+      await press("+");
+      const closer = await run(`await settle(); return read();`), length = (map) => Math.hypot(map.at[one].x - map.at[other].x,map.at[one].y - map.at[other].y);
+      assert.ok(length(closer) / length(was) > 1.3,"Plus does not zoom the map");
+      await run(`card.activeElement.blur();`);
+      assert.deepEqual((await focus()).lit,[],"The links stay lit once the keyboard has left the map");
       await command("Target.closeTarget",{targetId:touched},null);
       console.log(`Touch on the network map: ${Object.keys(start.at).length} equipment, ${start.names.length} names at first, ${larger.names.length} once enlarged`);
     }
@@ -852,13 +896,13 @@ try {
           `${view} back in the page (${width} px)`);
       }
     }
-    // Visual references of the declarations: the address plan and the declaration windows,
+    // Visual references: the information sources of the first page with one that fails, and of the declarations: the address plan and the declaration windows,
     // the network sources with their Wi-Fi listeners, the link quality, the thresholds and
     // the announcement of what a setting will do, wide and light, then at phone width and dark.
     for (const [language,width,scheme] of [["en",1050,"light"],["fr",390,"dark"]]) {
       await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
       await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of ["plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
+      for (const screen of ["sourcefailure","sourcedetail","weakpoints","impact","advice","channels","updates","week","life","plan","planwindow","assign","ports","portswindow","radios","announcements","providers","linkquality","thresholds","effect","bulkeffect","removal","removebranch","alerts","uses","known","joined","accesspoint"]) {
         const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
         url.searchParams.set("language",language);
         url.searchParams.set("shot",screen);

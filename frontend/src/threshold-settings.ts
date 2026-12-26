@@ -107,8 +107,8 @@ class ThresholdSettings {
     if (!catalogue || !current) return words.summary;
     const changed = Object.keys(catalogue).filter(key => current[key] !== undefined && current[key] !== catalogue[key].default).length;
     if (!changed) return words.summary;
-    return pluralText(pluralForms(words, "changed"), this.language, changed)
-      .replace("{count}", changed.toLocaleString(this.language));
+    return fillText(pluralText(pluralForms(words, "changed"), this.language, changed),
+      {count: changed.toLocaleString(this.language)});
   }
 
   private async read() {

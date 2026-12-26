@@ -505,6 +505,15 @@ class NoticeTests(Bench):
         await self.deliver()
         self.assertEqual(self.sent, [(MOBILE, "Media box", "192.0.2.8 → 192.0.2.9")])
 
+    async def test_one_held_by_the_silent_hours_is_written_at_once(self):
+        self.options(alert_targets=[MOBILE])
+        self.runtime.absence_store.async_delay_save.reset_mock()
+        with patch.object(self.runtime, "_quiet", return_value=True):
+            self.runtime.queue_notification("week", "Your week", "Text", "week")
+        self.assertEqual(self.jobs, [], "nothing leaves now")
+        write, _delay = self.runtime.absence_store.async_delay_save.call_args.args
+        self.assertEqual([notice["title"] for notice in write()["notices"].values()], ["Your week"])
+
     async def test_it_survives_a_restart_and_is_given_up_after_a_day(self):
         self.options(alert_targets=[MOBILE])
         self.away = {MOBILE}

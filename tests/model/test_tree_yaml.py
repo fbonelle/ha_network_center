@@ -8,7 +8,7 @@ from uuid import UUID
 import jsonschema
 import yaml
 
-from custom_components.ha_network_center.model.document import NODE_FIELDS, configuration, export_yaml, parse_import_yaml, parse_yaml, prepare_import
+from custom_components.ha_network_center.model.document import NODE_FIELDS, configuration, export_yaml, parse_import_yaml, prepare_import
 from custom_components.ha_network_center.panel.backup import parse_backup
 from custom_components.ha_network_center.model.tree_yaml import PATHS
 
@@ -21,16 +21,16 @@ class TreeTests(TestCase):
         for path in sorted((DOCS / "examples/tree").glob("*.yaml")):
             text = path.read_text()
             jsonschema.validate(yaml.safe_load(text), schema)
-            doc = parse_yaml(text)
+            doc = parse_import_yaml(text)
             graph, _, _, _ = prepare_import(configuration({}), doc, "replace")
             exported = export_yaml(graph)
             jsonschema.validate(yaml.safe_load(exported), schema)
-            self.assertEqual(export_yaml(parse_yaml(exported)), exported)
-            self.assertEqual(parse_backup(exported)[0], parse_yaml(exported))
+            self.assertEqual(export_yaml(parse_import_yaml(exported)), exported)
+            self.assertEqual(parse_backup(exported)[0], parse_import_yaml(exported))
         self.assertEqual({k.schema for k in NODE_FIELDS.schema}, {*PATHS, "yaml_key", "wifi_radios"})
 
     def test_a_link_nobody_knows_round_trips_and_is_left_out_when_false(self):
-        doc = parse_yaml("""schema_version: 1
+        doc = parse_import_yaml("""schema_version: 1
 nodes:
   gateway: {name: Gateway, role: gateway, root: true}
   sensor: {name: Sensor, uplink: {parent: gateway, type_unknown: true}}
@@ -44,7 +44,7 @@ nodes:
         self.assertNotIn("type_unknown", nodes["lamp"]["uplink"])
 
     def test_tracking_is_one_word_and_older_documents_are_still_read(self):
-        older = parse_yaml("""schema_version: 1
+        older = parse_import_yaml("""schema_version: 1
 nodes:
   gateway: {name: Gateway, role: gateway, root: true}
   camera: {name: Camera, uplink: {parent: gateway, type: wifi}, supervision: {importance: ignored}}
@@ -56,10 +56,10 @@ nodes:
         self.assertEqual(exported["spare"]["supervision"], {"tracking": "ignore"})
         self.assertNotIn("home_assistant", exported["spare"])
         self.assertNotIn("supervision", exported["gateway"])
-        again, _, _, _ = prepare_import(configuration({}), parse_yaml(export_yaml(graph)), "replace")
+        again, _, _, _ = prepare_import(configuration({}), parse_import_yaml(export_yaml(graph)), "replace")
         self.assertEqual(again, graph, "the new form reads back to the same records")
         with self.assertRaisesRegex(ValueError, "supervision.tracking"):
-            parse_yaml("schema_version: 1\nnodes:\n  a: {name: A, supervision: {tracking: sometimes}}\n")
+            parse_import_yaml("schema_version: 1\nnodes:\n  a: {name: A, supervision: {tracking: sometimes}}\n")
 
     def test_merge_existing_key_forward_reference_and_identity_conflicts(self):
         old = configuration({"nodes":[{"name":"Existing", "node_id":str(UUID(int=4))}]})
@@ -79,7 +79,7 @@ nodes:
     def test_speed_and_readable_error_paths(self):
         for medium, speed in (("wifi",100),("ethernet",0),("ethernet",True),("ethernet","2.5G")):
             with self.subTest(speed=speed), self.assertRaisesRegex(ValueError,"nodes.lab.uplink.speed_mbps"):
-                parse_yaml(yaml.safe_dump({"schema_version":1,"nodes":{"lab":{
+                parse_import_yaml(yaml.safe_dump({"schema_version":1,"nodes":{"lab":{
                     "name":"Lab","uplink":{"type":medium,"speed_mbps":speed}}}}))
 
     def test_colliding_names_and_backup(self):

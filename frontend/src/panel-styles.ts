@@ -97,8 +97,6 @@ const panelStyleSheet = `
       .card-signal::after {content:"";position:absolute;right:0;bottom:0;width:8px;height:8px;
         border-radius:50%;border:2px solid var(--topology-surface);
         background:var(--status-tone,var(--topology-wire))}
-      .device-dot {display:inline-block;background:var(--status-tone,var(--secondary-text-color));
-        width:8px;height:8px;border-radius:50%;margin-inline-end:8px}
       @container (max-width:340px) {.card-header > p {max-width:100%;padding-block-end:4px}}
       [data-health="ok"],[data-health="online"] {--status-tone:var(--topology-positive)}
       [data-health="offline"],[data-health="down"],[data-health="unreachable"] {--status-tone:var(--topology-critical)}
@@ -110,7 +108,6 @@ const panelStyleSheet = `
       .device-row button.device-label {border:0;background:transparent;text-align:start;padding:3px;min-width:0;flex:1}
       .device-label-text {display:inline-block;max-width:calc(100% - 22px);overflow:hidden;
         text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-      .device-meta {flex-shrink:0;font-size:var(--nc-font-s)}
       .wifi-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;padding:0;border:0}
       .wifi-tile {display:grid;text-align:start;gap:5px;width:100%;min-height:76px;overflow-wrap:anywhere}
       .wifi-tile strong {display:flex;align-items:center;gap:8px}
@@ -131,7 +128,7 @@ const panelStyleSheet = `
       .diagram-node.labels-hidden .radio-band {left:52%}
       .wifi-tile strong {flex-wrap:wrap}
       .detached-group button {display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-      @container (max-width: 340px) {.device-meta {display:none} .card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
+      @container (max-width: 340px) {.card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
       :host {container-type:inline-size}
       :host([data-embedded]) {height:auto;padding:0}
       /* The view that shows a record as a window takes no room: its record is a dialog. */
@@ -229,10 +226,9 @@ const panelStyleSheet = `
       .diagram-dot {position:absolute; right:0; bottom:0; width:9px; height:9px; border-radius:50%;
         border:2px solid var(--topology-surface);background:var(--topology-wire)}
       .diagram-node[data-state="online"] .diagram-dot {background:var(--topology-positive)}
-      :host([data-no-animation]) .device-dot, :host([data-no-animation]) .diagram-dot,
-      :host([data-no-animation]) .diagram-edge {animation:none!important}
+      :host([data-no-animation]) .diagram-dot, :host([data-no-animation]) .diagram-edge {animation:none!important}
       @media (prefers-reduced-motion:reduce) {
-        .device-dot, .diagram-dot, .diagram-edge {animation:none!important}
+        .diagram-dot, .diagram-edge {animation:none!important}
       }
       .diagram-node[data-state="offline"] .diagram-dot,
       .diagram-node[data-state="unreachable"] .diagram-dot {background:var(--topology-critical)}
@@ -382,16 +378,17 @@ const panelStyleSheet = `
       .inspector-body {padding:0 14px 12px}
       .inspector-body[hidden] {display:none}
       /* The record's tabs, under its header: they wrap in a narrow column, so none waits out of sight. */
-      .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 6px;border-bottom:1px solid var(--divider-color)}
+      .record-tabs {display:flex;flex-wrap:wrap;gap:0;padding:0 4px;border-bottom:1px solid var(--divider-color)}
       .record-tabs[hidden] {display:none}
-      .record-tabs button {flex:none;min-height:40px;padding:0 8px;border:0;border-bottom:2px solid transparent;border-radius:0;
+      .record-tabs button {flex:none;min-height:40px;padding:0 6px;border:0;border-bottom:2px solid transparent;border-radius:0;
         background:transparent;color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-m);cursor:pointer}
       .record-tabs button[aria-selected=true] {color:var(--primary-text-color);border-bottom-color:var(--topology-accent);font-weight:500}
       .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
       /* The body shows the parts of the tab in view: the diagnostics hold both their own tab
          and the last 24 hours, each without the other's parts. */
-      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic) {display:none}
-      .inspector-body[data-tab=overview] > .equipment-diagnostic {display:none}
+      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic,.record-impact,.equipment-life) {display:none}
+      .inspector-body:is([data-tab=overview],[data-tab=impact],[data-tab=life]) > .equipment-diagnostic {display:none}
+      .inspector-body:not([data-tab=impact]) > .record-impact {display:none}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic {border:0;padding:0;background:transparent}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
       .inspector-body[data-tab=diagnostic] > .equipment-diagnostic > :is(h4,ol,p) {display:none}
@@ -542,8 +539,8 @@ const panelStyleSheet = `
       }
       /* Overview and infrastructure on a wide view: the blocks on the left, the record of the
          selected equipment on the right, over the whole height. The blocks and the record are
-         the cells of one grid, so selecting never moves a block. The overview puts the access
-         points on one line, then what needs attention; the infrastructure is one table. Where
+         the cells of one grid, so selecting never moves a block. The overview puts the information
+         sources in the panel, then the access points on one line, then what needs attention; the infrastructure is one table. Where
          the view has a height of its own, the lower block takes what is left of it and scrolls
          under its title, and the record scrolls under its tabs; on a short window the row keeps
          a useful height and the view scrolls as a whole. */
@@ -558,7 +555,13 @@ const panelStyleSheet = `
         .workspace .overview-access-points {grid-area:1 / 1;align-self:stretch}
         .workspace .overview-watch {grid-area:2 / 1;align-self:stretch}
         .workspace .infrastructure {grid-area:1 / 1;align-self:stretch}
+        /* The information sources stand above the two blocks, which then come one row lower. */
+        .workspace:has(> .view-content > .overview-list .overview-sources) {grid-template-rows:auto auto minmax(14rem,1fr)}
+        .workspace .overview-sources {grid-area:1 / 1;align-self:stretch}
+        .workspace .overview-sources + .overview-access-points {grid-area:2 / 1}
+        .workspace .overview-sources ~ .overview-watch {grid-area:3 / 1}
         .workspace:has(> .view-content > .overview-list) > .inspector:not([hidden]) {grid-area:1 / 2 / 3 / 3;align-self:stretch}
+        .workspace:has(> .view-content > .overview-list .overview-sources) > .inspector:not([hidden]) {grid-area:1 / 2 / 4 / 3}
         .workspace:has(> .view-content > .infrastructure-list) > .inspector:not([hidden]) {grid-area:1 / 2;align-self:stretch}
         /* A view with a height of its own: the list of each block scrolls inside it. */
         :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch,.infrastructure) {max-height:100%;display:flex;flex-direction:column;min-height:0}
@@ -567,6 +570,15 @@ const panelStyleSheet = `
         @media (max-height:700px) {
           :host([data-embedded]) .workspace :is(.overview-watch,.infrastructure) {max-height:none}
           :host([data-embedded]) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:none;overflow:visible}
+        }
+        /* The information sources leave less height to the last block, and the clients to place less still. */
+        @media (max-height:780px) {
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch {max-height:none}
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
+        }
+        @media (max-height:860px) {
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch {max-height:none}
+          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
         }
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector:not([hidden]) {max-height:100%;
           display:flex;flex-direction:column;overflow:hidden}
@@ -682,7 +694,7 @@ const panelStyleSheet = `
       @keyframes port-activity {50%{box-shadow:inset 0 -3px var(--topology-accent),0 0 0 3px color-mix(in srgb,var(--topology-accent) 15%,transparent)}}
       @keyframes branch-in {from{opacity:.65;translate:0 4px}}
       @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}
-      :host([data-no-status]) :is(.device-dot,.diagram-dot),:host([data-no-traffic]) .diagram-edge {animation:none!important}
+      :host([data-no-status]) .diagram-dot,:host([data-no-traffic]) .diagram-edge {animation:none!important}
       button[data-tree-control^="branch:"] {padding-inline:7px; min-width:2em}
       ${scrollbarStyles}
       ${designStyles}
@@ -690,6 +702,8 @@ const panelStyleSheet = `
       ${workshopStyles}
       ${settingsStyles}
       ${alertStyles}
+      ${weekStyles}
+      ${lifeStyles}
       /* What concerns the whole panel stands above every tab. */
       .panel-notices {display:grid;gap:8px;margin:0 0 12px;flex:none}
       .panel-notices[hidden] {display:none}

@@ -21,19 +21,26 @@ import aiomqtt
 
 from . import __version__, health, logs
 from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
+from .airtime import AirtimeMeter
 from .capture import Capture, CaptureError, Event, threadsafe
 from .channels import WIDTHS, band_of, frequency_of, wide_centre
 from .clock import Clock
 from .config import Config
 from .contract import (
+    ANALYSED,
+    ANALYSING,
+    ANALYSIS_FAILED,
     ERROR,
     HOME,
     IDLE,
     LISTENING,
+    NOT_ANALYSED,
     NOT_HOME,
     OFFLINE,
     ONLINE,
+    START,
     Contract,
+    analysis_payload,
     client_attributes,
     health_payload,
     info_payload,
@@ -76,6 +83,11 @@ _SWITCH_WATCH = 120.0
 # The longest time a sweep stays on each frequency: two beacons of a radio, whatever the time
 # given to the channels of the declared radios.
 _SWEEP_DWELL = 0.25
+# An analysis stays this long on each channel, less when the card has so many of them that the
+# whole would last longer than this, and never under the last one: a radio beacons ten times in it.
+_ANALYSIS_DWELL, _ANALYSIS_LONGEST, _ANALYSIS_SHORTEST = 3.0, 150.0, 1.0
+# The time the reader is given to take the last frames of an analysis.
+_ANALYSIS_REST = 0.3
 # The slots, as the last part of their topic: nothing else names one, whatever reads as a digit.
 _SLOT_NUMBERS = {str(n): n for n in range(1, SLOTS + 1)}
 
@@ -171,6 +183,9 @@ class Service:
         self._client_places: dict[str, tuple[str, str | None]] = {}
         self._queue: asyncio.Queue[Event] = asyncio.Queue(_QUEUE_SIZE)
         self._hop_wake = asyncio.Event()
+        # An analysis of the channels was asked, and what is published of the last one.
+        self._analysis_asked = False
+        self._analysis = analysis_payload(NOT_ANALYSED)
 
     @property
     def declared(self) -> frozenset[str]:
@@ -254,7 +269,7 @@ class Service:
         """
         self._contract = contract = Contract(
             self._card.mac().replace(":", ""), self._config.name, self._config.language, _MODEL, self._config.discovery_prefix)
-        topics = {topic for topic, _payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config(), contract.log_level_config()]}
+        topics = {topic for topic, _payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config(), contract.log_level_config(), contract.analysis_config()]}
         async with self._mqtt_client() as client:
             await client.subscribe(f"{contract.base}/#", qos=1)
             # A broker that only lets the listener write its discovery sends nothing for this
@@ -373,6 +388,7 @@ class Service:
         await client.subscribe(contract.follow_command_topic, qos=1)
         await client.subscribe(contract.log_level_command_topic, qos=1)
         await client.subscribe(contract.forget_command_topic, qos=1)
+        await client.subscribe(contract.analysis_command_topic, qos=1)
         await client.subscribe(contract.birth_topic, qos=1)
         self._commanded = True
         _LOGGER.info("Connected to the MQTT broker and announced to Home Assistant: declared=%d radios=%d clients=%d",
@@ -394,6 +410,9 @@ class Service:
                 continue
             if topic == contract.forget_command_topic:
                 await self._forget(payload)
+                continue
+            if topic == contract.analysis_command_topic:
+                self._ask_analysis(payload)
                 continue
             for n in range(1, SLOTS + 1):
                 if topic == contract.slot_command_topic(n):
@@ -573,6 +592,17 @@ class Service:
             await self._publish_change(Change(Kind.CLIENT, mac, Action.REMOVE))
         _LOGGER.info("Forgot clients removed from Network Center: count=%d", len(clients))
 
+    def _ask_analysis(self, payload: str) -> None:
+        """An analysis starts at the next change of channel; one asked while another runs is that one."""
+        if payload.strip().lower() != START:
+            _LOGGER.warning("A command of the analysis was refused: it is none the listener knows")
+            return
+        if self._analysis_asked:
+            _LOGGER.info("An analysis of the channels is already asked or running")
+            return
+        self._analysis_asked = True
+        self._hop_wake.set()
+
     async def _set_log_level(self, payload: str) -> None:
         """Apply the level chosen in Home Assistant; it holds until the listener restarts."""
         contract = self._require_contract()
@@ -599,8 +629,9 @@ class Service:
     async def _announce_all(self) -> None:
         contract = self._require_contract()
         for topic, payload in [contract.info_config(), *contract.health_configs(), *contract.slot_configs(), contract.follow_config(),
-                               contract.log_level_config()]:
+                               contract.log_level_config(), contract.analysis_config()]:
             await self._publish(topic, payload)
+        await self._publish(contract.analysis_topic, self._analysis)
         await self._publish(contract.log_level_topic, logs.current_level())
         await self._publish_health(always=True)
         for n in range(1, SLOTS + 1):
@@ -822,6 +853,8 @@ class Service:
         # again is told at DEBUG, so that a listener out of reach of a radio does not repeat itself.
         result_told: tuple[frozenset[str], frozenset[str]] | None = None
         while True:
+            if self._analysis_asked:
+                await self._analyse()
             now = self._time.now()
             heard = {b: (self._home_frequency(r), r.last_beacon) for b, r in self._tracker.radios.items() if r.last_beacon != NEVER}
             followed = self.followed
@@ -894,6 +927,70 @@ class Service:
                               ",".join(f"{f}/{w}:{self._heard_on[f] - heard_before[f]}" for f, w in widths.items()) or "-")
             if sweep and completed:
                 result_told = self._sweep_done(plan, now, result_told)
+
+    async def _analyse(self) -> None:
+        """Listen to every channel in turn and publish how busy each one was.
+
+        The clients heard on the way stay followed; those of the other channels are heard less
+        while it lasts. An analysis the card or the capture does not allow ends as failed, and
+        the listener goes on as before.
+        """
+        now, usable = self._time.now(), [f for f in self._frequencies if self._failed_until.get(f, NEVER) <= self._time.now()]
+        dwell = max(min(_ANALYSIS_DWELL, _ANALYSIS_LONGEST / max(len(usable), 1)), _ANALYSIS_SHORTEST)
+        started, expected = self._time.wall(now), dwell * len(usable)
+        capture, topic = self._capture, self._require_contract().analysis_topic
+        meter = AirtimeMeter(self.declared, frozenset(self._tracker.clients))
+        lost = self._dropped_in_all()
+        try:
+            if capture is None or not usable:
+                raise CaptureError("no channel can be listened to")
+            capture.measure(meter)
+            self._analysis = analysis_payload(ANALYSING, dwell=dwell, expected=expected, started=started)
+            await self._publish(topic, self._analysis)
+            _LOGGER.info("Analysis of the channels: frequencies=%d dwell=%.1f s", len(usable), dwell)
+            try:
+                listened = await self._listen_to_each(capture, usable, dwell)
+                # What the socket still holds belongs to the last channel.
+                await asyncio.sleep(_ANALYSIS_REST)
+            finally:
+                capture.measure(None)
+        except (CaptureError, RadioError) as err:
+            self._analysis = analysis_payload(ANALYSIS_FAILED, dwell=dwell, expected=expected, started=started, finished=self._time.wall())
+            _LOGGER.warning("The analysis of the channels failed: %s", err)
+        else:
+            found = [meter.occupancy(frequency, microseconds, counted) for frequency, microseconds, counted in listened]
+            self._analysis = analysis_payload(ANALYSED, dwell=dwell, expected=expected, started=started, finished=self._time.wall(), channels=found)
+            _LOGGER.info("Analysis done: channels=%d frames=%d counted_by_card=%d dropped=%d in %.0f s", len(found), meter.frames,
+                         sum(item.counted is not None for item in found), self._dropped_in_all() - lost, self._time.now() - now)
+        self._analysis_asked = False
+        await self._publish(topic, self._analysis)
+
+    async def _listen_to_each(self, capture: Capture, frequencies: list[int], dwell: float) -> list[tuple[int, float, int | None]]:
+        """Stay ``dwell`` on each frequency; how long it was listened to, in microseconds, and the share the card counted busy.
+
+        A frequency the card refuses is left out. RadioError when it refuses them all, CaptureError
+        when the capture stopped on the way, even opened again since: a channel nobody listened to
+        would read as a free one.
+        """
+        ticking, opened = asyncio.get_running_loop().time, capture.openings
+        found: list[tuple[int, float, int | None]] = []
+        for frequency in frequencies:
+            self._tuned = None
+            try:
+                await self._card.tune(frequency)
+            except RadioError as err:
+                self._failed_until[frequency] = self._time.now() + 3600.0
+                _LOGGER.warning("Tuning failed (%s); the frequency is left out for an hour", err)
+                continue
+            before, since = await self._card.survey(frequency), ticking()
+            await asyncio.sleep(dwell)
+            elapsed = ticking() - since
+            if not capture.running or capture.openings != opened:
+                raise CaptureError("the capture stopped")
+            found.append((frequency, elapsed * 1_000_000, _counted(before, await self._card.survey(frequency), elapsed)))
+        if not found:
+            raise RadioError("tuning: no frequency was accepted")
+        return found
 
     def _announced_switches(self, now: float) -> dict[str, int]:
         """The frequency each radio said it is about to move to, while that is recent and it is not there yet."""
@@ -1133,3 +1230,17 @@ def _read_retained_message(found: _Retained, parts: list[str], payload: str) -> 
         found.seen_radios.add(address)
         if leaf in ("attributes", "measures") and isinstance(told := json.loads(payload), dict):
             (found.radios if leaf == "attributes" else found.measures)[address] = told
+
+
+def _counted(before: tuple[int, int] | None, after: tuple[int, int] | None, elapsed: float) -> int | None:
+    """The share of ``elapsed`` seconds the card counted as busy, in percent; None when its counters say nothing of it.
+
+    Some cards count from their start and others from each change of channel; counters that
+    moved for less than half of the time did not follow the listening.
+    """
+    if after is None:
+        return None
+    active, busy = after
+    if before is not None and before[0] <= active and before[1] <= busy:
+        active, busy = active - before[0], busy - before[1]
+    return round(100 * min(busy / active, 1)) if active >= 500 * elapsed else None

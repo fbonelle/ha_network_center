@@ -73,6 +73,36 @@
         "clients": {"type": "integer", "minimum": 0}
       }
     },
+    "share": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+    "analysis": {
+      "type": "object",
+      "required": ["contract", "state", "started", "started_ts", "finished", "finished_ts", "dwell_ms", "expected_s", "channels"],
+      "properties": {
+        "contract": {"const": 1},
+        "state": {"enum": ["idle", "running", "done", "failed"]},
+        "started": {"oneOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+        "started_ts": {"type": ["integer", "null"], "minimum": 0},
+        "finished": {"oneOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+        "finished_ts": {"type": ["integer", "null"], "minimum": 0},
+        "dwell_ms": {"type": "integer", "minimum": 0},
+        "expected_s": {"type": "integer", "minimum": 0},
+        "channels": {"type": "array", "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["band", "channel", "frequency", "heard", "own", "counted", "announced", "networks"],
+          "properties": {
+            "band": {"$ref": "#/$defs/band"},
+            "channel": {"$ref": "#/$defs/channel"},
+            "frequency": {"$ref": "#/$defs/frequency"},
+            "heard": {"$ref": "#/$defs/share"},
+            "own": {"$ref": "#/$defs/share"},
+            "counted": {"$ref": "#/$defs/share"},
+            "announced": {"$ref": "#/$defs/share"},
+            "networks": {"type": "integer", "minimum": 0}
+          }
+        }}
+      }
+    },
     "info": {
       "type": "object",
       "required": ["contract", "state", "version", "interface", "bands", "supported_bands", "declared", "frequencies", "dropped"],

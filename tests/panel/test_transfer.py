@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 import unittest
 
-from custom_components.ha_network_center.model.document import MAX_DOCUMENT_BYTES, configuration, export_yaml, fingerprint, parse_yaml, prepare_import
+from custom_components.ha_network_center.model.document import MAX_DOCUMENT_BYTES, configuration, export_yaml, fingerprint, parse_import_yaml, prepare_import
 from custom_components.ha_network_center.panel.backup import full_backup, parse_backup
 
 
@@ -90,14 +90,14 @@ class TransferTests(unittest.TestCase):
         yaml = export_yaml(document)
         self.assertIn("Réseau", yaml)
         self.assertNotIn("excluded", yaml)
-        self.assertEqual(parse_yaml(yaml), document)
+        self.assertEqual(parse_import_yaml(yaml), document)
 
     def test_kuma_source_options_round_trip(self):
         child = {**self.child, "area_id": "studio", "label_ids": ["media"], "icon": "mdi:nas",
                  "state_entity": "sensor.synthetic_kuma", "kuma_mode": "service",
                  "service_entities": ["sensor.synthetic_dns", "sensor.synthetic_http"], "connectivity_max_age": 45}
         document = configuration({"nodes": [self.root, child], "observer_node_id": ROOT})
-        imported, topology, _, _ = prepare_import(self.current, parse_yaml(export_yaml(document)), "replace")
+        imported, topology, _, _ = prepare_import(self.current, parse_import_yaml(export_yaml(document)), "replace")
         self.assertEqual(imported, document)
         restored = topology.nodes[next(node_id for node_id in topology.nodes if str(node_id) == CHILD)]
         self.assertEqual(restored.connectivity_max_age, 45)
@@ -107,7 +107,7 @@ class TransferTests(unittest.TestCase):
         root = {**self.root, "node_type": "router", "wifi_subnets": "192.0.2.0/24"}
         child = {**self.child, "parent_id": None, "link": "wifi"}
         document = configuration({"nodes": [root, child], "observer_node_id": ROOT})
-        imported, topology, _, _ = prepare_import(self.current, parse_yaml(export_yaml(document)), "replace")
+        imported, topology, _, _ = prepare_import(self.current, parse_import_yaml(export_yaml(document)), "replace")
         self.assertEqual(imported, document)
         self.assertEqual({str(client): str(parent) for client, parent in topology.estimated_wifi_parents.items()},
                          {CHILD: ROOT})
@@ -148,7 +148,7 @@ class TransferTests(unittest.TestCase):
                   "inventory_hidden": False, "inventory_entities": [], "label_ids": [], "wifi_subnets": "",
                   "radio_bssids": "02:00:00:00:00:0a@5", "ip": "192.0.2.9"}
         current = configuration({"nodes": [self.root, stored], "observer_node_id": ROOT})
-        written = parse_yaml(export_yaml(current))
+        written = parse_import_yaml(export_yaml(current))
         self.assertNotEqual(written["nodes"], current["nodes"], "the two are written differently")
         _, _, _, diff = prepare_import(current, written, "replace")
         self.assertEqual(diff, {"added": 0, "updated": 0, "removed": 0, "observer_changed": False, "changes": []})
@@ -170,7 +170,7 @@ class TransferTests(unittest.TestCase):
         ]
         for sample in samples:
             with self.subTest(prefix=sample[:40]), self.assertRaises(ValueError):
-                parse_yaml(sample)
+                parse_import_yaml(sample)
 
     def test_duplicate_node_ids_are_rejected(self):
         duplicate = configuration({"nodes": [self.root, self.root]})

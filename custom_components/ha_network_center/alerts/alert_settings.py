@@ -30,16 +30,22 @@ OUTAGE_ALERT = "outage_alert"
 OUTAGE_ALERT_MINUTES = "outage_alert_minutes"
 INTERNET_ALERT = "internet_alert"
 INTERNET_ALERT_MINUTES = "internet_alert_minutes"
+# The summary of the week: whether it is sent, the day (0 for Monday) and the hour, local.
+WEEK_REPORT = "week_report"
+WEEK_REPORT_DAY = "week_report_day"
+WEEK_REPORT_HOUR = "week_report_hour"
 # An administrator answered that alerts shown in Home Assistant alone are enough.
 ALERTS_LOCAL_ACCEPTED = "alerts_local_accepted"
 ALERT_SETTINGS = (ALERT_TARGETS, ALERT_QUIET_START, ALERT_QUIET_END, OUTAGE_ALERT, OUTAGE_ALERT_MINUTES,
-                  INTERNET_ALERT, INTERNET_ALERT_MINUTES, ALERTS_LOCAL_ACCEPTED)
+                  INTERNET_ALERT, INTERNET_ALERT_MINUTES, WEEK_REPORT, WEEK_REPORT_DAY, WEEK_REPORT_HOUR, ALERTS_LOCAL_ACCEPTED)
 # What an absent setting means.
 ALERT_DEFAULTS: dict[str, Any] = {OUTAGE_ALERT: True, OUTAGE_ALERT_MINUTES: 5, INTERNET_ALERT: True,
-                                  INTERNET_ALERT_MINUTES: 2, ALERTS_LOCAL_ACCEPTED: False}
+                                  INTERNET_ALERT_MINUTES: 2, WEEK_REPORT: False, WEEK_REPORT_DAY: 6, WEEK_REPORT_HOUR: 18,
+                                  ALERTS_LOCAL_ACCEPTED: False}
 
 MAX_TARGETS = 10
 MINUTES = (1, 1440)
+_RANGES = {OUTAGE_ALERT_MINUTES: MINUTES, INTERNET_ALERT_MINUTES: MINUTES, WEEK_REPORT_DAY: (0, 6), WEEK_REPORT_HOUR: (0, 23)}
 _TARGET = re.compile(r"notify\.[a-z0-9_]+")
 _HOUR = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
@@ -52,6 +58,9 @@ ALERT_SCHEMA: dict[str, Any] = {
     OUTAGE_ALERT_MINUTES: vol.All(int, vol.Range(min=MINUTES[0], max=MINUTES[1])),
     INTERNET_ALERT: bool,
     INTERNET_ALERT_MINUTES: vol.All(int, vol.Range(min=MINUTES[0], max=MINUTES[1])),
+    WEEK_REPORT: bool,
+    WEEK_REPORT_DAY: vol.All(int, vol.Range(min=0, max=6)),
+    WEEK_REPORT_HOUR: vol.All(int, vol.Range(min=0, max=23)),
     ALERTS_LOCAL_ACCEPTED: bool,
 }
 
@@ -67,6 +76,9 @@ class AlertSettings:
     outage_minutes: int = 5
     internet: bool = True
     internet_minutes: int = 2
+    week: bool = False
+    week_day: int = 6
+    week_hour: int = 18
     accepted: bool = False
 
     @classmethod
@@ -78,8 +90,9 @@ class AlertSettings:
         found = cls(
             targets=tuple(dict.fromkeys(target for target in targets if isinstance(target, str) and _TARGET.fullmatch(target)))[:MAX_TARGETS]
             if isinstance(targets, (list, tuple)) else (),
-            outage=options.get(OUTAGE_ALERT) is not False, outage_minutes=_minutes(options, OUTAGE_ALERT_MINUTES),
-            internet=options.get(INTERNET_ALERT) is not False, internet_minutes=_minutes(options, INTERNET_ALERT_MINUTES),
+            outage=options.get(OUTAGE_ALERT) is not False, outage_minutes=_whole(options, OUTAGE_ALERT_MINUTES),
+            internet=options.get(INTERNET_ALERT) is not False, internet_minutes=_whole(options, INTERNET_ALERT_MINUTES),
+            week=options.get(WEEK_REPORT) is True, week_day=_whole(options, WEEK_REPORT_DAY), week_hour=_whole(options, WEEK_REPORT_HOUR),
             accepted=options.get(ALERTS_LOCAL_ACCEPTED) is True)
         return replace(found, quiet_start=start, quiet_end=end) if quiet else found
 
@@ -93,12 +106,15 @@ class AlertSettings:
         """The settings as the panel reads them."""
         return {"targets": list(self.targets), "quiet_start": self.quiet_start, "quiet_end": self.quiet_end,
                 "outage": self.outage, "outage_minutes": self.outage_minutes,
-                "internet": self.internet, "internet_minutes": self.internet_minutes, "accepted": self.accepted}
+                "internet": self.internet, "internet_minutes": self.internet_minutes,
+                "week": self.week, "week_day": self.week_day, "week_hour": self.week_hour, "accepted": self.accepted}
 
 
-def _minutes(options: Mapping[str, Any], key: str) -> int:
+def _whole(options: Mapping[str, Any], key: str) -> int:
+    """A setting that is a whole number of its range, else its default."""
     value = options.get(key)
-    if isinstance(value, int) and not isinstance(value, bool) and MINUTES[0] <= value <= MINUTES[1]:
+    low, high = _RANGES[key]
+    if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
         return value
     default: int = ALERT_DEFAULTS[key]
     return default

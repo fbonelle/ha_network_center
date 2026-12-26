@@ -26,14 +26,20 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Describe physical wiring, APs and link speeds | [Tree YAML and tested examples](docs/tree-yaml.md) |
 | Declare what an access point broadcasts or the ports of a switch | [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate) |
 | Know which addresses are taken, reserved or free | [Address plan](docs/user-guide.md#address-plan) |
+| Know what stops if a switch or an access point fails | [What stops with an equipment](docs/user-guide.md#what-stops-with-an-equipment) |
 | Move through the whole network with my fingers | [The five views](docs/user-guide.md#network-tab-the-five-views) |
+| Print my network, for the day of a failure | [The network on paper](docs/user-guide.md#network-file) |
+| Know which equipment waits for an update | [Equipment updates](docs/user-guide.md#equipment-updates) |
 | Remove a device for good | [Remove equipment](docs/user-guide.md#remove-equipment) |
 | Assemble my own dashboard | [Twelve cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
 | Be told when an important device or the Internet access goes down | [Alerts](docs/user-guide.md#alerts) |
 | Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
+| Improve my Wi-Fi: channels, widths, weak devices | [Wi-Fi advice](docs/user-guide.md#wi-fi-advice) |
 | Judge a Wi-Fi link or a slow host | [Link quality](docs/user-guide.md#link-quality) |
 | Read recorded LAN and Internet quality | [Network quality](docs/user-guide.md#network-quality) |
+| Sum up the week, and receive it on my phone | [The week in a page](docs/user-guide.md#the-week-in-a-page) |
+| Tell whether an equipment was steady this month | [The last 30 days of an equipment](docs/user-guide.md#the-last-30-days-of-an-equipment) |
 
 ## Features
 
@@ -42,6 +48,8 @@ Declare your equipment and its links, then choose the entities that tell whether
 - **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. A link you leave undeclared is detected from what the router and the radio readings say, and kept while the device is away. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
 - **Access points and switches.** Declare what an access point broadcasts (radios, bands, Wi-Fi standards, network names and BSSIDs, place in the mesh) and the ports of a switch. The record of an equipment then gives its **end-to-end rate**: the smallest capacity declared on its path. [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports and end-to-end rate](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate)
 - **Import, export and backup.** Preview a YAML tree before merging it or replacing yours, export it, and download or restore the full settings backup.
+- **Equipment updates.** In one place, which equipment has a newer version, by what Home Assistant's own update entities say. Nothing is installed from here. [Equipment updates](docs/user-guide.md#equipment-updates)
+- **The network on paper.** Print a file, or share it as a PDF from a phone: in what order to restart, what is plugged where, the Wi-Fi networks and the addresses, never a password. [The network on paper](docs/user-guide.md#network-file)
 
 **Find and identify devices**
 
@@ -50,11 +58,13 @@ Declare your equipment and its links, then choose the entities that tell whether
 - **Discovery.** Scan on demand or every five minutes, with optional Home Assistant events, and a notification that says what a new device is: its maker, its Wi-Fi, its addresses. Choose which discovery methods and installed integrations supply data in **Configuration → Network sources**.
 - **Addresses.** The MAC address identifies an equipment and its IP address follows what the sources report. Optional probes, all off by default, complete the picture: the **address sweep** finds devices no source reports, **reverse DNS** proposes a name for equipment still named by its MAC address, and the **identification probes** ask the devices themselves for their name (mDNS, NetBIOS) and their manufacturer and model (SNMP, read only). Manufacturer and model are filled from the most precise source. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep)
 - **Address plan.** Declare the DHCP and static ranges of each network and how each address is assigned. See the addresses in use and the free ones on a grid, and what contradicts your declarations: supervised equipment without a reservation, a fixed address that changed, an address two records hold. [Address plan](docs/user-guide.md#address-plan)
+- **Impact of a failure.** See what stops with each equipment: the devices cut off, those another access point could take, those left without Internet, and what could keep Home Assistant from warning you. [What stops with an equipment](docs/user-guide.md#what-stops-with-an-equipment)
 
 **Follow Wi-Fi**
 
 - **Clients by access point and band**, each fact with its origin: measured, named by the router, deduced from the network name, or last known. The devices that answer while nothing says where they are attached (a Wi-Fi client without its access point, a client on a cable without knowing where, a device whose link nobody knows) are placed in one window that asks each its own question, or by pasting the client list of a router or an access point. An access point your router names and nobody knows is asked about once, for all its devices. [Client placement](docs/user-guide.md#client-placement)
 - **Wi-Fi listeners (optional).** A Linux host with a spare Wi-Fi card that only listens says which access point serves the clients your router cannot place, on 2.4, 5 and 6 GHz. From the beacons it hears, the record of an access point shows how each network is protected, how loaded each radio is and which roaming aids it offers; a network left open, or one its access points protect differently, is listed among the inconsistencies, and a radio that changes channel is told in the Journal. The record of a device says which Wi-Fi generation and which bands it supports. [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) · [Install a listener](listener/README.md)
+- **Wi-Fi advice.** See each band drawn to scale from what the Wi-Fi listeners hear, and what to change: channels that are too wide, networks in the same place, devices with a weak signal. A listener can also analyse the channels when you ask for it: how busy each one is, neighbours included, and whether 40 MHz can stay on 2.4 GHz. [Wi-Fi advice](docs/user-guide.md#wi-fi-advice)
 - **Link quality.** The Wi-Fi signal with its level, the rate the radio negotiated, and the response time of the host probe with its last 24 hours. [Link quality](docs/user-guide.md#link-quality)
 
 **Supervise**
@@ -67,7 +77,8 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Look back**
 
-- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries, trends, and what was done to the settings and by the discovery mechanisms.
+- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries, trends, and what was done to the settings and by the discovery mechanisms. A button sums up the week, which you can also receive on your phone. [The week in a page](docs/user-guide.md#the-week-in-a-page)
+- **The last 30 days of an equipment.** Its share of the time online, its outages day by day, its access points and its signal, in its record. [The last 30 days of an equipment](docs/user-guide.md#the-last-30-days-of-an-equipment)
 - **Network quality.** Availability of the local network and of the Internet access over 1, 7 or 30 days, outages, median latency, mean traffic and degradations that recur at the same hours, read from what Home Assistant records. A report never starts a speed test.
 - **Equipment diagnostics.** The upstream path, each service and the last 24 hours of an equipment; on demand, a test of the equipment, the gateway, DNS and TLS from Home Assistant Core. [Equipment diagnostics](docs/user-guide.md#equipment-diagnostics-and-history)
 
@@ -85,10 +96,10 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Preview | Card and guide | Use | YAML type | Access |
 | --- | --- | --- | --- | --- |
 | <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, access points and what needs attention, with five more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
-| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | [`custom:network-center-home-card`](docs/cards.md#yaml-home) | Admin |
+| <a href="docs/screenshots/home-en.jpg"><img src="docs/screenshots/home-en.jpg" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | [`custom:network-center-home-card`](docs/cards.md#yaml-home) | Admin |
 | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure" width="145"></a> | [Infrastructure](docs/cards.md#infrastructure) | Read the backbone with its MAC and IP addresses. | [`custom:network-center-infrastructure-card`](docs/cards.md#yaml-infrastructure) | Admin |
-| <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
-| <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
+| <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device list" width="145"></a> | [Device list](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
+| <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Schematic" width="145"></a> | [Schematic](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
 | <a href="docs/screenshots/network-map-en.png"><img src="docs/screenshots/network-map-en.png" alt="Network constellation" width="145"></a> | [Network constellation](docs/cards.md#network-map) | See the whole network, each device around its hub. | [`custom:network-center-constellation-card`](docs/cards.md#yaml-network-map) | Admin |
 | <a href="docs/screenshots/network-graph-en.png"><img src="docs/screenshots/network-graph-en.png" alt="Network map" width="145"></a> | [Network map](docs/cards.md#network-graph) | Move and zoom the whole network with the fingers. | [`custom:network-center-map-card`](docs/cards.md#yaml-network-graph) | Admin |
 | <a href="docs/screenshots/explorer-en.png"><img src="docs/screenshots/explorer-en.png" alt="Network explorer" width="145"></a> | [Network explorer](docs/cards.md#network-explorer) | Follow one branch from router to client. | [`custom:network-center-explorer-card`](docs/cards.md#yaml-network-explorer) | Admin |
@@ -107,15 +118,15 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 
 | Tab | What you find there |
 | --- | --- |
-| **Overview** | Network health, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
-| **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, and the address plan of each network. |
+| **Overview** | Network health, the information sources and whether each one answers, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
+| **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, the address plan of each network, and the weak points: what stops with each equipment. |
 | **Network** | The whole topology in five views: List, Explorer, Schematic, Constellation and Map. |
-| **Wi-Fi** | Clients by access point and band, with their signal. |
+| **Wi-Fi** | Clients by access point and band, with their signal, and the advice on channels and signals. |
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
-| **Journal** | What happened on the network, day by day. |
+| **Journal** | What happened on the network, day by day, and the week in a page. |
 | **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
-| **Administration** | **To do**, **Equipment**, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
+| **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
 | **Configuration** | **Operation**, **Supervision**, **Alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
@@ -157,7 +168,7 @@ The **observer** is the record that stands for Home Assistant: states are evalua
 
 1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
 2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Network sources**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
-3. Open the **Network** tab, or add the **Network Center · Diagram** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
+3. Open the **Network** tab, or add the **Network Center · Network schematic** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
 4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
 ## Supported integrations
@@ -207,7 +218,10 @@ Each source can be turned off for Network Center alone in **Configuration → Ne
 | --- | --- | --- | --- |
 | [ESPHome WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) | Select the device’s connected BSSID text sensor in the equipment settings. | Which configured AP radio serves this ESPHome device? | [Configure WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) |
 | Home Assistant Companion App | BSSID of the access point currently serving the phone. | Which known radio is the phone using? | [Enable the BSSID sensor](https://companion.home-assistant.io/docs/core/sensors/) |
-| [Network Center Wi-Fi listener](listener/README.md) | What a listener publishes through MQTT, with no setting: for each client heard, the declared BSSID it exchanges frames with, the band, and what the client said it can do when it joined (Wi-Fi generation, bands); for each declared radio heard, its channel, channel width and standard, how its network is protected, the aids to roaming and the load it announces (clients, channel occupancy). Network Center writes the BSSIDs it listens to and, when you choose one, the radio it follows. | Which access point serves a client the router sees as wired or names no access point for? | [Install the listener](listener/README.md) |
+| [Network Center Wi-Fi listener](listener/README.md) | What a listener publishes through MQTT, with no setting: for each client heard, the declared BSSID it exchanges frames with, the band, and what the client said it can do when it joined (Wi-Fi generation, bands); for each declared radio heard, its channel, channel width and standard, how its network is protected, the aids to roaming and the load it announces (clients, channel occupancy); when you ask for it, how busy each channel is, neighbours included. Network Center writes the BSSIDs it listens to and, when you choose one, the radio it follows. | Which access point serves a client the router sees as wired or names no access point for? | [Install the listener](listener/README.md) |
+| [Thread](https://www.home-assistant.io/integrations/thread/) | The channel of the network Home Assistant prefers, the one its Matter devices use over Thread; its keys are never read. | Does my Wi-Fi cover the channel of my Matter devices? | [![Add Thread to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=thread) |
+| [Zigbee Home Automation](https://www.home-assistant.io/integrations/zha/) | The channel of the Zigbee network it runs; its keys are never read. | Does my Wi-Fi cover my Zigbee devices? | [![Add ZHA to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=zha) |
+| [Zigbee2MQTT](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html) | The channel in the message it keeps about itself on the MQTT broker (`<base topic>/bridge/info`), read once at most every ten minutes, for the Wi-Fi advice and the summary of the week; nothing else of it is kept. | Does my Wi-Fi cover my Zigbee devices? | [Configure its Home Assistant integration](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html) |
 
 A compatible router tracker, such as one from [ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), can supply network presence. For an ASUS or Tenda access point, a client BSSID matched to a configured radio identifies the access point and its band when mapped. A BSSID or SSID sensor keeps its value while its entity is available, since ESPHome and MQTT publish it only when it changes; a client that sleeps keeps its last known access point, shown with its time.
 
@@ -257,11 +271,11 @@ For automations, the integration also fires `ha_network_center_incident_opened`,
 
 Network Center is local and read-only.
 
-- It **reads** existing Home Assistant entities, registries and caches. It never changes the settings of a router, a switch or an access point, and it writes to no entity of another integration.
+- It **reads** existing Home Assistant entities, registries and caches and, for the Wi-Fi advice, the channel of your Zigbee and Thread networks (for Zigbee2MQTT, in the message it keeps on your MQTT broker). It never changes the settings of a router, a switch or an access point, and it writes to no entity of another integration.
 - The **address sweep** (off by default) stays inside the private IPv4 networks Home Assistant is directly attached to, covers at most 510 addresses and sends one empty datagram per address so that the host resolves it.
 - **Reverse DNS** (off by default) asks only the private name server your network gave the Home Assistant host, about private addresses already observed. A public name server is never asked.
 - The **identification probes** (each off by default) are the only questions sent to the devices themselves: an mDNS name question, a NetBIOS name question and a read-only SNMP GET (version 2c, community `public`). Each asks only a private address a network reading gives now (a router's client list, a lease, a neighbour) on the networks Home Assistant is directly attached to, never an ignored device, at most once per interrogation cycle per device whatever its address (one day by default, one hour at the shortest, set in Configuration, plus a request by hand), and 50 devices per reading. Nothing is ever written to a device.
-- A **Wi-Fi listener**, if you install one, only listens: it transmits nothing and keeps only the frames of the BSSIDs you declared. Network Center sends those BSSIDs, and the radio you ask a listener to follow, to the listener's own MQTT command topics. When you remove a device, it also has the listener forget it and clears the messages that listener kept about it. It writes nowhere else outside itself.
+- A **Wi-Fi listener**, if you install one, only listens: it transmits nothing and keeps only the frames of the BSSIDs you declared. When you ask for a channel analysis it also measures the others, and gives a percentage and a number of networks per channel, never a name or an address. Network Center sends those BSSIDs, and the radio you ask a listener to follow, to the listener's own MQTT command topics. When you remove a device, it also has the listener forget it and clears the messages that listener kept about it. It writes nowhere else outside itself.
 - The **on-demand diagnostic** of an equipment, started by an administrator, pings that equipment and the gateway, then resolves `www.home-assistant.io` and checks a TLS connection to it. This is the only contact outside your network, and nothing about your network is sent.
 - Cards, charts and translations are served by Home Assistant itself: no resource is loaded from the Internet.
 - Logs carry counts and classifications, never device names, addresses or identifiers. [Security policy](SECURITY.md)
@@ -274,7 +288,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The panel: what needs attention | The backbone, with its addresses |
 | --- | --- |
-| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
+| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with the information sources, the access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
 
 | Address plan of a network | Radios and Wi-Fi networks of an access point |
 | --- | --- |
@@ -294,7 +308,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The Overview card | Narrow layout in dark theme |
 | --- | --- |
-| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical diagram on a narrow card in dark theme" width="235"></a> |
+| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical schematic on a narrow card in dark theme" width="235"></a> |
 
 | Wi-Fi groups | Filtered device list |
 | --- | --- |

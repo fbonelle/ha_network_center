@@ -26,14 +26,20 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Décrire le câblage, les bornes et les vitesses | [Arbre YAML et exemples testés](arbre-yaml.md) |
 | Déclarer ce que diffuse une borne ou les ports d’un switch | [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout) |
 | Savoir quelles adresses sont prises, réservées ou libres | [Plan d’adressage](user-guide.md#plan-dadressage) |
+| Savoir ce qui s’arrête si un switch ou une borne tombe en panne | [Ce qui s’arrête avec un équipement](user-guide.md#ce-qui-sarrête-avec-un-équipement) |
 | Parcourir tout le réseau avec les doigts | [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues) |
+| Imprimer mon réseau, pour le jour d’une panne | [Le réseau sur papier](user-guide.md#dossier-du-reseau) |
+| Savoir quel équipement attend une mise à jour | [Mises à jour des équipements](user-guide.md#mises-à-jour-des-équipements) |
 | Supprimer un appareil pour de bon | [Supprimer un équipement](user-guide.md#supprimer-un-équipement) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
 | Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
 | Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
+| Améliorer mon Wi-Fi : canaux, largeurs, appareils qui captent mal | [Conseils Wi-Fi](user-guide.md#conseils-wi-fi) |
 | Juger une liaison Wi-Fi ou un hôte lent | [Qualité du lien](user-guide.md#qualité-du-lien) |
 | Consulter la qualité du LAN et d’Internet | [Qualité du réseau](user-guide.md#qualité-du-réseau) |
+| Résumer ma semaine, et la recevoir sur mon téléphone | [La semaine en une page](user-guide.md#la-semaine-en-une-page) |
+| Savoir si un équipement a été stable ce mois-ci | [Les 30 derniers jours d’un équipement](user-guide.md#les-30-derniers-jours-dun-équipement) |
 
 ## Fonctionnalités
 
@@ -42,6 +48,8 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 - **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Une liaison laissée non déclarée est détectée d’après ce que disent le routeur et les lectures radio, et gardée pendant l’absence de l’appareil. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
 - **Bornes et switches.** Déclarez ce que diffuse une borne (radios, bandes, normes Wi-Fi, noms de réseau et BSSID, place dans le maillage) et les ports d’un switch. La fiche d’un équipement donne alors son **débit de bout en bout** : la plus petite capacité déclarée sur son chemin. [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch et débit de bout en bout](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
 - **Import, export et sauvegarde.** Prévisualisez un arbre YAML avant de le fusionner ou de remplacer le vôtre, exportez-le, téléchargez ou restaurez la sauvegarde complète des réglages.
+- **Mises à jour des équipements.** Au même endroit, quels équipements ont une version plus récente, d’après les entités de mise à jour de Home Assistant. Rien ne s’installe d’ici. [Mises à jour des équipements](user-guide.md#mises-à-jour-des-équipements)
+- **Le réseau sur papier.** Imprimez un dossier, ou partagez-le en PDF depuis un téléphone : dans quel ordre redémarrer, ce qui est branché où, les réseaux Wi-Fi et les adresses, jamais un mot de passe. [Le réseau sur papier](user-guide.md#dossier-du-reseau)
 
 **Trouver et identifier les appareils**
 
@@ -50,11 +58,13 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 - **Découverte.** Lancez un balayage à la demande ou toutes les cinq minutes, avec en option des événements Home Assistant et une notification qui dit ce qu’est un nouvel appareil : son fabricant, son Wi-Fi, ses adresses. Choisissez dans **Configuration → Sources réseau** quelles méthodes de découverte et quelles intégrations installées fournissent des données.
 - **Adresses.** L’adresse MAC identifie un équipement et son adresse IP suit ce que rapportent les sources. Des sondes facultatives, toutes désactivées par défaut, complètent le tableau : le **balayage des adresses** trouve les appareils qu’aucune source ne signale, le **DNS inverse** propose un nom aux équipements encore nommés par leur adresse MAC, et les **sondes d’identification** demandent aux appareils eux-mêmes leur nom (mDNS, NetBIOS) et leur fabricant et modèle (SNMP, en lecture seule). Le fabricant et le modèle sont remplis depuis la source la plus précise. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage)
 - **Plan d’adressage.** Déclarez les plages DHCP et statiques de chaque réseau et la façon dont chaque adresse est attribuée. Voyez sur une grille les adresses occupées et libres, et ce qui contredit vos déclarations : un équipement supervisé sans réservation, une adresse fixe qui a changé, une adresse tenue par deux fiches. [Plan d’adressage](user-guide.md#plan-dadressage)
+- **Impact d’une panne.** Voyez ce qui s’arrête avec chaque équipement : les appareils coupés, ceux qu’une autre borne pourrait reprendre, ceux qui restent sans Internet, et ce qui pourrait empêcher Home Assistant de vous prévenir. [Ce qui s’arrête avec un équipement](user-guide.md#ce-qui-sarrête-avec-un-équipement)
 
 **Suivre le Wi-Fi**
 
 - **Clients par borne et par bande**, chaque information avec son origine : mesurée, nommée par le routeur, déduite du nom du réseau ou dernière connue. Les appareils qui répondent sans qu’on sache où ils sont rattachés (un client Wi-Fi sans sa borne, un client sur un câble sans savoir où, un appareil dont personne ne connaît la liaison) se placent dans une seule fenêtre qui pose à chacun sa question, ou en collant la liste des clients d’un routeur ou d’une borne. Une borne que votre routeur nomme et que personne ne connaît fait l’objet d’une seule question, pour tous ses appareils. [Rattacher des clients](user-guide.md#rattacher-des-clients-au-réseau)
 - **Écouteurs Wi-Fi (optionnels).** Un hôte Linux avec une carte Wi-Fi libre qui ne fait qu’écouter dit quelle borne sert les clients que votre routeur ne sait pas placer, en 2,4, 5 et 6 GHz. D’après les balises qu’il entend, la fiche d’une borne montre comment chaque réseau est protégé, la charge de chaque radio et les aides à l’itinérance qu’elle offre ; un réseau laissé ouvert, ou protégé différemment selon les bornes, figure parmi les incohérences, et une radio qui change de canal est racontée dans le Journal. La fiche d’un appareil dit quelle génération Wi-Fi et quelles bandes il sait utiliser. [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) · [Installer un écouteur](../../listener/README.fr.md)
+- **Conseils Wi-Fi.** Voyez chaque bande dessinée à l’échelle d’après ce qu’entendent les écouteurs Wi-Fi, et ce qu’il faudrait changer : canaux trop larges, réseaux au même endroit, appareils qui captent mal. Un écouteur peut aussi analyser les canaux quand vous le demandez : l’occupation de chacun, voisins compris, et si le 40 MHz peut rester en 2,4 GHz. [Conseils Wi-Fi](user-guide.md#conseils-wi-fi)
 - **Qualité du lien.** Le signal Wi-Fi avec son niveau, le débit négocié par la radio, et le temps de réponse de la sonde de l’hôte avec ses 24 dernières heures. [Qualité du lien](user-guide.md#qualité-du-lien)
 
 **Superviser**
@@ -67,7 +77,8 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Revenir en arrière**
 
-- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes, tendances, et ce qui a été fait aux réglages et par les mécanismes de découverte.
+- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes, tendances, et ce qui a été fait aux réglages et par les mécanismes de découverte. Un bouton résume la semaine, que vous pouvez aussi recevoir sur votre téléphone. [La semaine en une page](user-guide.md#la-semaine-en-une-page)
+- **Les 30 derniers jours d’un équipement.** Sa part de temps en ligne, ses coupures jour par jour, ses bornes et son signal, dans sa fiche. [Les 30 derniers jours d’un équipement](user-guide.md#les-30-derniers-jours-dun-équipement)
 - **Qualité du réseau.** Disponibilité du réseau local et de l’accès Internet sur 1, 7 ou 30 jours, coupures, latence médiane, trafic moyen et dégradations qui reviennent aux mêmes heures, lus dans ce que Home Assistant enregistre. Un rapport ne lance jamais de test de débit.
 - **Diagnostic d’un équipement.** Le chemin amont, chaque service et les 24 dernières heures d’un équipement ; à la demande, un test de l’équipement, de la passerelle, du DNS et du TLS depuis Home Assistant Core. [Diagnostic d’un équipement](user-guide.md#diagnostic-et-historique-dun-équipement)
 
@@ -85,10 +96,10 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Aperçu | Carte et guide | Usage | Type YAML | Accès |
 | --- | --- | --- | --- | --- |
 | <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, bornes et ce qui est à surveiller, avec cinq autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
-| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | [`custom:network-center-home-card`](cartes.md#yaml-home) | Admin |
+| <a href="../screenshots/home-fr.jpg"><img src="../screenshots/home-fr.jpg" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | [`custom:network-center-home-card`](cartes.md#yaml-home) | Admin |
 | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Infrastructure" width="145"></a> | [Infrastructure](cartes.md#infrastructure) | Lire l’ossature du réseau avec ses adresses MAC et IP. | [`custom:network-center-infrastructure-card`](cartes.md#yaml-infrastructure) | Admin |
-| <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
-| <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
+| <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Liste des équipements" width="145"></a> | [Liste des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
+| <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Schéma" width="145"></a> | [Schéma](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
 | <a href="../screenshots/network-map-fr.png"><img src="../screenshots/network-map-fr.png" alt="Constellation du réseau" width="145"></a> | [Constellation du réseau](cartes.md#network-map) | Voir tout le réseau, chaque appareil autour de son concentrateur. | [`custom:network-center-constellation-card`](cartes.md#yaml-network-map) | Admin |
 | <a href="../screenshots/network-graph-fr.png"><img src="../screenshots/network-graph-fr.png" alt="Carte du réseau" width="145"></a> | [Carte du réseau](cartes.md#network-graph) | Déplacer et zoomer tout le réseau du doigt. | [`custom:network-center-map-card`](cartes.md#yaml-network-graph) | Admin |
 | <a href="../screenshots/explorer-fr.png"><img src="../screenshots/explorer-fr.png" alt="Explorateur réseau" width="145"></a> | [Explorateur réseau](cartes.md#network-explorer) | Suivre une branche, du routeur au client. | [`custom:network-center-explorer-card`](cartes.md#yaml-network-explorer) | Admin |
@@ -107,15 +118,15 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
-| **Vue d’ensemble** | L’état du réseau, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
-| **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, et le plan d’adressage de chaque réseau. |
+| **Vue d’ensemble** | L’état du réseau, les sources d’information et si chacune répond, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
+| **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, le plan d’adressage de chaque réseau et les points faibles : ce qui s’arrête avec chaque équipement. |
 | **Réseau** | Toute la topologie en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
-| **Wi-Fi** | Les clients par borne et par bande, avec leur signal. |
+| **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
-| **Journal** | Ce qui s’est passé sur le réseau, jour par jour. |
+| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
 | **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
-| **Administration** | **À faire**, **Équipements**, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
+| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
 | **Configuration** | **Fonctionnement**, **Supervision**, **Alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
@@ -157,7 +168,7 @@ L’**observateur** est la fiche qui représente Home Assistant : les états son
 
 1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
 2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Sources réseau**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
-3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte Diagramme du Centre réseau à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
+3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte **Centre réseau · Schéma du réseau** à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
 4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
 ## Intégrations prises en charge
@@ -208,6 +219,9 @@ Chaque source peut être désactivée pour le seul Centre réseau dans **Configu
 | Application mobile Home Assistant | BSSID de la borne à laquelle le téléphone est connecté. | À quelle radio connue le téléphone est-il connecté ? | [Activer le capteur BSSID](https://companion.home-assistant.io/docs/core/sensors/) |
 | [Écouteur Wi-Fi de Centre réseau](../../listener/README.fr.md) | Ce qu’un écouteur publie par MQTT, sans aucun réglage : pour chaque client entendu, le BSSID déclaré avec lequel il échange des trames, la bande, et ce que le client a dit savoir faire en se connectant (génération de Wi-Fi, bandes) ; pour chaque radio déclarée entendue, son canal, sa largeur de canal et sa norme, la sécurité de son réseau, les aides à l’itinérance et la charge qu’elle annonce (clients, occupation du canal). Centre réseau écrit les BSSID qu’il écoute et, quand vous en choisissez une, la radio qu’il suit. | Quelle borne sert un client que le routeur voit en filaire ou sans borne ? | [Installer l’écouteur](../../listener/README.fr.md) |
 | [ESPHome WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) | Sélectionnez le capteur texte du BSSID connecté dans la fiche équipement. | Quelle radio configurée dessert cet appareil ESPHome ? | [Configurer WiFi Info](https://esphome.io/components/text_sensor/wifi_info/) |
+| [Thread](https://www.home-assistant.io/integrations/thread/) | Le canal du réseau préféré de Home Assistant, celui de ses appareils Matter sur Thread ; ses clés ne sont jamais lues. | Mon Wi-Fi recouvre-t-il le canal de mes appareils Matter ? | [![Ajouter Thread à Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=thread) |
+| [Zigbee Home Automation](https://www.home-assistant.io/integrations/zha/) | Le canal du réseau Zigbee qu’elle gère ; ses clés ne sont jamais lues. | Mon Wi-Fi recouvre-t-il mes appareils Zigbee ? | [![Ajouter ZHA à Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=zha) |
+| [Zigbee2MQTT](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html) | Le canal, dans le message qu’il garde à son sujet sur le serveur MQTT (`<sujet de base>/bridge/info`), lu une fois toutes les dix minutes au plus, pour les conseils Wi-Fi et le résumé de la semaine ; rien d’autre n’en est gardé. | Mon Wi-Fi recouvre-t-il mes appareils Zigbee ? | [Configurer son intégration à Home Assistant](https://www.zigbee2mqtt.io/guide/usage/integrations/home_assistant.html) |
 
 Un traceur de routeur compatible, par exemple celui d’[ASUSWRT](https://www.home-assistant.io/integrations/asuswrt/), peut fournir la présence sur le réseau. Pour une borne ASUS ou Tenda, un BSSID client associé à une radio déclarée identifie la borne et, si elle est renseignée, la bande. Un capteur BSSID ou SSID garde sa valeur tant que son entité est disponible, car ESPHome et MQTT ne la publient qu’à son changement ; un client en veille garde sa dernière borne connue, affichée avec son heure.
 
@@ -257,11 +271,11 @@ Pour les automatisations, l’intégration émet aussi `ha_network_center_incide
 
 Le Centre réseau est local et en lecture seule.
 
-- Il **lit** les entités, les registres et les caches existants de Home Assistant. Il ne modifie jamais les réglages d’un routeur, d’un switch ni d’une borne, et n’écrit dans aucune entité d’une autre intégration.
+- Il **lit** les entités, les registres et les caches existants de Home Assistant et, pour les conseils Wi-Fi, le canal de vos réseaux Zigbee et Thread (pour Zigbee2MQTT, dans le message qu’il garde sur votre serveur MQTT). Il ne modifie jamais les réglages d’un routeur, d’un switch ni d’une borne, et n’écrit dans aucune entité d’une autre intégration.
 - Le **balayage des adresses** (désactivé par défaut) reste dans les réseaux IPv4 privés auxquels Home Assistant est directement relié, couvre au plus 510 adresses et envoie un datagramme vide par adresse pour que l’hôte la résolve.
 - Le **DNS inverse** (désactivé par défaut) n’interroge que le serveur DNS privé que votre réseau a donné à l’hôte Home Assistant, sur des adresses privées déjà observées. Un serveur DNS public n’est jamais interrogé.
 - Les **sondes d’identification** (chacune désactivée par défaut) sont les seules questions posées aux appareils eux-mêmes : une question de nom mDNS, une question de nom NetBIOS et une lecture SNMP (GET, version 2c, communauté `public`). Chacune n’interroge qu’une adresse privée qu’une lecture du réseau donne à cet instant (la liste des clients d’un routeur, un bail, un voisin) sur les réseaux auxquels Home Assistant est directement relié, jamais un appareil ignoré, au plus une fois par cycle d’interrogation par appareil quelle que soit son adresse (un jour par défaut, une heure au plus court, réglé dans la Configuration, plus une demande à la main), et 50 appareils par relevé. Rien n’est jamais écrit sur un appareil.
-- Un **écouteur Wi-Fi**, si vous en installez un, ne fait qu’écouter : il n’émet rien et ne garde que les trames des BSSID que vous avez déclarés. Centre réseau envoie ces BSSID, et la radio que vous demandez à un écouteur de suivre, sur les sujets MQTT de commande de l’écouteur. Quand vous supprimez un appareil, il le fait aussi oublier à l’écouteur et efface les messages que celui-ci gardait de lui. Il n’écrit nulle part ailleurs hors de lui-même.
+- Un **écouteur Wi-Fi**, si vous en installez un, ne fait qu’écouter : il n’émet rien et ne garde que les trames des BSSID que vous avez déclarés. Quand vous demandez une analyse des canaux, il mesure aussi les autres, et donne un pourcentage et un nombre de réseaux par canal, jamais un nom ni une adresse. Centre réseau envoie ces BSSID, et la radio que vous demandez à un écouteur de suivre, sur les sujets MQTT de commande de l’écouteur. Quand vous supprimez un appareil, il le fait aussi oublier à l’écouteur et efface les messages que celui-ci gardait de lui. Il n’écrit nulle part ailleurs hors de lui-même.
 - Le **diagnostic à la demande** d’un équipement, lancé par un administrateur, envoie un ping à cet équipement et à la passerelle, puis résout `www.home-assistant.io` et vérifie une connexion TLS vers lui. C’est le seul contact hors de votre réseau, et rien de votre réseau n’y est envoyé.
 - Les cartes, les graphiques et les traductions sont servis par Home Assistant lui-même : aucune ressource n’est chargée depuis Internet.
 - Les journaux portent des compteurs et des classifications, jamais de nom d’appareil, d’adresse ni d’identifiant. [Politique de sécurité](../../SECURITY.md)
@@ -274,7 +288,7 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 | Le panneau : ce qui est à surveiller | L’ossature, avec ses adresses |
 | --- | --- |
-| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
+| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les sources d’information, les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
 
 | Plan d’adressage d’un réseau | Radios et réseaux Wi-Fi d’une borne |
 | --- | --- |
@@ -294,7 +308,7 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 | La carte Vue d’ensemble | Format étroit en thème sombre |
 | --- | --- |
-| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec les bornes Wi-Fi et ce qui demande votre attention" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Diagramme vertical sur une carte étroite en thème sombre" width="235"></a> |
+| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec les bornes Wi-Fi et ce qui demande votre attention" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Schéma vertical sur une carte étroite en thème sombre" width="235"></a> |
 
 | Groupes Wi-Fi | Liste filtrée |
 | --- | --- |

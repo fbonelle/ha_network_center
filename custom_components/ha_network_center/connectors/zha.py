@@ -1,0 +1,34 @@
+"""Zigbee Home Automation: the channel of the Zigbee network Home Assistant runs itself."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+from homeassistant.loader import async_get_integration
+
+from .base import Connector, HomeRadio
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
+DOMAIN = "zha"
+# What ZHA offers the other integrations of Home Assistant so that two radios agree on a channel.
+# Its name is the one of a Silicon Labs firmware, but it answers for every Zigbee adapter.
+CHANNEL_PLATFORM = "silabs_multiprotocol"
+
+
+async def read_channels(hass: HomeAssistant) -> Sequence[int | None]:
+    """The channel of the running network, none while ZHA does not run.
+
+    ZHA is asked for its channel alone, through the platform it has for that: the settings of the
+    network, which hold its key, never come here. The platform is loaded from the integration that
+    runs, so that a home without Zigbee neither installs its libraries nor waits for it at start.
+    """
+    if not hass.config_entries.async_loaded_entries(DOMAIN):
+        return []
+    platform = await (await async_get_integration(hass, DOMAIN)).async_get_platform(CHANNEL_PLATFORM)
+    return [await platform.async_get_channel(hass)]
+
+
+CONNECTOR = Connector(domain=DOMAIN, name="Zigbee Home Automation", radio=HomeRadio("Zigbee ZHA", read_channels))

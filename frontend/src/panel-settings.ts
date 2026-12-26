@@ -128,7 +128,7 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
   this.sourceFeedback.replaceChildren();
   this.sourceControlsBody.inert = true;
   try {
-    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable";listeners?:ListenerRow[]}[]>({
+    const rows = await this.current.callWS<{key:string;name:string;enabled:boolean;native:boolean;provides:(keyof TopologyMessages["source_capabilities"])[];state:"used"|"available"|"unavailable";listeners?:ListenerRow[];health?:Omit<SourceRow, "key"|"name"|"native"|"provides">}[]>({
       type:"ha_network_center/network_sources",...(change ? {change} : {})});
     // Integrations are named as Home Assistant names them, from their manifests; the Wi-Fi
     // listeners are a source of this integration, named in the reader's language.
@@ -153,14 +153,23 @@ async function lanTopologyLoadSourceControls(this: LanTopologyView, change?:{key
           input.checked=row.enabled;
           void this.loadSourceControls({key:row.key,enabled});
         };
-        const name = row.key === "wifi_listener" ? this.messages.listeners.name
-          : (!row.native && (integrationNames.get(row.key) || this.current.localize?.("component." + row.key + ".title"))) || row.name;
+        const name = networkSourceName(this.messages, this.current, row);
         input.setAttribute("aria-label",this.messages.panel_tasks.use_source+" · "+name);
         // The group legend already states whether the source is used.
         label.append(input,name);
         const description = document.createElement("small");
         description.textContent = row.provides.map(key=>this.messages.source_capabilities[key]).join(" · ");
         label.append(description);
+        // Why a source that is turned on fails or says nothing; the listeners say it themselves, one by one.
+        if (row.health && row.enabled && row.key !== "wifi_listener") {
+          const trouble = sourceTrouble(this.messages, this.locale.language, {key: row.key, name, state: row.health.state, row: {...row, ...row.health}});
+          if (trouble) {
+            const said = document.createElement("small");
+            said.toggleAttribute("data-attention", sourceFails(row.health.state));
+            said.textContent = trouble;
+            label.append(said);
+          }
+        }
         group.append(label);
         // Each listener has its block under the switch; the switch says how many need attention.
         const listeners = row.listeners ?? [];

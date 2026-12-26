@@ -277,7 +277,9 @@
               "settings_changed": "Zmieniono ustawienia",
               "discovery_run": "Wykrywanie uruchomione z panelu",
               "interrogation_requested": "Odpytywanie zlecone z panelu",
-              "discovery_failed": "Przebieg wykrywania nie powiódł się"
+              "discovery_failed": "Przebieg wykrywania nie powiódł się",
+              "source_failed": "Źródło przestało odpowiadać",
+              "source_recovered": "Źródło znów odpowiada"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Nasłuch Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centrum sieci: Twój tydzień"
+    },
+    "week_figures": {
+      "message": "Awarie: {faults} · przerwy w Internecie: {outages} · krótkie nieobecności: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Czas bez Internetu: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Nie odpowiadają: {names}"
+    },
+    "week_sources": {
+      "message": "Źródła, które już nie odpowiadają: {names}"
+    },
+    "week_latency": {
+      "message": "Wysokie opóźnienie od {start} do {end}: {median} ms, wobec {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Przerwy w Internecie od {start} do {end}, przez kilka dni"
+    },
+    "week_recurring_lan": {
+      "message": "Zakłócenia sieci lokalnej od {start} do {end}, przez kilka dni"
+    },
+    "week_unstable": {
+      "message": "Często zmieniają stan: {names}"
+    },
+    "week_weak": {
+      "message": "Słaby sygnał Wi-Fi: {names}"
+    },
+    "week_wifi": {
+      "message": "Porady Wi-Fi do przeczytania: {count}"
+    },
+    "week_waiting": {
+      "message": "Nowe urządzenia do uporządkowania: {count}"
+    },
+    "week_more": {
+      "message": "{names} i jeszcze {count}"
     }
   },
   "options": {

@@ -13,8 +13,12 @@ const workshopStyles = `
   .nc-workshop-panel {margin:0;padding:0;border:0;border-radius:0;min-width:0}
   .nc-workshop-panel[hidden] {display:none}
   .nc-workshop-empty {margin:0;padding:16px;color:var(--secondary-text-color)}
-  .nc-workshop-box {display:grid;gap:12px;align-content:start;margin:0;padding:20px;border-radius:20px;min-width:0;
+  .nc-workshop-box {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start;margin:0;padding:20px;border-radius:20px;min-width:0;
     background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
+  [role="tabpanel"] > .nc-workshop-box + .nc-workshop-box {margin-block-start:12px}
+  /* The date of the last export stands under the title of its section. */
+  .nc-workshop-box > details > summary {flex-wrap:wrap}
+  .nc-workshop-box > details > summary .section-state {flex:1 0 100%;order:3;margin:0}
   .nc-workshop-box h3,.nc-todo-card h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
   .nc-workshop-box p {margin:0}
   .nc-workshop-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:16px;align-items:start}
@@ -85,6 +89,42 @@ const workshopStyles = `
   .nc-row > div {min-width:0;overflow-wrap:anywhere}
   .nc-row-chips {display:flex;flex-wrap:wrap;gap:4px}
   .nc-row-chips .nc-chip {font-size:var(--nc-font-s)}
+  /* The updates of the equipment: what is to install, what is up to date, what nobody says. */
+  .nc-workshop-panel > .equipment-modes {margin:0 0 12px}
+  .update-header {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+  .equipment-updates p {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .update-group {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px;border-radius:14px;border-inline-start:3px solid transparent;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,transparent)}
+  .update-group[data-tone=warning] {border-inline-start-color:var(--warning-color,#b17822)}
+  .update-group[data-tone=good] {border-inline-start-color:var(--success-color,#43a047)}
+  .update-group h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  /* The columns are those of the table, so that every line follows its head. */
+  .update-table {display:grid;grid-template-columns:minmax(10rem,1.4fr) minmax(7rem,1fr) minmax(7rem,1fr) auto;column-gap:12px}
+  .update-row {display:grid;grid-column:1 / -1;grid-template-columns:subgrid;align-items:center;
+    min-height:44px;padding:4px 0;border-top:1px solid var(--divider-color);font-size:var(--nc-font-m)}
+  .update-row > div {min-width:0;overflow-wrap:anywhere}
+  .update-head {min-height:32px;border-top:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .update-name {display:grid;justify-items:start;gap:2px}
+  .update-name small,.update-version small,.update-device small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .update-version small {display:none}
+  .update-action {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 8px}
+  .update-devices {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .update-devices li {max-width:100%;margin:0;padding:0}
+  .update-device {display:inline-flex;flex-wrap:wrap;align-items:baseline;align-content:center;gap:0 8px;max-width:100%;min-height:32px;padding:5px 12px;border:0;border-radius:16px;
+    font:inherit;font-size:var(--nc-font-s);text-align:start;overflow-wrap:anywhere;color:var(--primary-text-color);cursor:pointer;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,transparent)}
+  .update-device:hover {background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
+  .update-device:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  @container (max-width:760px) {
+    .update-head {display:none}
+    .update-table {grid-template-columns:minmax(0,1fr)}
+    .update-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px;padding:10px 0}
+    .update-row > div:first-child,.update-row > div:last-child {grid-column:1 / -1}
+    .update-version {display:grid;gap:2px}
+    .update-version small {display:block}
+    .update-action {display:grid;justify-items:start}
+    .update-action > .nc-button {margin-inline-start:-12px}
+  }
   .nc-table-footer {margin:0;padding:12px 20px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   @container (max-width:760px) {
     .nc-row-head {display:none}
@@ -107,5 +147,4 @@ const workshopStyles = `
   .filter-chip[aria-checked="true"] {border-color:transparent;font-weight:500;color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
   .nc-menu-rich {display:grid;gap:2px;padding-block:10px}
   .nc-menu-rich small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-menu-more {display:flex;flex-wrap:wrap;gap:4px 8px}
 `;

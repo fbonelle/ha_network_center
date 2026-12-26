@@ -5,7 +5,8 @@
 L'écouteur dit au Centre réseau avec quelle borne chaque client Wi-Fi échange, quand le
 routeur ne le dit pas. Il utilise une carte Wi-Fi libre en mode moniteur : il écoute
 seulement, n'émet rien, ne garde que les trames des bornes que le Centre réseau déclare et
-n'en lit jamais le contenu, chiffré de toute façon.
+n'en lit jamais le contenu, chiffré de toute façon. Quand vous le demandez, il mesure aussi
+l'occupation de chaque canal, voisins compris ([Analyse des canaux](#analyse-des-canaux)).
 
 Il publie vers Home Assistant par la découverte MQTT : un traceur par client entendu (avec ce
 que le client a dit savoir faire en se connectant : sa génération Wi-Fi et ses bandes), un
@@ -41,7 +42,7 @@ et les messages sont décrits dans
 ```yaml
 services:
   wifi-listener:
-    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.16
+    image: ghcr.io/fbonelle/ha-network-center-listener:2026.12.3.17
     network_mode: host          # la carte est une interface de l'hôte
     restart: unless-stopped
     cap_drop: [ALL]
@@ -61,7 +62,7 @@ secrets:
     file: ./mqtt_password
 ```
 
-L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.16`) est celle
+L'image est publiée sous deux étiquettes. Sa version exacte (`2026.12.3.17`) est celle
 qualifiée avec l'intégration du même numéro : utilisez-la pour rester sur une version choisie,
 et changez-la quand vous mettez l'intégration à jour. `latest` suit la plus haute version
 publiée : utilisez-la pour suivre les versions sans modifier le fichier. Un écouteur et une
@@ -151,7 +152,7 @@ journal est en anglais.
 Un démarrage, au niveau `INFO` :
 
 ```text
-2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.16 starting: language=fr away_after=900s dwell=1000ms level=INFO
+2026-12-23 09:00:01 INFO    Wi-Fi listener 2026.12.3.17 starting: language=fr away_after=900s dwell=1000ms level=INFO
 2026-12-23 09:00:02 INFO    The card is in monitor mode and the capture is open: frequencies=38 bands=2.4/5 (GHz) width=20MHz
 2026-12-23 09:00:03 INFO    Restored 1 slots, 0 clients and 0 radios from the broker
 2026-12-23 09:00:03 INFO    Connected to the MQTT broker and announced to Home Assistant: declared=6 radios=0 clients=0
@@ -189,7 +190,7 @@ aussi).
 
 | Sujet | Accès | Ce qu'il porte |
 | --- | --- | --- |
-| `ha_network_center/listener/<id>/#` | lecture et écriture | Son statut (que le serveur passe à « hors ligne » s'il disparaît), son état, les emplacements de BSSID et la radio à suivre (que Centre réseau écrit sous `…/set`), les clients et les radios qu'il entend. Il les relit à son démarrage, pour reprendre là où il s'était arrêté. |
+| `ha_network_center/listener/<id>/#` | lecture et écriture | Son statut (que le serveur passe à « hors ligne » s'il disparaît), son état, les emplacements de BSSID, la radio à suivre et l'analyse des canaux (que Centre réseau écrit sous `…/set`), les clients et les radios qu'il entend. Il les relit à son démarrage, pour reprendre là où il s'était arrêté. |
 | `homeassistant/+/hnc_listener_<id>/+/config` | lecture et écriture | La découverte de ses entités, et leur retrait. Il ne les lit qu'au moment de son retrait (`remove`), pour effacer une entité dont l'annonce a été interrompue après sa découverte ; avec la seule écriture, une telle entité reste à supprimer à la main dans Home Assistant. |
 | `homeassistant/status` | lecture | Le démarrage de Home Assistant, après lequel la découverte est renvoyée. |
 
@@ -217,7 +218,7 @@ l'écouteur, et tout autre, à ses propres sujets. Voir la
 [politique de sécurité](../SECURITY.md#what-is-trusted-on-the-mqtt-broker) (en anglais).
 
 Centre réseau n'élargit pas ce que ce compte peut atteindre. Il publie lui-même les listes de
-BSSID et la radio à suivre, sur les sujets `…/set` ci-dessus, et jamais à travers les entités
+BSSID, la radio à suivre et la demande d'analyse, sur les sujets `…/set` ci-dessus, et jamais à travers les entités
 de l'écouteur : quoi que dise un message de découverte des commandes d'une entité, Home
 Assistant n'est amené à publier nulle part ailleurs pour le compte de l'écouteur.
 
@@ -262,6 +263,20 @@ de le dire dans le Journal ; rien n'est jamais modifié sur votre réseau pour a
 qu'aucune radio ne pourrait annoncer (un canal qui n'existe pas sur la bande entendue, un nom
 de réseau de plus de 32 octets) est laissée de côté.
 
+<a id="analyse-des-canaux"></a>
+
+**Analyse des canaux.** À la demande de Centre réseau (**Wi-Fi → Conseils → Analyser
+maintenant**, ou toutes les heures), l'écouteur parcourt une fois tous les canaux que sa carte
+sait utiliser, 3 secondes sur chacun : environ deux minutes en 2,4 et 5 GHz, pendant lesquelles
+il suit moins bien vos appareils. Il mesure la part du temps où chaque canal est pris, vos
+voisins compris, avec les durées que la norme IEEE 802.11 donne à chaque trame, et avec le
+compteur de la carte quand elle en a un (`iw dev <interface> survey dump` ; les cartes Intel ne
+comptent rien pendant qu'elles écoutent). Une carte qui ne décode pas les trames les plus
+récentes en voit moins qu'il n'y en a : la mesure est un minimum, complété par la charge
+qu'annoncent les bornes. Des voisins, seuls un pourcentage et un nombre de réseaux par canal
+sortent de l'écouteur : jamais un nom, une adresse ni un échange, et le noyau coupe leurs trames
+après les en-têtes.
+
 **6 GHz.** L'écouteur entend le 6 GHz avec une carte Wi-Fi 6E ou Wi-Fi 7 qui accepte le mode
 moniteur sur cette bande. Il utilise les fréquences que la carte donne comme utilisables au
 démarrage du conteneur : `iw phy <phy> info` doit montrer des fréquences 6 GHz (5955 MHz et
@@ -300,7 +315,7 @@ au lieu de 5,8 %, sans en perdre. Sa consommation avec une vraie carte n'a pas e
 de nouveau.
 
 Pas encore vérifié sur une vraie carte : le suivi d'un changement de canal annoncé, les clients
-multi-liens, les réseaux hébergés par une autre balise, le 6 GHz, la **Radio à suivre**, et les cartes d'autres fabricants. Si
+multi-liens, les réseaux hébergés par une autre balise, le 6 GHz, la **Radio à suivre**, l'analyse des canaux, et les cartes d'autres fabricants. Si
 votre carte se comporte autrement, [ouvrez une fiche](https://github.com/fbonelle/ha_network_center/issues)
 avec le journal de l'écouteur en `DEBUG`, qui ne contient aucune adresse.
 

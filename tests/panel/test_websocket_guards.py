@@ -15,6 +15,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
+from custom_components.ha_network_center.history import readings
 from custom_components.ha_network_center.panel import inventory_commands, report_commands, websocket_api
 
 NODE = UUID(int=1)
@@ -234,7 +235,7 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         target = connection()
         await request(hass, target, {"id": 1, "date": "2026-03-01"})
         target.send_result.assert_called_once_with(1, {"entries": ["kept"]})
-        runtime.journal_recent[("last_24_hours", str(NODE))] = (report_commands.monotonic(), {"entries": ["recent"]})
+        runtime.journal_recent[("last_24_hours", str(NODE))] = (readings.monotonic(), {"entries": ["recent"]})
         target = connection()
         await request(hass, target, {"id": 2, "node_id": str(NODE)})
         target.send_result.assert_called_once_with(2, {"entries": ["recent"]})
@@ -248,10 +249,10 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         target = connection()
         today = dt_util.utcnow().date().isoformat()
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
-                patch.object(report_commands.er, "async_get"), \
-                patch("custom_components.ha_network_center.history.journal_sources.journal_entities",
+                patch.object(readings.er, "async_get"), \
+                patch("custom_components.ha_network_center.history.readings.journal_entities",
                       return_value=SimpleNamespace(all=list)), \
-                self.assertLogs(report_commands._LOGGER, "WARNING") as logs:
+                self.assertLogs(readings._LOGGER, "WARNING") as logs:
             await inspect.unwrap(report_commands.journal_day)(hass, target, {"id": 4, "date": today})
         self.assertEqual(errors(target), [(4, "unavailable")])
         self.assertNotIn("synthetic database message", "\n".join(logs.output))
@@ -267,10 +268,10 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         yesterday = (dt_util.utcnow() - timedelta(days=1)).date().isoformat()
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
                 patch.object(websocket_api.er, "async_get"), \
-                patch("custom_components.ha_network_center.history.journal_sources.journal_entities",
+                patch("custom_components.ha_network_center.history.readings.journal_entities",
                       return_value=SimpleNamespace(all=list)), \
-                patch("custom_components.ha_network_center.history.journal_sources.journal_inputs"), \
-                patch("custom_components.ha_network_center.history.journal_day.assemble_day", side_effect=lambda inputs: dict(day)):
+                patch("custom_components.ha_network_center.history.readings.journal_inputs"), \
+                patch("custom_components.ha_network_center.history.readings.assemble_day", side_effect=lambda inputs: dict(day)):
             for ident, msg in enumerate(({"date": yesterday}, {"node_id": str(NODE)})):
                 await inspect.unwrap(report_commands.journal_day)(hass, connection(), {"id": ident, **msg})
         self.assertIn((yesterday, None), runtime.journal_days)
@@ -289,10 +290,10 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         target = connection()
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
                 patch.object(websocket_api.er, "async_get"), \
-                patch("custom_components.ha_network_center.history.journal_sources.journal_entities",
+                patch("custom_components.ha_network_center.history.readings.journal_entities",
                       return_value=SimpleNamespace(all=list)), \
-                patch("custom_components.ha_network_center.history.journal_sources.journal_inputs"), \
-                patch("custom_components.ha_network_center.history.journal_day.assemble_day",
+                patch("custom_components.ha_network_center.history.readings.journal_inputs"), \
+                patch("custom_components.ha_network_center.history.readings.assemble_day",
                       side_effect=lambda inputs: {"entries": [], "counts": {"routine": 0}}):
             await inspect.unwrap(report_commands.journal_day)(hass, target, {"id": 1, "date": yesterday})
         target.send_result.assert_called_once()

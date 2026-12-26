@@ -7,6 +7,7 @@ from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 
+from custom_components.ha_network_center.history import readings
 from custom_components.ha_network_center.panel import inventory_commands, report_commands, settings_commands, websocket_api
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.thresholds import DEFAULTS as THRESHOLDS
@@ -251,7 +252,7 @@ class InflightTests(unittest.IsolatedAsyncioTestCase):
         target = connection()
         request = inspect.unwrap(report_commands.network_quality)
         with patch("homeassistant.components.recorder.get_instance", return_value=recorder), \
-                patch.object(report_commands.er, "async_get"), self.assertLogs(report_commands._LOGGER, "WARNING") as logs:
+                patch.object(readings.er, "async_get"), self.assertLogs(readings._LOGGER, "WARNING") as logs:
             await request(hass, target, {"id": 7, "days": 7})
         target.send_error.assert_called_once_with(7, "unavailable", "Recorder read failed")
         self.assertNotIn("synthetic database message", "\n".join(logs.output), "the message never reaches the log")

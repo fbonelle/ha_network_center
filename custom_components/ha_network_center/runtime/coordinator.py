@@ -41,6 +41,7 @@ from ..const import (
     VERSION,
 )
 from ..inventory.source_repairs import SourceRepairs
+from ..model.channel_plan import HomeNetwork
 from ..model.address_plan import address_plans
 from ..model.alert_rules import DailyDigests
 from ..model.equipment_edits import tracking
@@ -55,7 +56,15 @@ from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update
-from ..sources.listeners import LISTENER_SOURCE, ListenerCache, ListenerClearing, ListenerIndex, ListenerSlots, listeners_to_check
+from ..sources.listeners import (
+    LISTENER_SOURCE,
+    ListenerCache,
+    ListenerClearing,
+    ListenerIndex,
+    ListenerSlots,
+    listener_object,
+    listeners_to_check,
+)
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import SourceStates
 from ..sources.wan import read_wan, wan_entities
@@ -65,6 +74,7 @@ from ..storage.run_log import RunLog
 from ..storage.stored_records import Notice, decode_former_alert, decode_notice, former_notice
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
+from .channel_watch import ChannelWatch
 from .maintenance_state import MaintenanceState
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
@@ -81,6 +91,7 @@ if TYPE_CHECKING:
 
     from ..model.summary import Summary
     from .inventory_monitor import InventoryMonitor
+    from .source_watch import SourceWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,7 +101,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at",
+    "storage_failed_at", "sources", "channel_analysis",
 })
 
 
@@ -137,10 +148,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # change, so that a read started before never answers or fills a cache after.
         self.assembled_generation = 0
         # Quality reports being read, shared by identical requests of one generation.
-        self.quality_reads: dict[tuple[int, int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
+        self.quality_reads: dict[tuple[int, int, float | None, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
         # Recent quality reports and Journal views of the present, with when they were read.
-        self.quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
+        self.quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
+        # The Zigbee and Thread networks last read, with the sources turned off then and when.
+        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...]] | None = None
+        self.home_networks_lock = Lock()
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}
@@ -260,6 +274,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
         # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
         self.listener_radios: dict[str, str] = {}
+        # The analyses of the Wi-Fi channels the listeners make when they are asked.
+        self.channel_watch = ChannelWatch(hass, entry_id, lambda: self.listener_cache.get(er.async_get(hass)))
+        self.channel_watch.enabled = lambda: LISTENER_SOURCE not in self.source_states.disabled
+        self.channel_watch.paused = lambda: self.paused_since is not None
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -309,6 +327,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.alerts_unreached: list[dict[str, Any]] = []
         # Since when Home Assistant can no longer write to its disk, as the last check found it.
         self.storage_failed_at: float | None = None
+        # What the watch over the sources read last (None before it ran), the failures the Journal
+        # was told of (source → since when), and the connections that fail for good (→ their source).
+        self.source_watch: SourceWatch | None = None
+        self.sources: list[dict[str, Any]] | None = None
+        self.source_failures: dict[str, float] = {}
+        self.failing_connections: dict[str, str] = {}
         # The versions of the listeners, the differences told, and those an administrator set aside.
         self.listener_versions: list[ListenerVersion] = []
         self.version_notices = VersionNotices()
@@ -404,6 +428,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.version_text = {key: messages.get(f"component.{DOMAIN}.exceptions.listener_version_{key}.message", text)
                              for key, text in VERSION_WORDS.items()}
         self.digests.restore(await self.digests.store.async_load())
+        await self.channel_watch.load()
         saved = await self.absence_store.async_load()
         if isinstance(saved, dict):
             self._restore_alerts(saved)
@@ -615,6 +640,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The listeners receive the declared BSSIDs, or nothing while their source is off.
         self.effects.run("listener_slots", self.listener_slots.reconcile, self.listener_cache.get(entities),
                          self.topology, LISTENER_SOURCE not in self.source_states.disabled, now, self.listener_radios)
+        self.effects.run("channel_analysis", self.channel_watch.follow, now)
         payload, previous_evidence = self._build_snapshot(readings, entities, now)
         self.effects.run("listener_versions", self.tell_listener_versions, now)
         if payload == self.snapshot:
@@ -741,6 +767,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             row = self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
                                      readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi)
             annotate_row(row, inventory_values, node_sources)
+            if "silent" in row and self.failing_connections and (at_fault := self._source_at_fault(node, row["silent"], node_sources, entities)):
+                row["silent"]["source"] = at_fault
             rows.append(held if (held := published.get(row["node_id"])) == row else row)
         self.listener_versions = listener_versions(
             self.hass, self.listener_cache.get(entities), dr.async_get(self.hass), VERSION, self.versions_seen,
@@ -760,7 +788,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
-            listener_versions=to_update(self.listener_versions),
+            listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
@@ -773,6 +801,26 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         previous_evidence, self.node_evidence = self.node_evidence, node_evidence(
             self.topology.nodes, wifi, node_sources, readings.link_quality, self.node_evidence)
         return payload, previous_evidence
+
+    def _source_at_fault(self, node: Node, silent: Mapping[str, Any], node_sources: Mapping[UUID, Any], entities: Any) -> str | None:
+        """The failing source that leaves an equipment without news, when one does.
+
+        Its own presence source, or one of its trackers when it is known through them alone: the
+        entity belongs to a connection that no longer answers, or to a Wi-Fi listener that no
+        longer listens. An equipment whose trackers say it left, or that names no source, is
+        without news for another reason.
+        """
+        if silent["cause"] not in ("stale", "unavailable", "broker"):
+            return None
+        read = [node.state_entity] if node.state_entity else [item["entity_id"] for item in node_sources[node.node_id].get("trackers", ())
+                                                              if item["quality"] != "disabled"]
+        for entity_id in read:
+            if (entry := entities.async_get(entity_id)) is None:
+                continue
+            listener = listener_object(entry)
+            if at_fault := self.failing_connections.get(entry.config_entry_id or "") or (listener and self.failing_connections.get(listener[0])):
+                return at_fault
+        return None
 
     def _read_wan(self, now: float) -> None:
         """Read the Internet access and log status changes once, not on every refresh."""

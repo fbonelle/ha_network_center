@@ -54,7 +54,8 @@ STORES = {
     "alert_digests": "days already summarised", "discovery": "devices seen here and their first day",
     "import-backup": "the tree before the last import", "incidents": "faults, open and resolved",
     "maintenance": "maintenance, equipment switched off, last answers and links", "quality_patterns": "last daily assessment",
-    "runs": "passes counted per day", "supervision_backup": "the settings before the last restore"}
+    "runs": "passes counted per day", "week_report": "the last week summarised",
+    "channel_analysis": "how busy the channels were over the last day", "supervision_backup": "the settings before the last restore"}
 
 
 def modules() -> Iterator[tuple[str, ast.Module, dict[str, Any]]]:

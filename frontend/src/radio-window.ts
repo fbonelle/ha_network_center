@@ -116,7 +116,6 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
   // What the Wi-Fi listeners hear of the equipment's BSSIDs when the window opens.
   const heardRadios = node.heard_radios ?? [];
   const openedMeshRole = meshRole, openedBackhaul = backhaul;
-  const initial = JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]);
   let proposals = (snapshot.wifi_proposals ?? []).filter(item => item.node_id === nodeId);
   // The proposals an administrator refused for this equipment: no longer made, until offered again.
   let refusals: {ssid: string; bssid?: string}[] = (snapshot.wifi_refusals ?? []).filter(item => item.node_id === nodeId);

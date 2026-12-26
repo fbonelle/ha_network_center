@@ -17,6 +17,7 @@ from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_ST
 from homeassistant.const import __version__ as CORE_VERSION
 from homeassistant.core import Event, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
@@ -25,6 +26,7 @@ from .alerts.absence_alerts import absence_store
 from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .history.quality_monitor import pattern_store, schedule_quality
+from .history.week_report import schedule_week_report, week_store
 from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
 from .inventory.own_devices import register_network_device
 from .inventory.source_repairs import SourceRepairs
@@ -34,8 +36,10 @@ from .model.tree_yaml import keyed
 from .panel import websocket_api
 from .panel.branding import async_display_name
 from .panel.device_removal import remove_from_device_page
+from .runtime.channel_watch import analysis_store
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
+from .runtime.source_watch import SourceWatch
 from .runtime.setting_changes import LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .sources.listeners import listener_name, told_radio
 from .sources.wan import wan_settings
@@ -48,6 +52,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
+# Set up from the interface alone: Home Assistant says so when configuration.yaml names it.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = (Platform.EVENT, Platform.DEVICE_TRACKER, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)
 
 _LOGGER = logging.getLogger(__name__)
@@ -143,6 +149,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     disk.start()
     entry.async_on_unload(disk.stop)
     entry.async_create_background_task(hass, disk.check(), "Ask the disk whether it can be written")
+    # What each source says now, in the panel and in the Journal, whether supervision runs or is paused.
+    sources = SourceWatch(hass, entry, entry.runtime_data)
+    entry.runtime_data.source_watch = sources
+    entry.async_on_unload(sources.stop)
+    sources.start()
     async def resume_delivery(_now: Any) -> None:
         await monitor.flush_pending()
         entry.runtime_data.schedule_delivery()
@@ -153,6 +164,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # From now on an MQTT entity that turns unavailable reports its device's last will.
         if entry.runtime_data.source_states.started_at is None:
             entry.runtime_data.source_states.started_at = time.time()
+            sources.check()
         await entry.runtime_data.seed_last_answers()
 
     # Once Home Assistant has started, Recorder can date the last answer of equipment that
@@ -162,6 +174,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(addresses.stop)
     addresses.configure()
     entry.async_on_unload(schedule_quality(hass, entry))
+    entry.async_on_unload(schedule_week_report(hass, entry))
+    entry.async_on_unload(entry.runtime_data.channel_watch.schedule(entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
@@ -177,6 +191,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         entry.runtime_data.apply_wan_options(entry.options)
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
+        entry.runtime_data.source_watch.configure()
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
 
 
@@ -244,7 +259,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.source_repairs.clear()
     writes = [("digest", runtime.digests.store, runtime.digests.rows),
               ("absence", runtime.absence_store, runtime.absence_payload()),
-              ("maintenance", runtime.maintenance_store, runtime.maintenance_payload())]
+              ("maintenance", runtime.maintenance_store, runtime.maintenance_payload()),
+              *([("channel_analysis", runtime.channel_watch.store, runtime.channel_watch.payload())] if runtime.channel_watch.waiting else [])]
     if runtime.journal.active or runtime.journal.resolved:
         writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
     if runtime.run_log.pending:
@@ -276,6 +292,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     journal = IncidentJournal(hass, entry.entry_id)
     await pattern_store(hass, entry.entry_id).async_remove()
+    await week_store(hass, entry.entry_id).async_remove()
+    await analysis_store(hass, entry.entry_id).async_remove()
     await digest_store(hass, entry.entry_id).async_remove()
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()

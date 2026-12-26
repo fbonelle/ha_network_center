@@ -127,6 +127,7 @@ class _Capture:
 
     def __init__(self, interface: str, deliver: Callable[[list[Event]], None]) -> None:
         self._deliver, self.running, self.opened, self.closed = deliver, False, False, False
+        self.openings = 0
         self.frames = 0
         # Frames the kernel dropped, as the capture reports them; how many times it was opened.
         self.lost = 0
@@ -140,6 +141,7 @@ class _Capture:
 
     def open(self, declared: frozenset[str]) -> None:
         self.declared, self.running, self.opened = declared, True, True
+        self.openings += 1
         self.opens += 1
 
     def dropped(self) -> int:

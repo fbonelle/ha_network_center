@@ -355,10 +355,10 @@ class RemovalWindow {
     const lines: string[] = [];
     for (const kind of ["automations", "scripts", "scenes", "groups"] as const) {
       const names = uses[kind];
-      if (names?.length) lines.push(u[kind].replace("{names}", listText(language, names)));
+      if (names?.length) lines.push(fillText(u[kind], {names: listText(language, names)}));
     }
-    for (const dashboard of uses.dashboards ?? []) lines.push(u.dashboard.replace("{name}", dashboard.title ?? dashboard.path ?? u.default_dashboard)
-      .replace("{cards}", this.plural(pluralForms(u, "cards"), dashboard.cards)));
+    for (const dashboard of uses.dashboards ?? []) lines.push(fillText(u.dashboard, {name: dashboard.title ?? dashboard.path ?? u.default_dashboard,
+      cards: this.plural(pluralForms(u, "cards"), dashboard.cards)}));
     const unread = [
       uses.yaml_dashboards ? this.plural(pluralForms(u, "yaml"), uses.yaml_dashboards) : "",
       uses.unread?.length ? u.unread : "",
@@ -432,7 +432,7 @@ class RemovalWindow {
     const name = this.preview?.devices[0]?.name ?? "";
     shell.dialog.close();
     this.request.removed?.();
-    this.done(this.m.record.ignored_done.replace("{name}", name));
+    this.done(fillText(this.m.record.ignored_done, {name}));
   }
 
   private async apply() {

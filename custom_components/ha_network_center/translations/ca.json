@@ -194,10 +194,10 @@
         "name": "Manteniment"
       },
       "automatic_discovery": {
-        "name": "Detecció automàtica"
+        "name": "Descobriment automàtic"
       },
       "discovery_events": {
-        "name": "Esdeveniments de detecció"
+        "name": "Esdeveniments de descobriment"
       },
       "discovery_notifications": {
         "name": "Notificacions de dispositius nous"
@@ -277,7 +277,9 @@
               "settings_changed": "Configuració modificada",
               "discovery_run": "Descobriment llançat a mà",
               "interrogation_requested": "Interrogació llançada a mà",
-              "discovery_failed": "Passada de descobriment fallida"
+              "discovery_failed": "Passada de descobriment fallida",
+              "source_failed": "Una font ja no respon",
+              "source_recovered": "Una font torna a respondre"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Escolta Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centre de xarxa: la vostra setmana"
+    },
+    "week_figures": {
+      "message": "Avaries: {faults} · talls d’Internet: {outages} · absències breus: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Temps sense Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "No responen: {names}"
+    },
+    "week_sources": {
+      "message": "Fonts que ja no responen: {names}"
+    },
+    "week_latency": {
+      "message": "Latència alta de {start} a {end}: {median} ms, davant de {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Talls d’Internet de {start} a {end}, diversos dies"
+    },
+    "week_recurring_lan": {
+      "message": "Xarxa local amb problemes de {start} a {end}, diversos dies"
+    },
+    "week_unstable": {
+      "message": "Canvien sovint d’estat: {names}"
+    },
+    "week_weak": {
+      "message": "Senyal Wi-Fi feble: {names}"
+    },
+    "week_wifi": {
+      "message": "Consells Wi-Fi per llegir: {count}"
+    },
+    "week_waiting": {
+      "message": "Dispositius nous per classificar: {count}"
+    },
+    "week_more": {
+      "message": "{names} i {count} més"
     }
   },
   "options": {
@@ -487,7 +528,7 @@
       },
       "discovery_exclusions": {
         "title": "Gestiona els dispositius ocults",
-        "description": "Selecciona els dispositius que vols ocultar de la detecció. Desmarca’ls per tornar-los a mostrar.",
+        "description": "Selecciona els dispositius que vols ocultar del descobriment. Desmarca’ls per tornar-los a mostrar.",
         "data": {
           "discovery_excluded_devices": "Dispositius per ocultar"
         }
@@ -727,8 +768,8 @@
         "data": {
           "disabled_network_sources": "Fonts desactivades a Centre de xarxa",
           "inventory_virtual_neighbors": "Inclou els veïns ARP de les xarxes internes de contenidors",
-          "automatic_discovery": "Detecció automàtica",
-          "discovery_events": "Esdeveniments de detecció",
+          "automatic_discovery": "Descobriment automàtic",
+          "discovery_events": "Esdeveniments de descobriment",
           "discovery_notifications": "Notificacions de dispositius nous",
           "supervision_enabled": "Supervisió de la xarxa",
           "discovery_notify_targets": "Destinataris de les notificacions (buit per a Home Assistant)",
@@ -799,7 +840,7 @@
       "options": {
         "gateway": "Passarel·la",
         "router": "Encaminador",
-        "switch": "Commutador de xarxa",
+        "switch": "Commutador",
         "access_point": "Punt d’accés",
         "server": "Servidor",
         "device": "Dispositiu",

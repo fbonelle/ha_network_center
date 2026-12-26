@@ -253,7 +253,7 @@ function showAttachmentOutcome(shell: DialogShell, outcomes: AttachmentOutcome[]
     return true;
   }
   const count = (value: number, forms: PluralForms) =>
-    pluralText(forms, locale.language, value).replace("{count}", value.toLocaleString(locale.language));
+    fillText(pluralText(forms, locale.language, value), {count: value.toLocaleString(locale.language)});
   if (done) {
     shell.showBanner("warning", words.partial_title, formatTopologyMessage(words.partial_text, locale.language, {
       saved: count(earlier + done, pluralForms(words, "saved")), pending: count(pending, pluralForms(words, "pending"))}));

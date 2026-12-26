@@ -41,7 +41,7 @@ function cardConfigError(config: unknown): string | undefined {
 
 /** The error a card raises for the option `cardConfigError` named, in the reader's language. */
 function cardConfigMessage(messages: TopologyMessages, option: string): string {
-  return option === "navigation_path" ? messages.card_navigation_invalid : messages.card_config_invalid.replace("{option}", option);
+  return option === "navigation_path" ? messages.card_navigation_invalid : fillText(messages.card_config_invalid, {option});
 }
 
 /**

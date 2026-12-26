@@ -678,9 +678,11 @@ class NetworkGraph {
     stage.addEventListener("focusin", event => {
       const button = (event.target as Element).closest<HTMLElement>(".graph-node");
       if (!button?.matches(":focus-visible")) return;
+      light(button.dataset.mapKey);
       this.bring([button.dataset.mapKey!]);
       this.wake();
     });
+    stage.addEventListener("focusout", () => light());
   }
 
   private light(id?: string) {

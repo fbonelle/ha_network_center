@@ -60,7 +60,7 @@ EVENT_FAMILIES = {
     "device_relinked": "interventions", "source_relinked": "interventions", "source_lost": "interventions",
     "absence_alert": "faults", "absence_recovered": "faults", "returned": "availability",
     "settings_changed": "system", "discovery_run": "system", "discovery_failed": "system",
-    "interrogation_requested": "system",
+    "interrogation_requested": "system", "source_failed": "system", "source_recovered": "system",
 }
 FAMILIES = ("faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system")
 
@@ -341,6 +341,7 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
          "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
          "interrogation_requested": ("probes",),
+         "source_failed": ("reason", "failing", "total"), "source_recovered": ("since",),
          "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others"),
          "equipment_removed": ("branch",)}
 
@@ -448,11 +449,17 @@ def day_bounds(date: str, time_zone: Any) -> tuple[datetime, datetime]:
     return first, following
 
 
-def read_history(hass: HomeAssistant, entities: list[str], start: datetime, end: datetime) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
-    """Recorded states of the given entities, with the state at the start; run in the Recorder executor."""
+def read_history(hass: HomeAssistant, entities: list[str], start: datetime, end: datetime, *,
+                 changes_only: bool = False) -> dict[str, list[tuple[float, str, dict[str, Any]]]]:
+    """Recorded states of the given entities, with the state at the start; run in the Recorder executor.
+
+    ``changes_only`` reads the changes of state alone, without attributes: enough to follow a
+    status over a long period, whose sensor is written far more often than it changes.
+    """
     from homeassistant.components.recorder.history import get_significant_states  # noqa: PLC0415
 
-    rows = get_significant_states(hass, start, end, entities, include_start_time_state=True, significant_changes_only=False)
+    rows = get_significant_states(hass, start, end, entities, include_start_time_state=True, significant_changes_only=changes_only,
+                                  no_attributes=changes_only)
     history: dict[str, list[tuple[float, str, dict[str, Any]]]] = {}
     for entity, states in rows.items():
         history[entity] = [(row.last_updated.timestamp(), row.state, dict(row.attributes))

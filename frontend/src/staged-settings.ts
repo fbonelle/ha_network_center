@@ -90,11 +90,11 @@ class StagedBar {
         setting.restore(fallback);
         edited();
       };
-      state.append(m.settings.modified.replace("{default}", setting.describe(fallback)) + " ", restore);
+      state.append(fillText(m.settings.modified, {default: setting.describe(fallback)}) + " ", restore);
     }
     showSaveBar(this.element, changes > 0);
-    this.text.textContent = pluralText(pluralForms(m.settings, "unsaved"), language, changes)
-      .replace("{count}", changes.toLocaleString(language));
+    this.text.textContent = fillText(pluralText(pluralForms(m.settings, "unsaved"), language, changes),
+      {count: changes.toLocaleString(language)});
     return changes;
   }
 }

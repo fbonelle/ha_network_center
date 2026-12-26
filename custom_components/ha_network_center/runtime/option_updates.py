@@ -19,6 +19,7 @@ from ..const import (
     APPEARANCES,
     BACKBONE_IP_ALERT,
     BACKBONE_IP_ALERT_TARGET,
+    CHANNEL_ANALYSIS_HOURLY,
     CONNECTIVITY_DEFAULT_AGE,
     DISCOVERY_NOTIFY_TARGETS,
     FAILURE_GRACE,
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
     from ..sources.provider_settings import SourceStates
     from ..storage.incident_journal import IncidentJournal
     from .attachment_changes import AttachmentTracker
+    from .channel_watch import ChannelWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +74,7 @@ class OptionUpdates:
     animations: bool
     appearance: str
     attachments: AttachmentTracker
+    channel_watch: ChannelWatch
     security_seen: frozenset[str]
     versions_seen: dict[str, str]
     journal: IncidentJournal
@@ -81,7 +84,7 @@ class OptionUpdates:
     network_sources: NetworkSources
     offline_since: dict[str, float]
     paused_since: float | None
-    quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
+    quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
     assembled_generation: int
     resumed_at: float
     snapshot: dict[str, Any]
@@ -202,6 +205,7 @@ class OptionUpdates:
             if refresh:
                 self.request_refresh(None)
         self._apply_disabled_sources(options, refresh)
+        self.channel_watch.hourly = options.get(CHANNEL_ANALYSIS_HOURLY) is True
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
@@ -236,7 +240,7 @@ class OptionUpdates:
             # empties it then, and ends as soon as the pause or the source being off does.
             self.sync_listener_clearing()
         if refresh:
-            self.publish_fields(**panel_settings)
+            self.publish_fields(**panel_settings, channel_analysis=self.channel_watch.published(dt_util.utcnow().timestamp()))
         settings = {}
         for key, default in SUPERVISION_DEFAULTS.items():
             low, high = SUPERVISION_RANGES[key]

@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.16";
+  static readonly integrationVersion = "2026.12.3.17";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -32,6 +32,14 @@ class LanTopologyView extends HTMLElement {
   get selection(): string | undefined { return this.selectionState.id; }
   // The open record: its details and the readings that produced them.
   record: RecordState = {error: false, reading: 0, renderKey: "", tab: "overview"};
+  // The detail of the information sources: what each one brings, whether a switch is being saved, and whether the last one was refused.
+  sources: {brings?: SourceContributions; turning: boolean; refused: boolean} = {turning: false, refused: false};
+  // What stops with an equipment: the answer for the open record, the one for the whole network, and the group shown in full.
+  impact: {record: ImpactReading<NodeImpact>; network: ImpactReading<WeakPoints>; expanded?: string} = {record: {}, network: {}};
+  // The Wi-Fi tab of the panel shows the clients or the advice; the choice stays while the panel is open.
+  wifiMode: "clients" | "advice" = "clients";
+  advice: {key?: string; reading?: object; answer?: WifiAdvice; failed?: boolean; saving: boolean; refused: boolean; asking: boolean; askRefused: boolean}
+    = {saving: false, refused: false, asking: false, askRefused: false};
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details
@@ -64,6 +72,8 @@ class LanTopologyView extends HTMLElement {
   moreButton = document.createElement("button");
   recordMenu?: DialogShell;
   equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
+  // The last 7 or 30 days of the equipment in view, read when their tab is shown.
+  equipmentLife = new EquipmentLife({hass: () => this.current});
   diagnosticFold = document.createElement("details");
   diagnosticLabel = document.createElement("summary");
   diagnosticRows = document.createElement("dl");
@@ -191,7 +201,7 @@ class LanTopologyView extends HTMLElement {
     if (!subject.key) return false;
     this.networkInventory.localize(this.messages);
     return await this.networkInventory.openEquipment(subject.key) ?? false;
-  });
+  }, () => this.snapshot?.alert_settings, change => this.alertSettings.save(change));
   discoverySettings = new DiscoverySettings(() => this.current);
   // The discovery settings shown as a window: a second set of the same controls.
   discoveryWindowSettings?: DiscoverySettings;
@@ -553,6 +563,7 @@ class LanTopologyView extends HTMLElement {
     }
     for (const card of this.embeddedCards.values()) card.hass = value;
     if (this.recordHost) this.recordHost.hass = value;
+    if (this.view === "administration") this.adminWorkshop.followStates();
     // Line measurements are read from Home Assistant directly; refresh open Internet details.
     if (this.selection === "wan" && this.snapshot?.wan?.line_entities?.some((id,i) => value.states?.[id] !== previousLines?.[i]))
       this.renderInternetDetails();
@@ -630,6 +641,7 @@ class LanTopologyView extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener(sharedSelectionEvent, this.followSharedSelection);
     this.equipmentDiagnostic.reset();
+    this.equipmentLife.reset();
     this.panelOptions.close();
     this.fullScreen.leave();
     window.removeEventListener("popstate", this.followPanelAddress);
@@ -648,7 +660,7 @@ class LanTopologyView extends HTMLElement {
   // A closed Administration section still says whether something needs doing there.
   plural(forms: PluralForms, count: number) {
     const form = pluralText(forms, this.locale.language, count);
-    return form.replace("{count}", count.toLocaleString(this.locale.language));
+    return fillText(form, {count: count.toLocaleString(this.locale.language)});
   }
 
   // Back and Forward: open the view the restored address names, without a new step.

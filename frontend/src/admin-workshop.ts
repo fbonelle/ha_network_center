@@ -93,6 +93,8 @@ class AdminWorkshop {
   expandedLists = new Set<string>();
   private selected = new Set<string>();
   private query = "";
+  private equipmentMode: "list" | "updates" = "list";
+  private readonly updates: EquipmentUpdates;
   expandedStale = false;
   maintenanceScope: "device" | "network" = "device";
   maintenanceNode = "";
@@ -106,6 +108,9 @@ class AdminWorkshop {
 
   constructor(readonly host: AdminWorkshopHost) {
     this.element.className = "nc-workshop";
+    this.updates = new EquipmentUpdates(host, () => this.renderEquipment());
+    this.updates.focusDevice = index => this.panels.get("equipment")!
+      .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
     this.nav.className = "nc-workshop-nav";
     this.nav.setAttribute("role", "tablist");
     for (const tab of workshopTabs) {
@@ -233,6 +238,35 @@ class AdminWorkshop {
 
   // ── Equipment ──────────────────────────────────────────────────────────────────
 
+  /** Home Assistant told something new: the updates in view follow it. */
+  followStates() {
+    if (this.tab === "equipment") this.updates.follow();
+  }
+
+  /** The records or their updates, with how many wait to be installed. */
+  private equipmentSwitch(): HTMLElement {
+    const m = this.host.messages(), waiting = this.updates.waiting, modes = document.createElement("div");
+    modes.className = "view-switch equipment-modes";
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", m.plan.mode_label);
+    for (const [mode, label] of [["list", m.workshop.tabs.equipment],
+      ["updates", m.updates.mode + (waiting ? " (" + waiting.toLocaleString(this.host.language()) + ")" : "")]] as const) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.dataset.kept = "mode-" + mode;
+      choice.textContent = label;
+      choice.setAttribute("aria-pressed", String(this.equipmentMode === mode));
+      choice.onclick = () => {
+        if (this.equipmentMode === mode) return;
+        this.equipmentMode = mode;
+        console.debug("[ha_network_center] Equipment view changed: mode=%s", mode);
+        this.renderEquipment();
+      };
+      modes.append(choice);
+    }
+    return modes;
+  }
+
   private trackingLabel(tracking: string | undefined) {
     const w = this.host.messages().workshop;
     return tracking === "ignore" ? w.tracking_ignore : tracking === "observe" ? w.tracking_observe : w.tracking_supervise;
@@ -255,11 +289,9 @@ class AdminWorkshop {
     const setup = node.setup;
     const chips: string[] = [];
     if (setup?.critical) chips.push(w.chip_critical);
-    if (setup?.absence_alert_minutes) chips.push(w.chip_absence.replace("{minutes}",
-      setup.absence_alert_minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"})));
+    if (setup?.absence_alert_minutes) chips.push(fillText(w.chip_absence, {minutes: setup.absence_alert_minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"})}));
     if (setup?.intermittent) chips.push(w.chip_intermittent);
-    if (setup?.grace_period != null) chips.push(w.chip_grace.replace("{seconds}",
-      setup.grace_period.toLocaleString(language, {style: "unit", unit: "second", unitDisplay: "short"})));
+    if (setup?.grace_period != null) chips.push(fillText(w.chip_grace, {seconds: setup.grace_period.toLocaleString(language, {style: "unit", unit: "second", unitDisplay: "short"})}));
     return chips;
   }
 
@@ -279,7 +311,7 @@ class AdminWorkshop {
         [node.last_wifi_parent_id, origins.origin_last_known]];
       for (const [id, origin] of seen) if (id && names.has(id)) return {text: names.get(id) + " · " + origin, warning: false};
       if (node.network_router_id && names.has(node.network_router_id)) {
-        return {text: (seenWired(node) ? w.parent_network_wired : w.parent_network).replace("{name}", names.get(node.network_router_id)!),
+        return {text: fillText(seenWired(node) ? w.parent_network_wired : w.parent_network, {name: names.get(node.network_router_id)!}),
           warning: !node.access_point_unknown};
       }
       return {text: w.unplaced, warning: true};
@@ -296,6 +328,18 @@ class AdminWorkshop {
     const panel = this.panels.get("equipment")!;
     const snapshot = this.host.snapshot();
     if (!snapshot || this.tab !== "equipment") return;
+    this.updates.read();
+    // A control redrawn under the reader keeps the focus.
+    const root = this.element.getRootNode();
+    const kept = root instanceof ShadowRoot && panel.contains(root.activeElement) ? (root.activeElement as HTMLElement).dataset.kept : undefined;
+    const refocus = () => {
+      if (kept) [...panel.querySelectorAll<HTMLElement>("[data-kept]")].find(control => control.dataset.kept === kept)?.focus();
+    };
+    if (this.equipmentMode === "updates") {
+      panel.replaceChildren(this.equipmentSwitch(), this.updates.draw());
+      refocus();
+      return;
+    }
     const m = this.host.messages();
     const w = m.workshop;
     const language = this.host.language();
@@ -383,7 +427,7 @@ class AdminWorkshop {
       const check = document.createElement("input");
       check.type = "checkbox";
       check.checked = this.selected.has(node.node_id);
-      check.setAttribute("aria-label", w.select_row.replace("{name}", node.name));
+      check.setAttribute("aria-label", fillText(w.select_row, {name: node.name}));
       check.onchange = () => {
         if (check.checked) this.selected.add(node.node_id); else this.selected.delete(node.node_id);
         this.renderEquipment();
@@ -419,16 +463,17 @@ class AdminWorkshop {
     const footer = document.createElement("p");
     footer.className = "nc-table-footer";
     footer.textContent = shown.length || !term
-      ? w.table_footer.replace("{shown}", shown.length.toLocaleString(language)).replace("{total}", ordered.length.toLocaleString(language))
-      : w.empty_search.replace("{query}", this.query.trim());
+      ? fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: ordered.length.toLocaleString(language)})
+      : fillText(w.empty_search, {query: this.query.trim()});
     const box = document.createElement("div");
     box.className = "nc-table-box";
     box.append(header, table, bar, footer);
     // Keep the search field focused while it filters.
     const typing = this.element.getRootNode() instanceof ShadowRoot
       && (this.element.getRootNode() as ShadowRoot).activeElement === this.searchInput;
-    panel.replaceChildren(box);
+    panel.replaceChildren(this.equipmentSwitch(), box);
     if (typing) this.searchInput.focus();
+    else refocus();
   }
 
   /** The starting points of a new record, each with the source it comes from. */
@@ -644,7 +689,7 @@ class AdminWorkshop {
     const waiting = this.host.waitingNodeIds();
     const actions = document.createElement("div");
     actions.className = "nc-todo-actions";
-    if (waiting.length) actions.append(this.button(m.placement.choose_waiting.replace("{count}", waiting.length.toLocaleString(language)),
+    if (waiting.length) actions.append(this.button(fillText(m.placement.choose_waiting, {count: waiting.length.toLocaleString(language)}),
       "primary", () => this.host.openWaitingPlacement(waiting)));
     actions.append(this.button(m.placement.paste, "secondary", () => this.host.openPlacement()));
     const hint = document.createElement("p");
@@ -699,7 +744,55 @@ class AdminWorkshop {
     for (const earlier of yaml.querySelectorAll(".nc-import-file")) earlier.remove();
     const summary = yaml.querySelector("summary");
     if (summary) { summary.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
-    panel.replaceChildren(transfer, settings);
+    panel.replaceChildren(transfer, settings, this.printBox());
+  }
+
+  /** The network on paper: printed by the browser, or as a PDF to share, print from the phone or keep. */
+  private printBox() {
+    const w = this.host.messages().network_file, box = document.createElement("section");
+    box.className = "nc-workshop-box";
+    const title = document.createElement("h3"), text = document.createElement("p"), actions = document.createElement("div");
+    title.textContent = w.box_title;
+    text.textContent = w.box_text;
+    actions.className = "nc-todo-actions";
+    // The companion app shows the panel in a web view, which cannot print: the PDF is its way.
+    const app = !!this.host.hass()?.auth?.external, pdf = this.button(pdfRoute(app) === "share" ? w.share : w.download, app ? "secondary" : "quiet", () => void this.networkPdf(pdf));
+    pdf.dataset.action = "network-pdf";
+    if (!app) {
+      const print = this.button(w.print, "secondary", () => {
+        const html = this.networkFile();
+        if (html) printPage(html, w.box_title);
+      });
+      print.dataset.action = "print-network";
+      actions.append(print);
+    }
+    actions.append(pdf);
+    box.append(title, text, actions);
+    return box;
+  }
+
+  private networkFile() {
+    const snapshot = this.host.snapshot(), hass = this.host.hass();
+    if (!snapshot || !hass) return "";
+    console.debug("[ha_network_center] Network file made: equipment=%d", snapshot.nodes.length);
+    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: snapshot.nodes.map(displayNode), observer: snapshot.observer_node_id,
+      plans: snapshot.address_plans, now: new Date(), timeZone: this.host.timeZone()});
+  }
+
+  /** Makes the PDF and hands it over; the command answers no other press meanwhile. */
+  private async networkPdf(command: HTMLButtonElement) {
+    const html = this.networkFile(), hass = this.host.hass(), w = this.host.messages().network_file;
+    if (!html || !hass || command.dataset.busy !== undefined) return;
+    command.dataset.busy = "";
+    try {
+      const pdf = await pagePdf(html, paperSheet(hass.config?.country));
+      if (await handPdf(pdf, "network-center.pdf", !!hass.auth?.external)) this.host.showToast(w.downloaded);
+    } catch (error) {
+      console.warn("[ha_network_center] Network file could not be made: error=%s", errorClass(error));
+      this.host.showToast(w.failed);
+    } finally {
+      delete command.dataset.busy;
+    }
   }
 
   private async readFile() {
@@ -718,12 +811,7 @@ class AdminWorkshop {
     if (!hass) return;
     try {
       const result = await hass.callWS<{yaml: string}>({type: "ha_network_center/export_topology", settings: true});
-      const url = URL.createObjectURL(new Blob([result.yaml], {type: "application/yaml"}));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "network-center-settings.yaml";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile(result.yaml, "application/yaml", "network-center-settings.yaml");
       console.debug("[ha_network_center] Started the settings backup download");
     } catch (error) {
       console.warn("[ha_network_center] Settings backup export failed: code=%s", requestErrorCode(error));

@@ -191,7 +191,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     nav.insertBefore(this.qualityButton, this.navigationButtons.get("incidents") ?? null);
     nav.append(this.journalButton, this.inventoryTab, this.adminButton, this.configButton);
     this.deviceMaintenance.type = "button";
-    this.deviceMaintenance.onclick = () => { if (this.selection && this.selection !== "wan") this.quickMaintenance(this.selection); };
+    this.deviceMaintenance.onclick = () => { if (selectsEquipment(this.selection)) this.quickMaintenance(this.selection); };
     this.deviceSwitchedOff.type = "button";
     this.deviceSwitchedOff.hidden = true;
     this.deviceSwitchedOff.onclick = () => { if (this.selection) void this.setSwitchedOff(this.selection, false); };
@@ -276,11 +276,16 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     }
     this.render();
     const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
-    const key = CSS.escape(selected ?? "");
+    // The first command in sight that opens it: the overview names a source in its drawing and in what
+    // needs attention, and a device a failing source leaves without news is named in the detail of that source.
+    const named = (id: string | undefined) => {
+      const key = CSS.escape(id ?? "");
+      return [...this.workspace.querySelectorAll<HTMLButtonElement>(
+        `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`)].find(item => item.getClientRects().length);
+    };
     const trigger = this.view === "conflicts"
-      ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${key}"]`)
-      : this.workspace.querySelector<HTMLButtonElement>(
-      `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`);
+      ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)
+      : named(selected) ?? (this.view === "overview" ? named(this.sourceOfSilence(selected)) : undefined);
     const target = trigger ?? (this.manage && this.view === "conflicts" ? this.conflictSummary : this.view === "incidents" ? incidentFocus : this.search);
     target.focus({preventScroll:true});
     if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
@@ -306,12 +311,12 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   // In the panel the record opens the same attachment dialog as the equipment table; a
   // card that allows attachment changes keeps its own placement dialog.
   this.moveButton.onclick = () => {
-    if (!this.selection || this.selection === "wan") return;
+    if (!selectsEquipment(this.selection)) return;
     if (this.attachSelection) this.attachSelection(this.selection); else this.openPlacement(this.selection);
   };
   this.viewLinks.className = "inspector-views";
   this.editEquipment.onclick = () => {
-    if (this.selection && this.selection !== "wan") this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
+    if (selectsEquipment(this.selection)) this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
   this.editEquipment.className = "primary-action";
   this.detailExtras.className = "inspector-extras";

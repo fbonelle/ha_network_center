@@ -32,7 +32,9 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged", "mac_replaced",
          "topology_imported", "switched_off", "switched_off_withdrawn", "switched_off_ended",
          # The settings an administrator saved, a discovery asked from the panel, a pass that failed.
-         "settings_changed", "discovery_run", "discovery_failed", "interrogation_requested")
+         "settings_changed", "discovery_run", "discovery_failed", "interrogation_requested",
+         # A source that no longer answers for good, and that answers again.
+         "source_failed", "source_recovered")
 def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, name: str, sources: list[str], node: str | None = None, device: Any = None, before: Any = None, after: Any = None, change_id: str | None = None, occurred_at: float | str | None = None,
                   flags: list[str] | None = None, field: str | None = None, count: int | None = None,
                   facts: Mapping[str, Any] | None = None) -> None:

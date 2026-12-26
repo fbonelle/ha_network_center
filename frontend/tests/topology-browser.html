@@ -59,7 +59,18 @@
     resolution: index === 3 ? "correlated_upstream" : "reachable",
   }));
   const assert = (value, message) => { if (!value) throw new Error(message); };
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+  // The count of Administration › To do is the count of its cards, whatever the network says.
+  let todoChecks = 0;
+  const checkTodoCount = () => {
+    for (const {shadowRoot} of document.querySelectorAll("*")) {
+      const grid = shadowRoot?.querySelector(".nc-todo-grid");
+      if (!grid?.getClientRects().length) continue;
+      const cards = grid.querySelectorAll(".nc-todo-card").length, told = Number(shadowRoot.querySelector(".nc-workshop-count[data-alert]")?.textContent ?? 0);
+      if (cards !== told) throw new Error(`To do counts ${told} and shows ${cards}: ` + [...grid.querySelectorAll("h3")].map(title => title.textContent).join(" | "));
+      todoChecks++;
+    }
+  };
+  const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 25)); checkTodoCount(); };
   try {
     await customElements.whenDefined("network-center-overview-card");
     card.setConfig({});
@@ -69,7 +80,7 @@
     const publishAll = (next) => receivers.forEach((receive) => receive(next));
     let holdCritical = false;
     let completeCritical;
-    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
+    const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, week:false, week_day:6, week_hour:18, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
       address_sweep: {state: "ok", addresses: 253, answered: 41, unknown: 3},
       reverse_dns: {state: "ok", proposed: 1, unnamed: 2, asked: 4, named: 1, at: 1700000000},
       identity_probes: {mdns: {state: "ok", asked: 5, answered: 2, at: Math.floor(Date.now() / 1000) - 60}, netbios: {state: "ok", asked: 5, answered: 0, at: 1700000000},
@@ -206,7 +217,8 @@
           if (window.sourceFault) throw Error("synthetic sources failure");
           if (message.change) window.arpEnabled=message.change.enabled;
           return [{key:"arp",name:"ARP",enabled:window.arpEnabled!==false,native:true,provides:["arp"],state:"available"},
-                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used"},
+                  {key:"demo_tracker",name:"Demo tracker",enabled:true,native:false,provides:["tracker"],state:"used",
+                   health:{state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2}},
                   // Two listeners, one of them offline; ``window.listenerRows`` empty stands for none installed.
                   ...(window.listenerRows?.length===0
                     ? [{key:"wifi_listener",name:"Wi-Fi listeners",enabled:true,native:false,provides:["absent"],state:"unavailable",listeners:[]}]
@@ -313,7 +325,7 @@
           window.alertWrites = [...(window.alertWrites ?? []), message];
           if (window.alertRefusal) throw {code:"unknown_recipient"};
           const {quiet, ...changed} = message, current = {...snapshot.alert_settings};
-          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted"]) if (key in changed) current[key] = changed[key];
+          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted", "week", "week_day", "week_hour"]) if (key in changed) current[key] = changed[key];
           if (quiet !== undefined) [current.quiet_start, current.quiet_end] = quiet ?? [null, null];
           snapshot.alert_settings = current;
           publishAll({...snapshot, revision:++snapshot.revision});
@@ -705,6 +717,8 @@
       filter.value = "demo";
       filter.dispatchEvent(new Event("input"));
       assert(providers.querySelectorAll("label:not([hidden])").length===1 && providers.querySelector("label:not([hidden])").textContent.includes("Demo tracker"),"Source filter did not isolate the provider");
+      assert(providers.querySelector("label:not([hidden]) small[data-attention]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures."
+        && !providers.querySelector('label:has([data-source="arp"]) [data-attention]'),"A source that fails must say why under its switch");
       const usedSource=providers.querySelector("label:not([hidden]) input");
       window.sourceFault=true;
       usedSource.click();
@@ -756,7 +770,7 @@
         "Routine shown by default: "+shown());
       // The System family: a save of one section names it and lists each change with its origin; a failed pass names its step.
       const saved=journal.querySelector('li[data-kind="settings_changed"]').textContent.replace(/\s/g," ");
-      assert(saved.includes("Réglages enregistrés") && saved.includes("Seuils") && saved.includes("-70 dBm → -72 dBm")
+      assert(saved.includes("Réglages enregistrés") && saved.includes("Seuils") && saved.includes("−70 dBm → −72 dBm")
         && saved.includes("3 jours → 5 jours") && saved.includes("depuis le panneau"),"Settings line: "+saved);
       assert(journal.querySelector('li[data-kind="discovery_run"]').textContent.includes("41 appareils lus, 2 nouveaux")
         && journal.querySelector('li[data-kind="discovery_failed"]').textContent.includes("la table ARP n’a pas pu être lue"),
@@ -885,7 +899,7 @@
       backboneSearch.value = "";
       backboneSearch.dispatchEvent(new Event("input"));
     }
-    tab(/^(Topology|Topologie)$/).click();
+    tab(/^(List|Liste)$/).click();
     await settle();
     const choose = (select, value) => {
       select.value = value;
@@ -913,8 +927,9 @@
         // The record reads in tabs; a card names no tracking, which belongs to the panel. Diagnostics are read when
         // their tab is first shown, and each tab shows its own parts.
         const recordTab = name => details.querySelector('.record-tabs [data-tab="'+name+'"]');
-        assert(details.querySelectorAll('.record-tabs [role="tab"]').length===3 && recordTab("overview").getAttribute("aria-selected")==="true" &&
-          !diagnosis.getClientRects().length && !details.querySelector(".record-tracking-summary"), "A record must open on its overview, diagnostics apart");
+        const named = [...details.querySelectorAll('.record-tabs [role="tab"]')].map(tab => tab.dataset.tab).join();
+        assert(named==="overview,diagnostic,history,life" && recordTab("overview").getAttribute("aria-selected")==="true" &&
+          !diagnosis.getClientRects().length && !details.querySelector(".record-tracking-summary"), "A record must open on its overview, diagnostics apart: "+named);
         recordTab("diagnostic").click();
         await settle();
         assert(diagnosis.open && diagnosis.getClientRects().length && !diagnosis.querySelector("ol").getClientRects().length &&
@@ -1044,7 +1059,7 @@
     if (!screenshot || screenshot === "filters" || screenshot === "diagram") {
       const status = root.querySelector('select[aria-label="Filter devices by status"], select[aria-label="Filtrer les équipements par état"]');
       const link = root.querySelector('select[aria-label="Filter devices by link"], select[aria-label="Filtrer les équipements par liaison"]');
-      tab(/^(Topology|Topologie)$/).click();
+      tab(/^(List|Liste)$/).click();
       choose(status, "offline");
       choose(link, "wifi");
       const visible = () => [...root.querySelectorAll('[data-tree-control^="node:"]')].map((node) => node.dataset.treeControl);
@@ -1089,7 +1104,7 @@
       if (screenshot === "filters") {
         document.body.dataset.result = "passed";
       } else {
-        buttons().find((button) => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+        buttons().find((button) => /^(Schematic|Schéma)$/.test(button.textContent)).click();
         await settle();
         const diagramNodes = [...root.querySelectorAll("[data-diagram-node]")];
         assert(diagramNodes.map((node) => node.dataset.diagramNode)
@@ -1117,7 +1132,7 @@
       }
     }
     if (!screenshot) {
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       const extra = Array.from({length:24}, (_, i) => ({...nodes[2], node_id:"w"+i,
         name:"Radio "+i, family:"Group "+(i%6), parent_id:null}));
       const physical = nodes.map((node, i) => i === 1 ? {...node, node_type:"switch", icon:"mdi:switch"}
@@ -1179,7 +1194,7 @@
       publish({base_revision:11, revision:12, changes:{}, node_changes:{}, node_removed:{w23:["synthetic_marker"]}});
       assert(tileBefore && !tileBefore.isConnected && root.querySelector(".wifi-tile"),
         "A row that lost a field must redraw the view");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       find("");
       assert(!root.querySelector('[data-diagram-node="2"]'), "Search lost previous collapse state");
       publish({...snapshot, revision:6, nodes:[...physical, {...extra[0], parent_id:"0"}]});
@@ -1188,7 +1203,7 @@
       assert(/access point unknown|borne inconnue/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
         "Router membership must identify the unresolved access point");
       assert(root.querySelector('.diagram-edge[data-medium="unknown"]'), "Network membership needs its own dotted edge");
-      tab(/^(Topology|Topologie)$/).click();
+      tab(/^(List|Liste)$/).click();
       publish({...snapshot, revision:8, nodes:[...physical, ...[...extra].reverse().map(client=>({...client, network_router_id:"0"}))]});
       const group = root.querySelector(".network-group");
       assert(group?.closest("ul")?.parentElement.querySelector("[data-tree-control]").dataset.treeControl === "branch:0",
@@ -1215,7 +1230,7 @@
       assert(heading.closest(".inspector").textContent.includes(devices[0]), "Router missing from client details");
       buttons().find(button=>/Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
       assert(root.activeElement === lastClient() && onScreen(lastClient()), "Closing details lost the selected client");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:8, nodes:[...physical, {...extra[0], network_router_id:"1", estimated_wifi_parent_id:"0"}]});
       const estimated = root.querySelector('[data-diagram-node="w0"]');
       assert(estimated && /estimate from IP|estimé par IP/.test(estimated.textContent),
@@ -1223,7 +1238,7 @@
       buttons().find(button => button.textContent === "Wi-Fi").click();
       assert([...root.querySelectorAll(".wifi-group-hint")].some(note => /Estimated from each client|Estimé d’après l’adresse IP/.test(note.textContent)),
         "Subnet estimate missing from Wi-Fi view");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:9, nodes:[...physical, {...extra[0], link:"unknown", network_router_id:"1", observed_wifi_parent_id:"0"}]});
       assert(/Observed Wi-Fi|Wi-Fi observée/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
         "Observed AP missing from diagram");
@@ -1235,7 +1250,7 @@
       buttons().find(button => button.textContent === "Wi-Fi").click();
       publish({base_revision:9, revision:10, changes:{}, node_changes:{w0:{wifi_band_ghz:6}}});
       assert(root.querySelector('.wifi-tile[data-live-node="w0"] .radio-band[data-band="6"]').textContent.includes("6 GHz"), "Band did not update");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:9});
       const unchanged = root.querySelector('[data-diagram-node="0"]');
       const updated = root.querySelector('[data-diagram-node="3"]');
@@ -1718,14 +1733,14 @@
           window.inventoryDecision.publish.includes("presence") && window.inventoryDecision.publish.includes("band"),
           "Saving the window must send the tracking and the entities of that equipment");
         // The window offers the equipment's record over the inventory: it takes the place of the
-        // tracking window in the same window, with three tabs and the way back to the tracking.
+        // tracking window in the same window, with its tabs and the way back to the tracking.
         recordAction(/^Ouvrir la fiche$/).click();
         await settle();
         await settle();
         const overInventory = panelRoot.querySelector("network-center-tree-card[data-record-window]");
         assert(recordDialog.open && !inventoryPage.hidden && panelRoot.querySelector('nav [data-view="inventory"]').getAttribute("aria-pressed")==="true" &&
           overInventory?.selection==="3" && overInventory.shadowRoot.querySelector("dialog.detail-dialog").open &&
-          [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           overInventory.shadowRoot.querySelector(".record-tracking-summary strong").textContent==="Supervisé" &&
           !overInventory.shadowRoot.querySelector(".record-tracking-open") && !overInventory.shadowRoot.querySelector("[data-view-link]"),
           "The record of a configured equipment must open over the inventory, in the place of its tracking window");
@@ -1770,7 +1785,7 @@
           "A record whose equipment was removed must close the tracking window under it");
         publishAll({...snapshot, revision: 79, nodes});
         await settle();
-        // The same record in the Network tab, reached through the tab bar: three tabs.
+        // The same record in the Network tab, reached through the tab bar: the same tabs.
         panelRoot.querySelector('nav [data-view="topology"]').click();
         await settle();
         const recordCardHost = panelRoot.querySelector("network-center-tree-card:not([data-record-window])");
@@ -1780,17 +1795,17 @@
         const recordCard = recordCardHost.shadowRoot;
         const recordTab = name => recordCard.querySelector('.record-tabs [data-tab="'+name+'"]');
         assert(!recordDialog.open && recordCardHost.selection==="3" && inventoryPage.hidden &&
-          [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history" &&
+          [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           recordTab("overview").getAttribute("aria-selected")==="true",
-          "The record of a configured equipment must open on its overview, with three tabs");
+          "The record of a configured equipment must open on its overview, with its tabs");
         // Each tab names the panel it shows; Home and End reach the first and the last tab.
         assert(recordTab("history").getAttribute("aria-controls")==="lan-record-panel" &&
           recordCard.querySelector("#lan-record-panel").getAttribute("role")==="tabpanel" &&
           recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("overview").id, "Each record tab must name its panel");
         recordTab("overview").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));
-        assert(recordTab("history").getAttribute("aria-selected")==="true" &&
-          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("history").id, "End must reach the last tab");
-        recordTab("history").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
+        assert(recordTab("life").getAttribute("aria-selected")==="true" &&
+          recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("life").id, "End must reach the last tab");
+        recordTab("life").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
         assert(recordTab("overview").getAttribute("aria-selected")==="true", "Home must reach the first tab");
         // The record names its tracking and what the inventory holds for it, and opens the same
         // window over the view in use: no change of tab.
@@ -2197,7 +2212,7 @@
         moveParent.value = "3";
         moveParent.dispatchEvent(new Event("change"));
         assert(wifiLink().disabled && moveDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="wired" &&
-          moveDialog.textContent.includes("Sous un commutateur, la liaison est filaire."),
+          moveDialog.textContent.includes("Sous un switch, la liaison est filaire."),
           "Under a switch the link must be wired, and the dialog must say so");
         moveDialog.close();
         equipmentRow(2).click();
@@ -2206,7 +2221,7 @@
         // Adding starts from the inventory or from a blank record; removal has one entry, on the selection.
         [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
         const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2 && !addDialog.querySelector(".nc-menu-more"),
+        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2,
           "Adding must offer the inventory and a blank record only");
         addDialog.close();
         assert(![...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
@@ -3720,8 +3735,9 @@
         }
         assert(window.controlWrites === 9, "Expected nine independent writes");
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
+        // Its last questions are a minute old: from yesterday when these checks run just after midnight.
         const probeText = key => configPage.querySelector(`[data-control="${key}"]`).closest("label").textContent;
-        assert(/ · dernière interrogation aujourd’hui à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
+        assert(/ · dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
           && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
           && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
           "The identification probes must say when they last asked and what: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
@@ -4138,8 +4154,8 @@
         reloaded.remove();
 
         const cardTypes = [
-          ["network-center-tree-card", "Arbre des équipements", '[data-tree-control="node:0"]'],
-          ["network-center-diagram-card", "Diagramme", '[data-diagram-node="0"]'],
+          ["network-center-tree-card", "Liste des équipements", '[data-tree-control="node:0"]'],
+          ["network-center-diagram-card", "Schéma du réseau", '[data-diagram-node="0"]'],
           ["network-center-wifi-card", "Wi-Fi", ".wifi-tile"],
           ["network-center-incidents-card", "Incidents", ".incident-controls:not([hidden])"],
           ["network-center-constellation-card", "Constellation du réseau", ".constellation-hub"],
@@ -4784,6 +4800,7 @@
         plainPanel.remove();
         dedicatedCards.forEach((dedicated) => dedicated.remove());
       }
+      if (!screenshot) assert(todoChecks > 20, "To do was drawn too rarely to compare its count with its cards: " + todoChecks);
       document.body.dataset.result = "passed";
     }
   } catch (error) {

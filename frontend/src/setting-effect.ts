@@ -73,7 +73,7 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
         absence_allowed: preview.checkin_age === undefined ? "reason_absence_allowed" : "reason_absence_checkin",
         insufficient_evidence: "reason_insufficient_evidence" + fresh, weak_negative_evidence: "reason_insufficient_evidence" + fresh,
       } as Record<string, string>)[preview.reason ?? ""] ?? ""];
-      const sentence = (reason ? e.because.replace("{reason}", reason) : e.plain).replace("{sentence}", e.change);
+      const sentence = fillText(reason ? fillText(e.because, {reason}) : e.plain, {sentence: e.change});
       lines.push(settingEffectLine(sentence, {
         name: context.name, before: status(preview.before), after: status(preview.after),
         age: formatQualityDuration(preview.silent_age ?? preview.checkin_age ?? 0, hass.language),
@@ -94,7 +94,7 @@ function settingEffectBlocks(preview: SettingPreview, context: SettingEffectCont
   if (preview.push) {
     const integration = providerTitle(hass, preview.integration ?? "");
     const text = preview.push === "cloud" ? e.push_local + " " + e.push_cloud_more : e.push_local;
-    blocks.push(settingEffectBlock("warning", e.push_title, [settingEffectLine(text.replaceAll("{integration}", integration), {})]));
+    blocks.push(settingEffectBlock("warning", e.push_title, [settingEffectLine(fillText(text, {integration}), {})]));
   }
   return blocks;
 }

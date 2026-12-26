@@ -277,7 +277,9 @@
               "settings_changed": "Налаштування змінено",
               "discovery_run": "Виявлення, запущене з панелі",
               "interrogation_requested": "Опитування, запитане з панелі",
-              "discovery_failed": "Не вдалося виконати прохід виявлення"
+              "discovery_failed": "Не вдалося виконати прохід виявлення",
+              "source_failed": "Джерело більше не відповідає",
+              "source_recovered": "Джерело знову відповідає"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Слухач Wi-Fi"
+    },
+    "week_title": {
+      "message": "Центр мережі: ваш тиждень"
+    },
+    "week_figures": {
+      "message": "Несправності: {faults} · перебої Інтернету: {outages} · короткі відсутності: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Час без Інтернету: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Не відповідають: {names}"
+    },
+    "week_sources": {
+      "message": "Джерела, які більше не відповідають: {names}"
+    },
+    "week_latency": {
+      "message": "Висока затримка з {start} до {end}: {median} мс, проти {baseline} мс"
+    },
+    "week_recurring_wan": {
+      "message": "Перебої Інтернету з {start} до {end}, кілька днів"
+    },
+    "week_recurring_lan": {
+      "message": "Порушення локальної мережі з {start} до {end}, кілька днів"
+    },
+    "week_unstable": {
+      "message": "Часто змінюють стан: {names}"
+    },
+    "week_weak": {
+      "message": "Слабкий сигнал Wi-Fi: {names}"
+    },
+    "week_wifi": {
+      "message": "Поради щодо Wi-Fi до прочитання: {count}"
+    },
+    "week_waiting": {
+      "message": "Нові пристрої для сортування: {count}"
+    },
+    "week_more": {
+      "message": "{names} та ще {count}"
     }
   },
   "options": {

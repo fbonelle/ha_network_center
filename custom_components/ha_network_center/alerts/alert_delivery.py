@@ -535,7 +535,7 @@ class AlertQueue:
         """Queue an alert-rule notification with the absence alerts, so that it survives a restart."""
         self.queue_notification(notification_id, title, message, origin=scope)
 
-    def queue_notification(self, notification_id: str, title: str, message: str, purpose: Literal["group", "address", "version"] = "group", origin: str = DEFAULT_ORIGIN) -> None:
+    def queue_notification(self, notification_id: str, title: str, message: str, purpose: Literal["group", "address", "version", "week"] = "group", origin: str = DEFAULT_ORIGIN) -> None:
         """Queue one notification.
 
         ``purpose`` names its flow in the delivery record; ``origin`` names where its recipients
@@ -545,6 +545,8 @@ class AlertQueue:
         self.pending_notices[uuid4().hex] = {
             "notification_id": notification_id, "purpose": purpose, "title": title,
             "message": message, "at": dt_util.utcnow().timestamp(), "origin": origin, "told": [], "failed": [], "sending": [], "shown": False}
+        # Written even when nothing leaves now: what queued it, a summary or a version told, will not queue it again.
+        self.absence_store.async_delay_save(self.absence_payload, 1)
         self.schedule_delivery()
 
     def tell_listener_versions(self, now: float) -> None:
@@ -608,8 +610,8 @@ class AlertQueue:
     def _show_notice(self, notice: Notice) -> None:
         if not notice["shown"]:
             notice["shown"] = True
-            # A message about versions names listeners, a line each: a name writes no Markdown and each line stays one.
-            text = escaped(notice["message"]) if notice["purpose"] == "version" else notice["message"]
+            # A message about versions, or about the week, names devices, a line each: a name writes no Markdown and each line stays one.
+            text = escaped(notice["message"]) if notice["purpose"] in ("version", "week") else notice["message"]
             persistent_notification.async_create(self.hass, text, title=notice["title"], notification_id=notice["notification_id"])
 
     def scope_name(self, scope: str) -> str:

@@ -15,7 +15,7 @@ LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
 // The commands the record keeps behind More, in the order the menu lists them: those of the
 // hidden holder that are offered, then what the state of the equipment allows.
 function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?: () => void; href?: string; danger?: boolean}[] {
-  const node = this.selection && this.selection !== "wan" ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
+  const node = selectsEquipment(this.selection) ? this.snapshot?.nodes.find(item => item.node_id === this.selection) : undefined;
   const commands: {label: string; run?: () => void; href?: string; danger?: boolean}[] = [];
   if (!node) return commands;
   const offered = (button: HTMLButtonElement) => button.parentElement === this.detailExtras && !button.hidden;
@@ -52,8 +52,8 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
 // One row, whatever the record offers: More when a command waits behind it, and the footer
 // itself only while it has a command to show.
 function lanTopologySyncRecordFooter(this: LanTopologyView) {
-  // The Internet access and an empty record have nothing to pause or to declare.
-  if (!this.selection || this.selection === "wan") this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
+  // The Internet access, the sources and an empty record have nothing to pause or to declare.
+  if (!selectsEquipment(this.selection)) this.deviceMaintenance.hidden = this.deviceSwitchedOff.hidden = true;
   const row = this.detailActions, buttons = [this.moreButton, this.deviceMaintenance, this.editEquipment];
   row.removeAttribute("data-narrow");
   this.moreButton.hidden = !this.recordCommands().length;
@@ -104,7 +104,7 @@ function lanTopologyOpenRecordMenu(this: LanTopologyView) {
   menu.show(this.shadowRoot!);
 }
 
-// The record reads in tabs: its overview, its diagnostics and its last 24 hours. The tab list
+// The record reads in tabs: its overview, its diagnostics, its last 24 hours and its last 30 days. The tab list
 // stands between the header and the body, which shows the parts of the tab in view.
 function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode | undefined) {
   if (!node) {
@@ -116,7 +116,9 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
     return;
   }
   const labels = this.messages.record_tabs;
-  const tabs: RecordTab[] = ["overview", "diagnostic", "history"];
+  // What stops with an equipment is told of one that others depend on.
+  const carries = this.snapshot?.nodes.some(item => item.node_id !== node.node_id && displayNode(item).parent_id === node.node_id);
+  const tabs: RecordTab[] = ["overview", ...(carries ? ["impact" as const] : []), "diagnostic", "history", "life"];
   if (!tabs.includes(this.record.tab)) this.record.tab = "overview";
   const tab = this.record.tab;
   const signature = this.locale.language + "|" + tabs.join();
@@ -132,7 +134,7 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
       button.id = "lan-record-tab-" + name;
       button.setAttribute("aria-controls", this.detailContent.id);
       button.dataset.tab = name;
-      button.textContent = labels[name];
+      button.textContent = name === "impact" ? this.messages.impact.tab : name === "life" ? lifePeriod(this.locale.language, 30) : labels[name];
       button.onclick = () => {
         if (this.record.tab === name) return;
         this.record.tab = name;

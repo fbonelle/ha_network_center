@@ -14,9 +14,11 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Interpréter les états](#interpréter-les-états)
 - [Adresses : MAC, IP et balayage](#adresses--mac-ip-et-balayage)
 - [Plan d’adressage](#plan-dadressage)
+- [Ce qui s’arrête avec un équipement](#ce-qui-sarrête-avec-un-équipement)
 - [Observations du routeur et des bornes Wi-Fi](#observations-du-routeur-et-des-bornes-wi-fi)
 - [Radios et réseaux Wi-Fi d’une borne](#radios-et-réseaux-wi-fi-dune-borne)
 - [Écouteurs Wi-Fi](#écouteurs-wi-fi)
+- [Conseils Wi-Fi](#conseils-wi-fi)
 - [Qualité du lien](#qualité-du-lien)
 - [Rattacher des clients au réseau](#rattacher-des-clients-au-réseau)
 - [Ports d’un switch et débit de bout en bout](#ports-dun-switch-et-débit-de-bout-en-bout)
@@ -25,7 +27,9 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Qualité du réseau](#qualité-du-réseau)
 - [Dégradations récurrentes et changements d’infrastructure](#dégradations-récurrentes-et-changements-dinfrastructure)
 - [Journal](#journal)
+- [La semaine en une page](#la-semaine-en-une-page)
 - [Diagnostic et historique d’un équipement](#diagnostic-et-historique-dun-équipement)
+- [Les 30 derniers jours d’un équipement](#les-30-derniers-jours-dun-équipement)
 - [Diagnostic à la demande et identification assistée](#diagnostic-à-la-demande-et-identification-assistée)
 - [Découverte réseau dans les détails d’un équipement](#découverte-réseau-dans-les-détails-dun-équipement)
 - [Cycle de vie des sources](#cycle-de-vie-des-sources)
@@ -69,7 +73,7 @@ Dans **Centre réseau → Inventaire**, examinez les observations ARP, DHCP et d
 | Connectivité | Sélectionnez un capteur binaire de connectivité, le capteur d’état officiel Uptime Kuma ou une entité d’un appareil MQTT. Laissez le type de source vide pour le reconnaître automatiquement. L’âge maximal de la mesure est configurable pour chaque équipement et vaut 300 secondes par défaut. |
 | Alimentation | Choisissez un interrupteur à observer et un capteur de puissance. Un interrupteur arrêté peut signaler une coupure volontaire. Centre réseau lit son état. |
 | Supervision | Définir l’importance (normale ou critique), le comportement en veille, le choix strict de la source et le délai de grâce. Une mesure manquante ou périmée donne un état inconnu. Observer un équipement sans ouvrir d’incident est son suivi, réglé dans le panneau, dans la fenêtre **Suivi et signalements** de l’équipement ou avec **Suivi…** sur une sélection de la table des équipements ; un équipement observé n’a pas d’interrupteur de maintenance. |
-| Choisir l’observateur | Désigner le nœud qui représente Home Assistant pour les sources Ping et le chemin déclaré du diagramme. |
+| Choisir l’observateur | Désigner le nœud qui représente Home Assistant pour les sources Ping et le chemin déclaré du schéma. |
 | Ajouter un appareil détecté | Choisir un appareil actif du registre, identifié par une adresse MAC réseau ou un tracker enregistré. Le formulaire suggère les capteurs de connectivité et de puissance lorsqu’ils sont uniques, ainsi que le type de source pour les entités Ping ou Uptime Kuma reconnues. Vérifiez le parent physique et les sources avant de valider. |
 | Examiner les associations DHCP | Si DHCP est chargé, comparez l’IP configurée et la MAC en cache avec l’appareil du registre. Validez une seule association après vérification. Les correspondances ambiguës sont écartées. |
 | Gérer les appareils masqués | Masquer ou réafficher les candidats à la découverte. Les nœuds déjà configurés restent intacts. |
@@ -129,8 +133,8 @@ Dans un tableau de bord, choisissez **Modifier le tableau de bord → Ajouter un
 | Centre réseau · Vue d’ensemble | `custom:network-center-overview-card` |
 | Centre réseau · Vue d’ensemble sans onglets | `custom:network-center-home-card` |
 | Centre réseau · Infrastructure | `custom:network-center-infrastructure-card` |
-| Centre réseau · Arbre des équipements | `custom:network-center-tree-card` |
-| Centre réseau · Diagramme | `custom:network-center-diagram-card` |
+| Centre réseau · Liste des équipements | `custom:network-center-tree-card` |
+| Centre réseau · Schéma du réseau | `custom:network-center-diagram-card` |
 | Centre réseau · Wi-Fi | `custom:network-center-wifi-card` |
 | Centre réseau · Incidents | `custom:network-center-incidents-card` |
 | Centre réseau · Explorateur réseau | `custom:network-center-explorer-card` |
@@ -139,35 +143,35 @@ Dans un tableau de bord, choisissez **Modifier le tableau de bord → Ajouter un
 | Centre réseau · Incohérences réseau | `custom:network-center-conflicts-card` |
 | Centre réseau · Synthèse du foyer | `custom:network-center-summary-card` |
 
-Dans le tableau de bord, ouvrez le menu de la carte, choisissez **Modifier**, puis **Enregistrer** après vos changements. Les douze cartes proposent un éditeur visuel. Les filtres avancés d’une carte de dessin (pièces, étiquettes, équipements exclus) se replient dans une section qui compte les filtres actifs ; un réglage qui dépend d’un autre, comme l’illustration de l’en-tête ou les animations des liens, est grisé avec la raison tant que l’autre est désactivé ; si le formulaire ne se charge pas, l’éditeur le dit et propose de réessayer et le guide de la carte. La liste, le Wi-Fi et le diagramme permettent de sélectionner la branche, la famille et l’état. Le diagramme propose aussi les libellés, la passerelle Internet et un affichage compact ; la constellation propose aussi la passerelle Internet. La vue d’ensemble regroupe ces réglages. La carte Incidents filtre par sévérité. Pour la synthèse du foyer, choisissez les deux capteurs LAN et WAN accessibles à l’utilisateur.
+Dans le tableau de bord, ouvrez le menu de la carte, choisissez **Modifier**, puis **Enregistrer** après vos changements. Les douze cartes proposent un éditeur visuel. Les filtres avancés d’une carte de dessin (pièces, étiquettes, équipements exclus) se replient dans une section qui compte les filtres actifs ; un réglage qui dépend d’un autre, comme l’illustration de l’en-tête ou les animations des liens, est grisé avec la raison tant que l’autre est désactivé ; si le formulaire ne se charge pas, l’éditeur le dit et propose de réessayer et le guide de la carte. La liste, le Wi-Fi et le schéma permettent de sélectionner la branche, la famille et l’état. Le schéma propose aussi les libellés, la passerelle Internet et un affichage compact ; la constellation propose aussi la passerelle Internet. La vue d’ensemble regroupe ces réglages. La carte Incidents filtre par sévérité. Pour la synthèse du foyer, choisissez les deux capteurs LAN et WAN accessibles à l’utilisateur.
 
-<a href="../screenshots/editor-fr.jpg"><img src="../screenshots/editor-fr.jpg" width="340" alt="Éditeur visuel de la carte Diagramme dans Home Assistant"></a>
+<a href="../screenshots/editor-fr.jpg"><img src="../screenshots/editor-fr.jpg" width="340" alt="Éditeur visuel de la carte Schéma dans Home Assistant"></a>
 
 ![Synthèse du foyer](../screenshots/summary-fr.jpg)
 
-**Diagramme compact avec passerelle Internet**
+**Schéma compact avec passerelle Internet**
 
-![Diagramme compact](../screenshots/compact-fr.jpg)
+![Schéma compact](../screenshots/compact-fr.jpg)
 
 Dans le panneau, **Administration → Import et sauvegarde** télécharge la sauvegarde complète des réglages et en restaure une ; dans les options de l’intégration, **Configurer → Sauvegarder et restaurer** affiche le YAML du graphe ou de la sauvegarde complète à copier. Les étapes des équipements des options de l’intégration sont rangées dans leur sous-menu **Équipements**. La sauvegarde complète contient l’arbre et tous les réglages de **Configuration** : les alertes avec leurs règles et leurs destinataires, les seuils, les délais de supervision, la découverte et ses sondes, les sources réseau, l’accès Internet et l’affichage. Elle contient aussi ce que vous avez décidé : les signalements confirmés ou refusés, les appareils exclus ou distingués d’un autre, les réseaux refusés, et les fabricants et modèles que vous avez saisis. Un réglage dont la sauvegarde ne parle pas, parce qu’il n’existait pas quand elle a été faite, reste tel quel, et la confirmation compte ces réglages. La carte de l’intégration dans **Paramètres → Appareils et services** ouvre le panneau, même quand la barre latérale ne le liste pas. Conservez cette copie en privé. Pour restaurer, collez le YAML, relisez le bilan des changements et confirmez. Des entités, des pièces, des étiquettes ou des appareils absents de ce Home Assistant ne bloquent jamais une restauration : la confirmation les nomme, tout le reste est restauré, et **Administration → À faire** liste les équipements concernés. Une entité qui revient sous le même nom dans les 30 jours est reprise toute seule : vous pouvez donc restaurer d’abord, et installer vos intégrations ensuite. La sauvegarde précédant la restauration reste consultable. L’historique des incidents et la maintenance en cours sont propres à l’instance. **Retirer un équipement** affiche ses enfants directs et l’observateur avant confirmation. Sélectionnez un autre parent ou laissez les enfants détachés.
 
 Pour un équipement dormant, indiquez la période de retour et la tolérance en secondes. Une mesure de connectivité positive démarre le délai. Passé ce délai, le statut indique un retard. Après un redémarrage, le calcul dépend de la dernière mesure disponible.
 
-Exemple pour afficher le diagramme sur sa propre carte.
+Exemple pour afficher le schéma sur sa propre carte.
 
 ```yaml
 type: custom:network-center-diagram-card
 ```
 
-La carte **Vue d’ensemble** conserve les six onglets et s’ouvre sur la **Vue d’ensemble** : les bornes Wi-Fi sur une ligne et ce qui est à surveiller ; **Infrastructure**, son deuxième onglet, est l’ossature du réseau en un tableau. Les cartes **Liste**, **Diagramme**, **Wi-Fi** et **Incidents** peuvent être placées côte à côte. Chaque carte conserve ses propres filtres. La carte Diagramme propose le zoom, le choix des libellés et le chemin depuis l’observateur. La maintenance et le transfert YAML se font dans le panneau latéral.
+La carte **Vue d’ensemble** conserve les six onglets et s’ouvre sur la **Vue d’ensemble** : les bornes Wi-Fi sur une ligne et ce qui est à surveiller ; **Infrastructure**, son deuxième onglet, est l’ossature du réseau en un tableau. Les cartes **Liste**, **Schéma**, **Wi-Fi** et **Incidents** peuvent être placées côte à côte. Chaque carte conserve ses propres filtres. La carte Schéma propose le zoom, le choix des libellés et le chemin depuis l’observateur. La maintenance et le transfert YAML se font dans le panneau latéral.
 
-![Carte Diagramme en disposition horizontale](../screenshots/diagram-card-fr.jpg)
+![Carte Schéma en disposition horizontale](../screenshots/diagram-card-fr.jpg)
 
-La carte suit le thème Home Assistant actif. Le diagramme utilise des pictogrammes plats et des traits neutres. Le graphe va de gauche à droite sur une carte large et de haut en bas sur une carte étroite. Le bandeau légèrement teinté affiche l’état LAN et une synthèse WAN distincte. Ajoutez `illustration: false` pour utiliser l’en-tête classique ou `animations: false` pour immobiliser la carte. La préférence système de réduction des animations est appliquée automatiquement.
+La carte suit le thème Home Assistant actif. Le schéma utilise des pictogrammes plats et des traits neutres. Le graphe va de gauche à droite sur une carte large et de haut en bas sur une carte étroite. Le bandeau légèrement teinté affiche l’état LAN et une synthèse WAN distincte. Ajoutez `illustration: false` pour utiliser l’en-tête classique ou `animations: false` pour immobiliser la carte. La préférence système de réduction des animations est appliquée automatiquement.
 
 Les points des équipements en ligne pulsent doucement. Pour matérialiser l’activité d’une liaison, choisissez **Capteur de débit du lien avec le parent** dans la configuration du nœud enfant. Le trait s’anime uniquement si le débit mesuré est récent et positif. La fiche affiche la valeur en Mbit/s. Un débit nul, périmé, absent ou incompatible laisse le lien immobile.
 
-- **Diagramme** et **Liste** affichent la topologie physique déclarée. Combinez une recherche par nom, adresse IP ou famille avec un état et un type de liaison. Sous la recherche, les pastilles sont groupées par critère, **État** puis **Liaison**, et indiquent combien d’équipements chaque valeur concerne ; chaque groupe a son propre **Tous**, les groupes se combinent, **À rattacher** garde les clients Wi-Fi dont la borne n’est pas encore identifiée, et sélectionner de nouveau une pastille active la retire. Chaque ligne de la liste affiche l’adresse IP sous le nom, et les équipements connus seulement sur le réseau de leur routeur sont regroupés dans une ligne repliable avec leur nombre. Les parents des résultats restent visibles. La liste retrouve les branches repliées lorsque vous effacez la recherche et les filtres.
+- **Schéma** et **Liste** affichent la topologie physique déclarée. Combinez une recherche par nom, adresse IP ou famille avec un état et un type de liaison. Sous la recherche, les pastilles sont groupées par critère, **État** puis **Liaison**, et indiquent combien d’équipements chaque valeur concerne ; chaque groupe a son propre **Tous**, les groupes se combinent, **À rattacher** garde les clients Wi-Fi dont la borne n’est pas encore identifiée, et sélectionner de nouveau une pastille active la retire. Chaque ligne de la liste affiche l’adresse IP sous le nom, et les équipements connus seulement sur le réseau de leur routeur sont regroupés dans une ligne repliable avec leur nombre. Les parents des résultats restent visibles. La liste retrouve les branches repliées lorsque vous effacez la recherche et les filtres.
 - **Wi-Fi** présente des tuiles par borne, avec une recherche et un filtre par état. **Borne inconnue** garde les clients dont la borne n’est pas encore identifiée. Un client qui ne répond pas, ou qui dort, montre son état et sa bande à la place de son adresse. L’adresse IP s’affiche selon l’équipement.
 - **Incidents** liste les incidents actifs et donne accès à l’historique. Filtrez avec les pastilles **Tous**, **Mineur** et **Critique** dans les deux vues ; les incidents actifs affichent leur nombre par sévérité. Sélectionnez **Résolus** pour afficher les dates d’ouverture et de résolution et le motif de clôture. Parcourez l’historique avec **Précédents** et **Suivants**, qui n’apparaissent que s’il dépasse une page, et **Actualiser**. Choisissez une cause connue, ou **Ouvrir la fiche**, pour ouvrir sa fiche ; dans le panneau latéral, elle s’affiche à côté des incidents. Un incident ouvert dont la cause ne répond pas s’intitule « … ne répond plus », avec sa dernière réponse quand elle est connue et l’équipement amont qui répond encore ; une phrase sous la liste distingue **Maintenance** et **Marquer comme éteint exprès**.
 
@@ -181,9 +185,9 @@ Les points des équipements en ligne pulsent doucement. Pour matérialiser l’a
 | --- | --- |
 | ![Liste filtrée sur le Wi-Fi hors ligne avec les parents physiques visibles](../screenshots/filters-fr.jpg) | ![Historique des incidents résolus sur un réseau de démonstration](../screenshots/incidents-fr.jpg) |
 
-Dans une carte étroite, le diagramme passe en disposition verticale. Cette capture montre le rendu en thème sombre.
+Dans une carte étroite, le schéma passe en disposition verticale. Cette capture montre le rendu en thème sombre.
 
-<a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Diagramme vertical en thème sombre" width="280"></a>
+<a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Schéma vertical en thème sombre" width="280"></a>
 
 ## Utiliser le panneau latéral
 
@@ -191,7 +195,7 @@ Dans une carte étroite, le diagramme passe en disposition verticale. Cette capt
 
 Le panneau est activé par défaut. Pour le masquer, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Affichage** et désactivez **Afficher Centre réseau dans la barre latérale**. Le réglage prend effet sans redémarrage. Les cartes Lovelace et la supervision restent actives.
 
-Ouvrez **Centre réseau** dans la barre latérale. En plus des vues de la carte, le panneau permet d’afficher le diagramme, d’effectuer une maintenance et de transférer la topologie au format YAML.
+Ouvrez **Centre réseau** dans la barre latérale. Il réunit les vues des cartes et ajoute le rapport de qualité, l’inventaire, la maintenance et le transfert YAML.
 
 Toutes les captures utilisent un réseau de démonstration.
 
@@ -211,11 +215,26 @@ La **Vue d’ensemble** répond à une question : y a-t-il quelque chose à fair
 
 ![Vue d’ensemble dans le panneau latéral](../screenshots/panel-overview-fr.png)
 
-Sur un grand écran, **Bornes Wi-Fi** tient sur une ligne en haut, **À surveiller** occupe le reste de la hauteur en dessous, et sélectionner un équipement affiche sa fiche à droite, à une place réservée tant que rien n’est sélectionné, si bien que rien ne bouge. L’équipement sélectionné est entouré partout où la vue d’ensemble le nomme. Sur un téléphone, les pavés s’empilent, **À surveiller** d’abord, puis **Bornes Wi-Fi**, et la fiche monte du bas.
+Sur un grand écran, les **Sources d’information** sont en haut, puis **Bornes Wi-Fi** sur une ligne, **À surveiller** occupe le reste de la hauteur en dessous, et sélectionner un équipement affiche sa fiche à droite, à une place réservée tant que rien n’est sélectionné, si bien que rien ne bouge. L’équipement sélectionné est entouré partout où la vue d’ensemble le nomme. Sur un téléphone, les pavés s’empilent, **À surveiller** d’abord, puis **Bornes Wi-Fi**, puis les sources, et la fiche monte du bas.
 
 **Bornes Wi-Fi** donne à chaque borne son nom, ses bandes et son nombre de clients connus ; une borne sans client connu reste sur la ligne avec un compte de zéro, tout comme un routeur ou une box dont vous avez déclaré les radios. Les clients qu’un routeur voit sur son réseau sans qu’aucune source dise quelle borne les sert ne sont pas une borne : tant que certains répondent, un bandeau sous la ligne des bornes le dit, par exemple « 3 clients Wi-Fi sans borne connue · réseau Routeur », compte les absents à part et propose **Placer ces clients** ; quand aucun ne répond, il n’y a rien à faire, et une ligne discrète sous les bornes indique « Réseau Routeur : aucun client à placer. 4 clients absents (3 hors ligne, 1 en veille ou en maintenance) n’ont pas de borne connue pour l’instant. » Quand l’intégration TP-Link Router ne fournit pas la borne de chaque client, le bandeau ou la ligne indique l’option à activer ou, si elle l’est déjà, que sa collecte s’est arrêtée et qu’il faut recharger l’intégration, puis ouvre l’intégration.
 
 Un équipement observé dont l’état est inconnu ne figure pas dans **À surveiller**.
+
+**Sources d’information**, en haut d’un grand écran, montre tout ce que lit Centre réseau, en six groupes autour de lui : **Qui est connecté**, **Adresses**, **Noms et fabricants**, **Internet**, **Trafic et énergie** et **Fiches Home Assistant**. Chaque source porte une marque, par sa forme autant que par sa couleur :
+
+| Marque | Signification |
+| --- | --- |
+| Point vert | **Active** : elle répond. |
+| Losange orange | **Ne répond plus**, depuis plus de dix minutes. Une source à plusieurs connexions dit combien ne répondent plus. |
+| Demi-point bleu | **Muette** : elle est activée et répond, mais n’apporte rien. Par exemple un scanner dont tous les trackers sont désactivés dans Home Assistant, ou une intégration qu’aucun équipement n’utilise. |
+| Cercle vide | **Désactivée** dans Centre réseau. |
+
+Sélectionnez un groupe pour lire, à droite, ce qu’apporte chacune de ses sources ou pourquoi elle ne dit rien, avec son interrupteur, qui s’applique tout de suite, et un lien vers l’intégration quand seul Home Assistant peut y remédier. Sur un téléphone, le pavé vient en dernier et se réduit aux comptes ; **Voir le détail** ouvre la même page.
+
+Quand une source ne répond plus, **À surveiller** la montre en premier, sur une seule ligne qui remplace tous les appareils qu’elle laisse sans nouvelles ; sélectionnez-la pour les voir. Le Journal note la panne et sa fin, dans **Système**. Aucune notification n’est envoyée.
+
+![Une source qui ne répond plus, avec son détail](../screenshots/information-sources-fr.png)
 
 **Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement, appareils terminaux compris, par nom, adresse MAC ou IP. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
 
@@ -225,18 +244,18 @@ Un équipement observé dont l’état est inconnu ne figure pas dans **À surve
 
 **Réseau** montre le même arbre de cinq façons, au choix d’un seul sélecteur : **Liste**, **Explorateur**, **Schéma**, **Constellation** et **Carte** ; l’onglet rouvre la dernière vue utilisée, et les anciennes adresses `?view=topology` et `?view=diagram` ouvrent la vue correspondante. Chaque vue utilise la carte Lovelace correspondante avec l’en-tête du panneau.
 
-Le panneau occupe la hauteur disponible. L’en-tête et la navigation restent visibles pendant le défilement de la vue. Les vues Liste, Schéma, Explorateur, Constellation, Carte, Wi-Fi et Incidents utilisent leurs cartes Lovelace. La section Incohérences réseau utilise aussi sa carte dans Administration. Les actions de maintenance, les rattachements et le transfert YAML se trouvent dans Administration ; l’affichage et les sources Wi-Fi, dans Configuration. Dans les deux vues de navigation, **Branche** indique le nombre de connexions directes affichées et **Fin de branche** indique que le parcours se termine ici. Dans toutes les vues, sélectionner un appareil ouvre sa fiche ; la sélection vous suit entre les cinq vues de **Réseau**, et chaque autre onglet garde la sienne. Sur grand écran, l’Explorateur garde la colonne de la fiche réservée : ouvrir une fiche ne le redimensionne jamais. Le chemin de la sélection, au-dessus du graphique ou dans la fiche d’un dessin, liste ses ancêtres ; une étape hors de la branche affichée, comme la bulle de l’équipement amont, sélectionne cet appareil et élargit la vue pour l’inclure. Sélectionnez **Internet** dans le schéma ou la constellation pour lire le type d’accès, les mesures WAN et les mesures de la ligne.
+Le panneau occupe la hauteur disponible. L’en-tête et la navigation restent visibles pendant le défilement de la vue. Les vues Liste, Schéma, Explorateur, Constellation, Carte, Wi-Fi et Incidents utilisent leurs cartes Lovelace. L’inventaire contient la carte Incohérences réseau ; Administration, la maintenance, les rattachements et le transfert YAML ; Configuration, l’affichage et les sources réseau. Dans les deux vues de navigation, **Branche** indique le nombre de connexions directes affichées et **Fin de branche** indique que le parcours se termine ici. Dans toutes les vues, sélectionner un appareil ouvre sa fiche ; la sélection vous suit entre les cinq vues de **Réseau**, et chaque autre onglet garde la sienne. Sur grand écran, l’Explorateur garde la colonne de la fiche réservée : ouvrir une fiche ne le redimensionne jamais. Le chemin de la sélection, au-dessus du graphique ou dans la fiche d’un dessin, liste ses ancêtres ; une étape hors de la branche affichée, comme la bulle de l’équipement amont, sélectionne cet appareil et élargit la vue pour l’inclure. Sélectionnez **Internet** dans le schéma ou la constellation pour lire le type d’accès, les mesures WAN et les mesures de la ligne.
 
 - Les liaisons ont des coudes arrondis. Les traits pleins représentent les liens filaires, les tirets le Wi-Fi et le maillage, les pointillés les liens inconnus. Lorsqu’un lien filaire transporte du trafic, son trait reste continu et pulse doucement. Les équipements non rattachés restent visibles sans liaison ajoutée.
-- Quand un équipement a au moins trois clients Wi-Fi, ou au moins sept équipements de tout type, le diagramme horizontal les regroupe en pastilles d’une ligne dans un cadre en tirets, chacune avec son point d’état.
-- Le diagramme s’ouvre ajusté à sa largeur, avec les noms à leur taille normale ; seul un dessin plus large que la vue rapetisse, jusqu’à 70 % au plus. Sur un grand réseau, quand le dessin est plus haut que la vue, les appareils d’extrémité de chaque parent sont repliés en groupes comme « 9 clients Wi-Fi » ou « 5 appareils filaires · 1 hors ligne », si bien que toute l’infrastructure se voit d’un coup : sélectionnez un groupe pour déplier ses appareils à côté de lui, ceux qui ne répondent pas en premier, ou utilisez **Tout déplier** ; une recherche, un filtre ou une sélection faite ailleurs déplie les groupes concernés. Le diagramme défile vers le bas quand il reste plus haut que la vue. **−** et **+** au-dessus du dessin, à droite, dézooment et zooment ; **Ajuster** revient à la vue ajustée et reste en surbrillance tant qu’elle est active. Faites défiler dans les deux directions ou utilisez les flèches du clavier dans la zone du diagramme. La légende sous le dessin liste les types de liaison et les états affichés.
+- Quand un équipement a au moins trois clients Wi-Fi, ou au moins sept équipements de tout type, le schéma horizontal les regroupe en pastilles d’une ligne dans un cadre en tirets, chacune avec son point d’état.
+- Le schéma s’ouvre ajusté à sa largeur, avec les noms à leur taille normale ; seul un dessin plus large que la vue rapetisse, jusqu’à 70 % au plus. Sur un grand réseau, quand le dessin est plus haut que la vue, les appareils d’extrémité de chaque parent sont repliés en groupes comme « 9 clients Wi-Fi » ou « 5 appareils filaires · 1 hors ligne », si bien que toute l’infrastructure se voit d’un coup : sélectionnez un groupe pour déplier ses appareils à côté de lui, ceux qui ne répondent pas en premier, ou utilisez **Tout déplier** ; une recherche, un filtre ou une sélection faite ailleurs déplie les groupes concernés. Le schéma défile vers le bas quand il reste plus haut que la vue. **−** et **+** au-dessus du dessin, à droite, dézooment et zooment ; **Ajuster** revient à la vue ajustée et reste en surbrillance tant qu’elle est active. Faites défiler dans les deux directions ou utilisez les flèches du clavier dans la zone du schéma. La légende sous le dessin liste les types de liaison et les états affichés.
 - Choisissez les noms, les adresses IP ou les marqueurs seuls. La recherche surligne les résultats et cadre le premier.
 
-![Diagramme avec le chemin vers l’observateur mis en évidence](../screenshots/panel-fr.jpg)
+![Schéma avec le chemin vers l’observateur mis en évidence](../screenshots/panel-fr.jpg)
 
 Renseignez **Sous-réseaux LAN desservis** sur le routeur ou la passerelle pour regrouper les clients Wi-Fi par réseau. Le lien en pointillés indique que la borne est inconnue. Un parent déclaré ou une borne estimée de façon unique a priorité.
 
-Pour estimer le rattachement Wi-Fi, modifiez le routeur, la passerelle ou la borne et renseignez **Sous-réseaux des clients Wi-Fi**. Saisissez un ou plusieurs réseaux au format CIDR IPv4, séparés par des espaces, comme `192.0.2.0/24 198.51.100.0/24`. Renseignez la liaison Wi-Fi et l’adresse IPv4 du client. Les vues Diagramme et Wi-Fi indiquent **Wi-Fi estimé par IP** si une seule borne correspond. Le parent choisi manuellement est prioritaire. Les clients de sous-réseaux partagés ou qui se chevauchent restent sans rattachement. L’adresse IPv4 seule ne permet pas de suivre les changements de borne sur un même sous-réseau. L’estimation agit uniquement sur l’affichage.
+Pour estimer le rattachement Wi-Fi, modifiez le routeur, la passerelle ou la borne et renseignez **Sous-réseaux des clients Wi-Fi**. Saisissez un ou plusieurs réseaux au format CIDR IPv4, séparés par des espaces, comme `192.0.2.0/24 198.51.100.0/24`. Renseignez la liaison Wi-Fi et l’adresse IPv4 du client. Les vues Schéma et Wi-Fi indiquent **Wi-Fi estimé par IP** si une seule borne correspond. Le parent choisi manuellement est prioritaire. Les clients de sous-réseaux partagés ou qui se chevauchent restent sans rattachement. L’adresse IPv4 seule ne permet pas de suivre les changements de borne sur un même sous-réseau. L’estimation agit uniquement sur l’affichage.
 
 Sur grand écran, **Schéma**, **Constellation** et **Carte** donnent toute la largeur au dessin : la recherche, **Filtres** et le zoom sont sur la ligne des vues, et la fiche de l’appareil que vous sélectionnez s’ouvre par-dessus le côté droit du dessin, qui glisse juste assez pour que cet appareil reste visible. Un dessin n’a pas de barre de défilement : faites-le glisser à la souris ou au doigt ; là où il continue au-delà de son cadre, le bord s’estompe avec une flèche. Le schéma se recadre chaque fois qu’il réapparaît ; un dessin haut s’ouvre là où le plus d’appareils sont visibles, la chaîne de la racine restant en vue. Sur un téléphone ou une tablette, deux doigts zooment le schéma et la constellation, et un doigt les déplace. L’icône à côté de **− Ajuster +** donne tout l’écran à l’un ou à l’autre, et la même icône ramène la page ; tournez le téléphone et le dessin suit. La **Carte** va plus loin : elle répond aux mêmes gestes que les cartes de Home Assistant, et chaque appareil peut y être déplacé ([Carte du réseau](cartes.md#network-graph)). Dans la constellation, maintenez le doigt sur une borne ou un switch, puis glissez, pour le déplacer avec son anneau. Dans **Constellation**, tant que des clients répondent sans borne connue, un bouton sur la ligne des vues les compte (**3 clients à rattacher**) et pose la question pour chacun, comme décrit dans [Clients sans borne connue](#clients-sans-borne-connue) ; sur un téléphone, c’est un bandeau au-dessus du dessin. Dans **Liste** et **Explorateur**, le sélecteur de vue partage sa ligne avec le chemin de l’explorateur et, dès qu’un appareil est sélectionné, **Rattacher à…** ; dans les dessins, et sur un téléphone dans toutes les vues, cette commande attend dans la fiche, derrière **Plus**.
 
@@ -248,9 +267,9 @@ Dans l’explorateur, chaque ligne commence par l’adresse IP de son équipemen
 
 ### La fiche d’un équipement
 
-Sélectionnez un équipement pour ouvrir sa fiche. **Chemin de l’observateur** surligne la route physique déclarée. Un équipement déconnecté du graphe indique qu’aucun chemin n’est disponible. La fiche se lit en groupes titrés, **Adresses**, **Emplacement**, **Matériel** et **État** ; l’origine d’une valeur, ou le moment de sa lecture, tient sur une seconde ligne plus discrète. Son pied tient sur une ligne : **Maintenance…** et **Modifier** restent visibles (dans une colonne étroite, **Maintenance…** passe dans **Plus**), et **Plus** réunit les autres commandes : rattacher l’équipement à un autre parent, le marquer comme éteint exprès ou retirer cette déclaration, l’ouvrir dans les autres vues de **Réseau** (**Voir dans l’explorateur**, **Voir sur le schéma**, **Voir dans la constellation**), ouvrir son appareil dans Home Assistant et, en dernier, [le supprimer](#supprimer-un-équipement). Hors de l’onglet **Réseau**, la fiche donne le **Chemin en amont** de l’équipement à la place des autres vues.
+Sélectionnez un équipement pour ouvrir sa fiche. **Chemin de l’observateur** surligne la route physique déclarée. Un équipement déconnecté du graphe indique qu’aucun chemin n’est disponible. La fiche se lit en groupes titrés, **Adresses**, **Emplacement**, **Matériel** et **État** ; l’origine d’une valeur, ou le moment de sa lecture, tient sur une seconde ligne plus discrète. Son pied tient sur une ligne : **Maintenance…** et **Modifier** restent visibles (dans une colonne étroite, **Maintenance…** passe dans **Plus**), et **Plus** réunit les autres commandes : rattacher l’équipement à un autre parent, le marquer comme éteint exprès ou retirer cette déclaration, l’ouvrir dans les autres vues de **Réseau** (**Voir dans l’explorateur**, **Voir sur le schéma**, **Voir dans la constellation**, **Voir sur la carte**), ouvrir son appareil dans Home Assistant et, en dernier, [le supprimer](#supprimer-un-équipement). Hors de l’onglet **Réseau**, la fiche donne le **Chemin en amont** de l’équipement à la place des autres vues.
 
-La fiche se lit en trois onglets : **Aperçu**, **Diagnostic** et **Dernières 24 h**. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
+La fiche se lit en onglets : **Aperçu**, **Diagnostic**, **Dernières 24 h** et [**30 jours**](#les-30-derniers-jours-dun-équipement), avec [**Impact**](#ce-qui-sarrête-avec-un-équipement) pour un équipement auquel d’autres sont rattachés. Dans la fiche d’un équipement, **Rattacher à…** ouvre la même fenêtre que la table, sur le parent actuel ; la commande est sur la ligne des vues dans la liste et l’explorateur, et derrière **Plus** partout ailleurs. L’aperçu nomme le suivi de l’équipement et, une fois l’inventaire lu, les entités optionnelles qu’il publie et les signalements qui lui sont rattachés ; **Suivi et signalements…** ouvre la même fenêtre que l’inventaire, par-dessus la vue où vous êtes, et **Comparer et fusionner…** y compare l’équipement avec une autre fiche.
 
 ### Onglet Wi-Fi
 
@@ -284,13 +303,44 @@ Les appareils ignorés ont une seule liste, **Inventaire → Ignorés** : elle c
 
 **Administration** est l’atelier du réseau, en cinq sections avec leurs comptes : **À faire** rassemble ce qui attend une décision, une carte chacun avec son action, qui s’ouvre dans une fenêtre par-dessus Administration : les destinataires qui n’ont pas reçu leurs [alertes](#alertes), les alertes qui ne quittent pas Home Assistant, un [écouteur Wi-Fi](#écouteurs-wi-fi) ou Centre réseau à mettre à jour, les équipements qui ne répondent plus depuis plusieurs jours (3 par défaut, réglable dans **Configuration → Supervision**), avec **Éteints exprès…**, les [bornes nommées par un routeur](#une-borne-nommée-par-le-routeur) sans fiche correspondante, les **Appareils à placer** (clients Wi-Fi sans borne connue, clients vus en filaire sans savoir où, appareils dont personne ne connaît la liaison), les déclarations Wi-Fi contredites par le routeur, les appareils en attente dans l’inventaire et les sources réseau à vérifier. Les autres cartes d’**À faire** (adresses manquantes, noms à donner, bornes à compléter, plan d’adressage, sources supprimées dans Home Assistant) sont décrites plus bas, chacune avec son sujet.
 
-**Équipements** liste tous les équipements configurés, de la racine vers les clients, avec ce à quoi ils sont rattachés, leur suivi, leur source de présence et leurs réglages propres ; un équipement sans parent déclaré nomme la borne sous laquelle une observation le place, avec l’origine de ce rattachement, ou le réseau de son routeur ; un nom ouvre son éditeur, et une sélection se rattache à un autre équipement avec **Rattacher à…**, change de suivi ou passe en maintenance en une fois ; **Supprimer…** [supprime la sélection](#supprimer-un-équipement). La barre de sélection reste en bas de la vue pendant que la table défile. Sous un commutateur, le rattachement ne propose pas de liaison Wi-Fi. **Ajouter** part de l’inventaire, qui rassemble les appareils Home Assistant, les traceurs du routeur et les baux DHCP, ou d’une fiche vierge. Un appareil ajouté depuis l’inventaire avec son traceur du routeur rejoint aussitôt le réseau de son routeur, avec ce traceur pour présence, et attend parmi les appareils à placer.
+**Équipements** liste tous les équipements configurés, de la racine vers les clients, avec ce à quoi ils sont rattachés, leur suivi, leur source de présence et leurs réglages propres ; un équipement sans parent déclaré nomme la borne sous laquelle une observation le place, avec l’origine de ce rattachement, ou le réseau de son routeur ; un nom ouvre son éditeur, et une sélection se rattache à un autre équipement avec **Rattacher à…**, change de suivi ou passe en maintenance en une fois ; **Supprimer…** [supprime la sélection](#supprimer-un-équipement). La barre de sélection reste en bas de la vue pendant que la table défile. Sous un switch, le rattachement ne propose pas de liaison Wi-Fi. **Ajouter** part de l’inventaire, qui rassemble les appareils Home Assistant, les traceurs du routeur et les baux DHCP, ou d’une fiche vierge. Un appareil ajouté depuis l’inventaire avec son traceur du routeur rejoint aussitôt le réseau de son routeur, avec ce traceur pour présence, et attend parmi les appareils à placer.
 
 **Maintenance et arrêts** liste ce qui est suspendu avec sa fin, **Prolonger d’une heure** et **Terminer maintenant**, et les équipements éteints exprès avec **Retirer la déclaration** ; une nouvelle maintenance porte sur un équipement, en disant ce qu’elle couvre derrière lui, ou sur tout le réseau, et nomme son action (« Mettre 5 équipements en maintenance »). La maintenance n’est proposée que là où elle met quelque chose en pause : un équipement supervisé, ou un équipement qui en porte ; un équipement observé seul n’en a pas.
 
-**Rattachements** propose les clients en attente d’une borne et une liste à coller, tous deux dans la même [fenêtre de placement](#client-placement). **Import et sauvegarde** prend un fichier YAML ou un document collé, exporte la topologie et télécharge ou restaure la sauvegarde complète des réglages.
+**Rattachements** propose les clients en attente d’une borne et une liste à coller, tous deux dans la même [fenêtre de placement](#client-placement). **Import et sauvegarde** prend un fichier YAML ou un document collé, exporte la topologie et télécharge ou restaure la sauvegarde complète des réglages. Il fabrique aussi [le dossier du réseau à imprimer](#dossier-du-reseau).
 
 L’éditeur d’équipement range ses champs par sections, identité et place dans le réseau d’abord, et ne montre les radios Wi-Fi, la section du client Wi-Fi et les alertes que là où elles s’appliquent : pas de client Wi-Fi pour un switch ou une liaison filaire, pas d’alertes pour un équipement observé.
+
+### Mises à jour des équipements
+
+![Les mises à jour des équipements : une à installer, une en cours, ce qui est à jour et ce que Home Assistant ne sait pas](../screenshots/equipment-updates-fr.png)
+
+**Administration → Équipements → Mises à jour** rassemble les mises à jour de vos équipements :
+
+- **ce qui est à installer**, avec la version installée et la version disponible ; **Voir dans Home Assistant** ouvre la mise à jour, d’où vous la lancez ;
+- **ce qui est à jour**, en nommant une version que vous avez choisi d’ignorer dans Home Assistant ;
+- **ce que Home Assistant ne sait pas**, avec la version quand elle est connue.
+
+Centre réseau lit les entités de mise à jour de Home Assistant, quelle que soit l’intégration d’où elles viennent : beaucoup de caméras, de serveurs de stockage, de passerelles Zigbee et de bornes en ont une. Il regarde l’appareil relié à la fiche et les autres appareils qui portent la même adresse MAC. Un équipement sans entité de ce genre est rangé parmi ceux qu’on ne connaît pas : Centre réseau ne cherche aucune version sur Internet et ne devine rien. Si votre intégration a une entité de mise à jour désactivée, activez-la dans Home Assistant pour la voir ici.
+
+Rien ne s’installe depuis Centre réseau, et il n’envoie aucune notification à ce sujet : Home Assistant annonce déjà les mises à jour dans ses propres paramètres.
+
+<a id="dossier-du-reseau"></a>
+
+### Le réseau sur papier
+
+![Première page du dossier : l’ordre de redémarrage, ce qui est branché où, les réseaux Wi-Fi et les adresses](../screenshots/network-file-fr.png)
+
+Le jour d’une panne, Home Assistant ne sera peut-être pas là pour vous aider. **Administration → Import et sauvegarde → Un dossier du réseau à imprimer** met l’essentiel sur papier :
+
+- **dans quel ordre redémarrer** : ce qui donne l’accès à Internet, les routeurs, les switches de haut en bas, les bornes, puis l’équipement qui porte Home Assistant ;
+- **ce qui est branché où**, avec les vitesses et les ports que vous avez déclarés ;
+- **les réseaux Wi-Fi** déclarés, et les équipements qui les diffusent. Jamais un mot de passe : Centre réseau n’en connaît aucun ;
+- **les adresses** : combien sont réservées, dynamiques ou libres, puis chaque équipement avec sa pièce et ses adresses, et le plan d’adressage.
+
+Tout vient de ce que vous avez déclaré : une partie dont rien n’est connu n’apparaît pas. Renseignez le parent de chaque équipement, sa pièce et, dans **Configuration → Sources réseau**, l’équipement d’où le réseau est observé, et le dossier en dira plus.
+
+**Imprimer…** ouvre la fenêtre d’impression de votre navigateur. **Télécharger le PDF** garde un fichier à la place. Sur iPhone, dans Safari ou dans l’application Home Assistant, le bouton s’appelle **Partager le PDF…** et ouvre la feuille de partage, où se trouve **Imprimer** ; l’application Home Assistant sur Android range le PDF dans vos téléchargements. Le dossier est fabriqué sur votre appareil : il n’est envoyé nulle part et Centre réseau n’en garde aucune copie. Il nomme vos appareils et leurs adresses : gardez-le chez vous.
 
 ### Onglet Configuration
 
@@ -304,7 +354,7 @@ L’éditeur d’équipement range ses champs par sections, identité et place d
 - La synthèse LAN distingue les équipements observés des équipements supervisés. Le dénominateur exclut les nœuds ignorés, en veille, coupés exprès ou en maintenance. Son attribut `counts` contient `total`, `supervised` (équipements du dénominateur de supervision) avec un compte par état, `known` (équipements supervisés dont l’état est décidé), `observe_only` (équipements dont le suivi est Observer), `sleeping`, `powered_off` et `maintenance`. Depuis la 2026.12.2.3, `known` et `observe_only` remplacent les anciens `observed` et `ignored`, dont les noms disaient autre chose que ce qu’ils comptaient : mettez à jour un modèle ou une automatisation qui les lit. Une panne locale ordinaire peut dégrader sa branche tout en laissant le LAN opérationnel.
 - L’entité de connectivité d’un équipement n’est inconnue que lorsque rien n’est connu. Un équipement en veille, ou éteint exprès, se lit déconnecté ; en maintenance, l’entité continue d’afficher ce qui est réellement lu ; pendant qu’une nouvelle panne attend la fin de son délai, la dernière valeur reste. Le traceur de présence optionnel se lit absent dès que le routeur, ou la source de joignabilité propre de l’équipement, le dit absent. Les entités de bande et de borne d’un équipement qui ne peut pas être en Wi-Fi (un switch, ou un appareil derrière un câble déclaré, qu’aucune source n’a jamais vu en Wi-Fi) sont retirées d’elles-mêmes, avec une ligne dans le Journal.
 - **Un réglage n’invente jamais un événement.** Renommer un équipement, le déplacer, changer son lien, son importance, son délai de grâce ou son délai d’absence laisse son état, son incident et son alerte d’absence tels quels. Changer la façon dont sa présence est lue (son entité de présence, ses âges maximaux, ses réglages de connexion intermittente, ses traceurs, son suivi) le relit aussitôt à partir de ce que Home Assistant détient, sans passer par un état inconnu. Si cela donne un autre état, le Journal le raconte une fois comme une intervention, « État suite à un réglage » ; l’incident que cela termine est clos « suite à un réglage », et aucune notification de retour n’est envoyée. La reprise d’une supervision en pause fonctionne de la même façon : chaque équipement garde son état et est relu aussitôt.
-- **Le panneau le dit avant d’enregistrer.** Dans le formulaire d’un équipement et dans la fenêtre **Suivi et signalements**, un bloc **À l’enregistrement**, juste au-dessus des boutons, annonce ce que fera le changement en attente : l’état que prendra l’équipement et pourquoi (« Caméra du garage passera de Hors ligne à En ligne : la nouvelle source répond en ce moment » ; pour un équipement qui resterait sans nouvelles, pourquoi : sa source est indisponible dans Home Assistant, ou n’a rien mesuré depuis un moment), et ce que devient son incident (clos « suite à un réglage », ou ouvert aussitôt). Dans **Administration → Équipement**, le suivi d’une sélection l’annonce de même avant **Appliquer** : combien d’incidents ouverts il va clore ou ouvrir, en nommant jusqu’à trois équipements. Il n’apparaît que si l’enregistrement change l’état, ouvre ou clôt un incident, et l’intégration le calcule exactement comme le fera l’enregistrement, à partir de ce que Home Assistant détient à cet instant. Un second bloc apparaît dès que vous choisissez une source de présence qui ne publie qu’à ses changements (ESPHome, par exemple) : sa dernière valeur reste valable tant que l’entité est disponible, donc l’âge maximal ne s’y applique pas ; pour une intégration cloud, l’entité devenue indisponible ne dit rien de l’appareil. Rien n’est bloqué et aucune confirmation n’est ajoutée. Les options natives de Home Assistant n’affichent pas d’annonce : le Journal raconte le changement après coup.
+- **Le panneau le dit avant d’enregistrer.** Dans le formulaire d’un équipement et dans la fenêtre **Suivi et signalements**, un bloc **À l’enregistrement**, juste au-dessus des boutons, annonce ce que fera le changement en attente : l’état que prendra l’équipement et pourquoi (« Caméra du garage passera de Hors ligne à En ligne : la nouvelle source répond en ce moment » ; pour un équipement qui resterait sans nouvelles, pourquoi : sa source est indisponible dans Home Assistant, ou n’a rien mesuré depuis un moment), et ce que devient son incident (clos « suite à un réglage », ou ouvert aussitôt). Dans **Administration → Équipements**, le suivi d’une sélection l’annonce de même avant **Appliquer** : combien d’incidents ouverts il va clore ou ouvrir, en nommant jusqu’à trois équipements. Il n’apparaît que si l’enregistrement change l’état, ouvre ou clôt un incident, et l’intégration le calcule exactement comme le fera l’enregistrement, à partir de ce que Home Assistant détient à cet instant. Un second bloc apparaît dès que vous choisissez une source de présence qui ne publie qu’à ses changements (ESPHome, par exemple) : sa dernière valeur reste valable tant que l’entité est disponible, donc l’âge maximal ne s’y applique pas ; pour une intégration cloud, l’entité devenue indisponible ne dit rien de l’appareil. Rien n’est bloqué et aucune confirmation n’est ajoutée. Les options natives de Home Assistant n’affichent pas d’annonce : le Journal raconte le changement après coup.
 
   ![Fenêtre Suivi et signalements annonçant l’effet de l’observation d’une imprimante synthétique](../screenshots/setting-effect-fr.png)
 
@@ -396,7 +446,7 @@ Elles suivent les mêmes limites : seulement une adresse privée qu’une lectur
 
 ![Plan d’adressage dans l’onglet Infrastructure](../screenshots/address-plan-fr.png)
 
-L’onglet **Infrastructure** du panneau a deux vues : **Ossature**, son tableau, et **Plan d’adressage**. Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
+L’onglet **Infrastructure** du panneau a trois vues : **Ossature**, son tableau, **Plan d’adressage** et [**Points faibles**](#ce-qui-sarrête-avec-un-équipement). Le plan montre, pour le réseau de chaque routeur, quelles adresses sont occupées, par quoi, et ce qui ne correspond pas à ce que vous avez déclaré. Il est **en lecture seule pour votre réseau** : Centre réseau ne lit aucune réservation sur un routeur et n’y configure rien. Vous déclarez les plages et les réservations ; l’occupation vient des lectures d’adresses.
 
 Chaque réseau donne ses chiffres (adresses occupées et libres, réservées, fixées sur l’appareil, dynamiques, supervisés sans réservation, appareils inconnus), puis **une case par adresse** jusqu’à 1 024 adresses, colorée selon sa nature. Une case nomme son adresse et son occupant ; la case d’un équipement configuré ouvre sa fiche à côté du plan. Un réseau plus grand liste ses adresses occupées à la place, de même qu’un écran étroit, où les cases seraient trop petites pour être touchées.
 
@@ -430,6 +480,30 @@ Quand l’[alerte d’adresse de l’ossature](#adresses--mac-ip-et-balayage) se
 
 Dans un arbre YAML, un routeur écrit `network.dhcp_range` et `network.static_ranges`, et tout équipement `network.assignment` : voir la [référence de l’arbre](arbre-yaml.md#référence-des-champs).
 
+## Ce qui s’arrête avec un équipement
+
+[English](../user-guide.md#what-stops-with-an-equipment)
+
+![Points faibles du réseau dans l’onglet Infrastructure](../screenshots/weak-points-fr.png)
+
+**Infrastructure → Points faibles** répond à deux questions avant qu’une panne ne le fasse : ce qui peut empêcher Home Assistant de vous prévenir, et quel équipement porte le plus d’appareils.
+
+**Ce qui peut rendre Home Assistant muet.** Une alerte sort de chez vous en passant par chaque équipement situé entre Home Assistant et l’accès Internet. Le bloc les nomme dans l’ordre : qu’un seul s’arrête, et plus aucune alerte ne part. Quand Home Assistant est derrière des switchs ou des bornes, il dit aussi combien un câble direct vers le routeur en retirerait. Centre réseau doit savoir sur quel équipement tourne Home Assistant : indiquez-le dans **Configuration → Sources réseau → Réseau surveillé depuis**.
+
+**Ce que porte chaque équipement.** Le tableau donne, pour chacun, combien d’appareils sont sous lui, puis ce qu’ils deviennent s’il s’arrête :
+
+- **Coupés** : ils perdent le réseau ;
+- **Pourraient basculer** : des clients Wi-Fi dont le réseau est aussi diffusé par une autre borne du même routeur, sur une bande qu’ils utilisent. Rien ne dit que son signal porte jusqu’à eux ;
+- **Gardent le réseau local, sans Internet** : ils sont derrière un routeur à eux, qui continue.
+
+Un disque rouge marque un équipement dont dépend Home Assistant, un losange orange un équipement qui coupe des appareils, un anneau vert un équipement dont tous les appareils pourraient basculer.
+
+![Ce qui s’arrête avec un switch, dans sa fiche](../screenshots/impact-fr.png)
+
+Sélectionnez un équipement pour lire les noms dans l’onglet **Impact** de sa fiche. Toute fiche a cet onglet dès que quelque chose lui est rattaché, dans le panneau comme dans les cartes.
+
+Tout vient des rattachements que vous avez déclarés ou que les sources voient : rien n’est demandé au réseau. Un client dont la borne est inconnue ne compte que pour son routeur, et un appareil sans rattachement n’est pas compté ; la vue dit combien il y en a.
+
 ## Observations du routeur et des bornes Wi-Fi
 
 Dans les options du Centre réseau, modifiez un client sans parent déclaré. Sélectionnez son **entité de suivi** et le **routeur fournissant ce suivi**. Un client qui n’en a pas prend de lui-même le traceur du routeur qui le liste, quand il n’y en a qu’un. Pour la Livebox, activez les traceurs de vos appareils dans l’intégration Orange Livebox, et le suivi des clients filaires si nécessaire : l’intégration dit aussi quel répéteur sert chaque client Wi-Fi, et Centre réseau place le client sous ce répéteur. Pour TP-Link Router, activez le suivi des appareils. Dans les options WAN, le capteur binaire de connectivité de la Livebox permet de suivre la liaison opérateur. Les intégrations existantes gèrent la connexion aux routeurs.
@@ -444,11 +518,11 @@ Dans **Configuration → Sources réseau → Entités Wi-Fi de Home Assistant**,
 
 Pour un client Wi-Fi, vous pouvez sélectionner un capteur dont l’état est le BSSID actuel. Sur chaque routeur ou borne, déclarez ses radios et leurs BSSID dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne). Les traceurs de certaines intégrations désignent aussi la borne d’un client Wi-Fi, cherchée dans la branche déclarée du routeur : TP-Link Router et FRITZ!Box Tools par son nom (celui de la fiche, ou son **Nom de la borne indiqué par le routeur**, un nom par ligne), UniFi Network par son adresse MAC. Quand aucune fiche ne correspond, la [question vous est posée](#une-borne-nommée-par-le-routeur). Quand les deux sources sont disponibles, elles doivent désigner la même borne. Adaptez la durée de validité à la fréquence des relevés.
 
-Le diagramme et la vue Wi-Fi affichent les associations observées. La présence sur un routeur indique le réseau du client. Un relevé manquant expire et un parent configuré reste prioritaire. Ces observations ne modifient ni la disponibilité des appareils ni les incidents.
+Le schéma et la vue Wi-Fi affichent les associations observées. La présence sur un routeur indique le réseau du client. Un relevé manquant expire et un parent configuré reste prioritaire. Ces observations ne modifient ni la disponibilité des appareils ni les incidents.
 
 Une fois un routeur ou une passerelle déclaré, ouvrez **Configurer → Équipements → Détecter les traceurs des routeurs**. Sélectionnez un traceur disponible. L’assistant recherche un équipement correspondant dans le registre Home Assistant et compare les adresses MAC. Il propose le routeur qui fournit le suivi quand il peut l’identifier. Vous pouvez choisir un nœud existant ou en créer un, puis vérifier le nom et la pièce avant d’enregistrer. Un changement de borne reste ainsi indépendant du parent physique configuré.
 
-La vue Wi-Fi, le diagramme et la fiche indiquent la bande du client (2,4, 5 ou 6 GHz) lorsque son traceur la fournit. La bande d’une radio vient de sa déclaration ; un arbre encore écrit sous l’ancienne forme peut la donner en suffixe du BSSID, par exemple `02:00:00:00:00:02@2.4`. Un relevé du BSSID du client permet alors de retrouver sa bande même sans indication du traceur ; un capteur ESPHome ou MQTT ne le publie qu’à son changement, sa valeur reste donc valable tant que son entité est disponible. La fiche indique « BSSID » dans ce cas. Un BSSID sans suffixe reste valable. Une indication MLO sans fréquence ou un relevé expiré ne fournit pas de bande mesurée.
+La vue Wi-Fi, le schéma et la fiche indiquent la bande du client (2,4, 5 ou 6 GHz) lorsque son traceur la fournit. La bande d’une radio vient de sa déclaration ; un arbre encore écrit sous l’ancienne forme peut la donner en suffixe du BSSID, par exemple `02:00:00:00:00:02@2.4`. Un relevé du BSSID du client permet alors de retrouver sa bande même sans indication du traceur ; un capteur ESPHome ou MQTT ne le publie qu’à son changement, sa valeur reste donc valable tant que son entité est disponible. La fiche indique « BSSID » dans ce cas. Un BSSID sans suffixe reste valable. Une indication MLO sans fréquence ou un relevé expiré ne fournit pas de bande mesurée.
 
 Si le routeur utilise un autre nom pour une borne, modifiez le routeur ou la borne concernée et recopiez l’attribut `ap_name` du traceur dans **Nom de la borne indiqué par le routeur**, astérisque initial compris. Le nom affiché dans la topologie est conservé. La borne doit appartenir à la branche déclarée du routeur. Si deux nœuds de la branche correspondent, le traceur indique uniquement le réseau.
 
@@ -496,6 +570,7 @@ Un routeur voit les clients d’une borne hors de son maillage comme filaires, e
 - **Ce qu’un appareil sait faire.** Quand un écouteur entend un appareil rejoindre le réseau, il lit ce que l’appareil annonce de lui-même : sa génération de Wi-Fi et les bandes qu’il gère. La fiche de l’appareil le montre sous **Wi-Fi de l’appareil** (**Wi-Fi 4 · 2,4 GHz seulement**), avec le moment où l’écouteur l’a entendu. Cela distingue un vieil appareil limité au 2,4 GHz, qui n’utilisera jamais vos radios 5 GHz, d’un appareil qui se trouve simplement sur le 2,4 GHz aujourd’hui. Un appareil n’annonce sur une bande que ce qui y existe : l’écouteur garde donc le meilleur de ce qu’il a entendu, et rien n’est affiché tant qu’un appareil n’a pas été entendu en train de se connecter.
 - **BSSID à écouter.** Centre réseau envoie à chaque écouteur, pour ses quatre entités **BSSID à écouter** (76 BSSID au plus), les BSSID déclarés que cet écouteur peut entendre, ceux des bandes qu’il annonce (2,4 et 5 GHz quand il n’en annonce aucune ; les radios 6 GHz quand il annonce le 6 GHz) et ceux dont vous n’avez pas déclaré la bande, pendant que la supervision tourne, et seulement quand ils diffèrent. Il les publie lui-même sur les sujets MQTT de commande de l’écouteur, que son contrat fixe, et les entités montrent ce que l’écouteur a appliqué : avec la radio à suivre (ci-dessous) et [la suppression d’un appareil](#supprimer-un-équipement), c’est tout ce qu’il écrit hors de lui-même. L’écouteur ne garde que les trames de ces BSSID. L’écouteur Docker entend le 6 GHz quand sa carte Wi-Fi peut écouter cette bande ; [sa page d’installation](../../listener/README.fr.md) dit ce que la carte doit montrer.
 - **Radio à suivre.** Par défaut, un écouteur partage son temps entre les canaux de vos radios : il entend donc chaque client une partie du temps. Dans **Configuration → Sources réseau → Écouteurs Wi-Fi**, **Radio à suivre** permet de choisir une radio déclarée pour un écouteur, par son nom (son équipement, sa bande et, quand l’équipement a deux radios sur une bande, *5 GHz – 1* ou *5 GHz – 2*) : l’écouteur reste alors sur cette radio, entend ses clients en permanence et la suit si elle change de canal. Il n’entend plus les radios des autres canaux, ce qui convient à un second écouteur ou à un écouteur placé près d’une borne. La liste propose les radios des bandes que cet écouteur entend et qui déclarent un BSSID ; **Automatique** rend le fonctionnement par défaut. Le choix s’applique aussitôt. Un écouteur qui n’a pas entendu sa radio depuis deux minutes est affiché sur le ton de l’avertissement (*n’entend plus la radio suivie*) pendant qu’il la cherche sur les autres canaux.
+- **Analyse des canaux.** Quand vous la demandez dans **Wi-Fi → Conseils**, un écouteur mesure l’occupation de chaque canal, vos voisins compris, et Centre réseau dit ce que cela permet. [Analyse des canaux](#analyse-des-canaux)
 - **Versions.** L’écouteur de ce projet porte la même version que Centre réseau, et son bloc l’affiche. Quand les deux diffèrent, **Administration → À faire** dit lequel mettre à jour : l’écouteur, avec l’image à installer et **Copier l’image**, ou Centre réseau quand un écouteur est en avance sur lui. Si l’écart dure une heure, une notification le dit une fois aux destinataires de vos [alertes](#alertes), hors des heures de silence. **Ne plus signaler** convient à un écouteur que vous gardez exprès dans sa version : plus rien n’est dit tant qu’elle ne change pas. Un appareil d’une autre origine qui suit le contrat de l’écouteur affiche sa version sans être comparé.
 - **Le couper.** **Configuration → Sources réseau → Écouteurs Wi-Fi** coupe la source pour Centre réseau : rien de ce que publie un écouteur n’est lu à partir de cet instant, présence comprise, et ses entités de BSSID sont vidées, si bien que l’écouteur ne garde plus rien ; Centre réseau redemande jusqu’à ce que l’écouteur le confirme, même pendant une pause de la supervision, et un écouteur qui était hors ligne est vidé à son retour. Sous l’interrupteur, chaque écouteur a son bloc : son état, les bandes qu’il entend, le nombre de radios déclarées qu’il écoute et le nombre de clients qu’il entend. Tant qu’il écoute, il dit aussi comment il entend vos radios (**Réception des radios : 11 bien entendues, 2 faibles**, selon les mêmes niveaux qu’un signal Wi-Fi), nomme celles qu’il entend faiblement avec le conseil de le rapprocher ou d’ajouter un second écouteur, et donne les trames qu’il entend par minute et celles qu’il perd faute de suivre. Un écouteur qui reste sur la radio qu’il suit n’écoute pas les autres, et le dit : **Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.** Pendant qu’il cherche cette radio, il repasse par tous les canaux et les comptes habituels reviennent. Dans Home Assistant, ce sont des capteurs de diagnostic de l’appareil écouteur (le signal de chaque radio en dBm, les trames entendues et perdues par minute, les clients entendus), avec leur historique. Un écouteur hors ligne, ou dont la capture est arrêtée, est affiché sur le ton de l’avertissement avec ce qu’il faut faire, et **Administration → À faire** compte les sources réseau parmi ce qui demande votre attention. Sans aucun écouteur, la section dit simplement **Aucun écouteur installé (optionnel)** : il n’y a rien à activer, et rien n’est signalé.
 - **Qui est entendu.** Un client est un appareil qui échange des données avec l’un de vos BSSID déclarés, ou que l’un d’eux vient d’accepter. Un appareil qui tente seulement de se connecter (un mauvais mot de passe, le téléphone d’un voisin qui connaît le nom du réseau) n’est pas un client : il n’est ni listé ni placé. Un écouteur garde au plus 512 clients et en annonce au plus 30 nouveaux par minute, pour que des trames portant des adresses inventées ne puissent pas remplir Home Assistant d’appareils.
@@ -503,6 +578,49 @@ Un routeur voit les clients d’une borne hors de son maillage comme filaires, e
 - **Retirer un écouteur.** Un écouteur arrêté pour de bon reste listé hors ligne tant que ce qu’il a laissé sur le serveur MQTT n’est pas effacé : lancez une fois sa commande `remove` ([le guide de l’écouteur](../../listener/README.fr.md#installation)), et son appareil quitte Home Assistant et Centre réseau.
 
 Le signal que lit un écouteur dit comment il entend le client, jamais la qualité du lien du client : il n’est pas présenté comme qualité de lien. Un écouteur n’entend qu’un canal à la fois, dans sa propre portée. L’écouteur Docker entend le 2,4 et le 5 GHz, et le 6 GHz quand sa carte Wi-Fi peut écouter cette bande ; un écouteur qui entend le 6 GHz l’annonce et reçoit alors aussi les radios 6 GHz.
+
+## Conseils Wi-Fi
+
+[English](../user-guide.md#wi-fi-advice)
+
+![Conseils Wi-Fi, chaque bande dessinée à l’échelle](../screenshots/wifi-advice-fr.png)
+
+Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
+
+Ce qu’il cherche :
+
+- **le 2,4 GHz en 40 MHz.** Un tel canal prend la place de deux et recouvre celui d’à côté. Le conseil est de revenir à 20 MHz, sur le canal 1, 6 ou 11 ;
+- **plusieurs réseaux sur un même canal.** Ils parlent chacun leur tour, ce qui compte quand le canal est chargé. Le conseil nomme le canal que chacun pourrait prendre ;
+- **Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Le conseil déplace le Wi-Fi quand cela ne coûte rien, sinon il nomme un canal pour Zigbee ou Thread. Changer celui-là peut obliger à associer de nouveau certains appareils ;
+- **un canal très occupé**, avec un canal plus calme quand il est entendu. La limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à** ;
+- **des appareils qui captent mal**. Quand leur borne a un réseau 2,4 GHz qui porte un nom à lui, il est proposé : il porte plus loin.
+
+**Le canal à prendre** est écrit en clair : *Hall → canal 11 · 20 MHz*. C’est un canal où aucune de vos bornes n’est entendue, ou bien où elles sont nettement plus calmes. Un écouteur ne suit que vos propres bornes, donc un réseau voisin peut s’y trouver : [analysez les canaux](#analyse-des-canaux) pour le savoir, ou changez une chose à la fois et regardez de nouveau la charge. Quand aucun autre canal ne conviendrait mieux, **Ce qui va bien** le dit.
+
+**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
+
+Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend sous **Mis de côté**.
+
+Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée, et le conseil le dit.
+
+Sans écouteur, seuls restent les conseils sur les signaux.
+
+### Analyse des canaux
+
+![Analyse des canaux : la réponse sur le 40 MHz et l’occupation de chaque canal](../screenshots/wifi-channels-fr.png)
+
+**Analyser maintenant** demande à votre [écouteur Wi-Fi](#écouteurs-wi-fi) de parcourir une fois tous les canaux et de mesurer la part du temps où chacun est occupé, **voisins compris**. Cela dure environ deux minutes, pendant lesquelles il suit moins bien vos appareils. Il écoute et n’émet rien. **Refaire toutes les heures** (désactivé par défaut) recommence, pour voir le soir comme le matin : les chiffres portent alors sur les dernières 24 heures. La carte apparaît dès qu’un écouteur qui sait le faire est installé.
+
+- **Les barres** donnent la part du temps où chaque canal est occupé : votre Wi-Fi en vert, et hachurés au-dessus les voisins et tout le reste. Le trait clair est le plus haut relevé de la journée, et le nombre sous le canal dit combien de réseaux voisins y sont entendus.
+- **Rester en 40 MHz ?** La norme Wi-Fi (IEEE 802.11) fait repasser un réseau 2,4 GHz en 20 MHz dès qu’un autre réseau se trouve sur les canaux qu’il recouvre. La réponse est donc **oui** quand aucun autre réseau n’y est, **possible** quand il suffit de déplacer vos propres réseaux (le canal de chacun est donné, avec ce que cela coûte), et **non** quand un voisin s’y trouve : celui-là, vous ne pouvez pas le déplacer.
+- **Le plus simple : tout en 20 MHz** donne le canal de chacun de vos réseaux, et ce qui ne change pas.
+- **De la place en 5 ou 6 GHz** nomme des canaux voisins où presque rien n’est entendu.
+
+Les conseils ci-dessus comptent alors aussi les voisins quand ils nomment un canal.
+
+La mesure est un minimum : une carte ne décode pas les trames d’une génération Wi-Fi plus récente que la sienne. La charge qu’annoncent vos bornes la complète, ainsi que le compteur de la carte quand elle en a un.
+
+**Ce qui est gardé des voisins** : un pourcentage et un nombre de réseaux par canal. Jamais un nom, une adresse ni un échange.
 
 ## Qualité du lien
 
@@ -634,9 +752,9 @@ Home Assistant peut encore connaître un appareil que vous avez supprimé, et le
 
 Dans le schéma et la constellation, une liaison filaire montre sa vitesse Ethernet déclarée et l’état de l’appareil au bout. Son épaisseur augmente avec la vitesse, de 100 Mbit/s à 10 Gbit/s. Tant que l’appareil répond, une lueur court du parent vers l’enfant, d’autant plus vite que la liaison est rapide ; pendant la vérification d’une panne, la lueur passe en ambre et avance par à-coups. La couleur ne change qu’en cas de problème : rouge quand l’appareil est absent, estompée en pointillé pour les liaisons situées après une panne (seule la liaison en panne reste rouge), bleue en maintenance, pointillée en veille autorisée ou à l’arrêt. Un tronçon partagé par plusieurs appareils montre le plus vivant d’entre eux. Le trafic mesuré garde ses points mobiles et remplace la lueur sur sa liaison.
 
-Dans **Configuration → Sources réseau**, **Accès Internet (WAN)** indique les capteurs lus ; **Modifier…** permet de choisir les entités de connectivité, de débit, de latence et de ligne ainsi que leur durée de validité. **Réseau surveillé depuis** nomme l’observateur, le point d’où le réseau est vu : en général l’appareil qui héberge Home Assistant ; **Modifier…** permet d’en choisir un autre. Les deux listes placées dessous, les intégrations et protocoles réseau et les entités Wi-Fi de Home Assistant, indiquent ce qu’elles contiennent avant d’être ouvertes.
+Dans **Configuration → Sources réseau**, **Accès Internet (WAN)** indique les capteurs lus ; **Modifier…** permet de choisir les entités de connectivité, de débit, de latence et de ligne ainsi que leur durée de validité. **Réseau surveillé depuis** nomme l’observateur, le point d’où le réseau est vu : en général l’appareil qui héberge Home Assistant ; **Modifier…** permet d’en choisir un autre. Les deux listes placées dessous, les intégrations et protocoles réseau et les entités Wi-Fi de Home Assistant, indiquent ce qu’elles contiennent avant d’être ouvertes. Une source qui ne répond plus, ou qui n’apporte rien, dit pourquoi sous son interrupteur.
 
-Dans la fiche d’un équipement du panneau, choisissez **Modifier**. Le formulaire s’ouvre sur cet équipement et retrouve les valeurs enregistrées. **Enregistrer** applique les validations natives de l’intégration. **Fermer** abandonne les modifications. Depuis **Journal → Changements du réseau**, cliquez sur le nom d’un équipement pour ouvrir sa fiche.
+Dans la fiche d’un équipement du panneau, choisissez **Modifier**. Le formulaire s’ouvre sur cet équipement et retrouve les valeurs enregistrées. **Enregistrer** applique les validations natives de l’intégration. **Fermer** abandonne les modifications. Depuis le **Journal**, sélectionnez le nom d’un équipement pour ouvrir sa fiche.
 
 Les commandes de découverte et de notification sont décrites dans le [guide de l’inventaire](inventaire-reseau.md#découverte-et-supervision).
 
@@ -712,8 +830,9 @@ Quatre paires gardent leur ordre, et la rubrique dit laquelle ne va pas : un bon
 - **Un équipement important ne répond plus.** L’ossature (routeurs, switchs, bornes, et tout ce qui porte d’autres équipements) et les équipements marqués critiques, après 5 minutes. Le retour est signalé aussi, avec la durée de l’absence. **Voir les N** en donne la liste. Un équipement observé ne prévient jamais : supervisez-le d’abord. Un équipement déclaré à connexion intermittente non plus, sauf s’il manque une connexion attendue : son silence est normal.
 - **Internet est coupé**, après 2 minutes : à la coupure si votre téléphone est encore joignable, et toujours au retour, avec la durée.
 - **L’adresse IP d’un équipement de l’ossature change**, éteinte par défaut (voir [Adresses](#adresses--mac-ip-et-balayage)).
+- **Le résumé de la semaine**, éteint par défaut (voir [La semaine en une page](#la-semaine-en-une-page)).
 
-Chacune a son interrupteur, et les deux premières leur délai, de 1 à 1 440 minutes. Quand un routeur en entraîne d’autres dans sa panne, vous êtes prévenu pour le routeur, avec le nombre d’équipements derrière lui, pas pour chacun d’eux.
+Chacune a son interrupteur, les deux premières leur délai, de 1 à 1 440 minutes, et la dernière son jour et son heure. Quand un routeur en entraîne d’autres dans sa panne, vous êtes prévenu pour le routeur, avec le nombre d’équipements derrière lui, pas pour chacun d’eux.
 
 ### Qui est prévenu, et quand
 
@@ -777,6 +896,23 @@ La première recherche établit la référence. Les suivantes consignent les cha
 
 Dans **Journal**, utilisez les commandes de date pour parcourir les journées, revenir à **Aujourd’hui** ou actualiser. La journée s’ouvre sur ce qui était déjà en cours à minuit (une panne, une maintenance, un appareil éteint exprès), puis des tuiles comptent ses lignes par famille : **Pannes**, **Disponibilité**, **Internet**, **Interventions**, **Wi-Fi et adresses**, **Découverte**, **Tendances** et **Système** ; choisissez une tuile pour ne garder que ses lignes, cherchez dans la journée, ou choisissez l’un des appareils que nomme la journée pour ne garder que ses lignes. Chaque ligne indique l’heure, le sujet (un lien qui ouvre la fiche de l’équipement dans une fenêtre par-dessus le Journal), ce qui s’est passé et ses détails : sa durée, ce qu’il a touché d’autre et qui l’a signalé. Un fait donne une ligne : une panne nomme les appareils derrière elle, un départ et un retour le même jour forment une ligne avec la durée, et les démarrages de Home Assistant une ligne **Système**. La routine (les mises en veille d’un appareil qui dort volontairement, un appareil qui change souvent d’état) reste repliée sous **Afficher N lignes de routine**. Une journée sans panne dit combien d’équipements supervisés sont restés en ligne toute la journée et si l’accès Internet est resté disponible. Une journée sans changement indique le dernier jour qui en compte, dans le mois précédent, et l’ouvre. Le Journal raconte aussi les changements faits à la main (un appareil ajouté, retiré, déplacé, fusionné, son suivi, un import, une extinction exprès) et les changements Wi-Fi durables d’un client (bande, connexion ou borne indiquée par le routeur, après dix minutes stables) et, là où un [écouteur Wi-Fi](#écouteurs-wi-fi) les entend, une radio qui change de canal et un réseau dont la sécurité change. Quand un routeur indique le même changement pour trois clients ou plus d’un coup, en général parce qu’il a redémarré ou changé ses propres réglages, le Journal le raconte comme un seul événement sous le routeur, avec un début, une progression et une fin : « 21 clients indiqués d’un coup en Wi-Fi » (ou « sur 5 GHz » pour une bande, « sous Borne du hall » pour une borne), puis l’étiquette **En cours** et « 8 sur 21 encore indiqués ainsi » tant que cela dure, puis une ligne de fin avec sa durée et ce que sont devenus les clients. Aucun de ces clients n’a sa propre ligne, et un client qui revient à ce qu’il tenait avant n’est jamais raconté, quel que soit le temps que cela a pris ; celui qui finit ailleurs est raconté à partir de la valeur qu’il tenait réellement avant. Un client éteint ou retiré ne retient pas la fin. Les appareils qu’une même découverte trouve ensemble partagent une ligne qui les compte et les nomme. Un changement fait par un administrateur porte la marque **Action** après son sujet. Sur téléphone, la journée tient sur une ligne, puis viennent la recherche, **Filtres** et l’actualisation : les tuiles des familles et le choix de l’appareil se replient derrière **Filtres**, qui compte les filtres actifs, et une ligne en dessous les nomme, compte les lignes affichées et propose **Tout afficher**. La famille **Système** raconte aussi chaque enregistrement de réglages, sur une ligne qui nomme le réglage, ou la rubrique de Configuration quand un enregistrement en change plusieurs, avec chaque valeur avant et après et la provenance du changement : le panneau, les options de l’intégration ou un interrupteur de Home Assistant ; une découverte lancée à la main, avec les appareils lus et trouvés ; et un passage de découverte ou de lecture des adresses en échec, avec l’étape qui a échoué. Les passages automatiques (découverte automatique, lecture des adresses et son balayage, sondes d’identification et DNS inverse) tiennent sur une ligne de routine par mécanisme et par jour, marquée **jour**, qui compte les passages et résume ce qu’ils ont trouvé. Ce que chaque client tenait en dernier, et une annonce groupée encore en cours, survivent à un redémarrage de Home Assistant.
 
+## La semaine en une page
+
+[English](../user-guide.md#the-week-in-a-page)
+
+![Les sept derniers jours en une page](../screenshots/week-fr.png)
+
+Dans **Journal**, le bouton **Semaine** résume les sept derniers jours, aujourd’hui compris :
+
+- **Une phrase et cinq chiffres** : coupures Internet, pannes, courtes absences, appareils découverts, latence médiane.
+- **À regarder** : seulement ce qui est encore vrai. Un équipement qui ne répond pas, une source en panne, une latence qui monte aux mêmes heures, un équipement qui change souvent d’état, un signal faible, des conseils ou de nouveaux appareils qui vous attendent. Ce qui est terminé n’y figure pas.
+- **Ce qui a changé** : équipements ajoutés ou supprimés, une radio qui a changé de canal (avec tous les canaux par où elle est passée), un réseau protégé autrement, une adresse de l’ossature, les réglages enregistrés.
+- **Pannes de la semaine**, quand il y en a eu, avec leur durée.
+
+Un équipement ouvre sa fiche par-dessus la page. Rien n’est mesuré ni enregistré pour cette page : elle lit ce que le Journal et le rapport de qualité savent déjà, aussi longtemps que Home Assistant garde son historique (dix jours par défaut).
+
+**Le recevoir chaque semaine.** Sous le résumé, ou dans **Configuration → Alertes**, activez **Recevoir ce résumé** et choisissez le jour et l’heure. Il part vers les [destinataires des alertes](#qui-est-prévenu-et-quand), après leurs heures silencieuses, ou reste dans Home Assistant si vous n’en avez choisi aucun. Il est éteint tant que vous ne l’activez pas, et **une semaine sans rien à signaler n’envoie rien** : aucune panne, aucune coupure Internet, rien à regarder.
+
 ## Diagnostic et historique d’un équipement
 
 Ouvrez l’onglet **Réseau**, sélectionnez un équipement et choisissez l’onglet **Diagnostic** de sa fiche. Il présente son état effectif, le motif et le dernier signe de vie disponibles, l’état de ses équipements en amont, les incidents actifs qui le concernent et les résultats de ses services. Le chemin commence au parent immédiat et remonte vers le routeur. Un service peut tomber alors que l’équipement répond toujours.
@@ -784,6 +920,24 @@ Ouvrez l’onglet **Réseau**, sélectionnez un équipement et choisissez l’on
 L’onglet **Dernières 24 h** consulte Recorder quand il s’affiche pour la première fois. Il donne les lignes que l’onglet **Journal** donnerait pour cet équipement sur les dernières 24 heures, de la plus récente à la plus ancienne : ses changements d’état et ses changements réseau, les lignes du réseau (Internet, maintenance de tout le réseau, démarrages de Home Assistant) et ce qui était déjà en cours 24 heures plus tôt. La durée d’un état terminé apparaît lorsque ses deux bornes sont connues. Un état « Inconnu » indique une période sans certitude sur l’équipement. La rétention de Recorder, ses exclusions et les entités désactivées limitent la couverture. Refermez puis rouvrez la fiche pour actualiser les données. La consultation utilise l’historique natif et ne lance aucune sonde.
 
 ![Diagnostic d’un équipement et historique Recorder](../screenshots/equipment-diagnostic-fr.png)
+
+## Les 30 derniers jours d’un équipement
+
+[English](../user-guide.md#the-last-30-days-of-an-equipment)
+
+![Les 30 derniers jours d’un client dans sa fiche](../screenshots/equipment-life-fr.png)
+
+L’onglet **30 jours** d’une fiche dit si un équipement est stable. Choisissez **7 jours** ou **30 jours**.
+
+- **Deux chiffres** : la part du temps mesuré où il était en ligne, et ses coupures.
+- **Jour par jour** : une case par jour, rouge après une coupure. Un jour hachuré n’a été mesuré qu’en partie, parce que Home Assistant était arrêté ou que l’équipement était en veille ou en maintenance : ce temps n’est jamais compté comme une coupure.
+- **Ses bornes** : où il a passé son temps, et combien de fois il est passé de l’une à l’autre.
+- **Signal Wi-Fi** : sa moyenne et sa valeur la plus basse, jour par jour, quand l’équipement a son propre capteur de signal dans Home Assistant.
+- **À retenir** : ses coupures, ses déplacements, ce que vous avez changé, avec leurs dates.
+
+**La présence d’une personne n’est jamais racontée.** Pour un téléphone ou une montre lié à une personne de Home Assistant, ou qui donne une position, l’onglet résume ses bornes et son signal sur toute la période, sans jour, sans heure, sans départ ni retour. Un équipement seulement observé n’en a pas non plus : supervisez-le pour suivre ses coupures.
+
+Rien n’est enregistré pour cet onglet. Home Assistant garde dix jours d’historique par défaut : l’onglet le dit alors et commence là. Pour en garder plus, réglez `purge_keep_days` dans [Recorder](https://www.home-assistant.io/integrations/recorder/#purge_keep_days).
 
 ## Diagnostic à la demande et identification assistée
 

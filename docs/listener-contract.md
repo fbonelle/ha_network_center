@@ -37,6 +37,8 @@ QoS 1 and retained, except the commands.
 | `follow/set` | Command: a new radio to follow. Not retained. |
 | `log_level` | The level the listener logs at: `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
 | `log_level/set` | Command: another level, until the listener restarts. Not retained. |
+| `analysis` | Where the analysis of the channels stands, and what it found (JSON, see [Analysis of the channels](#analysis-of-the-channels)). |
+| `analysis/set` | Command: `start` asks for an analysis. Not retained. |
 | `forget/set` | Command: clients to forget, written like a slot (19 MAC addresses at most). Not retained. |
 | `client/<mac>/state` | `home` or `not_home`. |
 | `client/<mac>/attributes` | Where and when the client was heard (JSON). |
@@ -60,6 +62,7 @@ Home Assistant keeps an identifier a user changed.
 | `text` ×4, configuration | `bssids_1` … `bssids_4` | Pattern `^$\|^[0-9a-f]{12}( [0-9a-f]{12}){0,18}$`, at most 255 characters. |
 | `text`, configuration, optional | `follow` | The radio to follow: the BSSIDs one radio broadcasts, in the form of a slot; empty for none. |
 | `select`, configuration, optional | `log_level` | The level of the listener's log (`DEBUG`, `INFO`, `WARNING`, `ERROR`), chosen in Home Assistant. See [Log](#log). |
+| `sensor`, diagnostic, optional | `analysis` | Where the analysis of the channels stands (`idle`, `running`, `done`, `failed`, the options of an `enum` sensor); attributes from `analysis`. |
 | `sensor`, diagnostic | `status` | State `listening`, `idle` (no BSSID declared) or `error` (the capture stopped, or the card accepts none of the frequencies to listen on), declared as the options of an `enum` sensor; attributes from `info`. |
 | `device_tracker` per client | `client_<mac>` | `source_type: router`; attributes from `client/<mac>/attributes`. |
 | `sensor` per declared radio heard, diagnostic | `radio_<bssid>` | State: the channel; attributes from `radio/<bssid>/attributes`. |
@@ -117,6 +120,46 @@ a value against the pattern, ignores one that does not follow it, publishes the 
 Network Center writes the radio to follow like a slot, on `follow/set`, with the BSSIDs of the declared radio an
 administrator chose for that listener, and empties it while its **Wi-Fi listeners** source is
 off. A listener without the entity is never told a radio to follow.
+
+## Analysis of the channels
+
+A listener may offer the `analysis` entity: it can then say how busy every channel is, the
+networks of others included. It never does so by itself. When `start` is published on
+`analysis/set` it goes once through every usable channel of its bands, 20 MHz wide, 3 seconds
+on each (less when there are many: about two and a half minutes at most, never under a second
+on each), then goes back to its plan. A command received meanwhile is that same analysis.
+While it lasts it still follows the clients it hears, on one channel at a time.
+
+The time a channel is taken is measured three ways, each of which can only miss a part:
+
+- `heard`: what the frames received took. Each lasts what the TXTIME formulas of IEEE 802.11
+  give for its length and its rate, and its Duration field reserves the channel for the answer
+  (network allocation vector); times that overlap count once. Frames the card does not decode
+  are missing;
+- `counted`: what the card counted as busy by itself (`iw dev <interface> survey dump`: the
+  busy time over the active time), which also holds what is no Wi-Fi. `null` for a card that
+  does not count while it listens, as Intel's do not;
+- `announced`: the highest channel utilization a radio of that channel announces (BSS Load
+  element). `null` when none does.
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `idle` (none since the start), `running`, `done` or `failed` (the card or the capture did not allow it, or the capture stopped on the way). |
+| `started`, `started_ts`, `finished`, `finished_ts` | When it began and ended, as text and in seconds since the epoch. |
+| `dwell_ms`, `expected_s` | The time on each channel, and what the whole analysis takes. |
+| `channels` | One item per channel listened to: `band`, `channel`, `frequency`, `heard`, `own` (the part of `heard` the declared radios and their clients took), `counted` and `announced`, in percent, and `networks`, how many networks that are not declared announced themselves on that channel. |
+
+**What is read of the others, and what is kept.** Outside an analysis the kernel hands over
+the frames of the declared BSSIDs only. While one runs it also hands over the beacons and probe
+responses of the other networks, and the headers alone of every other frame: it cuts them after
+their addresses, so their content, encrypted or not, never reaches the listener. The addresses
+serve to tell two networks apart and are forgotten with the analysis. What leaves the listener
+is a share of the time and a number of networks per channel: no name, no address, no exchange. A
+listener that cannot go back to the declared BSSIDs alone closes its capture and opens it again.
+
+Network Center publishes `start` (QoS 1, not retained) when an administrator asks for an
+analysis, or every hour once an administrator turned that on, never while the **Wi-Fi
+listeners** source is off or supervision is paused.
 
 ## Clients
 
@@ -369,6 +412,7 @@ listed among the inconsistencies of the inventory, and a channel or a protection
 and holds is told in the Journal. Under **Configuration → Network sources**, each listener
 says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
 the signal of each radio), which ones weakly, and the frames it hears and drops a minute.
+It reads the analysis of the channels field by field too: a share that is no whole percentage, or a channel that does not exist on its band, is left out alone, and the highest of the three shares tells how busy a channel was.
 What a client said it can do (`capabilities`) is shown on its record, as a fact of the device, read whether the client is heard now or not. Neither `listener_rssi` nor the signal of a radio is ever read as link quality. See the
 [specification](../SPECIFICATION.md#sources-freshness-and-attachment).
 

@@ -99,7 +99,7 @@ function maintenanceChoices(language: string, m: TopologyMessages) {
     {label: unit(15, "minute"), seconds: 900},
     {label: unit(1, "hour"), seconds: 3600},
     {label: unit(4, "hour"), seconds: 14400},
-    {label: (tomorrow ? m.actions.until_tomorrow : m.actions.until_today).replace("{time}", morning),
+    {label: fillText(tomorrow ? m.actions.until_tomorrow : m.actions.until_today, {time: morning}),
       seconds: Math.round((next.getTime() - Date.now()) / 1000)},
     {label: m.no_time_limit, seconds: 0},
   ];
@@ -119,7 +119,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
   menu.setHeader({
     icon: "mdi:wrench-clock",
     title: ids.length > 1 ? this.plural(pluralForms(a, "maintenance_many"), ids.length)
-      : a.maintenance_title.replace("{name}", node.name),
+      : fillText(a.maintenance_title, {name: node.name}),
     subtitle: below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
   const list = document.createElement("div");
@@ -143,7 +143,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
           ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, timeOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
         const subject = ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
-        this.showToast((until ? a.maintenance_until : a.maintenance_open).replace("{name}", subject).replace("{time}", until), {
+        this.showToast(fillText(until ? a.maintenance_until : a.maintenance_open, {name: subject, time: until}), {
           label: m.record.undo, onClick: () => void (async () => {
             for (const id of ids) await hass.callWS({type: "ha_network_center/set_maintenance", enabled: false, node_id: id});
           })().catch(() => this.showToast(m.setting_save_failed)),
@@ -172,7 +172,7 @@ async function lanTopologyQuickSwitchedOff(this: LanTopologyView, nodeId: string
   await this.setSwitchedOff(nodeId, true);
   if (!node || this.switchedOffError) return;
   const m = this.messages;
-  this.showToast(m.actions.switched_off_done.replace("{name}", node.name), {
+  this.showToast(fillText(m.actions.switched_off_done, {name: node.name}), {
     label: m.record.undo, onClick: () => void this.setSwitchedOff(nodeId, false),
   });
 }

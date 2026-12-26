@@ -121,7 +121,9 @@ interface TopologyNode {
   // Why nothing is known of an equipment whose state is unknown, and since when its source is silent.
   silent?: {cause: "stale" | "unavailable" | "disabled" | "starting" | "broker" | "none" | "away" | "other"; provider?: string; since?: number;
     // When a tracker of the network last saw an equipment known through its trackers alone.
-    seen_at?: number};
+    seen_at?: number;
+    // The failing source that leaves it without news, when one does.
+    source?: string};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
   suggested_name?: string;
@@ -349,6 +351,13 @@ interface Snapshot {
   listener_attention?: {name?: string | null; state: "offline" | "error" | "silent"}[];
   /** The listeners on another version than the integration, those set aside left out. */
   listener_versions?: ListenerVersion[];
+  /**
+   * The analysis of the Wi-Fi channels, null without a listener that can make one: whether it runs
+   * every hour and can be asked now, when the one under way ends, and when the last one was made.
+   */
+  channel_analysis?: {hourly: boolean; ready: boolean; ends?: number; failed?: boolean; at?: number; passes?: number} | null;
+  /** Every information source with its state; null until the backend has read them once. */
+  sources?: SourceRow[] | null;
   change_entity_id?: string | null;
   paused_since?: number | null;
   supervision?: Record<SupervisionSetting, number>;
@@ -365,11 +374,12 @@ interface ImportPreview {
 }
 
 interface TopologyHass {
-  config?: {time_zone?:string; components?:string[]};
+  config?: {time_zone?:string; components?:string[]; country?:string|null};
+  /** Home Assistant sets `external` inside its companion app, whose web view cannot print. */
+  auth?: {external?: unknown};
   locale?: {time_zone?:string; time_format?:string};
   callWS<T>(message: object): Promise<T>;
   callApi?<T>(method: string, path: string, data?: object): Promise<T>;
-  loadBackendTranslation?(category: string, domain: string): Promise<unknown>;
   localize?(key: string): string;
   language: string;
   states?: Record<string, {state: string; last_updated?:string; attributes?: Record<string, unknown>}>;
@@ -507,7 +517,7 @@ function percentText(language: string, percent: number): string {
 function deviceWifiText(messages: TopologyMessages, language: string, said: {standard?: WifiStandard; bands: number[]} | undefined): string {
   if (!said) return "";
   const bands = [...said.bands].sort((a, b) => a - b);
-  const listed = bands.length === 1 ? messages.radios.only_band.replace("{band}", bandText(language, bands[0]))
+  const listed = bands.length === 1 ? fillText(messages.radios.only_band, {band: bandText(language, bands[0])})
     : bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : "";
   return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
 }
@@ -816,7 +826,7 @@ interface RecordState {
   // Reads the time of a fresh signal again while the record stays open.
   ageTimer?: number;
 }
-type RecordTab = "overview" | "diagnostic" | "history";
+type RecordTab = "overview" | "impact" | "diagnostic" | "history" | "life";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

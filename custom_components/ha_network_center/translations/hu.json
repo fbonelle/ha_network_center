@@ -277,7 +277,9 @@
               "settings_changed": "Beállítások módosítva",
               "discovery_run": "A panelről indított felderítés",
               "interrogation_requested": "A panelről kért lekérdezés",
-              "discovery_failed": "Egy felderítési futás sikertelen"
+              "discovery_failed": "Egy felderítési futás sikertelen",
+              "source_failed": "Egy forrás már nem válaszol",
+              "source_recovered": "Egy forrás újra válaszol"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wi-Fi-figyelő"
+    },
+    "week_title": {
+      "message": "Hálózati központ: az Ön hete"
+    },
+    "week_figures": {
+      "message": "Hibák: {faults} · internetkimaradások: {outages} · rövid távollétek: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Internet nélküli idő: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Nem válaszolnak: {names}"
+    },
+    "week_sources": {
+      "message": "Már nem válaszoló források: {names}"
+    },
+    "week_latency": {
+      "message": "Magas késleltetés {start} és {end} között: {median} ms, máskor {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetkimaradások {start} és {end} között, több napon"
+    },
+    "week_recurring_lan": {
+      "message": "Helyi hálózati zavar {start} és {end} között, több napon"
+    },
+    "week_unstable": {
+      "message": "Gyakran váltanak állapotot: {names}"
+    },
+    "week_weak": {
+      "message": "Gyenge Wi-Fi-jel: {names}"
+    },
+    "week_wifi": {
+      "message": "Elolvasandó Wi-Fi-tanácsok: {count}"
+    },
+    "week_waiting": {
+      "message": "Besorolandó új eszközök: {count}"
+    },
+    "week_more": {
+      "message": "{names} és még {count}"
     }
   },
   "options": {

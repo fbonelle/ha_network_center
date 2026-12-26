@@ -4,19 +4,24 @@ A raw packet socket receives the radiotap frames of the interface. The kernel fi
 attached before the socket is bound to the interface and starts receiving, so that no frame
 outside the declared BSSIDs is ever queued, and it is replaced in place when the declared list changes. A reader thread takes
 what the socket holds about ten times a second, decodes each frame and hands what they say to the event loop in one go.
+During an analysis of the channels the reader also counts the time each frame took, those of
+the other networks included: of these the kernel hands over the headers alone.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ctypes
 import logging
 import select
 import socket
+import sys
 import threading
 from collections.abc import Callable
 
-from .capture_filter import NOTHING, FilterError, capture_filter, compile_filter
+from .airtime import AirtimeMeter
+from .capture_filter import NOTHING, FilterError, analysis_filter, capture_filter, compile_filter
 from .frames import ClientFrame, RadioBeacon, decode_all
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,6 +46,9 @@ _IDLE_WAIT = 1000
 # Linux packet socket statistics (linux/if_packet.h): frames received and frames dropped
 # because the socket buffer was full, both counted since the option was last read.
 _SOL_PACKET, _PACKET_STATISTICS = 263, 6
+# What the kernel says of each frame when asked (struct tpacket_auxdata): a state, then the
+# length the frame had before the filter cut it, both on four bytes.
+_PACKET_AUXDATA, _AUXDATA_SIZE = 8, 20
 
 Event = ClientFrame | RadioBeacon
 
@@ -64,9 +72,12 @@ class Capture:
         self._stop = threading.Event()
         self._declared: frozenset[str] = frozenset()
         self.frames = 0
-        self.decoded = 0
         self.failed = 0
+        # How many times the socket was opened: an analysis knows by it that the capture was opened again meanwhile.
+        self.openings = 0
         self._kernel_dropped = 0
+        # The analysis in progress; the reader gives it every frame.
+        self._meter: AirtimeMeter | None = None
 
     @property
     def running(self) -> bool:
@@ -89,6 +100,7 @@ class Capture:
             sock.close()
             raise CaptureError(f"the capture socket could not be opened ({type(err).__name__})") from None
         self._socket = sock
+        self.openings += 1
         self._stop.clear()
         self._thread = threading.Thread(target=self._read, name="capture", daemon=True)
         self._thread.start()
@@ -99,6 +111,33 @@ class Capture:
             self._declared = declared
             return
         self._attach(self._socket, declared)
+
+    def measure(self, meter: AirtimeMeter | None) -> None:
+        """Give every frame of the channel to ``meter`` until None ends the analysis.
+
+        The clients of the declared radios stay followed meanwhile. CaptureError when the
+        socket is closed or refuses the filter: nothing changed then, but at the end of an
+        analysis, where a capture that cannot go back to the declared radios alone is closed.
+        """
+        sock = self._socket
+        if sock is None:
+            if meter is not None:
+                raise CaptureError("the capture is closed")
+            self._meter = None
+            return
+        if meter is not None:
+            with contextlib.suppress(OSError):
+                sock.setsockopt(_SOL_PACKET, _PACKET_AUXDATA, 1)
+        former, self._meter = self._meter, meter
+        try:
+            self._attach(sock, self._declared)
+        except CaptureError:
+            if meter is None:
+                # Rather nothing than the frames of the others beyond the analysis that was asked.
+                self.close()
+            else:
+                self._meter = former
+            raise
 
     def dropped(self) -> int:
         """Frames the kernel dropped since the capture was first opened, because the reader could not keep up.
@@ -137,7 +176,7 @@ class Capture:
 
     def _attach(self, sock: socket.socket, declared: frozenset[str]) -> None:
         try:
-            code = compile_filter(capture_filter(declared) if declared else NOTHING)
+            code = analysis_filter(declared) if self._meter is not None else compile_filter(capture_filter(declared) if declared else NOTHING)
         except FilterError as err:
             raise CaptureError(str(err)) from None
         buffer = ctypes.create_string_buffer(code, len(code))
@@ -179,21 +218,36 @@ class Capture:
     def _gather(self, sock: socket.socket, events: list[Event]) -> bool:
         """Decode the frames the socket holds into ``events``; whether some may be left."""
         for _ in range(_BATCH):
+            meter = self._meter
             try:
-                data = sock.recv(_SNAPLEN)
+                data, length = (sock.recv(_SNAPLEN), 0) if meter is None else _receive(sock)
             except BlockingIOError:
                 return False
-            self.frames += 1
+            if meter is None:
+                self.frames += 1
             try:
+                if meter is not None:
+                    meter.add(data, length)
                 heard = decode_all(data, self._declared)
             except Exception as err:  # noqa: BLE001 - a frame the decoder did not foresee never stops the capture
                 self.failed += 1
                 if self.failed in (1, 100, 10_000):
                     _LOGGER.debug("Frames that could not be decoded: %d (last %s)", self.failed, type(err).__name__)
                 continue
-            self.decoded += len(heard)
+            if meter is not None and heard:
+                # The frames of the others, heard for an analysis alone, are none of those the listener follows.
+                self.frames += 1
             events.extend(heard)
         return True
+
+
+def _receive(sock: socket.socket) -> tuple[bytes, int]:
+    """One frame and the length it had on the air, which the filter may have cut."""
+    data, extra, _flags, _address = sock.recvmsg(_SNAPLEN, socket.CMSG_SPACE(_AUXDATA_SIZE))
+    for level, kind, value in extra:
+        if level == _SOL_PACKET and kind == _PACKET_AUXDATA and len(value) >= 8:
+            return data, int.from_bytes(value[4:8], sys.byteorder)
+    return data, len(data)
 
 
 def threadsafe(loop: asyncio.AbstractEventLoop, queue: asyncio.Queue[Event], dropped: list[int]) -> Callable[[list[Event]], None]:

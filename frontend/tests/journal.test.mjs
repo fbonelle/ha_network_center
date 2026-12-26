@@ -33,7 +33,7 @@ test("Today rolls over at HA midnight while a manually selected day stays fixed"
   };
   const {NetworkChanges, topologyMessagesEn} = runInNewContext(bundle+"\n({NetworkChanges,topologyMessagesEn})", {
     HTMLElement: class {}, customElements:{get(){},define(){}}, Date:Clock,
-    document:{createElement:()=>({append(){}, setAttribute(){}, replaceChildren(){}})},
+    document:{createElement:()=>({append(){}, setAttribute(){}, replaceChildren(){}, dataset:{}, children:[]})},
     window:{setTimeout(action) { onMidnight = action; return 1; }},
     clearTimeout() { onMidnight = undefined; }
   });
@@ -216,7 +216,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
   assert.equal(wording.action(cycle),"Supervision");
   assert.equal(wording.details(cycle,0).replace(/\s/g," "),
-    "Intervalle entre deux interrogations : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
+    "Interroger les appareils tous les : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
   assert.equal(wording.subject(one).label,"Réglage modifié");
   assert.equal(wording.subject(one).link,undefined);
@@ -227,12 +227,12 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"thresholds.signal_fair_dbm",before:-70,after:-72},{key:"thresholds.link_unknown_days",before:5,after:null}]});
   assert.equal(wording.subject(thresholds).label,"Réglages enregistrés");
   assert.equal(wording.action(thresholds),"Seuils");
-  assert.match(wording.details(thresholds,0).replace(/\s/g," "),/^Signal Wi-Fi faible en dessous de : -70 dBm → -72 dBm · .+ : 5 jours → par défaut · depuis les options de l’intégration$/);
+  assert.match(wording.details(thresholds,0).replace(/\s/g," "),/^Signal Wi-Fi faible en dessous de : −70 dBm → −72 dBm · .+ : 5 jours → par défaut · depuis les options de l’intégration$/);
   // A save across sections counts its settings; entities read by their name, a duration in its units.
   const mixed=line("settings_changed",{count:2,sources:["switch"],settings:[
     {key:"wan_latency_entity",before:null,after:"sensor.synthetic_ping"},{key:"failure_grace_seconds",before:120,after:90}]});
   assert.equal(wording.action(mixed),"2 réglages");
-  assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai de grâce d’une panne : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
+  assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai avant d’ouvrir un incident : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
   assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
     "Règles d’alerte : 1 règle → 2 règles");
   // The radio a listener follows: named with its listener, the radio as the list names it, automatic without one.

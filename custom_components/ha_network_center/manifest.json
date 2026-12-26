@@ -10,6 +10,7 @@
     "notify",
     "recorder",
     "ssdp",
+    "thread",
     "zeroconf"
   ],
   "categories": [
@@ -36,5 +37,5 @@
     "dbus-fast>=5.0.22,<6",
     "pysnmp>=7.1.27,<8"
   ],
-  "version": "2026.12.3.16"
+  "version": "2026.12.3.17"
 }

@@ -156,10 +156,10 @@ function lanTopologyRenderNotices(this: LanTopologyView) {
   };
   const notices: HTMLElement[] = [];
   if (failed) {
-    notices.push(notice("warning", a.disk_title, a.disk_text.replace("{when}", this.nearMoment(failed))));
+    notices.push(notice("warning", a.disk_title, fillText(a.disk_text, {when: this.nearMoment(failed)})));
   }
   if (older) {
-    const element = notice("info", a.update_title, a.update_text.replace("{old}", own).replace("{new}", version));
+    const element = notice("info", a.update_title, fillText(a.update_text, {old: own, new: version}));
     const reload = document.createElement("button");
     reload.type = "button";
     reload.className = "nc-button";
@@ -327,17 +327,21 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
 function lanTopologySourcesSummary(this: LanTopologyView): string {
   const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
   const missing = this.snapshot?.access_point_detail_missing ?? [], listeners = this.snapshot?.listener_attention ?? [];
-  if (!missing.length && !listeners.length) return this.messages.admin_summary.sources_ok;
+  // The listeners say more of themselves than their source does.
+  const failing = failingSources(sourceGroups(this.messages, this.current, this.snapshot)).map(({item}) => item).filter(item => item.key !== "wifi_listener");
+  if (!missing.length && !listeners.length && !failing.length) return this.messages.admin_summary.sources_ok;
   // What a router no longer gives, then each listener that is offline or whose capture stopped.
   return [...missing.map(item => this.format(item.cause === "collection_stopped"
     ? this.messages.admin_summary.sources_stopped : this.messages.admin_summary.sources_option_off,
   {router: names.get(item.router_id) ?? this.messages.unknown})),
   ...listeners.map(item => this.format(this.messages.listeners.summary,
-    {name: item.name || this.messages.listeners.unnamed, state: this.messages.listeners.states[item.state]}))].join(" ; ");
+    {name: item.name || this.messages.listeners.unnamed, state: this.messages.listeners.states[item.state]})),
+  ...failing.map(item => item.name + " · " + sourceTrouble(this.messages, this.locale.language, item))].join(" ; ");
 }
 
 function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
-  return !!this.snapshot?.access_point_detail_missing?.length || !!this.snapshot?.listener_attention?.length;
+  return !!this.snapshot?.access_point_detail_missing?.length || !!this.snapshot?.listener_attention?.length
+    || !!this.snapshot?.sources?.some(source => sourceFails(source.state));
 }
 
 /** The one-line summary of a Configuration section, as its list shows it. */
@@ -366,7 +370,7 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
   card.editEquipment.before(card.deviceMaintenance);
   // Maintenance opens its choice of durations over the card; the toast lands on the panel.
   card.deviceMaintenance.onclick = () => {
-    if (card.selection && card.selection !== "wan") this.quickMaintenance(card.selection);
+    if (selectsEquipment(card.selection)) this.quickMaintenance(card.selection);
   };
   card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
   // The tracking and the reports of an equipment open in the window the inventory uses,

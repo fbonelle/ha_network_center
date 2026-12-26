@@ -277,7 +277,9 @@
               "settings_changed": "Indstillinger ændret",
               "discovery_run": "Registrering kørt fra panelet",
               "interrogation_requested": "Forespørgsel bedt om fra panelet",
-              "discovery_failed": "En registreringskørsel mislykkedes"
+              "discovery_failed": "En registreringskørsel mislykkedes",
+              "source_failed": "En kilde svarer ikke længere",
+              "source_recovered": "En kilde svarer igen"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wi-Fi-lytter"
+    },
+    "week_title": {
+      "message": "Netværkscenter: din uge"
+    },
+    "week_figures": {
+      "message": "Fejl: {faults} · internetudfald: {outages} · korte fravær: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Tid uden internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Svarer ikke: {names}"
+    },
+    "week_sources": {
+      "message": "Kilder, der ikke længere svarer: {names}"
+    },
+    "week_latency": {
+      "message": "Høj latens fra {start} til {end}: {median} ms, mod {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetudfald fra {start} til {end}, flere dage"
+    },
+    "week_recurring_lan": {
+      "message": "Forstyrrelser på det lokale netværk fra {start} til {end}, flere dage"
+    },
+    "week_unstable": {
+      "message": "Skifter ofte tilstand: {names}"
+    },
+    "week_weak": {
+      "message": "Svagt Wi-Fi-signal: {names}"
+    },
+    "week_wifi": {
+      "message": "Wi-Fi-råd at læse: {count}"
+    },
+    "week_waiting": {
+      "message": "Nye enheder at sortere: {count}"
+    },
+    "week_more": {
+      "message": "{names} og {count} mere"
     }
   },
   "options": {

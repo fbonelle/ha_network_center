@@ -28,17 +28,16 @@ function listenerVersionText(messages: TopologyMessages, language: string, versi
   const words = messages.listeners;
   const byVersion = new Map<string, string[]>();
   for (const item of versions) byVersion.set(item.version, [...byVersion.get(item.version) ?? [], item.name || words.unnamed]);
-  return [...byVersion].map(([version, names]) => pluralText(pluralForms(words, "update_text"), language, names.length)
-    .replace("{version}", version).replace("{integration}", integration)
-    .replace("{names}", () => listText(language, names))).join(" ");
+  return [...byVersion].map(([version, names]) => fillText(pluralText(pluralForms(words, "update_text"), language, names.length),
+    {version, integration, names: listText(language, names)})).join(" ");
 }
 
 /** The version of a listener in the network sources, with what to do when it differs. */
 function listenerVersionLine(messages: TopologyMessages, version: string | undefined, gap: ListenerVersion["gap"] | undefined, integration: string): string {
   if (!version) return "";
   const words = messages.listeners;
-  return (gap === "older" ? words.version_older : gap === "newer" ? words.version_newer : words.version)
-    .replace("{integration}", integration).replace("{version}", () => version);
+  return fillText(gap === "older" ? words.version_older : gap === "newer" ? words.version_newer : words.version,
+    {integration, version});
 }
 
 /**

@@ -29,6 +29,9 @@ from ..alerts.alert_settings import (
     INTERNET_ALERT_MINUTES,
     OUTAGE_ALERT,
     OUTAGE_ALERT_MINUTES,
+    WEEK_REPORT,
+    WEEK_REPORT_DAY,
+    WEEK_REPORT_HOUR,
     AlertSettings,
 )
 from ..const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
@@ -120,6 +123,10 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
     vol.Optional("outage_minutes"): ALERT_SCHEMA[OUTAGE_ALERT_MINUTES],
     vol.Optional("internet"): bool,
     vol.Optional("internet_minutes"): ALERT_SCHEMA[INTERNET_ALERT_MINUTES],
+    # The summary of the week: whether it is sent, its day (0 for Monday) and its hour.
+    vol.Optional("week"): bool,
+    vol.Optional("week_day"): ALERT_SCHEMA[WEEK_REPORT_DAY],
+    vol.Optional("week_hour"): ALERT_SCHEMA[WEEK_REPORT_HOUR],
     vol.Optional("accepted"): bool,
 })
 @websocket_api.require_admin
@@ -144,7 +151,8 @@ def set_alerts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
             options[key] = hour
     options.update({key: msg[name] for name, key in (
         ("targets", ALERT_TARGETS), ("outage", OUTAGE_ALERT), ("outage_minutes", OUTAGE_ALERT_MINUTES), ("internet", INTERNET_ALERT),
-        ("internet_minutes", INTERNET_ALERT_MINUTES), ("accepted", ALERTS_LOCAL_ACCEPTED)) if name in msg})
+        ("internet_minutes", INTERNET_ALERT_MINUTES), ("week", WEEK_REPORT), ("week_day", WEEK_REPORT_DAY), ("week_hour", WEEK_REPORT_HOUR),
+        ("accepted", ALERTS_LOCAL_ACCEPTED)) if name in msg})
     # What equals its default is not stored: a later version may change the default for whoever never touched it.
     options = {key: value for key, value in options.items()
                if key not in ALERT_SETTINGS or value not in (None, []) and value != ALERT_DEFAULTS.get(key)}
@@ -152,8 +160,8 @@ def set_alerts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
         # The options listener publishes the settings to every open panel.
         hass.config_entries.async_update_entry(entry, options=options)
         settings = AlertSettings.read(options)
-        _LOGGER.info("Alert settings saved: recipients=%d, silent_hours=%s, important=%s, internet=%s",
-                     len(settings.targets), settings.quiet_start is not None, settings.outage, settings.internet)
+        _LOGGER.info("Alert settings saved: recipients=%d, silent_hours=%s, important=%s, internet=%s, week=%s",
+                     len(settings.targets), settings.quiet_start is not None, settings.outage, settings.internet, settings.week)
     connection.send_result(msg["id"], AlertSettings.read(options).payload())
 
 

@@ -359,16 +359,13 @@ const designStyles = `
   .explorer-columns {display:flex;gap:8px;align-items:flex-start;min-width:0;overflow-x:clip}
   .explorer-column {flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 6px;box-sizing:border-box;
     border-radius:var(--lt-radius);background:var(--lt-raised)}
-  .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;
+  .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px 6px;
     padding:2px 6px 8px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--topology-wire) 16%,transparent);outline:none}
-  .explorer-column-head > :not(.explorer-detail) {grid-column:1;min-width:0}
+  .explorer-column-head > * {min-width:0}
   .explorer-owner {border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
   .explorer-owner:hover {text-decoration:underline}
   .explorer-column-head :is(strong,.explorer-owner) {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .explorer-column-head .radio-band {justify-self:start}
-  .explorer-detail {grid-column:2;grid-row:1 / 4;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;
-    border-radius:18px;background:transparent;color:var(--topology-accent);cursor:pointer;--mdc-icon-size:20px}
-  .explorer-detail:hover {background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
   .explorer-group {margin:10px 8px 2px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;
     color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .explorer-row {display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;box-sizing:border-box;border:0;
@@ -989,7 +986,8 @@ const designStyles = `
   .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
   .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
 
-  /* Overview, one column: what needs attention first, then the access points. A wide view
+  /* Overview, one column: what needs attention first, then the access points, then the
+     information sources, in one line where they have no room for their drawing. A wide view
      places the blocks, with the record, in the grid of its workspace (see the panel styles). */
   .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .overview > * {min-width:0}
@@ -1130,6 +1128,10 @@ const designStyles = `
   .overview-watch-item :is(.explorer-name,.overview-meta) {white-space:normal}
   .overview-watch-action {flex:none;font-weight:500;color:var(--lt-accent-ink)}
   .overview-watch-action:empty {display:none}
+  /* A source that fails: how many devices it silences goes under its text where both have no room on one line. */
+  .overview-watch-item[data-group="sources"] {flex-wrap:wrap}
+  .overview-watch-item[data-group="sources"] .explorer-text {flex:1 1 12rem}
+  .overview-watch-item[data-group="sources"] .overview-watch-action {flex:0 1 auto;margin-inline-start:auto;text-align:end}
   /* Two tiles per row in the side column; long names wrap instead of being cut. */
   .overview-empty {margin:0;color:var(--secondary-text-color)}
   /* Access points on one line: a name and a client count each; the line wraps when it must. */
@@ -1145,6 +1147,75 @@ const designStyles = `
   .overview-point[data-health="online"] {--status-tone:var(--success-color,#34815b)}
   .overview-point:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
   .overview-point-count {font-weight:500}
+  /* The information sources (see network-sources.ts): the counts alone on a phone, the groups in
+     two columns with more room, around Network Center with links where the block is wide. */
+  .overview-sources {container:sources / inline-size;order:1}
+  .source-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .source-head h3 {flex:1 1 auto;margin:0}
+  .source-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-legend span,.source-names > span {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .source-mark {flex:none;box-sizing:border-box;width:9px;height:9px;border-radius:50%;background:var(--success-color,#34815b)}
+  .source-mark[data-state="failing"] {border-radius:2px;background:var(--warning-color,#b17822);transform:rotate(45deg)}
+  .source-mark[data-state="silent"] {border:1.5px solid var(--info-color,#039be5);background:linear-gradient(90deg,var(--info-color,#039be5) 50%,transparent 50%)}
+  .source-mark[data-state="off"] {border:1.5px solid var(--secondary-text-color);background:none}
+  .source-open {min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;font-size:var(--nc-font-m);font-weight:500;cursor:pointer;color:var(--lt-accent-ink);
+    background:color-mix(in srgb,var(--topology-accent) 14%,var(--topology-surface))}
+  .source-map,.source-wires,.source-hub {display:none}
+  .source-side {display:grid;gap:8px;min-width:0}
+  .source-group {display:grid;align-content:center;gap:4px;min-width:0;min-height:52px;padding:8px 12px;box-sizing:border-box;border:1px solid transparent;border-radius:12px;font:inherit;text-align:start;cursor:pointer;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
+  .source-group:hover {background:var(--lt-raised-hover)}
+  .source-group[data-alert] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 70%,transparent)}
+  .source-title {display:flex;align-items:center;gap:8px;min-width:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-title ha-icon {flex:none;--mdc-icon-size:18px;color:var(--topology-accent)}
+  .source-share {flex:none;margin-inline-start:auto;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+  .source-line {display:flex;gap:12px;min-width:0;font-size:var(--nc-font-s);line-height:1.5;color:var(--secondary-text-color)}
+  .source-names {flex:1 1 0;display:flex;flex-wrap:wrap;gap:0 12px;min-width:0;height:1.5em;overflow:hidden}
+  .source-names > span {height:1.5em}
+  .source-names > span[data-state="failing"] {font-weight:500;color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .source-names > span[data-state="silent"] {color:color-mix(in srgb,var(--info-color,#039be5) 45%,var(--primary-text-color))}
+  .source-more {flex:none}
+  @container sources (min-width:480px) {
+    .source-head {margin-bottom:12px}
+    .source-open {display:none}
+    .source-map {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  }
+  @container sources (min-width:640px) {
+    .source-map {grid-template-columns:minmax(0,1fr) 60px 72px 60px minmax(0,1fr);gap:0}
+    .source-wires {display:block;width:calc(100% + 6px);height:100%}
+    .source-side + .source-hub,.source-wires + .source-hub {display:grid}
+    .source-hub {position:relative;align-content:center;color:var(--primary-text-color)}
+    .source-hub + .source-wires {margin-inline-start:-6px}
+    .source-ring {display:grid;place-items:center;width:72px;height:72px;box-sizing:border-box;border:2px solid var(--topology-accent);border-radius:50%;
+      background:color-mix(in srgb,var(--topology-accent) 26%,var(--topology-surface));position:relative;z-index:1}
+    .source-ring ha-icon {--mdc-icon-size:34px}
+    .source-hub strong {position:absolute;inset-block-start:calc(50% + 42px);inset-inline-start:50%;transform:translateX(-50%);max-width:150px;font-size:var(--nc-font-m);font-weight:500;text-align:center;white-space:nowrap}
+  }
+  .source-wires path {fill:none;stroke:var(--success-color,#34815b);stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+  .source-wires path[data-knot] {stroke-width:7}
+  .source-wires path[data-state="failing"] {stroke:var(--warning-color,#b17822)}
+  .source-wires path[data-state="failing"]:not([data-knot]) {stroke-dasharray:5 6}
+  .source-wires path[data-state="off"] {stroke:color-mix(in srgb,var(--secondary-text-color) 60%,transparent)}
+  /* The detail of the sources, in the place of a record. */
+  .source-details {display:grid;gap:20px;padding-block:12px 4px}
+  .source-details > section {display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0;background:none}
+  .source-details h4 {display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-details h4 ha-icon {--mdc-icon-size:18px;color:var(--topology-accent)}
+  .source-details .source-hint,.source-details .source-refused {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-details .source-refused {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color))}
+  .source-details ul {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .source-details li {display:grid;gap:4px;min-width:0;margin:0;padding:6px 12px 10px;border-radius:10px;overflow-wrap:break-word;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 5%,var(--topology-surface))}
+  .source-details li .display-switch {padding:0;min-height:32px}
+  .source-details li strong {flex:1 1 auto;min-width:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-details li small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .source-details li[data-state="failing"] small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .source-details li[data-state="silent"] small[data-trouble] {color:color-mix(in srgb,var(--info-color,#039be5) 40%,var(--primary-text-color))}
+  .source-details li a {justify-self:start;min-height:24px;line-height:24px;font-size:var(--nc-font-s);color:var(--lt-accent-ink)}
+  .source-victims {display:flex;flex-wrap:wrap;gap:6px}
+  .source-victims button {min-height:28px;max-width:100%;padding:2px 10px;border:0;border-radius:14px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;
+    color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--topology-surface))}
+  .source-victims button:hover {background:var(--lt-raised-hover)}
   .overview-point[data-idle] .overview-point-count {font-weight:400;color:var(--secondary-text-color)}
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
@@ -1192,6 +1263,74 @@ const designStyles = `
     font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
   .wifi-weak:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
+  .wifi-advice {container:advice / inline-size;display:block}
+  .wifi-advice-intro {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
+  .advice-side {margin-block-start:12px}
+  .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
+  .advice-card[data-level="act"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 60%,transparent)}
+  .advice-card[data-level="fine"] {border-color:color-mix(in srgb,var(--success-color,#34815b) 55%,transparent)}
+  .advice-card h4 {margin:0;font-size:var(--nc-font-m);font-weight:500}
+  .advice-card p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .advice-card .advice-todo {color:var(--primary-text-color)}
+  .advice-todo strong {font-weight:500}
+  /* The channel each radio should take reads as a line of its own. */
+  .advice-card .advice-moves {display:grid;gap:4px;font-weight:500}
+  .advice-moves li {overflow-wrap:break-word}
+  .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
+  .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
+  .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
+  .advice-foot small {font-size:inherit;color:var(--secondary-text-color)}
+  .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
+  .advice-none {margin:0;color:var(--secondary-text-color)}
+  .advice-aside {display:grid;gap:12px}
+  .advice-aside summary {min-height:32px;font-size:var(--nc-font-m);cursor:pointer}
+  .advice-aside .advice-card {margin-block-start:8px}
+  /* A line of a band: its name and its facts, then the room it takes. */
+  .channel-chart ul {display:grid;gap:8px}
+  .channel-chart li {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;font-size:var(--nc-font-s)}
+  .channel-chart small {font-size:inherit;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+  .channel-name {display:inline-flex;align-items:center;min-height:24px;text-align:start;font-size:var(--nc-font-s)}
+  .channel-track {position:relative;flex:1 0 100%;height:10px;border-radius:5px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent)}
+  .channel-track i {position:absolute;inset-block:0;border-radius:5px;background:var(--success-color,#34815b)}
+  /* Zigbee and Thread take a line of the drawing no wider than what can be seen. */
+  .channel-track i[data-home] {min-width:4px;border-radius:2px;background:var(--info-color,#2b7cb8)}
+  .channel-track i[data-told] {background:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 6px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 6px 10px)}
+  .channel-axis {position:relative;height:1.4em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .channel-axis span {position:absolute;transform:translateX(-50%)}
+  /* The analysis of the channels: what it found last and its command, then the switch that repeats it. */
+  .analysis-card {margin-block-end:12px}
+  .analysis-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .analysis-text {flex:1 1 14rem;display:grid;gap:2px;min-width:0}
+  .analysis-head .nc-button {margin-inline-start:auto}
+  .analysis-head .nc-button[aria-disabled="true"] {opacity:.5;cursor:default}
+  .analysis-card .nc-switch-row {padding-block:4px 0}
+  .advice-card p[data-tone="warning"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  /* A column per channel, as many as fit on a line: the share of the time, the bar, the channel and the networks of others. */
+  .advice-card .busy-title {color:var(--primary-text-color)}
+  .advice-card .busy-chart {display:grid;grid-template-columns:repeat(auto-fit,minmax(1.8em,1fr));gap:10px 2px;font-size:var(--nc-font-s)}
+  .advice-card .busy-chart[data-long] {grid-template-columns:repeat(auto-fit,minmax(2.3em,1fr))}
+  .advice-card .busy-chart li {display:block;position:relative;font-variant-numeric:tabular-nums}
+  .busy-told {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .busy-column {display:grid;justify-items:center;line-height:1.35;white-space:nowrap}
+  .busy-column [data-part="track"] {position:relative;justify-self:stretch;height:84px;overflow:hidden;border-radius:4px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 8%,transparent)}
+  .busy-column i {position:absolute;inset-inline:0}
+  .busy-column [data-part="busy"],.busy-column [data-part="networks"] {color:var(--secondary-text-color)}
+  [data-share="own"] {--share:var(--success-color,#34815b)}
+  [data-share="rest"] {--share:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 5px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 5px 8px)}
+  [data-share="peak"] {--share:var(--primary-text-color,CanvasText)}
+  .busy-column i {background:var(--share)}
+  .busy-column i[data-share="peak"] {height:2px;margin-block-end:-1px;opacity:.7}
+  .advice-card .busy-legend {display:flex;flex-wrap:wrap;gap:2px 14px;margin-block-end:4px}
+  .busy-legend [data-share]::before {content:"";display:inline-block;width:10px;height:10px;margin-inline-end:6px;border-radius:2px;background:var(--share);vertical-align:-1px}
+  .busy-legend [data-share="peak"]::before {height:2px;border-radius:0;vertical-align:.25em}
+  @container advice (min-width:760px) {
+    .advice-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+    .advice-side {margin:0}
+  }
   /* Address plan: the same page, one card per network. */
   .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
   .infrastructure .overview-head h3 {margin:0}
@@ -1268,6 +1407,41 @@ const designStyles = `
   .plan-holders {display:flex;flex-wrap:wrap;gap:2px 12px}
   .plan-finding .nc-button {align-self:flex-start}
   .plan-finding .nc-link,.plan-list .nc-link {text-align:start}
+  /* What stops with an equipment: the weak points of the network, and the tab of a record. */
+  .impact-alert {--tone:var(--divider-color);display:flex;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:12px;border:1px solid var(--tone);
+    --mdc-icon-size:20px;font-size:var(--nc-font-m)}
+  .impact-alert[data-tone="error"] {--tone:color-mix(in srgb,var(--error-color,#b94444) 55%,transparent)}
+  .impact-alert[data-tone="error"] > :first-child {color:var(--error-color,#b94444)}
+  .impact-alert > :first-child {flex:none}
+  .impact-alert > div {min-width:0;display:grid;gap:4px}
+  .impact-alert strong {font-weight:500}
+  .impact-alert p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .impact-count {font-variant-numeric:tabular-nums}
+  .impact-count[data-tone] {font-weight:500}
+  .impact-note {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The mark tells the three levels apart by its shape as well as by its colour. */
+  .impact-mark {display:inline-block;width:9px;height:9px;margin-inline-end:8px;border-radius:50%;box-sizing:border-box;border:2px solid var(--success-color,#34815b)}
+  [data-impact="cut"] .impact-mark {border:0;border-radius:2px;background:var(--warning-color,#b17822);transform:rotate(45deg)}
+  [data-impact="silences"] .impact-mark {border:0;background:var(--error-color,#b94444)}
+  .impact-table thead td {border-bottom:1px solid var(--divider-color)}
+  .impact-left {margin-block:12px 0}
+  .impact-folded {font-size:var(--nc-font-s);color:var(--secondary-text-color);white-space:normal}
+  .record-impact {display:grid;gap:12px;padding-block-start:12px}
+  .record-impact :is(h4,h5,p,ul) {margin:0}
+  .record-impact :is(h4,h5) {font-size:var(--nc-font-m);font-weight:500}
+  .record-impact p {font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
+  .record-impact .impact-alert {margin:0}
+  .impact-figures {grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
+  .plan-figures.impact-figures div {grid-column:auto;padding:10px 12px;border-radius:12px;border:1px solid var(--divider-color)}
+  .impact-figures [data-group="cut"] {border-color:color-mix(in srgb,var(--error-color,#b94444) 55%,transparent)}
+  .impact-figures [data-group="movable"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 55%,transparent)}
+  .impact-group {display:grid;gap:8px}
+  .impact-group ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
+  .impact-group li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
+  .impact-device {min-height:28px;max-width:100%;padding:4px 10px;border:1px solid var(--divider-color);border-radius:14px;background:none;color:inherit;
+    font:inherit;font-size:var(--nc-font-s);text-align:start;overflow-wrap:anywhere;cursor:pointer}
+  .impact-device:hover {background:var(--lt-raised-hover)}
+  .impact-device:focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
   .infrastructure-chips {margin-block-end:8px}
   .infrastructure-chips[hidden] {display:none}
   .infrastructure-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
@@ -1301,6 +1475,13 @@ const designStyles = `
   }
   @container backbone (max-width:380px) {
     .infrastructure-table :is(th,td):nth-child(5) {display:none}
+  }
+  /* The weak points keep their counts as columns until they fold under the name, with what they mean. */
+  @container backbone (min-width:521px) {
+    .impact-table :is(th,td):nth-child(4) {display:table-cell}
+  }
+  @container backbone (max-width:520px) {
+    .impact-table :is(th,td):nth-child(n+2) {display:none}
   }
   @container(max-width:479px) {
     .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}
@@ -1352,7 +1533,7 @@ const designStyles = `
     color:var(--lt-accent-ink);font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer}
   .overview-unplaced-action[data-primary] {background:var(--topology-accent);border-color:var(--topology-accent);color:var(--nc-on-accent,var(--text-primary-color,#fff))}
   /* The device whose record is shown is marked wherever the overview names it. */
-  :is(.overview-watch-item,.overview-point)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
+  :is(.overview-watch-item,.overview-point,.source-group)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   /* Inventory: the categories, one line of tools and the last discovery stand above the list. */
   .inventory-top {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .inventory-top > :is(.inventory-groups,.inventory-toolbar,.inventory-note) {margin:0}

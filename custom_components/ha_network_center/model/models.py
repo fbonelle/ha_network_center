@@ -50,7 +50,6 @@ class Source(StrEnum):
     KUMA = "uptime_kuma"
     PING_ENTITY = "ping_entity"
     CONNECTIVITY_ENTITY = "entity"
-    INTERNAL_PING = "internal_ping"
     DEVICE = "device"
     CHILDREN = "children"
     MQTT = "mqtt"

@@ -4,12 +4,12 @@ A listener (the Docker service in ``listener/`` or an ESPHome device) hears, wit
 transmitting, the frames exchanged with the access points Network Center declares, and
 publishes them to Home Assistant through MQTT discovery, following ``docs/listener-contract.md``.
 Network Center reads a listener through its entities only. What it tells one (the BSSIDs to
-keep, in four slots, and the radio to follow when an administrator chose one for it) it
-publishes with Home Assistant's ``mqtt.publish`` on the command topics the contract derives
+keep, in four slots, the radio to follow when an administrator chose one for it, and the start
+of an analysis of the channels, see ``channel_analysis``) it publishes with Home Assistant's ``mqtt.publish`` on the command topics the contract derives
 from the listener's identifier, never through an entity: the discovery message of an entity
 names its own command topic, and must not decide where Home Assistant publishes. Those
 topics are the only place outside itself Network Center writes to, and they only ever carry
-declared BSSIDs.
+declared BSSIDs, or the word that starts an analysis.
 
 Entities are recognised by the unique identifiers the contract gives them
 (``hnc_listener_<id>_<object_id>``, on the MQTT platform), so a listener needs no setting:
@@ -84,13 +84,13 @@ CLOCK_TOLERANCE_SECONDS = 86_400.0
 # The bands a listener that does not say which it supports is read as hearing. One that
 # hears 6 GHz says so, and is then given the 6 GHz radios too.
 DEFAULT_BANDS = frozenset({2.4, 5.0})
-_BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
+BANDS = {"2.4": 2.4, "5": 5.0, "6": 6.0}
 # The Wi-Fi generations a client may announce, oldest first.
 _STANDARDS = ("wifi4", "wifi5", "wifi6", "wifi6e", "wifi7")
 
 _UNIQUE_ID = re.compile(
     r"hnc_listener_([0-9a-f]{12})_(client_[0-9a-f]{12}|radio_[0-9a-f]{12}(?:_stations|_utilization|_signal)?"
-    r"|bssids_[1-4]|status|follow|frames|dropped|clients)")
+    r"|bssids_[1-4]|status|follow|analysis|frames|dropped|clients)")
 # The measures of a radio a listener publishes as sensors of their own, by the end of their object:
 # the load the radio announces about itself, and the signal this listener receives it with.
 _RADIO_LOAD = ("stations", "utilization")
@@ -150,7 +150,7 @@ def supported_bands(status: State | None) -> frozenset[float]:
     if not isinstance(listed, (list, tuple)):
         return DEFAULT_BANDS
     # A listener that names no band it knows says nothing: it is read as the default.
-    return frozenset(_BANDS[band] for band in listed if isinstance(band, str) and band in _BANDS) or DEFAULT_BANDS
+    return frozenset(BANDS[band] for band in listed if isinstance(band, str) and band in BANDS) or DEFAULT_BANDS
 
 
 def listener_listens(entry: Any, states: Any, entities: Any) -> bool:
@@ -188,6 +188,8 @@ class Listener:
     status: str | None = None
     # The entity through which the listener is told the radio to follow; an older listener has none.
     follow: str | None = None
+    # The entity that tells the analyses of the channels; an older listener has none.
+    analysis: str | None = None
     slots: dict[int, str] = field(default_factory=dict)
     clients: list[str] = field(default_factory=list)
     radios: list[str] = field(default_factory=list)
@@ -218,6 +220,8 @@ class ListenerIndex:
                 listener.status = entry.entity_id
             elif object_id == "follow":
                 listener.follow = entry.entity_id
+            elif object_id == "analysis":
+                listener.analysis = entry.entity_id
             elif object_id.startswith("bssids_"):
                 listener.slots[int(object_id[-1])] = entry.entity_id
             elif object_id.startswith("client_"):
@@ -258,7 +262,7 @@ class Heard:
     at: float
 
 
-def _moment(value: Any, latest: float) -> float | None:
+def listener_time(value: Any, latest: float) -> float | None:
     """A time a listener wrote, in seconds since the epoch, or nothing when it cannot be one.
 
     A listener's attributes arrive through MQTT, where any number can be written: a time is
@@ -294,9 +298,9 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
                 continue
             mac, address = client
             reported = state.last_reported.timestamp()
-            at = _moment(state.attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
+            at = listener_time(state.attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
             if (previous := heard.get(mac)) is None or at > previous.at:
-                heard[mac] = Heard(entity_id, address, _BANDS.get(str(state.attributes.get("band"))), at)
+                heard[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), at)
     return heard
 
 
@@ -317,12 +321,12 @@ def last_heard(index: ListenerIndex, states: Any, radios: Mapping[str | None, st
             if (state is None or state.state not in ("home", "not_home") or (listening and state.state == "home")
                     or (client := _declared_client(state, radios)) is None):
                 continue
-            at = _moment(state.attributes.get("last_seen_ts"), now + CLOCK_TOLERANCE_SECONDS)
+            at = listener_time(state.attributes.get("last_seen_ts"), now + CLOCK_TOLERANCE_SECONDS)
             if at is None:
                 continue
             mac, address = client
             if (previous := found.get(mac)) is None or at > previous.at:
-                found[mac] = Heard(entity_id, address, _BANDS.get(str(state.attributes.get("band"))), min(at, now))
+                found[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), min(at, now))
     return found
 
 
@@ -361,8 +365,8 @@ def client_capabilities(index: ListenerIndex, states: Any) -> dict[str, dict[str
                 continue
             standard = said.get("standard") if said.get("standard") in _STANDARDS else None
             listed = said.get("bands")
-            bands = {_BANDS[str(band)] for band in (listed if isinstance(listed, list) else ()) if str(band) in _BANDS}
-            at = _moment(said.get("heard_ts"), state.last_reported.timestamp() + CLOCK_TOLERANCE_SECONDS)
+            bands = {BANDS[str(band)] for band in (listed if isinstance(listed, list) else ()) if str(band) in BANDS}
+            at = listener_time(said.get("heard_ts"), state.last_reported.timestamp() + CLOCK_TOLERANCE_SECONDS)
             if at is None or (standard is None and not bands):
                 continue
             known = found.setdefault(mac, {"bands": [], "at": at})
@@ -393,14 +397,14 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
             continue
         attributes = state.attributes
         address = parse_bssid(attributes["bssid"]) if isinstance(attributes.get("bssid"), str) else None
-        band = _BANDS.get(str(attributes.get("band")))
+        band = BANDS.get(str(attributes.get("band")))
         if address is None or address not in radios or band is None:
             continue
         # A listener that comes back publishes again what it last knew: the time of its report is
         # then new while its facts are old. The last beacon it heard dates them; a listener that
         # does not say when is dated by its report.
         told = state.last_reported.timestamp()
-        at = _moment(attributes.get("last_beacon_ts"), told + CLOCK_TOLERANCE_SECONDS) or told
+        at = listener_time(attributes.get("last_beacon_ts"), told + CLOCK_TOLERANCE_SECONDS) or told
         if address in reported and at <= reported[address]:
             continue
         reported[address] = at
@@ -623,7 +627,7 @@ def follow_state(status: State | None, now: float) -> tuple[str, float | None]:
     state, since = status.attributes.get("follow"), status.attributes.get("follow_since_ts")
     if state not in ("tuned", "searching"):
         return "off", None
-    moment = _moment(since, now + CLOCK_TOLERANCE_SECONDS)
+    moment = listener_time(since, now + CLOCK_TOLERANCE_SECONDS)
     if state == "searching" and moment is not None and now - moment >= FOLLOW_SILENT_SECONDS:
         return "silent", moment
     return state, moment

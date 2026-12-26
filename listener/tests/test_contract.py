@@ -350,6 +350,7 @@ class _Card:
 
 class _Capture:
     running = True
+    openings = 1
     frames = 0
     # Frames the kernel dropped, as the capture reports them.
     lost = 0

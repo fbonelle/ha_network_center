@@ -492,6 +492,33 @@ def _radio(elements: dict[int, bytes], bssid: str, frequency: int, capability: i
     # and its width in the HE Operation element.
     band = band_of(frequency)
     six = _six_ghz_operation(elements) if band == "6" else None
+    # A radio names its own channel, which a card tuned beside it still hears. A number that
+    # does not exist on the band the frame was heard on is no channel: the one heard stands.
+    channel = _announced_channel(elements, band, six) or channel_of(frequency)
+    stations, utilization = _load(elements)
+    return RadioBeacon(
+        bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band),
+        _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
+        _switch(elements, band, channel),
+    )
+
+
+def announced_place(frame: bytes, frequency: int) -> tuple[int | None, int | None]:
+    """The channel a beacon or a probe response names, and how busy, in percent, its radio announces that channel to be.
+
+    ``frame`` is the 802.11 frame, without the header of the card. Whatever cannot be read is None.
+    """
+    body = _HEADER + (4 if frame[1] & _ORDER else 0) + _BEACON_FIXED
+    if len(frame) < body:
+        return None, None
+    elements = _elements(frame[body:])
+    band = band_of(frequency)
+    six = _six_ghz_operation(elements) if band == "6" else None
+    return _announced_channel(elements, band, six), _load(elements)[1]
+
+
+def _announced_channel(elements: dict[int, bytes], band: str | None, six: tuple[int, int | None] | None) -> int | None:
+    """The channel a radio names in its beacon, None when it names none that exists on the band it was heard on."""
     announced = None
     if dsss := elements.get(_EID_DSSS):
         announced = dsss[0]
@@ -499,15 +526,7 @@ def _radio(elements: dict[int, bytes], bssid: str, frequency: int, capability: i
         announced = ht[0]
     elif six is not None:
         announced = six[0]
-    # A radio names its own channel, which a card tuned beside it still hears. A number that
-    # does not exist on the band the frame was heard on is no channel: the one heard stands.
-    channel = announced if announced and band and frequency_of(announced, band) is not None else channel_of(frequency)
-    stations, utilization = _load(elements)
-    return RadioBeacon(
-        bssid, frequency, ssid, channel, _width(elements, six), _standard(elements, band),
-        _security(elements, capability), _roaming(elements, capability), stations, utilization, rssi,
-        _switch(elements, band, channel),
-    )
+    return announced if announced and band and frequency_of(announced, band) is not None else None
 
 
 def _mld_address(elements: dict[int, bytes], link: str, declared: frozenset[str]) -> str | None:

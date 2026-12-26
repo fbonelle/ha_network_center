@@ -75,12 +75,12 @@ class AlertRulesList {
     const parts: string[] = [];
     if (rule.minutes) {
       const duration = new Intl.NumberFormat(this.locale, {style: "unit", unit: "minute", unitDisplay: "short"}).format(rule.minutes);
-      parts.push(m.absence.replace("{duration}", duration));
+      parts.push(fillText(m.absence, {duration}));
     } else parts.push(m.no_absence);
     if (rule.recovery) parts.push(m.recovery);
     if (rule.connected) parts.push(m.connected);
     if (rule.digest) parts.push(m.digest);
-    if (rule.quiet_start && rule.quiet_end) parts.push(m.quiet.replace("{start}", clockText(this.locale, rule.quiet_start)).replace("{end}", clockText(this.locale, rule.quiet_end)));
+    if (rule.quiet_start && rule.quiet_end) parts.push(fillText(m.quiet, {start: clockText(this.locale, rule.quiet_start), end: clockText(this.locale, rule.quiet_end)}));
     parts.push(rule.target ? recipientName(hass, rule.target) : this.commonShown ? this.messages!.alerts.common : m.persistent);
     return parts.join(" · ");
   }

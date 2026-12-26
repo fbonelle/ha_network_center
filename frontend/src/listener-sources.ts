@@ -68,7 +68,7 @@ function followableRadios(messages: TopologyMessages, language: string,
       const name = radioName(language, node.name, band, radioPlace(radios, radio, item => item.band_ghz));
       const channel = radioHeardChannel(radio, node.heard_radios);
       found.push({bssid: bssids[0], node: node.name, label: channel == null ? name
-        : messages.listeners.follow_channel.replace("{radio}", name).replace("{channel}", channel.toLocaleString(language))});
+        : fillText(messages.listeners.follow_channel, {radio: name, channel: channel.toLocaleString(language)})});
     }
   }
   return found;
@@ -84,14 +84,14 @@ function listenerFacts(messages: TopologyMessages, language: string, listener: L
   const words = messages.listeners;
   const count = (forms: PluralForms, value: number) => listenerCount(language, forms, value);
   const bands = [...(listener.bands ?? [])].sort((a, b) => a - b).map(band => band.toLocaleString(language) + " GHz");
-  return [bands.length ? words.hears.replace("{bands}", new Intl.ListFormat(language, {type: "conjunction"}).format(bands)) : "",
+  return [bands.length ? fillText(words.hears, {bands: new Intl.ListFormat(language, {type: "conjunction"}).format(bands)}) : "",
     listener.radios != null ? count(pluralForms(words, "radios"), listener.radios) : "",
     listener.clients != null ? count(pluralForms(words, "clients"), listener.clients) : ""].filter(Boolean).join(" · ");
 }
 
 /** A count in words, in the singular or the plural of the reader's language. */
 function listenerCount(language: string, forms: PluralForms, value: number): string {
-  return pluralText(forms, language, value).replace("{count}", value.toLocaleString(language));
+  return fillText(pluralText(forms, language, value), {count: value.toLocaleString(language)});
 }
 
 /** How well a listener hears the radios it is given: those heard well, fairly and weakly, then those it does not hear. */
@@ -108,14 +108,14 @@ function listenerReception(messages: TopologyMessages, language: string, listene
   const parts = ([["good", pluralForms(words, "heard_good")], ["fair", pluralForms(words, "heard_fair")],
     ["weak", pluralForms(words, "heard_weak")], ["silent", pluralForms(words, "heard_silent")]] as const)
     .filter(([level]) => (heard[level] ?? 0) > 0).map(([level, forms]) => listenerCount(language, forms, heard[level] ?? 0));
-  return parts.length ? words.reception.replace("{parts}", parts.join(", ")) : "";
+  return parts.length ? fillText(words.reception, {parts: parts.join(", ")}) : "";
 }
 
 /** The radios a listener hears weakly, by name, and what to do about it; nothing when it hears none weakly. */
 function listenerWeakHint(messages: TopologyMessages, language: string, listener: ListenerRow): string {
   const weak = (listener.reception?.weak_radios ?? []).filter(radio => radio.name && typeof radio.band_ghz === "number");
-  return weak.length ? messages.listeners.weak_hint.replace("{radios}", new Intl.ListFormat(language, {type: "conjunction"})
-    .format(weak.map(radio => radioName(language, radio.name ?? "", radio.band_ghz ?? 0, radio.index)))) : "";
+  return weak.length ? fillText(messages.listeners.weak_hint, {radios: new Intl.ListFormat(language, {type: "conjunction"})
+    .format(weak.map(radio => radioName(language, radio.name ?? "", radio.band_ghz ?? 0, radio.index)))}) : "";
 }
 
 /** The frames a listener hears a minute, and those it drops because it cannot keep up. */
@@ -124,8 +124,8 @@ function listenerFrames(messages: TopologyMessages, language: string, listener: 
   if (listener.frames_per_minute == null) return "";
   const frames = listenerCount(language, pluralForms(words, "frames"), listener.frames_per_minute);
   if (listener.dropped_per_minute == null) return frames;
-  return words.frames_line.replace("{frames}", frames).replace("{dropped}", listener.dropped_per_minute > 0
-    ? listenerCount(language, pluralForms(words, "dropped"), listener.dropped_per_minute) : words.dropped_none);
+  return fillText(words.frames_line, {frames, dropped: listener.dropped_per_minute > 0
+    ? listenerCount(language, pluralForms(words, "dropped"), listener.dropped_per_minute) : words.dropped_none});
 }
 
 /**
@@ -137,12 +137,12 @@ function listenerHint(messages: TopologyMessages, language: string, listener: Li
   if (listener.state === "error") return words.error_hint;
   if (listener.follow_state === "silent" && listener.state === "listening") {
     const lost = listener.follow_since ? Date.parse(listener.follow_since) : NaN;
-    return (Number.isFinite(lost) ? words.silent_since.replace("{time}", formatTopologyMoment(language, lost)) : words.silent_hint)
-      .replace("{radio}", followed || words.follow_label);
+    return fillText(Number.isFinite(lost) ? fillText(words.silent_since, {time: formatTopologyMoment(language, lost)}) : words.silent_hint,
+      {radio: followed || words.follow_label});
   }
   if (listener.state !== "offline") return "";
   const since = listener.since ? Date.parse(listener.since) : NaN;
-  return Number.isFinite(since) ? words.offline_since.replace("{time}", formatTopologyMoment(language, since)) : words.offline_hint;
+  return Number.isFinite(since) ? fillText(words.offline_since, {time: formatTopologyMoment(language, since)}) : words.offline_hint;
 }
 
 /** What a listener does about the radio to follow, under its list. */
@@ -218,8 +218,8 @@ function listenersToCheck(messages: TopologyMessages, language: string, listener
   const count = listeners.filter(listenerNeedsAttention).length;
   if (!count) return "";
   const words = messages.listeners;
-  return pluralText(pluralForms(words, "to_check"), language, count)
-    .replace("{count}", count.toLocaleString(language));
+  return fillText(pluralText(pluralForms(words, "to_check"), language, count),
+    {count: count.toLocaleString(language)});
 }
 
 /** The block shown in place of the source while no listener is installed. */

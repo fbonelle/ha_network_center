@@ -41,9 +41,14 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.editEquipment.title = this.messages.discovery.edit;
   this.moreButton.textContent = "⋯ " + this.messages.record.more;
   this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
-  this.editEquipment.hidden = !this.selection || this.selection === "wan" || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
+  this.editEquipment.hidden = !selectsEquipment(this.selection) || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
     this.renderInternetDetails();
+    this.syncRecordFooter();
+    return;
+  }
+  if (selectsSources(this.selection) && this.snapshot) {
+    this.renderSourceDetails();
     this.syncRecordFooter();
     return;
   }
@@ -104,9 +109,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
   this.renderRecordTabs(node);
+  // What stops with this equipment is asked for once its tab is in view.
+  const impact = this.record.tab === "impact" ? this.readImpact<NodeImpact>(node.node_id) : undefined;
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
   const trackingFacts = this.trackingWindow?.facts(node.node_id);
-  const key = JSON.stringify([this.locale.language, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+  const key = JSON.stringify([this.locale.language, this.record.tab === "life", downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+    impact, impact?.answer && this.snapshot?.nodes.map(item => item.name),
     trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length,
     // The age of a signal is written in minutes, and the levels follow the thresholds in force.
@@ -129,7 +137,10 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.recordStateFacts(node, facts, activeIncidents ?? 0);
   const services = this.recordTechnicalFacts(node, facts);
   for (const section of Array.from(facts.element.children)) if (!section.querySelector("dt")) section.remove();
+  // The last days stay in the record while it is written again, and so does the focus in them.
+  const focused = this.shadowRoot!.activeElement as HTMLElement | null, held = this.equipmentLife.element.contains(focused) ? focused : null;
   this.detailContent.replaceChildren(facts.element);
+  if (impact) this.detailContent.append(this.impactBlock(node, impact));
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
   if (["access_point", "router", "gateway"].includes(node.node_type ?? "")) this.detailContent.append(this.radioBlock(node, editable));
   // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.
@@ -143,6 +154,11 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   if (services.childElementCount) this.detailContent.append(services);
   this.equipmentDiagnostic.element.append(this.diagnosticFold);
   this.detailContent.append(this.equipmentDiagnostic.element);
+  if (this.record.tab === "life") {
+    this.detailContent.append(this.equipmentLife.element);
+    this.equipmentLife.show(node, this.messages);
+    held?.focus({preventScroll: true});
+  }
   this.detailActions.querySelector("a")?.remove();
   this.recordWifiIssues(node);
   if (!this.record.details) {
@@ -286,7 +302,7 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
 /** A former MAC address: since when nothing has seen it, and the action that takes it out of the record. */
 function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNode, item: {mac: string; seen_at: number}, facts: RecordFacts, editable: boolean) {
   const k = this.messages.known, days = Math.floor((Date.now() / 1000 - item.seen_at) / 86400);
-  facts.add(k.former, item.mac.toUpperCase(), k.former_note.replace("{period}", periodText(this.locale.language, days, "day")));
+  facts.add(k.former, item.mac.toUpperCase(), fillText(k.former_note, {period: periodText(this.locale.language, days, "day")}));
   const note = facts.last()?.querySelector(".fact-note");
   if (!editable || !note) return;
   const drop = document.createElement("button");
@@ -586,9 +602,9 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
   const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule, sleeps: ""}[alert.reason]
     : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
     : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
-  facts.add(a.record_label, told ? a.record_after
-    .replace("{duration}", alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}))
-    .replace("{names}", recipientNames(this.current, language, alert.targets)) : a.record_none, reason);
+  facts.add(a.record_label, told ? fillText(a.record_after,
+    {duration: alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}),
+    names: recipientNames(this.current, language, alert.targets)}) : a.record_none, reason);
   const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
   if (!open || !note) return;
   // Nothing alerts for an ordinary equipment: a rule of its own is offered; else what decides opens.

@@ -12,15 +12,15 @@ const output = process.argv[2] ?? new URL("../../docs/screenshots/", import.meta
 // Panel view, screenshot name, image format and, when not the default, viewport width, file
 // suffix and viewport height.
 const only = process.env.SHOTS?.split(",");
-const allShots = [["overview", "panel-overview", "png"], ["infrastructure", "panel-infrastructure", "png"], ["quality", "network-quality", "png", 1280, "", 1180],
+const allShots = [["overview", "panel-overview", "png", 1280, "", 1000], ["sourcedetail", "information-sources", "png", 1280, "", 900], ["infrastructure", "panel-infrastructure", "png"], ["weakpoints", "weak-points", "png", 1280, "", 700], ["impact", "impact", "png", 1280, "", 1000], ["advice", "wifi-advice", "png", 1280, "", 900], ["channels", "wifi-channels", "png", 1280, "", 900], ["paper", "network-file", "png", 820, "", 1000], ["updates", "equipment-updates", "png", 1280, "", 900], ["quality", "network-quality", "png", 1280, "", 1180],
   ["inventory", "inventory", "png"], ["inventorylist", "inventory-list", "png", 1180, "", 700], ["configuration", "configuration", "jpeg"], ["administration", "administration", "jpeg"],
-  ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"],
+  ["diagram", "panel", "jpeg", 1280], ["explorer", "panel-explorer", "png"], ["journal", "changes", "png"], ["week", "week", "png", 1280, "", 1000], ["life", "equipment-life", "png", 1280, "", 1200],
   ["controls", "network-controls", "png"], ["placement", "waiting-placement", "png"], ["pasted", "client-placement", "png", 948, "", 1180],
   ["comparison", "inventory-report", "png"], ["wifientities", "wifi-sources", "jpeg"], ["discovery", "discovery-settings", "png"], ["providers", "providers", "png"],
   ["radios", "wifi-radios", "png", 1180, "", 1180], ["announcements", "wifi-announcements", "png", 1280, "", 1100], ["ports", "switch-ports", "png", 1280, "", 1000], ["portswindow", "switch-ports-window", "png"], ["pathrate", "path-rate", "png", 1280, "", 1100],
   ["thresholds", "thresholds", "png", 1280, "", 1180], ["alerts", "alerts", "png", 1280, "", 1100], ["effect", "setting-effect", "png", 1280, "", 900], ["bulkeffect", "tracking-selection-effect", "png", 1280, "", 900], ["plan", "address-plan", "png", 1280, "", 1180], ["planwindow", "address-ranges-window", "png"], ["assign", "address-assignment-window", "png"], ["removal", "removal-window", "png", 1280, "", 1000], ["removebranch", "removal-branch-window", "png", 1280, "", 1000], ["uses", "removal-uses", "png", 1280, "", 900], ["known", "known-device", "png", 1280, "", 900], ["joined", "new-device", "png", 1280, "", 900], ["linkquality", "link-quality", "png", 1280, "", 1000],
   // Lovelace card gallery, cropped to the cards; the dark one is a phone-width diagram.
-  ["card", "card", "jpeg"], ["card-dark", "card", "jpeg", 390, "-dark"], ["diagram-card", "diagram-card", "jpeg"],
+  ["card", "card", "jpeg"], ["home-card", "home", "jpeg"], ["card-dark", "card", "jpeg", 390, "-dark"], ["diagram-card", "diagram-card", "jpeg"],
   ["compact", "compact", "jpeg"], ["summary", "summary", "jpeg"], ["dashboard", "dashboard", "jpeg"],
   ["constellation", "network-map", "png", 1280, "", 1000], ["explorer-card", "explorer", "png"], ["tree-card", "list", "jpeg"], ["tree-detail", "tree-detail", "jpeg", 1100],
   ["wifi-card", "wifi", "jpeg"], ["conflicts-card", "conflicts", "jpeg"]];

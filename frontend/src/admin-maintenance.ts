@@ -75,11 +75,11 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
     const base = Math.max(until ?? Date.now() / 1000, Date.now() / 1000);
     const seconds = Math.min(604800, Math.round(base + 3600 - Date.now() / 1000));
     void call({type: "ha_network_center/set_maintenance", enabled: true, ...(nodeId ? {node_id: nodeId} : {}), duration_seconds: seconds},
-      w.extended.replace("{time}", time(Date.now() / 1000 + seconds)));
+      fillText(w.extended, {time: time(Date.now() / 1000 + seconds)}));
   });
   if (snapshot.global_maintenance) {
     const until = snapshot.global_maintenance_until;
-    current.append(entry(m.maintenance, w.whole, until ? w.until.replace("{time}", time(until)).replace("{left}", left(until)) : w.open_ended, [
+    current.append(entry(m.maintenance, w.whole, until ? fillText(w.until, {time: time(until), left: left(until)}) : w.open_ended, [
       ...(until ? [extend(until)] : []),
       this.button(w.end, "quiet", () => void call({type: "ha_network_center/set_maintenance", enabled: false}, w.ended)),
     ], "info"));
@@ -88,7 +88,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
     const covered = below(node.node_id).length;
     const until = node.maintenance_until;
     current.append(entry(m.maintenance, node.name + (covered ? " " + this.host.plural(pluralForms(w, "behind"), covered) : ""),
-      until ? w.until.replace("{time}", time(until)).replace("{left}", left(until)) : w.open_ended, [
+      until ? fillText(w.until, {time: time(until), left: left(until)}) : w.open_ended, [
         ...(until ? [extend(until, node.node_id)] : []),
         this.button(w.end, "quiet", () => void call({type: "ha_network_center/set_maintenance", enabled: false, node_id: node.node_id}, w.ended)),
       ], "info"));
@@ -96,7 +96,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   for (const node of snapshot.nodes.filter(item => item.switched_off)) {
     const since = node.switched_off_since;
     const date = since ? new Intl.DateTimeFormat(language, {day: "numeric", month: "short", timeZone: zone}).format(new Date(since * 1000)) : "";
-    current.append(entry(w.chip_off, node.name, w.off_since.replace("{date}", date), [
+    current.append(entry(w.chip_off, node.name, fillText(w.off_since, {date}), [
       this.button(w.withdraw, "quiet", () => void this.host.setSwitchedOff(node.node_id, false).then(ok => { if (ok) this.host.showToast(w.withdrawn); })),
     ], "neutral"));
   }
@@ -128,8 +128,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   const coverage = document.createElement("small");
   coverage.className = "nc-field-help";
   coverage.textContent = !this.maintenanceNode ? "" : covered.length
-    ? this.host.plural(pluralForms(w, "covers"), covered.length).replace("{names}",
-      covered.slice(0, 8).map(id => names.get(id)).join(", ") + (covered.length > 8 ? "…" : ""))
+    ? fillText(this.host.plural(pluralForms(w, "covers"), covered.length), {names: covered.slice(0, 8).map(id => names.get(id)).join(", ") + (covered.length > 8 ? "…" : "")})
     : w.covers_nothing;
   select.onchange = () => { this.maintenanceNode = select.value; this.maintenanceScope = "device"; this.renderMaintenance(); };
   const option = (value: "device" | "network", title: string, hint: string, detail?: HTMLElement[]) => {
@@ -183,7 +182,7 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   }
   const ends = document.createElement("small");
   ends.className = "nc-field-help";
-  ends.textContent = this.maintenanceSeconds ? w.ends_at.replace("{time}", time(Date.now() / 1000 + this.maintenanceSeconds)) : w.no_end;
+  ends.textContent = this.maintenanceSeconds ? fillText(w.ends_at, {time: time(Date.now() / 1000 + this.maintenanceSeconds)}) : w.no_end;
   during.append(duringTitle, chips, ends);
   const network = this.maintenanceScope === "network";
   const total = covered.length + 1;

@@ -203,7 +203,7 @@
         "name": "Notifiche dei nuovi dispositivi"
       },
       "supervision_enabled": {
-        "name": "Monitoraggio della rete"
+        "name": "Supervisione della rete"
       },
       "address_sweep": {
         "name": "Scansione degli indirizzi"
@@ -277,7 +277,9 @@
               "settings_changed": "Impostazioni modificate",
               "discovery_run": "Rilevamento avviato a mano",
               "interrogation_requested": "Interrogazione avviata a mano",
-              "discovery_failed": "Passaggio di rilevamento non riuscito"
+              "discovery_failed": "Passaggio di rilevamento non riuscito",
+              "source_failed": "Una fonte non risponde più",
+              "source_recovered": "Una fonte risponde di nuovo"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Ascolto Wi-Fi"
+    },
+    "week_title": {
+      "message": "Centro di rete: la tua settimana"
+    },
+    "week_figures": {
+      "message": "Guasti: {faults} · interruzioni di Internet: {outages} · brevi assenze: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Tempo senza Internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Non rispondono: {names}"
+    },
+    "week_sources": {
+      "message": "Fonti che non rispondono più: {names}"
+    },
+    "week_latency": {
+      "message": "Latenza alta dalle {start} alle {end}: {median} ms, contro {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Interruzioni di Internet dalle {start} alle {end}, più giorni"
+    },
+    "week_recurring_lan": {
+      "message": "Rete locale disturbata dalle {start} alle {end}, più giorni"
+    },
+    "week_unstable": {
+      "message": "Cambiano spesso stato: {names}"
+    },
+    "week_weak": {
+      "message": "Segnale Wi-Fi debole: {names}"
+    },
+    "week_wifi": {
+      "message": "Consigli Wi-Fi da leggere: {count}"
+    },
+    "week_waiting": {
+      "message": "Nuovi dispositivi da ordinare: {count}"
+    },
+    "week_more": {
+      "message": "{names} e altri {count}"
     }
   },
   "options": {
@@ -730,7 +771,7 @@
           "automatic_discovery": "Rilevamento automatico",
           "discovery_events": "Eventi di rilevamento",
           "discovery_notifications": "Notifiche dei nuovi dispositivi",
-          "supervision_enabled": "Monitoraggio della rete",
+          "supervision_enabled": "Supervisione della rete",
           "discovery_notify_targets": "Destinatari delle notifiche (vuoto per Home Assistant)",
           "address_sweep": "Scansione degli indirizzi (risolve ogni indirizzo delle reti di Home Assistant)",
           "reverse_dns": "Nomi tramite DNS inverso (chiede al server DNS privato della rete il nome dei dispositivi noti solo dal loro indirizzo MAC)",
@@ -799,7 +840,7 @@
       "options": {
         "gateway": "Gateway",
         "router": "Router",
-        "switch": "Switch di rete",
+        "switch": "Switch",
         "access_point": "Punto di accesso",
         "server": "Server",
         "device": "Dispositivo",

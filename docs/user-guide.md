@@ -14,9 +14,11 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Interpret states and entities](#interpret-states-and-entities)
 - [Addresses: MAC, IP and the address sweep](#addresses-mac-ip-and-the-address-sweep)
 - [Address plan](#address-plan)
+- [What stops with an equipment](#what-stops-with-an-equipment)
 - [Router and Wi-Fi observations](#router-and-wi-fi-observations)
 - [Radios and Wi-Fi networks of an access point](#radios-and-wi-fi-networks-of-an-access-point)
 - [Wi-Fi listeners](#wi-fi-listeners)
+- [Wi-Fi advice](#wi-fi-advice)
 - [Link quality](#link-quality)
 - [Place network clients](#place-network-clients)
 - [Ports of a switch and end-to-end rate](#ports-of-a-switch-and-end-to-end-rate)
@@ -25,7 +27,9 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [Network quality](#network-quality)
 - [Recurring degradation and infrastructure changes](#recurring-degradation-and-infrastructure-changes)
 - [Journal](#journal)
+- [The week in a page](#the-week-in-a-page)
 - [Equipment diagnostics and history](#equipment-diagnostics-and-history)
+- [The last 30 days of an equipment](#the-last-30-days-of-an-equipment)
 - [On-demand diagnostics and assisted identification](#on-demand-diagnostics-and-assisted-identification)
 - [Network discovery in device details](#network-discovery-in-device-details)
 - [Source lifecycle](#source-lifecycle)
@@ -69,7 +73,7 @@ In **Network Center → Inventory**, review ARP, DHCP and registry observations.
 | Connectivity source | Select a connectivity binary sensor, the status sensor from the official Uptime Kuma integration or an entity of an MQTT device. Leave the source type unset for automatic registry detection. Set the maximum connectivity reading age for each device. The default is 300 seconds. |
 | Power | Select an optional observed switch and a power sensor. An off switch can qualify an intentional shutdown. The integration reads it without changing its state. |
 | Monitoring policy | Choose importance (normal or critical), sleeping behavior, strict source selection and the grace period before a fault qualifies. Observing a device without raising incidents is its tracking, set in the panel, in the device's **Tracking and reports** window or with **Tracking…** on a selection of the equipment table; an observed device has no maintenance switch. |
-| **Select the observer** | Select the node that represents Home Assistant for the measured path and the diagram. |
+| **Select the observer** | Select the node that represents Home Assistant for the measured path and the schematic. |
 | **Add a discovered device** | Select an enabled registry device identified by a network MAC address or a registered device tracker. The form proposes connectivity and power entities when each match is unique, and proposes the source type for recognized Ping or Uptime Kuma entities. Review the physical parent and sources before saving. |
 | **Review DHCP associations** | When native DHCP is loaded, compare a node’s configured IP and the cached MAC with a registry device. Confirm one binding after checking the identity. Shared IPs and ambiguous MACs cannot be selected. |
 | **Manage hidden devices** | Hide or restore discovery candidates. The choice persists and does not remove nodes already in the topology. |
@@ -129,8 +133,8 @@ In a dashboard, choose **Edit dashboard → Add card** and search for **Network 
 | Network Center · Overview | `custom:network-center-overview-card` |
 | Network Center · Overview without tabs | `custom:network-center-home-card` |
 | Network Center · Infrastructure | `custom:network-center-infrastructure-card` |
-| Network Center · Device tree | `custom:network-center-tree-card` |
-| Network Center · Diagram | `custom:network-center-diagram-card` |
+| Network Center · Device list | `custom:network-center-tree-card` |
+| Network Center · Network schematic | `custom:network-center-diagram-card` |
 | Network Center · Wi-Fi | `custom:network-center-wifi-card` |
 | Network Center · Incidents | `custom:network-center-incidents-card` |
 | Network Center · Network explorer | `custom:network-center-explorer-card` |
@@ -139,35 +143,35 @@ In a dashboard, choose **Edit dashboard → Add card** and search for **Network 
 | Network Center · Network inconsistencies | `custom:network-center-conflicts-card` |
 | Network Center · Household summary | `custom:network-center-summary-card` |
 
-Open the card menu on your dashboard, choose **Edit**, then **Save** your changes. Each of the twelve cards has a visual editor. The advanced filters of a drawing card (areas, labels, devices left out) fold under a section that counts the filters in use; a setting that depends on another, such as the illustration on the header or the link animations on the animations, is greyed out with the reason while the other is off; if the form cannot load, the editor says so and offers to try again and the card's guide. List, Wi-Fi and Diagram let you choose a branch, a family and a device status. Diagram also offers labels, an Internet gateway and a compact layout; Constellation offers the Internet gateway too. Overview combines these settings. Incidents filters by severity. In Household summary, choose the two LAN and WAN sensors available to the viewer.
+Open the card menu on your dashboard, choose **Edit**, then **Save** your changes. Each of the twelve cards has a visual editor. The advanced filters of a drawing card (areas, labels, devices left out) fold under a section that counts the filters in use; a setting that depends on another, such as the illustration on the header or the link animations on the animations, is greyed out with the reason while the other is off; if the form cannot load, the editor says so and offers to try again and the card's guide. List, Wi-Fi and Schematic let you choose a branch, a family and a device status. Schematic also offers labels, an Internet gateway and a compact layout; Constellation offers the Internet gateway too. Overview combines these settings. Incidents filters by severity. In Household summary, choose the two LAN and WAN sensors available to the viewer.
 
-<a href="screenshots/editor-en.jpg"><img src="screenshots/editor-en.jpg" width="340" alt="Visual editor for the Diagram card in Home Assistant"></a>
+<a href="screenshots/editor-en.jpg"><img src="screenshots/editor-en.jpg" width="340" alt="Visual editor for the Schematic card in Home Assistant"></a>
 
 ![Household summary](screenshots/summary-en.jpg)
 
-**Compact diagram with an Internet gateway**
+**Compact schematic with an Internet gateway**
 
-![Compact diagram](screenshots/compact-en.jpg)
+![Compact schematic](screenshots/compact-en.jpg)
 
 In the sidebar, **Administration → Import and backup** downloads the full settings backup and restores one; in the integration options, **Configure → Save and restore** shows the topology YAML or the full backup to copy. The equipment steps of the integration options sit in their own **Equipment** submenu. The full backup holds the topology and every setting of **Configuration**: the alerts with their rules and recipients, the thresholds, the supervision delays, the discovery and its probes, the network sources, the Internet access and the display. It also holds what you decided: the reports you confirmed or rejected, the devices you excluded or told apart, the networks you refused, and the manufacturers and models you typed. A setting the backup does not name, because it did not exist when the backup was made, stays as it is, and the confirmation counts those. The integration's card in **Settings → Devices & services** opens the panel, even when the sidebar does not list it. Keep your copy private. To restore, paste the YAML, review the changes and confirm. Entities, areas, labels or devices this Home Assistant does not have never block a restore: the confirmation names them, everything else is restored, and **Administration → To do** lists the equipment concerned. An entity that comes back under the same name within 30 days is taken again by itself, so you can restore first and set up your integrations afterwards. You can retrieve the backup taken before replacement. Incident history and active maintenance belong to the running instance. **Remove a device** previews its direct children and the observer. Choose a replacement parent or leave the children unattached.
 
 For a sleeping device, set the expected check-in interval and tolerance in seconds. A positive host reading starts the timer. Once the interval and tolerance expire, the status shows an overdue check-in. After restart, the calculation depends on the last available reading.
 
-Add the dedicated diagram with the following YAML.
+Add the dedicated schematic with the following YAML.
 
 ```yaml
 type: custom:network-center-diagram-card
 ```
 
-The **Overview** card keeps all six tabs and opens on **Overview**: the Wi-Fi access points on one line and what needs attention; **Infrastructure**, its second tab, is the backbone as a table. The **List**, **Diagram**, **Wi-Fi** and **Incidents** cards can be placed side by side. Each card keeps its own filters. The Diagram card provides zoom, a label selector and the observer path. Use the sidebar panel for maintenance and YAML transfer.
+The **Overview** card keeps all six tabs and opens on **Overview**: the Wi-Fi access points on one line and what needs attention; **Infrastructure**, its second tab, is the backbone as a table. The **List**, **Schematic**, **Wi-Fi** and **Incidents** cards can be placed side by side. Each card keeps its own filters. The Schematic card provides zoom, a label selector and the observer path. Use the sidebar panel for maintenance and YAML transfer.
 
-![Diagram card in its horizontal layout](screenshots/diagram-card-en.jpg)
+![Schematic card in its horizontal layout](screenshots/diagram-card-en.jpg)
 
-The card follows the active Home Assistant theme. The diagram uses flat equipment icons and neutral links. The graph runs left to right on a wide card and top to bottom on a narrow card. The lightly tinted header shows LAN status and a separate WAN summary. Set `illustration: false` for the classic header. Set `animations: false` for a still card. System reduced-motion preferences are honored automatically.
+The card follows the active Home Assistant theme. The schematic uses flat equipment icons and neutral links. The graph runs left to right on a wide card and top to bottom on a narrow card. The lightly tinted header shows LAN status and a separate WAN summary. Set `illustration: false` for the classic header. Set `animations: false` for a still card. System reduced-motion preferences are honored automatically.
 
 Online status dots pulse gently. To show measured activity on a link, select a **Traffic rate sensor for parent link** when editing the child node. The link pulses only while a recent, positive data rate is available. Zero, stale, missing or incompatible measurements leave it still. The node detail shows the measured rate in Mbit/s.
 
-- **Diagram** and **List** show the declared physical graph. Combine a name, IP or family search with a device status and a link type. The chips under the search are grouped by criterion, **Status** then **Link**, and show how many devices each value covers; each group has its own **All**, the groups combine, **To attach** keeps the Wi-Fi clients whose access point is not identified yet, and selecting an active chip again clears it. Each list row shows the IP address under the name, and the devices known only on their router's network gather in a collapsible row with their count. Matches retain their ancestors so you can see where they connect. The list restores its collapsed branches when you clear the search and filters.
+- **Schematic** and **List** show the declared physical graph. Combine a name, IP or family search with a device status and a link type. The chips under the search are grouped by criterion, **Status** then **Link**, and show how many devices each value covers; each group has its own **All**, the groups combine, **To attach** keeps the Wi-Fi clients whose access point is not identified yet, and selecting an active chip again clears it. Each list row shows the IP address under the name, and the devices known only on their router's network gather in a collapsible row with their count. Matches retain their ancestors so you can see where they connect. The list restores its collapsed branches when you clear the search and filters.
 - **Wi-Fi** shows tiles grouped by access point and supports search and status filtering. **Unknown access point** keeps the clients whose access point is not identified yet. A client that does not answer, or sleeps, shows its state and band in place of its address.
 - **Incidents** shows active issues and resolved history. Use the **All**, **Minor** and **Critical** chips to narrow either view; active incidents show their count per severity. **Resolved** includes opening and resolution times and the closure reason. Browse the history with **Previous** and **Next**, which appear once it spans more than one page, and **Refresh**. Select a known cause, or **Open the record**, to open the node details; in the sidebar panel the record shows beside the incidents. An open incident whose cause does not answer reads “… is not answering”, with its last answer when known and the equipment above it that still answers; one sentence under the list tells **Maintenance** and **Mark as switched off on purpose** apart.
 - Select any equipment to see its own and effective status, reason, confidence, parent, available power, branch coverage, incidents and configured sources. A linked device can be opened in Home Assistant.
@@ -180,9 +184,9 @@ Online status dots pulse gently. To show measured activity on a link, select a *
 | --- | --- |
 | ![Device list filtered to offline Wi-Fi with the physical parent branch still visible](screenshots/filters-en.jpg) | ![Active incident showing severity and impact](screenshots/incidents-en.jpg) |
 
-On a narrow card, the diagram switches to a vertical layout. This capture shows it in dark theme.
+On a narrow card, the schematic switches to a vertical layout. This capture shows it in dark theme.
 
-<a href="screenshots/card-en-dark.jpg"><img src="screenshots/card-en-dark.jpg" alt="Vertical topology diagram in dark theme" width="280"></a>
+<a href="screenshots/card-en-dark.jpg"><img src="screenshots/card-en-dark.jpg" alt="Vertical topology schematic in dark theme" width="280"></a>
 
 ## Use the sidebar panel
 
@@ -210,11 +214,26 @@ Filters are grouped by criterion (**Status**, **Link**, **Access point**, **Seve
 
 ![Overview in the sidebar panel](screenshots/panel-overview-en.png)
 
-On a wide screen **Wi-Fi access points** stands on one line at the top, **To watch** takes the rest of the height below, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone the blocks stack, **To watch** first, then **Wi-Fi access points**, and the record rises from the bottom.
+On a wide screen the **Information sources** stand at the top, then **Wi-Fi access points** on one line, **To watch** takes the rest of the height below, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone the blocks stack, **To watch** first, then **Wi-Fi access points**, then the sources, and the record rises from the bottom.
 
 **Wi-Fi access points** gives each access point its name, its bands and its number of known clients; an access point without a known client stays on the line with a count of zero, and so does a router or an Internet box whose radios you declared. The clients a router sees on its network while no source names the access point that serves them are not an access point: while some of them answer, a strip under the line of access points says so, for example “3 Wi-Fi clients without a known access point · Router network”, counts the absent ones apart and offers **Place these clients**; when none answers there is nothing to do, and one quiet line under the access points reads “Router network: no client to place. 4 absent clients (3 offline, 1 sleeping or in maintenance) have no known access point for now.” When the TP-Link Router integration does not report the serving access point, the strip or the line says which option to turn on, or, when that option is already on, that its collection stopped and the integration needs reloading, and opens the integration.
 
 An observed device whose state is unknown is left out of **To watch**.
+
+**Information sources**, at the top of a wide screen, shows everything Network Center reads, in six groups around it: **Who is connected**, **Addresses**, **Names and makers**, **Internet**, **Traffic and power** and **Home Assistant devices**. Each source has a mark, by its shape as well as its colour:
+
+| Mark | Meaning |
+| --- | --- |
+| Green dot | **Active**: it answers. |
+| Orange diamond | **No longer answers**, for more than ten minutes. A source of several connections says how many fail. |
+| Blue half dot | **Silent**: it is turned on and answers, but gives nothing. For example a scanner whose trackers are all turned off in Home Assistant, or an integration no equipment uses. |
+| Hollow ring | **Turned off** in Network Center. |
+
+Select a group to read, on the right, what each of its sources brings or why it says nothing, with its switch, which applies at once, and a link to the integration when Home Assistant alone can put it right. On a phone, the block comes last, as its counts alone; **See the details** opens the same page.
+
+When a source no longer answers, **To watch** shows it first, on one line that stands for all the devices it leaves without news; select it to see them. The Journal notes the failure and its end, under **System**. No notification is sent.
+
+![A source that no longer answers, with its detail](screenshots/information-sources-en.png)
 
 **Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment, end devices included, by name, MAC or IP address. Select a row to read its record beside the table.
 
@@ -227,15 +246,15 @@ An observed device whose state is unknown is left out of **To watch**.
 The panel fills the available screen height. Its heading and navigation remain visible while the active view scrolls. The list, schematic, explorer, constellation, map, Wi-Fi and Incidents views use their respective Lovelace cards. Inventory embeds the Network inconsistencies card; Administration provides maintenance, attachments and YAML transfer; Configuration manages the display and the network sources. In the two navigation views, **Branch** shows the number of direct connections in view and **End of branch** marks a terminal node. In every view, selecting a device opens its details; the selection follows you between the five views of **Network**, and every other tab keeps its own. On a wide screen, Explorer keeps the details column reserved, so opening details never resizes it. The path to the selection, above the graph or in the record of a drawing, lists its ancestors; a step outside the drawn branch, like the upstream bubble, selects that device and widens the view to include it. Select **Internet** in the schematic or the constellation to read the access type, the WAN measurements and the line measurements.
 
 - Link bends are rounded. Solid edges indicate wired links, dashed edges Wi-Fi or mesh, and dotted edges unknown media. Active wired links pulse gently while keeping a continuous line. Unattached nodes are shown without edges.
-- When a device has three or more Wi-Fi clients, or seven or more devices of any kind, the horizontal diagram groups them as one-line chips in a dashed frame, each with its status dot.
-- The diagram opens fitted to its width, with names at their natural size; only a drawing wider than the view shrinks, to 70 % at most. On a large network, when the drawing is taller than the view, the end devices of each parent are folded into groups such as “9 Wi-Fi clients” or “5 wired devices · 1 not answering”, so the whole infrastructure shows at once: select a group to unfold its devices beside it, those that do not answer first, or use **Expand all**; a search, a filter or a selection made elsewhere unfolds the groups concerned. The diagram scrolls down when it is still taller than the view. **−** and **+** above the drawing, at the right, zoom out and in; **Fit** returns to the fitted view and stays highlighted while it is on. Scroll in either direction, or use arrow keys when the diagram has focus. The legend under the drawing lists the link types and the states shown.
+- When a device has three or more Wi-Fi clients, or seven or more devices of any kind, the horizontal schematic groups them as one-line chips in a dashed frame, each with its status dot.
+- The schematic opens fitted to its width, with names at their natural size; only a drawing wider than the view shrinks, to 70 % at most. On a large network, when the drawing is taller than the view, the end devices of each parent are folded into groups such as “9 Wi-Fi clients” or “5 wired devices · 1 not answering”, so the whole infrastructure shows at once: select a group to unfold its devices beside it, those that do not answer first, or use **Expand all**; a search, a filter or a selection made elsewhere unfolds the groups concerned. The schematic scrolls down when it is still taller than the view. **−** and **+** above the drawing, at the right, zoom out and in; **Fit** returns to the fitted view and stays highlighted while it is on. Scroll in either direction, or use arrow keys when the schematic has focus. The legend under the drawing lists the link types and the states shown.
 - Use the label selector to show names, IP addresses, or markers alone. Searching highlights matches and brings the first result into view.
 
-![Sidebar diagram with the observer path highlighted](screenshots/panel-en.jpg)
+![Sidebar schematic with the observer path highlighted](screenshots/panel-en.jpg)
 
 Set **LAN subnets routed by this device** on a gateway or router to group unassigned Wi-Fi clients under their network. A dotted connection means the access point is unknown. A declared parent or a unique access-point estimate takes precedence.
 
-To estimate Wi-Fi attachment, edit the router, gateway or access point and enter one or more space-separated IPv4 CIDR networks in **Wi-Fi client subnets**, such as `192.0.2.0/24 198.51.100.0/24`. Set the client link to Wi-Fi and enter its IPv4 address. The Diagram and Wi-Fi views label a unique match as **Wi-Fi estimate from IP**. A manually selected parent takes precedence. A shared or overlapping subnet leaves the client unassigned. An IPv4 address alone gives no indication of roaming within a shared subnet. Estimates only affect the display.
+To estimate Wi-Fi attachment, edit the router, gateway or access point and enter one or more space-separated IPv4 CIDR networks in **Wi-Fi client subnets**, such as `192.0.2.0/24 198.51.100.0/24`. Set the client link to Wi-Fi and enter its IPv4 address. The Schematic and Wi-Fi views label a unique match as **Wi-Fi estimate from IP**. A manually selected parent takes precedence. A shared or overlapping subnet leaves the client unassigned. An IPv4 address alone gives no indication of roaming within a shared subnet. Estimates only affect the display.
 
 On a wide screen, **Schematic**, **Constellation** and **Map** give the drawing the whole width: the search, **Filters** and the zoom stand on the line of the views, and the record of the device you select opens over the right side of the drawing, which slides just enough for that device to stay in sight. A drawing has no scrollbar: drag it with the mouse or a finger; where it goes on beyond its frame, the edge fades with an arrow. The schematic fits its frame each time it is shown again; a tall drawing opens where the most devices are in view, with the root chain still visible. On a phone or a tablet, two fingers zoom the schematic and the constellation, and one finger moves them. The icon beside **− Fit +** gives either of them the whole screen, and the same icon brings the page back; turn the phone round and the drawing follows. **Map** goes further: it answers the same gestures as Home Assistant's own maps, and every device can be moved ([Network map](cards.md#network-graph)). In the constellation, hold an access point or a switch, then slide, to move it with its ring. In **Constellation**, while some clients answer without a known access point, a button on the line of the views counts them (**3 clients to attach**) and asks about each of them, as described under [Clients without a known access point](#clients-without-a-known-access-point); on a phone a banner above the drawing does. In **List** and **Explorer** the view switch shares its row with the explorer path and, once a device is selected, **Attach to…**; in the drawings, and on a phone in every view, it waits in the record, behind **More**.
 
@@ -247,9 +266,9 @@ In the explorer each row starts with the IP address of its equipment, or its MAC
 
 ### The record of an equipment
 
-Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
+Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**, **Show on the map**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
 
-The record reads in three tabs: **Overview**, **Diagnostics** and **Last 24 h**. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
+The record reads in tabs: **Overview**, **Diagnostics**, **Last 24 h** and [**30 days**](#the-last-30-days-of-an-equipment), with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
 
 ### Wi-Fi tab
 
@@ -287,9 +306,40 @@ Ignored devices have one list, **Inventory → Ignored**: it includes the device
 
 **Maintenance and switch-offs** lists what is paused with its end, **Extend by one hour** and **End now**, and the devices switched off on purpose with **Withdraw the declaration**; a new maintenance chooses one device, says what it covers below it, or the whole network, and names its action (“Put 5 devices in maintenance”). Maintenance is offered only where it pauses something: supervised equipment, or equipment that carries supervised equipment; observed equipment alone has none.
 
-**Attachments** offers the clients waiting for an access point and a pasted list, both in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the topology and downloads or restores the full settings backup.
+**Attachments** offers the clients waiting for an access point and a pasted list, both in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the topology and downloads or restores the full settings backup. It also makes [the network file to print](#network-file).
 
 The equipment editor groups its fields in sections, identity and position first, and shows the Wi-Fi radios, the Wi-Fi client section and the alerts only where they apply: no Wi-Fi client section for a switch or a wired link, no alerts for observed equipment.
+
+### Equipment updates
+
+![The updates of the equipment: one to install, one being installed, what is up to date and what Home Assistant does not know](screenshots/equipment-updates-en.png)
+
+**Administration → Equipment → Updates** gathers the updates of your equipment in one place:
+
+- **what is to install**, with the version installed and the one available; **See in Home Assistant** opens the update, from which you start it;
+- **what is up to date**, a version you chose to skip in Home Assistant being named;
+- **what Home Assistant does not know**, with the version when it is known.
+
+Network Center reads the update entities of Home Assistant, whatever the integration they come from: many cameras, storage servers, Zigbee gateways and access points have one. It looks at the device linked to the record and at the others that carry the same MAC address. An equipment without such an entity is listed as not known: Network Center does not search the web for a version and guesses nothing. If your integration has an update entity that is turned off, turn it on in Home Assistant to see it here.
+
+Nothing is installed from Network Center, and it sends no notification about updates: Home Assistant already tells them in its own settings.
+
+<a id="network-file"></a>
+
+### The network on paper
+
+![First page of the network file: the order of a restart, what is plugged where, the Wi-Fi networks and the addresses](screenshots/network-file-en.png)
+
+On the day of a failure, Home Assistant may not be there to help. **Administration → Import and backup → A network file to print** puts the essentials on paper:
+
+- **in what order to restart**: what gives the Internet access, the routers, the switches from the top down, the access points, then the equipment Home Assistant runs on;
+- **what is plugged where**, with the speeds and the ports you declared;
+- **the Wi-Fi networks** you declared, and which equipment broadcasts them. Never a password: Network Center does not know any;
+- **the addresses**: how many are reserved, dynamic or free, then every equipment with its room and its addresses, and the address plan.
+
+Everything comes from what you declared: a part nothing is known of is left out. Fill in the parent of each equipment, its room and, in **Configuration → Network sources**, the equipment the network is watched from, and the file says more.
+
+**Print…** opens the print window of your browser. **Download the PDF** keeps a file instead. On an iPhone, in Safari or in the Home Assistant app, the button reads **Share the PDF…** and opens the share sheet, where **Print** is; the Home Assistant app on Android puts the PDF in your downloads. The file is made on your device: it is sent nowhere and Network Center keeps no copy. It names your devices and their addresses: keep it at home.
 
 ### Configuration tab
 
@@ -395,7 +445,7 @@ They follow the same limits: only a private address a network reading gives now 
 
 ![Address plan in the Infrastructure tab](screenshots/address-plan-en.png)
 
-The **Infrastructure** tab of the panel has two views: **Backbone**, its table, and **Address plan**. The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
+The **Infrastructure** tab of the panel has three views: **Backbone**, its table, **Address plan** and [**Weak points**](#what-stops-with-an-equipment). The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
 
 Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead, and so does a narrow screen, where the cells would be too small to press.
 
@@ -429,11 +479,35 @@ When the [backbone address alert](#addresses-mac-ip-and-the-address-sweep) fires
 
 In a YAML tree, a router writes `network.dhcp_range` and `network.static_ranges`, and any equipment `network.assignment`: see the [tree reference](tree-yaml.md#field-reference).
 
+## What stops with an equipment
+
+[Français](fr/user-guide.md#ce-qui-sarrête-avec-un-équipement)
+
+![Weak points of the network in the Infrastructure tab](screenshots/weak-points-en.png)
+
+**Infrastructure → Weak points** answers two questions before a failure does: what can keep Home Assistant from warning you, and which equipment carries the most.
+
+**What can silence Home Assistant.** An alert leaves your home through every equipment between Home Assistant and the Internet access. The block names them in order: if any of them stops, no alert leaves. When Home Assistant sits behind switches or access points, it also says how many a direct cable to the router would remove. Network Center needs to know which equipment Home Assistant runs on: set it in **Configuration → Network sources → Network watched from**.
+
+**What each equipment carries.** The table gives, for each one, how many devices are below it, then what they become if it stops:
+
+- **Cut off**: they lose the network;
+- **Could move**: Wi-Fi clients whose network another access point of the same router broadcasts too, on a band they use. Nothing says that its signal reaches them;
+- **Keep the local network, without Internet**: they are behind a router of their own, which goes on.
+
+A red disc marks an equipment Home Assistant depends on, an orange diamond one that cuts devices off, a green ring one whose devices could all move.
+
+![What stops with a switch, in its record](screenshots/impact-en.png)
+
+Select an equipment to read the names in the **Impact** tab of its record. Every record has this tab as soon as something is attached to it, in the panel as in the cards.
+
+Everything comes from the attachments you declared or that the sources see: nothing is asked of the network. A client whose access point is unknown counts for its router only, and a device attached to nothing is not counted; the view says how many there are.
+
 ## Router and Wi-Fi observations
 
 In the Network Center options, edit an unattached client. Select its Home Assistant **client tracker** and the **router reporting this tracker**. A client that has none takes by itself the tracker of the router that lists it, when there is only one. For Orange Livebox, enable the trackers of your devices, and wired device tracking if needed: the integration also tells which repeater serves each Wi-Fi client, and Network Center places the client under it. For TP-Link Router, enable device tracking. Select the existing Livebox connectivity binary sensor in the WAN options to monitor the operator link. No additional router login is required.
 
-In the device tree, expandable branches and groups come first at each level, followed by individual devices. Each set is sorted by name in the Home Assistant profile language. A missing or expired SSID or BSSID reads so in the record, under **Diagnostics → Technical details**. A valid expired BSSID can still show the last known access point and its report time.
+In the device list, expandable branches and groups come first at each level, followed by individual devices. Each set is sorted by name in the Home Assistant profile language. A missing or expired SSID or BSSID reads so in the record, under **Diagnostics → Technical details**. A valid expired BSSID can still show the last known access point and its report time.
 
 In the sidebar, open **Inventory → Inconsistencies** to review discrepancies. Select an equipment entry for the observations behind it and, where there is one, the usual remedy. A device declared on Wi-Fi that the router sees as wired appears there even when its link is confirmed: it is either cabled or behind an access point outside the mesh, such as a bridge outside EasyMesh, whose clients the router always sees as wired. A device the router listed on Wi-Fi in the last 30 days does not appear there for a moment on a cable: a Wi-Fi interface never comes on a cable, so the router sees it through a cabled access point, typically just after it roamed to a mesh access point. Attach it to that access point, or change its link to Ethernet. They take the place of the list: choose another category to bring it back. The standalone Lovelace conflicts card remains available for dashboards.
 
@@ -443,11 +517,11 @@ In **Configuration → Network sources → Home Assistant Wi-Fi entities**, filt
 
 For a Wi-Fi client, optionally select a sensor whose state is its current BSSID. On each router or access point, declare its radios and their BSSIDs in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point). The trackers of some integrations also name the access point of a Wi-Fi client, looked for within the reporting router’s declared branch: TP-Link Router and FRITZ!Box Tools by its name (the name of the record, or its **Access point name reported by the router**, one name per line), UniFi Network by its MAC address. When no record answers, you are [asked which one it is](#an-access-point-the-router-names). Both observations must agree when available. Set the observation lifetime to suit the source’s reporting interval.
 
-The diagram and Wi-Fi view show observed associations. Router presence alone establishes network membership. A missing report expires, a configured physical parent takes priority, and these observations do not affect incident or device availability calculations.
+The schematic and Wi-Fi view show observed associations. Router presence alone establishes network membership. A missing report expires, a configured physical parent takes priority, and these observations do not affect incident or device availability calculations.
 
 With a router or gateway already declared, open **Configure → Equipment → Detect router trackers**. Choose an unassigned client tracker. The wizard checks its registry device and MAC addresses, then suggests a topology device and the reporting router when the available evidence identifies them. You can select an existing node yourself or create one. Review the proposed name and Home Assistant area before saving. A client's access point can change; discovery leaves its physical parent untouched.
 
-The Wi-Fi view, diagram and device details show the client's current 2.4, 5 or 6 GHz band when its tracker reports it. The band of a radio comes from its declaration; a tree still written in the older form may give it as a suffix of the BSSID, for example `02:00:00:00:00:02@2.4`. A client BSSID reading then supplies the band if the tracker does not; an ESPHome or MQTT sensor publishes it only when it changes, so its value holds while its entity is available. Device details mark this lookup with “BSSID”. Plain BSSIDs remain valid. A generic MLO indication, expired observation or unknown band supplies no measured frequency.
+The Wi-Fi view, schematic and device details show the client's current 2.4, 5 or 6 GHz band when its tracker reports it. The band of a radio comes from its declaration; a tree still written in the older form may give it as a suffix of the BSSID, for example `02:00:00:00:00:02@2.4`. A client BSSID reading then supplies the band if the tracker does not; an ESPHome or MQTT sensor publishes it only when it changes, so its value holds while its entity is available. Device details mark this lookup with “BSSID”. Plain BSSIDs remain valid. A generic MLO indication, expired observation or unknown band supplies no measured frequency.
 
 If the router reports an AP under a different name, edit that router or access point and enter the exact tracker attribute `ap_name` under **Access point name reported by the router**, including any leading asterisk. The topology keeps its display name. The AP must belong to the reporting router’s declared branch. If two nodes in that branch match, the tracker still supplies network membership without choosing an AP.
 
@@ -495,6 +569,7 @@ A router sees the clients of an access point outside its mesh as wired, and does
 - **What a device can do.** When a listener hears a device join the network, it reads what the device announces about itself: its Wi-Fi generation and the bands it supports. The record of the device shows it under **Device Wi-Fi** (**Wi-Fi 4 · 2.4 GHz only**), with when the listener heard it. It tells an old 2.4 GHz-only device, which can never use your 5 GHz radios, from one that merely sits on 2.4 GHz today. A device announces on a band only what exists there, so the listener keeps the best of what it heard; nothing is shown until a device was heard joining.
 - **BSSIDs to listen to.** Network Center sends each listener, for its four **BSSIDs to listen to** entities (76 BSSIDs at most), the declared BSSIDs that listener can hear, those of the bands it announces (2.4 and 5 GHz when it announces none; the 6 GHz radios when it announces 6 GHz) and those whose band you have not declared, while supervision runs, and only when they differ. It publishes them itself on the listener's MQTT command topics, which its contract fixes, and the entities show what the listener applied: with the radio to follow (below) and [the removal of a device](#remove-equipment), it is the only thing it writes outside itself. The listener keeps only the frames of those BSSIDs. The Docker listener hears 6 GHz when its Wi-Fi card may listen on that band; [its installation page](../listener/README.md) says what the card must show.
 - **Radio to follow.** By default a listener shares its time between the channels of your radios, so it hears each client part of the time. Under **Configuration → Network sources → Wi-Fi listeners**, **Radio to follow** lets you choose one declared radio for a listener, by its name (its equipment, its band and, when the equipment has two radios on one band, *5 GHz – 1* or *5 GHz – 2*): the listener then stays on that radio, hears its clients all the time, and follows it when it changes channel. It no longer hears the radios on other channels, which suits a second listener, or a listener placed near one access point. The list offers the radios of the bands that listener hears and that declare a BSSID; **Automatic** gives the default back. The choice applies at once. A listener that has not heard its radio for two minutes is shown in the warning tone (*no longer hears the radio it follows*) while it looks for it on the other channels.
+- **Channel analysis.** When you ask for it in **Wi-Fi → Advice**, a listener measures how busy each channel is, your neighbours included, and Network Center says what that allows. [Channel analysis](#channel-analysis)
 - **Versions.** The listener of this project carries the same version as Network Center, and its block shows it. When the two differ, **Administration → To do** says which one to update: the listener, with the image to install and **Copy the image**, or Network Center when a listener is ahead of it. If the difference lasts an hour, a notification says so once to the recipients of your [alerts](#alerts), outside the silent hours. **Don’t tell me again** suits a listener you keep on its version on purpose: nothing more is said until that version changes. A device of another make that follows the listener contract shows its version without being compared.
 - **Turning it off.** **Configuration → Network sources → Wi-Fi listeners** turns the source off for Network Center: nothing a listener publishes is read from that moment, presence included, and its BSSID entities are emptied, so the listener keeps nothing; Network Center asks again until the listener confirms it, even while supervision is paused, and a listener that was offline is emptied when it comes back. Under the switch, each listener has its block: its state, the bands it hears, how many declared radios it listens to and how many clients it hears. While it listens, it also says how well it hears your radios (**Reception of the radios: 11 heard well, 2 weak**, by the same levels as a Wi-Fi signal), names the ones it hears weakly with the advice to move it closer or to add a second listener, and gives the frames it hears a minute and those it drops because it cannot keep up. A listener that stays on the radio it follows does not listen to the others, and says so: **Followed radio: heard well. The 5 others are not listened to while it follows it.** While it looks for that radio it goes through every channel again, and the usual counts come back. In Home Assistant these are diagnostic sensors of the listener device (the signal of each radio in dBm, frames heard and dropped a minute, clients heard), with their history. A listener that is offline, or whose capture stopped, is shown in the warning tone with what to do, and **Administration → To do** lists the network sources among what needs attention. Without any listener the section simply says **No listener installed (optional)**: there is nothing to turn on, and nothing is reported.
 - **Who is heard.** A client is a device that exchanges data with one of your declared BSSIDs, or that one of them has just accepted. A device that only tries to join (a wrong password, a neighbour's phone that knows the network name) is not a client: it is neither listed nor placed. A listener keeps at most 512 clients and announces at most 30 new ones a minute, so that frames carrying invented addresses cannot fill Home Assistant with devices.
@@ -502,6 +577,49 @@ A router sees the clients of an access point outside its mesh as wired, and does
 - **Removing a listener.** A listener stopped for good stays listed as offline until what it left on the MQTT broker is cleared: run its `remove` command once ([the listener guide](../listener/README.md#installation)), and its device leaves Home Assistant and Network Center.
 
 The signal a listener reads is how well it hears the client, never the quality of the client's link: it is not shown as link quality. A listener hears one channel at a time, within its own range. The Docker listener hears 2.4 and 5 GHz, and 6 GHz when its Wi-Fi card may listen on that band; a listener that hears 6 GHz announces it and is given the 6 GHz radios too.
+
+## Wi-Fi advice
+
+[Français](fr/user-guide.md#conseils-wi-fi)
+
+![Wi-Fi advice, with each band drawn to scale](screenshots/wifi-advice-en.png)
+
+In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
+
+What it looks for:
+
+- **2.4 GHz at 40 MHz.** Such a channel takes the room of two and covers the one next to it. The advice is to go back to 20 MHz, on channel 1, 6 or 11;
+- **several networks on one channel.** They take turns to talk, which matters once the channel is busy. The advice names the channel each one could take;
+- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. The advice moves the Wi-Fi when that costs nothing, else it names a channel for Zigbee or Thread. Changing that one may mean pairing some devices again;
+- **a very busy channel**, with a quieter one when it is heard. The limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**;
+- **devices with a weak signal**. When their access point has a 2.4 GHz network with a name of its own, it is proposed: it reaches further.
+
+**The channel to take** is written plainly: *Hall → channel 11 · 20 MHz*. It is a channel where none of your access points is heard, or where they are much quieter. A listener follows your own access points only, so a neighbour’s network may be there: [analyse the channels](#channel-analysis) to know, or change one thing at a time and look at the load again. When no other channel would be better, **What is fine** says so.
+
+**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
+
+**To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits under **Set aside**.
+
+Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured, and the advice says so.
+
+Without a listener, only the advice about the signals remains.
+
+### Channel analysis
+
+![Channel analysis: the answer about 40 MHz and how busy each channel is](screenshots/wifi-channels-en.png)
+
+**Analyse now** asks your [Wi-Fi listener](#wi-fi-listeners) to go once through every channel and to measure how much of the time each one is busy, **neighbours included**. It takes about two minutes, and it follows your devices less well meanwhile. It listens and transmits nothing. **Do it again every hour** (off by default) repeats it, to see the evening as well as the morning: the figures then cover the last 24 hours. The card appears once a listener that can do it is installed.
+
+- **The bars** give the share of the time each channel is busy: your Wi-Fi in green, and hatched above it the neighbours and everything else. The light line is the highest reading of the day, and the number under the channel is how many neighbouring networks are heard there.
+- **Stay at 40 MHz?** The Wi-Fi standard (IEEE 802.11) has a 2.4 GHz network go back to 20 MHz as soon as another network stands on the channels it covers. So the answer is **yes** when no other network is there, **possible** when moving your own networks is enough (the channel of each one is given, with what it costs), and **no** when a neighbour is there: you cannot move that one.
+- **The simplest: everything at 20 MHz** gives the channel of each of your networks, and what does not change.
+- **Room on 5 or 6 GHz** names neighbouring channels where almost nothing is heard.
+
+The advice above then counts the neighbours as well when it names a channel.
+
+The measure is a least one: a card does not decode the frames of a newer Wi-Fi generation than its own. The load your access points announce completes it, and so does the counter of the card when it has one.
+
+**What is kept of the neighbours** is a percentage and a number of networks per channel. Never a name, an address or an exchange.
 
 ## Link quality
 
@@ -633,9 +751,9 @@ Home Assistant may still know a device you removed, and would name it again at e
 
 In the schematic and the constellation, a wired link shows its declared Ethernet speed and the state of the device at its far end. Its thickness grows with the speed, from 100 Mbit/s to 10 Gbit/s. While the device responds, a glow runs from the parent to the child, faster on a faster link; while a failure is being checked, the glow turns amber and runs in fits and starts. The colour only changes when something is wrong: red when the device is absent, faded and dotted for the links beyond a fault (only the failing link stays red), blue in maintenance, dotted in allowed sleep or when powered off. A stretch of wire shared by several devices shows the liveliest of them. Measured traffic keeps its own moving dots and replaces the glow on its link.
 
-Under **Configuration → Network sources**, **Internet access (WAN)** says which sensors are read; **Change…** selects the connectivity, throughput, latency and line entities and the allowed age of readings. **Network watched from** names the observer, the point the network is seen from: normally the device that runs Home Assistant; **Change…** selects another one. The two lists below, the integrations and network protocols and the Home Assistant Wi-Fi entities, say what they hold before you open them.
+Under **Configuration → Network sources**, **Internet access (WAN)** says which sensors are read; **Change…** selects the connectivity, throughput, latency and line entities and the allowed age of readings. **Network watched from** names the observer, the point the network is seen from: normally the device that runs Home Assistant; **Change…** selects another one. The two lists below, the integrations and network protocols and the Home Assistant Wi-Fi entities, say what they hold before you open them. A source that no longer answers, or that gives nothing, says why under its switch.
 
-In a panel equipment record, choose **Edit** to open its existing settings directly. **Save** applies the integration’s native validation. **Close** discards your edits. Under **Journal → Network changes**, select an equipment name to open its record.
+In a panel equipment record, choose **Edit** to open its existing settings directly. **Save** applies the integration’s native validation. **Close** discards your edits. In the **Journal**, select an equipment name to open its record.
 
 Discovery and notification settings are covered in the [inventory guide](network-inventory.md#discovery-and-supervision-controls).
 
@@ -711,8 +829,9 @@ Four pairs keep their order, and the section says which one is wrong: a good sig
 - **An important device no longer answers.** The backbone (routers, switches, access points, and whatever carries other equipment) and the equipment marked critical, after 5 minutes. Its return is told too, with how long it was away. **Show the N** lists them. An observed equipment never alerts: supervise it first. Nor does one declared with an intermittent connection, unless it misses an expected check-in: its silence is normal.
 - **The Internet access is down**, after 2 minutes: when it goes down if your phone can still be reached, and always when it comes back, with how long it lasted.
 - **The IP address of a backbone equipment changes**, turned off by default (see [Addresses](#addresses-mac-ip-and-the-address-sweep)).
+- **The summary of the week**, turned off by default (see [The week in a page](#the-week-in-a-page)).
 
-Each has its switch, and the first two their delay, from 1 to 1,440 minutes. When a router takes others down with it, you are told of the router, with how many devices are behind it, not of each of them.
+Each has its switch, the first two their delay, from 1 to 1,440 minutes, and the last one its day and its hour. When a router takes others down with it, you are told of the router, with how many devices are behind it, not of each of them.
 
 ### Who is told, and when
 
@@ -776,6 +895,23 @@ The first inventory scan establishes the baseline. Subsequent manual or schedule
 
 In **Journal**, use the date controls to browse a day, return to **Today**, or refresh. The day opens with what was already open at midnight (a fault, a maintenance, a device switched off on purpose), then tiles count its lines by family: **Faults**, **Availability**, **Internet**, **Interventions**, **Wi-Fi and addresses**, **Discovery**, **Trends** and **System**; select a tile to keep its lines, search the day, or choose one of the devices the day names to keep only its lines. Each line gives the time, the subject (a link that opens the equipment's record in a window over the Journal), what happened and its details: how long it lasted, what else it affected, and who reported it. One fact makes one line: a fault tells the devices behind it, a departure and return the same day make one line with the duration, and Home Assistant starts make one **System** line. Routine (the sleeps of a device that sleeps on purpose, a device that changes state many times) stays folded under **Show N routine lines**. A day without a fault says how many supervised devices stayed online all day and whether the Internet access stayed available. A day without changes names the last earlier day that has some, within a month, and opens it. The Journal also tells the changes made by hand (a device added, removed, moved, merged, its tracking, an import, a switch-off on purpose) and a client's held Wi-Fi changes (band, connection or access point named by the router, after ten stable minutes) and, where a [Wi-Fi listener](#wi-fi-listeners) hears them, a radio that moves to another channel and a network whose protection changes. When one router reports the same change for three clients or more at once, usually because it restarted or changed its own settings, the Journal tells it as one event under the router, with a start, a progress and an end: “21 clients reported at once as Wi-Fi” (or “on 5 GHz” for a band, “under Hall access point” for an access point), then the label **In progress** and “8 of 21 still reported that way” while it lasts, then one closing line with its duration and what became of the clients. None of these clients gets a line of its own, and a client that comes back to what it held before is never told, however long it took; one that ends up elsewhere is told from the value it really held before. A client switched off or removed does not hold the end. The devices one discovery scan finds together share one line that counts and names them. A change made by an administrator carries the mark **Action** after its subject. On a phone the day stays on one line, then the search, **Filters** and the refresh: the family tiles and the choice of device fold behind **Filters**, which counts the filters in use, and a line under it names them, counts the lines shown and offers **Show all**. The **System** family also tells each save of settings, on one line that names the setting, or the Configuration section when a save changes several, with each value before and after and whether the change came from the panel, the integration options or a Home Assistant switch; a discovery you run by hand, with the devices it read and found; and a pass of discovery or address reading that fails, with the step that failed. The automatic passes (automatic discovery, address reading and its sweep, the identification probes and reverse DNS) make one routine line per mechanism and per day, marked **day**, that counts the passes and sums up what they found. What each client held last, and a group report still in progress, survive a restart of Home Assistant.
 
+## The week in a page
+
+[Français](fr/user-guide.md#la-semaine-en-une-page)
+
+![The last seven days in a page](screenshots/week-en.png)
+
+In **Journal**, the **Week** button sums up the last seven days, today included:
+
+- **One sentence and five figures**: Internet outages, failures, short absences, devices discovered, median latency.
+- **To look at**: only what still holds. An equipment that does not answer, a source that fails, a latency that rises at the same hours, an equipment that often changes state, a weak signal, advice or new devices that wait for you. What is over is not there.
+- **What changed**: equipment added or removed, a radio that changed channel (with every channel it went through), a network protected in another way, a backbone address, settings saved.
+- **Failures of the week**, when there were some, with how long each one lasted.
+
+An equipment opens its record over the page. Nothing is measured or recorded for this page: it reads what the Journal and the quality report already know, for as long as Home Assistant keeps its history (ten days by default).
+
+**Receive it every week.** Under the summary, or in **Configuration → Alerts**, turn on **Receive this summary** and choose the day and the hour. It goes to the [recipients of the alerts](#who-is-told-and-when), after their silent hours, or stays in Home Assistant if you chose none. It is off until you turn it on, and **a week with nothing to report sends nothing**: no failure, no Internet outage, nothing to look at.
+
 ## Equipment diagnostics and history
 
 Open the **Network** tab, select an equipment and choose the **Diagnostics** tab of its record. It shows its effective state, the reason and last sign of life when available, the declared upstream path with each parent’s current state, related active incidents and individual service results. Read the path from the immediate parent towards the router. A failed service can coexist with a reachable host.
@@ -783,6 +919,24 @@ Open the **Network** tab, select an equipment and choose the **Diagnostics** tab
 The **Last 24 h** tab reads Home Assistant Recorder when it is first shown. It gives the lines the **Journal** tab would give for this equipment over the last 24 hours, newest first: its own changes of status and network changes, the network lines (Internet, maintenance of the whole network, Home Assistant starts) and what was already open 24 hours earlier. Completed status intervals show their observed duration when both ends are available. An unknown equipment state is a gap in knowledge. Recorder retention, exclusions and disabled entities affect coverage. Close the record and open it again to refresh. This view stores no separate history and runs no network probes.
 
 ![Equipment diagnostics and Recorder history](screenshots/equipment-diagnostic-en.png)
+
+## The last 30 days of an equipment
+
+[Français](fr/user-guide.md#les-30-derniers-jours-dun-équipement)
+
+![The last 30 days of a client in its record](screenshots/equipment-life-en.png)
+
+The **30 days** tab of a record tells whether an equipment is steady. Choose **7 days** or **30 days**.
+
+- **Two figures**: the share of the measured time it was online, and its outages.
+- **Day by day**: one cell per day, red after an outage. A hatched day was partly not measured, because Home Assistant was stopped or the equipment was asleep or under maintenance: that time is never counted as an outage.
+- **Its access points**: where it spent its time, and how many times it moved from one to another.
+- **Wi-Fi signal**: its average and its lowest value, day by day, when the equipment has a signal sensor of its own in Home Assistant.
+- **Worth remembering**: its outages, its moves, what you changed, with their dates.
+
+**The presence of a person is never told.** For a phone or a watch linked to a person of Home Assistant, or that gives a position, the tab sums up its access points and its signal over the whole period, without a day, an hour, a departure or a return. An equipment that is only observed has none either: supervise it to follow its outages.
+
+Nothing is recorded for this tab. Home Assistant keeps ten days of history by default: the tab then says so and starts there. To keep more, set `purge_keep_days` in [Recorder](https://www.home-assistant.io/integrations/recorder/#purge_keep_days).
 
 ## On-demand diagnostics and assisted identification
 

@@ -23,7 +23,7 @@ from custom_components.ha_network_center.model.radios import (
     radios_of,
     validated_radios,
 )
-from custom_components.ha_network_center.model.document import NODE, configuration, export_yaml, parse_yaml, prepare_import
+from custom_components.ha_network_center.model.document import NODE, configuration, export_yaml, parse_import_yaml, prepare_import
 from custom_components.ha_network_center.sources.wifi_networks import (
     completed_radios,
     deduced_access_point,
@@ -166,7 +166,7 @@ class OlderListsTests(TestCase):
 
 class YamlTests(TestCase):
     def graph(self, text):
-        return prepare_import(configuration({}), parse_yaml(text), "replace")[0]
+        return prepare_import(configuration({}), parse_import_yaml(text), "replace")[0]
 
     def test_radios_are_written_with_their_networks_and_older_documents_are_still_read(self):
         older = self.graph("""schema_version: 1

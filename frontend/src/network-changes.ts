@@ -28,6 +28,7 @@ function journalSearchText(text:string) {
  * The Journal tab: one calendar day of the configured Home Assistant time zone, assembled by
  * the backend. The day opens with what was already open at midnight, summarizes its families
  * in tiles that filter the list, hides its routine until asked, and says when nothing happened.
+ * Its other view is the last seven days in a page (`WeekSummaryView`).
  */
 class NetworkChanges {
   readonly element = document.createElement("section");
@@ -78,13 +79,27 @@ class NetworkChanges {
   private midnight?:number;
   private result?:JournalDay;
   private messages?: TopologyMessages;
+  // The day, or the week that ends now; the choice holds while the panel is open.
+  private mode: "day" | "week" = "day";
+  private modes = document.createElement("div");
+  private week: WeekSummaryView;
   constructor(private hass: () => TopologyHass | undefined, private entity: () => string | null | undefined,
               private inTopology: (id?:string|null) => boolean,
-              private open: (subject:JournalSubject) => Promise<boolean>) {
+              private open: (subject:JournalSubject) => Promise<boolean>,
+              alerts: () => AlertValues | undefined, save: WeekHost["save"]) {
+    this.week = new WeekSummaryView({hass:this.hass,zone:()=>this.zone,alerts,save,link:(subject,label)=>this.subjectLink(subject,label)});
+    this.modes.className = "view-switch";
+    this.modes.setAttribute("role","group");
+    for (const mode of ["day","week"] as const) {
+      const choice=inventoryButton("",()=>this.show(mode));
+      choice.dataset.journalMode=mode;
+      this.modes.append(choice);
+    }
     this.element.className = "network-changes";
     this.controls.className = "change-controls";
     this.controls.append(this.older,this.date,this.newer,this.today);
-    this.header.append(this.title,this.refresh,this.controls);
+    this.header.className = "network-changes-head";
+    this.header.append(this.title,this.modes,this.refresh,this.controls);
     this.status.setAttribute("role","status");
     this.pending.hidden = true;
     this.summary.className = "journal-summary";
@@ -111,11 +126,18 @@ class NetworkChanges {
     this.routine.className = "journal-routine";
     this.filtered.setAttribute("role","status");
     this.element.append(this.header,this.pending,this.notices,this.summary,this.filters,this.active,this.context,this.quiet,
-      this.status,this.list,this.filtered,this.routine);
+      this.status,this.list,this.filtered,this.routine,this.week.element);
   }
 
   private currentDay() {
     return new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  }
+  /** The day or the week, without leaving the tab: the choice just made keeps the focus. */
+  private show(mode:"day"|"week") {
+    if (this.mode===mode) return;
+    this.mode=mode;
+    console.debug("[ha_network_center] Journal view changed: mode=%s",mode);
+    void this.load();
   }
   private move(offset:number) {
     const next = shiftJournalDay(this.displayed,offset);
@@ -124,6 +146,7 @@ class NetworkChanges {
   }
   observe() {
     if (!this.visible) return;
+    if (this.mode==="week") this.week.drawSend();
     const hass=this.hass(), entity=this.entity();
     const stamp=entity && hass?.states?.[entity]?.state;
     if (!this.day && this.watchingEvents && stamp && Number.isFinite(Date.parse(stamp)) && stamp!==this.lastEvent) this.pending.hidden=false;
@@ -136,12 +159,13 @@ class NetworkChanges {
     const hass=this.hass();
     const zone=hass?.locale?.time_zone==="local" ? this.localZone : hass?.config?.time_zone || this.localZone;
     const changed=this.messages!==messages || this.zone!==zone;
+    if (visible && this.mode==="week") this.week.drawSend();
     if (!changed && this.visible===visible) return;
     this.visible=visible;
     this.zone=zone;
     this.messages=messages;
     clearTimeout(this.midnight);
-    if (!visible) {this.request++;return;}
+    if (!visible) {this.request++;this.week.cancel();return;}
     this.title.textContent=messages.changes.title;
     this.older.setAttribute("aria-label",messages.changes.older);
     this.newer.setAttribute("aria-label",messages.changes.newer);
@@ -154,6 +178,9 @@ class NetworkChanges {
     this.search.setAttribute("aria-label",messages.journal.search);
     this.equipment.setAttribute("aria-label",messages.journal.equipment_label);
     this.summary.setAttribute("aria-label",messages.journal.summary);
+    this.modes.setAttribute("aria-label",messages.plan.mode_label);
+    for (const choice of Array.from(this.modes.children) as HTMLButtonElement[])
+      choice.textContent=choice.dataset.journalMode==="week" ? messages.week.mode : messages.week.mode_day;
     this.observe();
     void this.load();
   }
@@ -167,6 +194,7 @@ class NetworkChanges {
   reset() {
     this.visible=false;
     this.request++;
+    this.week.cancel();
     clearTimeout(this.midnight);
     this.day=this.lastEvent=this.result=undefined;
     this.watchingEvents=false;
@@ -188,13 +216,13 @@ class NetworkChanges {
       if (!last) return;
       const day = new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(last));
       const label = new Date(last).toLocaleDateString(hass.language,{timeZone:this.zone,weekday:"long",day:"numeric",month:"long"});
-      const go = inventoryButton(m.changes.go_to_day.replace("{date}", label), () => {
+      const go = inventoryButton(fillText(m.changes.go_to_day, {date: label}), () => {
         console.debug("[ha_network_center] Moved the journal to the last day with changes");
         this.day = day;
         void this.load();
       });
       go.className = "primary-action";
-      this.status.append(" ", m.changes.last_day.replace("{date}", label), " ", go);
+      this.status.append(" ", fillText(m.changes.last_day, {date: label}), " ", go);
     } catch {
       console.debug("[ha_network_center] Last journal day unavailable");
     }
@@ -318,6 +346,18 @@ class NetworkChanges {
     const hass = this.hass(), entity = this.entity(), m = this.messages;
     if (!m || !hass) return;
     const generation = ++this.request;
+    this.element.dataset.mode=this.mode;
+    this.week.element.hidden=this.mode!=="week";
+    for (const choice of Array.from(this.modes.children) as HTMLButtonElement[])
+      choice.setAttribute("aria-pressed",String(choice.dataset.journalMode===this.mode));
+    if (this.mode==="week") {
+      clearTimeout(this.midnight);
+      this.pending.hidden=true;
+      this.title.textContent=m.week.title;
+      await this.week.load(m);
+      return;
+    }
+    this.week.cancel();
     this.displayed=this.day ?? this.currentDay();
     const [start]=journalDayBounds(this.displayed,this.zone);
     this.scheduleMidnight();

@@ -20,6 +20,7 @@
     --primary-background-color: #111111; --divider-color: rgba(225, 225, 225, .12); color-scheme: dark; }
 </style>
 <script src="threshold-catalogue.js"></script>
+<script src="failure-impact.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -170,9 +171,9 @@ nodes.find(node => node.node_id === "sensor").link_quality = {signal_dbm: -69, s
   signal_stale: true, signal_at: Math.floor(Date.now() / 1000) - 10800};
 // The address plan pictures use a private network: the router hands out one DHCP range, the
 // backbone sits in a static range, and the plan shows what the declarations contradict.
-const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view);
+const planView = ["plan", "planwindow", "assign", "planfindings"].includes(view), planned = planView || ["networkfile", "paper"].includes(view);
 const planAddresses = [];
-if (planView) {
+if (planned) {
   const place = (id, host, kind, assignment) => {
     const node = nodes.find(item => item.node_id === id);
     Object.assign(node, {ip: "192.168.50." + host, ...(assignment ? {ip_assignment: assignment} : {})});
@@ -191,7 +192,7 @@ if (planView) {
   planAddresses.sort((a, b) => Number(a.ip.split(".")[3]) - Number(b.ip.split(".")[3]));
 }
 const kindCount = kind => planAddresses.filter(item => item.kind === kind).length;
-const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
+const addressPlans = planned ? [{node_id: "router", network: "192.168.50.0/24", first: "192.168.50.1", size: 254, grid: true,
   dhcp_range: ["192.168.50.100", "192.168.50.199"], static_ranges: [["192.168.50.2", "192.168.50.49"]], all_dhcp: false,
   counts: {occupied: planAddresses.length, free: 254 - planAddresses.length, reserved: kindCount("reserved"), static: kindCount("static"),
     dynamic: kindCount("dynamic"), unreserved: kindCount("unreserved"), unknown: kindCount("unknown")},
@@ -200,11 +201,38 @@ const addressPlans = planView ? [{node_id: "router", network: "192.168.50.0/24",
     changed: [{node_id: "printer", at: Math.floor(Date.now() / 1000) - 7200, before: "192.168.50.102", after: "192.168.50.101"}],
     unknown: [{ip: "192.168.50.44", name: "", in_static: true}, {ip: "192.168.50.171", name: "esp-7f3a"}]}}] : [];
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
-const snapshot = {revision: 1, nodes, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+// Configuration shots open one section each; network shots pick a view of the Network tab.
+const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
+  pasted: "administration", comparison: "inventory",
+  diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
+  plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
+  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
+  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+// The information sources of the first page: every one answers but a scanner that no longer says who is there.
+// The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
+const failing = view === "sourcefailure" || view === "sourcedetail";
+const demoSources = [
+  ...[["arp", "ARP"], ["dhcp", "DHCP"], ["mdns", "mDNS / DNS-SD"], ["network_manager", "NetworkManager"], ["oui", "IEEE OUI"], ["ssdp", "SSDP / UPnP"]]
+    .map(([key, name]) => ({key, name, native: true, provides: [key], state: "active"})),
+  {key: "wifi_listener", name: "Wi-Fi listeners", native: false, provides: ["listener"], state: "active"},
+  {key: "tplink_router", name: "TP-Link Router", native: false, provides: ["mac", "tracker"],
+    ...(failing ? {state: "failing", reason: "setup", since: now - 5400} : {state: "active"})},
+  {key: "nmap_tracker", name: "Nmap Tracker", native: false, provides: ["tracker"], state: "silent", reason: "trackers_off", count: 14},
+  ...[["ping", "Ping (ICMP)", ["reachability"]], ["uptime_kuma", "Uptime Kuma", ["reachability", "services"]], ["esphome", "ESPHome", ["mac", "reachability"]],
+    ["mqtt", "MQTT", ["mac", "reachability"]], ["speedtestdotnet", "Speedtest.net", ["wan"]], ["upnp", "UPnP/IGD", ["wan", "mac"]],
+    ["glances", "Glances", ["traffic"]], ["nut", "Network UPS Tools", ["power"]], ["apple_tv", "Apple TV", ["mac", "device"]], ["cast", "Google Cast", ["mac"]],
+    ["homekit_controller", "HomeKit", ["mac"]], ["ipp", "Internet Printing Protocol", ["mac", "device"]], ["reolink", "Reolink", ["mac", "device"]], ["sonos", "Sonos", ["mac"]]]
+    .map(([key, name, provides]) => ({key, name, native: false, provides, state: "active"}))];
+const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {present: 9}, ping: {tested: 6}, uptime_kuma: {tested: 1, services: 3}, esphome: {tested: 2, described: 2},
+  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
+if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
+  Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
+const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
-    internet: true, internet_minutes: 2, accepted: false, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
+    internet: true, internet_minutes: 2, accepted: false, week: false, week_day: 6, week_hour: 18, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
   alerts_unreached: view === "administration" ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
   address_alert: {enabled: false, target: null},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
@@ -228,6 +256,95 @@ if (["providers", "wifientities"].includes(params.get("shot"))) {
   Object.assign(snapshot.wan, {quality: {connectivity: "observed", download: "observed", upload: "observed", latency: "observed"},
     metrics: {download: {value: 24, unit: "Mbit/s"}, upload: {value: 8, unit: "Mbit/s"}, latency: {value: 12, unit: "ms"}},
     line_entities: ["sensor.demo_rx", "sensor.demo_tx"]});
+}
+// What stops with an equipment speaks of Home Assistant once its equipment is known: here the server, moved behind the hall switch.
+if (["weakpoints", "impact"].includes(view)) {
+  snapshot.observer_node_id = "nas";
+  nodes.find(node => node.node_id === "nas").parent_id = "hall";
+}
+// The updates Home Assistant knows of, as the backend gives them (sources/equipment_updates.py): one to install, one being installed among two, one skipped.
+const demoUpdates = [
+  {node_id: "camera", updates: [{entity_id: "update.demo_camera", state: "available", title: "Demo camera firmware", installed: "3.0.0.2356", latest: "3.1.0.1643"}]},
+  {node_id: "nas", updates: [{entity_id: "update.demo_nas_apps", state: "current", title: fr ? "Applications" : "Apps", installed: "24", latest: "24"},
+    {entity_id: "update.demo_nas_system", state: "installing", title: fr ? "Système" : "System", installed: "25.10.0", latest: "25.10.1", auto: true}]},
+  ...["ap", "cellar-ap", "sensor", "client1"].map(id => ({node_id: id, updates: [{entity_id: "update.demo_" + id.replace("-", "_"), state: "current", installed: "1.4", latest: "1.4"}]})),
+  {node_id: "client2", updates: [{entity_id: "update.demo_client2", state: "skipped", installed: "2.0", latest: "2.1"}]},
+  {node_id: "router", updates: [], version: "1.2.0 Build 20260610"}, {node_id: "hall", updates: [], version: "7.1"}];
+// The summary of a week as the backend gives it (its rules and their tests are those of history/week_summary.py).
+const weekDay = back => new Date(Date.now() - back * 86400000).toLocaleDateString("sv-SE");
+const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: weekDay(0), partial: false, unmeasured: 5400,
+  internet: {outages: 0, seconds: 0, measured: true},
+  faults: {count: 1, items: [{node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, at: now - 5400, severity: "normal", duration: null}]},
+  absences: {count: 2, seconds: 360, devices: 2, items: ["hall", "cellar-ap"].map((id, place) => ({node_id: id, name: nodes.find(node => node.node_id === id).name, count: 1, seconds: 240 - 120 * place}))},
+  discovered: 18, latency: 33,
+  look: [{kind: "fault_open", node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, since: now - 5400},
+    {kind: "recurring", what: "latency", hour: 12, dates: [weekDay(6), weekDay(3), weekDay(1)], median: 147, baseline: 33},
+    {kind: "unstable", node_id: "client4", name: nodes.find(node => node.node_id === "client4").name, count: 9},
+    {kind: "weak", clients: ["client9", "client6"], names: ["client9", "client6"].map(id => nodes.find(node => node.node_id === id).name), signal_dbm: -91},
+    {kind: "wifi", count: 1}, {kind: "waiting", count: 3}],
+  changes: [{kind: "equipment", added: 3, removed: 12},
+    {kind: "channel", node_id: "cellar-ap", name: nodes.find(node => node.node_id === "cellar-ap").name, dates: [weekDay(2), weekDay(1)], band_ghz: 2.4, path: [1, 11, 6]},
+    {kind: "security", node_id: "hall", name: nodes.find(node => node.node_id === "hall").name, dates: [weekDay(2)], ssid: "Demo-Home", before: "wpa2", after: "wpa2_wpa3"},
+    {kind: "address", node_id: "ap", name: nodes.find(node => node.node_id === "ap").name, dates: [weekDay(4)], before: "192.0.2.10", after: "192.0.2.11"},
+    {kind: "addresses", count: 2}, {kind: "settings", count: 4}]};
+// The last days of an equipment as the backend gives them (its rules and their tests are those of history/equipment_life.py):
+// a sensor that stays, a phone that follows somebody, an equipment that is only observed.
+const demoLife = (id, days) => {
+  const named = key => nodes.find(node => node.node_id === key)?.name, own = nodes.find(node => node.node_id === id), day = back => now - back * 86400;
+  const personal = /^phone/.test(id), presence = personal ? "personal" : own?.importance === "ignored" ? "observed" : "told";
+  const line = (back, family, kind, detail) => ({id: kind + back, at: day(back), family, kind, node_id: id, name: own?.name ?? "", detail, routine: false});
+  const moves = [line(2, "wifi", "ap_changed", {before: named("cellar-ap"), after: named("ap")}), line(3, "wifi", "ap_changed", {before: named("ap"), after: named("cellar-ap")})];
+  const wireless = own?.link === "wifi" || !!own?.wifi_band_ghz, partial = new Set([2, 5, 9, 14, 21]);
+  return {node_id: id, days, start: day(days), end: now, presence, more: 0,
+    lines: [...(presence === "told" ? [line(6, "availability", "offline", {duration: 900}), ...(wireless ? moves : [])] : []), line(days - 2, "interventions", "equipment_moved", {before: named("router"), after: named("hall")})]
+      .filter(item => item.at > day(days)).sort((a, b) => b.at - a.at),
+    ...(presence === "told" ? {availability: {available: days * 86400 - 9180 - 900, down: 900, unknown: 9180, outages: 1,
+      days: Array.from({length: days}, (_, place) => ({at: day(days - place), available: 86400 - (days - place === 6 ? 900 : 0) - (partial.has(days - place) ? 1836 : 0),
+        down: days - place === 6 ? 900 : 0, unknown: partial.has(days - place) ? 1836 : 0, outages: days - place === 6 ? 1 : 0}))}} : {}),
+    ...(wireless ? {access_points: {moves: personal ? 48 : 2, shares: personal ? [{name: named("ap"), share: .62}, {name: named("cellar-ap"), share: .3}, {name: named("router"), share: .08}]
+        : [{name: named("ap"), share: .91}, {name: named("cellar-ap"), share: .09}]},
+      signal: {mean: -58, low: -74, level: "good", good: -60, fair: -70, days: presence !== "told" ? [] : Array.from({length: days}, (_, place) =>
+        ({at: day(days - place), mean: -56 - (place % 5) * 4, low: -62 - (place % 5) * 5, level: place % 5 > 3 ? "weak" : place % 5 > 1 ? "fair" : "good"}))}} : {})};
+};
+// Wi-Fi advice as the backend gives it for a small network: 40 MHz over the next channel, two networks on one wide channel,
+// weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
+const demoAdvice = {
+  advice: [
+    {token: "00000000000000a1", kind: "wide", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}], others: [{node_id: "gateway"}, {node_id: "cellar-ap"}],
+      home: [{name: "Thread", channel: 15}]},
+    {token: "00000000000000a2", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
+      clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
+    {token: "00000000000000a3", kind: "shared", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}],
+      utilization: [18, 27], networks: 2, to: [{radios: [{node_id: "gateway"}], channel: 52, width: 80, free: true, radar: true}]},
+    {token: "00000000000000a4", kind: "idle", level: "info", aside: false, band_ghz: 2.4, radios: [{node_id: "cellar-ap"}], utilization: [55, 55], channel: 6}],
+  home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
+  radios: [
+    {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
+    {node_id: "router", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 35, stations: 5},
+    {node_id: "ap", band_ghz: 2.4, channel: 1, width: 40, low: 2402, high: 2442, network: 1, utilization: 33, stations: 4},
+    {node_id: "cellar-ap", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 2, utilization: 55, stations: 0},
+    {node_id: "gateway", band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 0, utilization: 27, stations: 1},
+    {node_id: "router", index: 1, band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 14, stations: 3},
+    {node_id: "ap", band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 12, stations: 2},
+    {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 1, utilization: 18, stations: 2}],
+  fine: {good: 24, fair: 9, protected: true, spread: true, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
+// The same network once a listener analysed its channels: the usage, and what the backend concludes from it (model/channel_usage.py).
+const analysedChannels = {2.4: [[1, 38, 24, 0, 46], [2, 29, 20, 0, 34], [3, 23, 17, 0, 26], [4, 20, 15, 0, 22], [5, 24, 17, 0, 29], [6, 41, 33, 0, 55], [7, 29, 19, 0, 33],
+  [8, 22, 17, 0, 25], [9, 22, 16, 0, 25], [10, 22, 16, 1, 24], [11, 30, 21, 2, 38], [12, 13, 8, 0, 15], [13, 5, 3, 0, 6]],
+  5: [[36, 17, 11, 1, 21], [40, 16, 11, 0, 19], [44, 16, 11, 0, 19], [48, 18, 12, 1, 24], [52, 3, 1, 0, 5], [56, 3, 0, 0, 4], [60, 2, 0, 0, 3], [64, 2, 0, 0, 3],
+    [100, 29, 27, 1, 41], [104, 28, 28, 0, 37], [108, 28, 28, 0, 37], [112, 28, 28, 0, 37], [116, 27, 27, 0, 36], [120, 27, 27, 0, 36], [124, 27, 27, 0, 36], [128, 27, 27, 0, 36],
+    [132, 1, 0, 0, 2], [136, 1, 0, 0, 2], [140, 3, 0, 1, 5]]};
+if ([view, params.get("check")].includes("channels")) {
+  const main = [{node_id: "router"}, {node_id: "ap"}], home = [{name: "Thread", channel: 15}];
+  Object.assign(demoAdvice, {channels: Object.entries(analysedChannels).flatMap(([band, items]) => items.map(([channel, busy, own, networks, peak]) =>
+      ({band_ghz: Number(band), channel, busy, own, networks, peak}))), rooms: [{band_ghz: 5, first: 52, last: 64}],
+    wide: {answer: "moves", radios: main, channel: 1, left: 11, shared: 2, neighbours: 2, home,
+      to: [{radios: [{node_id: "gateway"}], channel: 11, width: 20}, {radios: [{node_id: "cellar-ap"}], channel: 11, width: 20}]},
+    narrow: [{radios: main, channel: 1, width: 20, moved: false, narrower: true}, {radios: [{node_id: "gateway"}], channel: 6, width: 20, moved: false, narrower: false},
+      {radios: [{node_id: "cellar-ap"}], channel: 11, width: 20, moved: true, narrower: false}]});
+  // The channel to take is then told with what was found there.
+  Object.assign(demoAdvice.advice.find(item => item.kind === "shared").to[0], {utilization: 3, neighbours: 0});
+  snapshot.channel_analysis = {hourly: false, ready: true, at: now - 600, passes: 24};
 }
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
 // router contradicts, and a router whose integration does not name the serving access point.
@@ -298,6 +415,30 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/wifi_advice": {
+        (window.adviceAsked ??= []).push(1);
+        const read = structuredClone(demoAdvice);
+        if (window.holdAdvice) await window.holdAdvice;
+        return read;
+      }
+      case "ha_network_center/set_aside_wifi_advice": {
+        (window.sent ??= []).push(message);
+        if (window.refuseAdvice) throw {code: "not_found", message: "refused"};
+        demoAdvice.advice.find(item => item.token === message.token).aside = message.aside;
+        return structuredClone(demoAdvice);
+      }
+      case "ha_network_center/analyze_channels":
+        (window.analysesAsked ??= []).push(message.hourly ?? "now");
+        if (window.refuseAnalysis) throw {code: "not_found", message: "refused"};
+        return null;
+      case "ha_network_center/failure_impact":
+        (window.impactAsked ??= []).push(message.node_id ?? "network");
+        if (window.refuseImpact) throw {code: "not_loaded", message: "refused"};
+        return demoFailureImpact(snapshot.nodes, snapshot.observer_node_id, message.node_id);
+      case "ha_network_center/equipment_updates":
+        window.updatesAsked = (window.updatesAsked ?? 0) + 1;
+        if (window.refuseUpdates) throw {code: "not_loaded", message: "refused"};
+        return {equipment: structuredClone(demoUpdates)};
       case "ha_network_center/network_inventory": return inventory;
       // What a removal changes: every device below at each level, those that answer coming back at once.
       case "ha_network_center/removal_preview": {
@@ -323,6 +464,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       // Each answer to an alert setting comes back through the snapshot, as from the backend.
       case "ha_network_center/set_alerts": {
         (window.sent ??= []).push(message);
+        if (window.refuseAlerts) throw {code: "unavailable"};
         const {type, quiet, ...changed} = message;
         snapshot.alert_settings = {...snapshot.alert_settings, ...changed, ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})};
         publish({});
@@ -401,7 +543,22 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return {start: base, end: base + 86400, date: message.date, entries, counts, quiet: null, malformed: 0, partial: false,
           retention_start: base - 10 * 86400, context: [{kind: "switched_off", node_id: "phone3", name: name("phone3"), since: base - 3 * 86400}]};
       }
-      case "ha_network_center/network_sources": return [
+      case "ha_network_center/equipment_life": (window.lifeAsked ??= []).push([message.node_id, message.days]);
+        if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
+      case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
+      // The detail of the sources on the first page: what each one brings, and the switch just turned.
+      case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
+        if (message.change) {
+          (window.sent ??= []).push(message);
+          if (window.refuseSources) throw {code: "not_loaded", message: "refused"};
+          const row = demoSources.find(source => source.key === message.change.key);
+          row.state = message.change.enabled ? "active" : "off";
+          for (const field of ["reason", "since", "count"]) delete row[field];
+          publishDelta({sources: demoSources.map(source => ({...source}))});
+        }
+        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {})}));
+      }
+      return [
         {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
         {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
         {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
@@ -459,6 +616,7 @@ if (!customElements.get("ha-card")) customElements.define("ha-card", class exten
 // Lovelace card gallery: the cards of a dashboard, cropped to what they show.
 const cardViews = {
   card: [["network-center-overview-card", {}]],
+  "home-card": [["network-center-home-card", {}]],
   "card-dark": [["network-center-diagram-card", {}]],
   "diagram-card": [["network-center-diagram-card", {}]],
   compact: [["network-center-diagram-card", {compact: true}]],
@@ -620,13 +778,6 @@ if (cardViews[view]) {
     panel.hass = hass;
     await settle();
   }
-  // Configuration shots open one section each; network shots pick a view of the Network tab.
-  const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
-    pasted: "administration", comparison: "inventory",
-    diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
-    plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-    wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-    removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory"};
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
   root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
@@ -741,6 +892,48 @@ if (cardViews[view]) {
     if (!block?.querySelector(".record-radios-note")) throw new Error("The record of the router does not show what its radios announce");
     block.scrollIntoView({block: "center"});
     await settle(200);
+  }
+  if (view === "weakpoints" || view === "impact") {
+    // The third view of the Infrastructure tab, then the record of a switch on what stops with it.
+    deep('[data-plan-mode="weak"]').click();
+    await settle(400);
+    if (!deep(".impact-table")) throw new Error("The weak points are not shown");
+    if (view === "impact") {
+      deep('.impact-table tr[data-live-node="hall"] .infrastructure-name').click();
+      await settle(400);
+      if (!deep(".record-impact .impact-group")) throw new Error("The record does not show what stops with the switch");
+    }
+    root.activeElement?.blur();
+  }
+  if (view === "advice" || view === "channels") {
+    // The second view of the Wi-Fi tab: what to change, the bands to scale and what is fine.
+    deep('[data-wifi-mode="advice"]').click();
+    await settle(400);
+    if (!deep(".advice-card") || (view === "channels" && !deep(".busy-chart"))) throw new Error("The advice is not shown");
+    root.activeElement?.blur();
+  }
+  if (view === "life") {
+    // The record of a client on its last 30 days.
+    deep('[data-live-node="client1"]').click();
+    await settle(400);
+    deep('.record-tabs [data-tab="life"]').click();
+    await settle(400);
+    if (!deep(".life-figures")) throw new Error("The last days of the client are not shown");
+    root.activeElement?.blur();
+  }
+  if (view === "week") {
+    // The second view of the Journal: the last seven days in a page.
+    deep('[data-journal-mode="week"]').click();
+    await settle(400);
+    if (!deep(".week-figures")) throw new Error("The week is not shown");
+    root.activeElement?.blur();
+  }
+  if (view === "sourcedetail") {
+    // The group of the sources that say who is connected, the failing one first, over the overview.
+    (deep(".source-group") ?? deep(".source-open")).click();
+    await settle(400);
+    if (!deep(".source-details")) throw new Error("The detail of the sources did not open");
+    root.activeElement?.blur();
   }
   if (view === "ports") {
     // The record of a switch shows its ports: those in use are deduced from what is declared under it.
@@ -1091,6 +1284,34 @@ if (cardViews[view]) {
     await settle(500);
     if (!root.querySelector(".nc-removal-uses")) throw new Error("The window does not say what uses the equipment");
   }
+  if (view === "paper") {
+    // The rooms and the equipment Home Assistant runs on, which this file is made to tell.
+    const rooms = fr ? ["Entrée", "Bureau", "Salon", "Cuisine", "Cave"] : ["Hallway", "Office", "Living room", "Kitchen", "Cellar"];
+    publishDelta({observer_node_id: "nas"}, Object.fromEntries(nodes.map((node, place) => [node.node_id, {organization: {area: rooms[place % 5]}}])));
+    await settle(200);
+  }
+  if (view === "networkfile" || view === "paper") {
+    // The network on paper: its command under Import and backup, then the page itself as it is printed.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="import"]').click();
+    await settle(200);
+    if (view === "paper") {
+      root.querySelector('[data-action="print-network"]').click();
+      const sheet = document.createElement("iframe");
+      sheet.srcdoc = document.getElementById("network-center-print").srcdoc;
+      sheet.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:99";
+      document.body.append(sheet);
+      await settle(300);
+    } else root.querySelector('[data-action="print-network"]').scrollIntoView({block: "center"});
+  }
+  if (view === "updates") {
+    // The second view of the equipment of Administration: what is to install, up to date, and not known.
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+    await settle(200);
+    root.querySelector('.equipment-modes [data-kept="mode-updates"]').click();
+    await settle(200);
+    if (!root.querySelector(".update-row [data-kept^=open-]")) throw new Error("The updates are not shown");
+    root.activeElement?.blur();
+  }
   if (view === "removal" || view === "removebranch") {
     // One device that carries others is removed from the selection of the equipment table: its
     // branch is attached elsewhere, or removed with it.
@@ -1193,7 +1414,8 @@ if (cardViews[view]) {
     const scroller = () => [list(), list().closest(".workspace")].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
     if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
     const kind = scroller().className;
-    if ((innerHeight <= 700) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
+    // The information sources and the clients to place leave the overview less height for its list.
+    if ((innerHeight <= (view === "overview" ? 860 : 700)) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
     scroller().scrollTop = 24;
     [...list().querySelectorAll("button")].at(-1).click();
     await settle(400);
@@ -1205,6 +1427,455 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "week") {
+    // The week beside the day: its figures and lists, a record opened over the Journal, the switch
+    // that sends it with its day and hour, a refusal, an unreadable history, then the day again.
+    const host = deep(".week-summary").getRootNode(), week = () => host.querySelector(".week-summary");
+    const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
+    const lines = name => [...week().querySelectorAll('[data-week="' + name + '"] li')];
+    const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
+    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 ms:warn") throw new Error("The figures read " + figures());
+    if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
+    if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
+    if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
+    lines("look")[2].querySelector("a").click();
+    await settle(400);
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, dialog = record?.querySelector("dialog.detail-dialog");
+    if (!dialog?.open || record.querySelector("#lan-node-details").textContent !== nodes.find(node => node.node_id === "client4").name
+      || root.querySelector('nav [aria-pressed="true"]').dataset.view !== "journal") throw new Error("The record did not open over the Journal");
+    record.querySelector(".inspector-close").click();
+    await settle(200);
+    if (dialog.open || !shown(week())) throw new Error("The week is not back once the record is closed");
+    const control = name => week().querySelector('[data-control="' + name + '"]');
+    if (!control("week-day").disabled || control("week-day").options.length !== 7 || control("week-hour").options.length !== 24) throw new Error("The day and the hour are offered before the summary is on");
+    window.sent = [];
+    control("week").focus();
+    control("week").click();
+    await settle(200);
+    if (JSON.stringify(window.sent) !== '[{"type":"ha_network_center/set_alerts","week":true}]' || control("week").getAttribute("aria-checked") !== "true" || host.activeElement !== control("week")) throw new Error("The switch was not saved in place: " + JSON.stringify(window.sent));
+    if (control("week-day").disabled || control("week-day").value !== "6") throw new Error("The day is not Sunday once on");
+    control("week-hour").value = "8";
+    control("week-hour").dispatchEvent(new Event("change"));
+    await settle(200);
+    if (snapshot.alert_settings.week_hour !== 8 || control("week-hour").value !== "8") throw new Error("The hour was not saved");
+    window.refuseAlerts = true;
+    control("week-day").value = "0";
+    control("week-day").dispatchEvent(new Event("change"));
+    await settle(200);
+    window.refuseAlerts = false;
+    if (control("week-day").value !== "6" || !root.querySelector(".toast,.panel-toast,[role=alert]")) throw new Error("A refusal leaves the day chosen: " + control("week-day").value);
+    window.refuseWeek = true;
+    [...host.querySelectorAll(".network-changes > header > button")].find(shown).click();
+    await settle(200);
+    if (week().querySelector(".week-figures") || !week().querySelector("[role=status]").textContent) throw new Error("An unreadable history is not told");
+    window.refuseWeek = false;
+    mode("day").focus();
+    mode("day").click();
+    await settle(300);
+    if (shown(week()) || !host.querySelector(".network-changes > ol > li") || mode("day").getAttribute("aria-pressed") !== "true" || host.activeElement !== mode("day")) throw new Error("The day did not come back");
+    if (window.weekAsked.length !== 2) throw new Error("The week was asked " + window.weekAsked.length + " times");
+  }
+  if (params.get("check") === "advice") {
+    // The advice beside the clients: how many ask for something, one set aside then taken back,
+    // a refusal, the devices it names, and a list of clients that comes back as it was.
+    const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
+    const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice).join();
+    if (!mode("advice").textContent.includes("(2)") || kinds() !== "wide,weak,shared,idle") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
+    if (view().querySelector(".device-controls").getClientRects().length) throw new Error("The search of the clients stays over the advice");
+    const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i:not([data-home])')].map(bar => bar.getBoundingClientRect());
+    const home = [...view().querySelectorAll('[data-band="2.4"] .channel-track i[data-home]')];
+    if (home.length !== 2 || home.map(bar => bar.hasAttribute("data-told")).join() !== "true,false" || home[0].closest("li").querySelector("button")
+      || home[0].getBoundingClientRect().right > bars[0].right) throw new Error("Zigbee and Thread are not drawn where they stand");
+    if (![...view().querySelectorAll(".advice-moves li")].map(line => line.textContent).join().includes("52")) throw new Error("The channel to take is not named");
+    if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
+    if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
+    publishDelta({}, {client1: {effective_status: "offline"}});
+    await settle(200);
+    if (window.adviceAsked.length !== 1) throw new Error("A change of state asked the advice again");
+    window.refuseAdvice = true;
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "wide,weak,shared,idle") throw new Error("A refusal is not told");
+    window.refuseAdvice = false;
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    if (kinds() !== "weak,shared,idle" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
+    if (!view().activeElement?.closest(".wifi-advice")) throw new Error("The focus left the advice");
+    view().querySelector(".advice-aside summary").click();
+    await settle(100);
+    const back = view().querySelector('.advice-aside [data-advice-token="00000000000000a1"]');
+    if (back?.textContent !== words.take_back) throw new Error("The advice set aside is not listed");
+    back.click();
+    await settle(200);
+    if (kinds() !== "wide,weak,shared,idle" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
+    let release;
+    const asked = window.adviceAsked.length;
+    window.holdAdvice = new Promise(done => { release = done; });
+    publishDelta({}, {ap: {heard_radios: []}});
+    await settle(200);
+    if (window.adviceAsked.length !== asked + 1) throw new Error("A radio that changed did not ask the advice again");
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    window.holdAdvice = undefined;
+    release();
+    await settle(300);
+    if (kinds() !== "weak,shared,idle" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
+    view().querySelector(".advice-aside").open = true;
+    view().querySelector('.advice-aside [data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    view().querySelector('[data-advice-device="client9"]').click();
+    await settle(400);
+    if (![...view().querySelectorAll("h3")].some(title => title.textContent.endsWith("9") && title.getClientRects().length) || root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi" || !mode("advice")) throw new Error("A device of the advice did not open its record here");
+    view().querySelector(".inspector-close").click();
+    await settle(200);
+    mode("clients").click();
+    await settle(200);
+    if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
+    // Without any client to list, the way to the advice stays: the radios need none.
+    const search = host.querySelector('.device-controls input[type="search"]');
+    search.value = "nobody answers to this";
+    search.dispatchEvent(new Event("input", {bubbles: true}));
+    await settle(300);
+    if (host.querySelector(".wifi-tile") || !mode("advice")) throw new Error("A list without a client loses the way to the advice");
+    mode("advice").click();
+    await settle(300);
+    if (kinds() !== "wide,weak,shared,idle") throw new Error("The advice does not open from an empty list");
+  }
+  if (params.get("check") === "updates") {
+    // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
+    const w = panel.messages.updates, all = selector => [...root.querySelectorAll(selector)], mode = name => root.querySelector('.equipment-modes [data-kept="mode-' + name + '"]');
+    const groups = () => all(".update-group h4").map(title => title.textContent), rows = () => all(".update-row:not(.update-head)");
+    const waiting = nodes.length - 7;
+    const expected = [w.available_one.replace("{count}", "1"), w.current + " · 5", w.unknown + " · " + waiting];
+    if (JSON.stringify(groups()) !== JSON.stringify(expected)) throw new Error("The groups read " + JSON.stringify(groups()) + ", not " + JSON.stringify(expected));
+    if (mode("updates").textContent !== w.mode + " (1)" || mode("updates").getAttribute("aria-pressed") !== "true") throw new Error("The switch reads " + mode("updates").textContent);
+    if (rows().length !== 2 || !rows()[1].textContent.includes(w.installing) || !rows()[1].textContent.includes(w.auto) || rows()[0].textContent.includes("Demo camera firmware")) {
+      throw new Error("The updates to install read " + rows().map(row => row.textContent));
+    }
+    const opened = [];
+    panel.addEventListener("hass-more-info", event => opened.push(event.detail.entityId));
+    rows()[0].querySelector("[data-kept^=open-]").click();
+    if (opened[0] !== "update.demo_camera" || panel.view !== "administration") throw new Error("The update does not open its entity over the tab: " + opened);
+    // The devices nobody speaks of: those with a version first, the others on demand, the focus kept.
+    const devices = () => all('[data-group="unknown"] .update-device');
+    if (!devices()[0].textContent.match(/7\.1|1\.2\.0/)) throw new Error("A known version does not come first: " + devices()[0].textContent);
+    const more = root.querySelector("[data-update-more]");
+    if (!!more !== waiting > 13) throw new Error("The other devices are not counted");
+    if (more) {
+      more.click();
+      await settle(100);
+      if (devices().length !== waiting || root.activeElement !== devices()[12]) throw new Error("Every device is not shown, or the focus is lost");
+    }
+    // A name opens its record over the tab.
+    devices()[0].focus();
+    devices()[0].click();
+    await settle(400);
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+    if (panel.view !== "administration" || !record?.querySelector("dialog.detail-dialog[open]")) throw new Error("A device does not open its record over Administration");
+    record.querySelector(".inspector-close").click();
+    await settle(200);
+    if (root.activeElement !== devices()[0]) throw new Error("The closed record does not give the focus back");
+    // The entity that says something new is read again at once, the control in hand keeping the focus; a download that goes on asks for nothing.
+    const state = (installed, percentage) => ({...panel.current, states: {...panel.current.states,
+      "update.demo_camera": {state: installed === "3.1.0.1643" ? "off" : "on", attributes: {installed_version: installed, latest_version: "3.1.0.1643", in_progress: percentage !== null, update_percentage: percentage}}}});
+    let asked = window.updatesAsked;
+    mode("updates").focus();
+    panel.hass = state("3.0.0.2356", 10);
+    await settle(150);
+    panel.hass = state("3.0.0.2356", 60);
+    await settle(150);
+    if (window.updatesAsked !== asked + 1) throw new Error("A download asked " + (window.updatesAsked - asked) + " times");
+    Object.assign(demoUpdates[0].updates[0], {state: "current", installed: "3.1.0.1643"});
+    panel.hass = state("3.1.0.1643", null);
+    await settle(200);
+    if (window.updatesAsked !== asked + 2 || groups()[0] !== w.installing || root.activeElement !== mode("updates")) throw new Error("The end of the installation is not told: " + groups());
+    // A refusal is told in the place of the lists, and the table of the equipment comes back.
+    window.refuseUpdates = true;
+    panel.hass = state("3.0.0.2356", 5);
+    await settle(200);
+    if (!root.querySelector(".equipment-updates").textContent.includes(w.failed) || root.querySelector(".update-group")) throw new Error("A refusal is not told");
+    mode("list").focus();
+    mode("list").click();
+    await settle(100);
+    if (!root.querySelector(".nc-table .nc-row") || root.querySelector(".equipment-updates") || root.activeElement !== mode("list")) throw new Error("The table of the equipment does not come back");
+  }
+  if (params.get("check") === "networkfile") {
+    // The network on paper is made in a page apart, printed once and taken away; the companion app, which prints nothing, gets a file.
+    const w = panel.messages.network_file, button = () => root.querySelector('[data-action="print-network"]'), printed = [];
+    const append = document.body.append;
+    document.body.append = (...nodes) => {
+      append.apply(document.body, nodes);
+      const frame = nodes.find(node => node.id === "network-center-print");
+      frame?.contentWindow && frame.addEventListener("load", () => printed.push(frame.contentDocument.title), true);
+    };
+    if (button().textContent !== w.print) throw new Error("The command reads " + button().textContent);
+    button().focus();
+    button().click();
+    await settle(600);
+    const frame = document.getElementById("network-center-print"), sheet = frame?.contentDocument;
+    if (printed.length !== 1 || !printed[0].startsWith(w.title)) throw new Error("The page was not made once: " + printed);
+    if (sheet && (!sheet.querySelector("ol li b") || sheet.querySelectorAll("table").length < 5 || sheet.scripts.length)) throw new Error("The page does not hold the network");
+    if (document.querySelectorAll("#network-center-print").length > 1 || root.querySelector("dialog[open]")) throw new Error("Something stays over the panel");
+    button().click();
+    await settle(600);
+    if (printed.length !== 2 || document.querySelectorAll("#network-center-print").length > 1) throw new Error("A second page adds to the first");
+    // A PDF of images, a sheet each, kept as a file on a computer.
+    const files = [], make = URL.createObjectURL, pdf = () => root.querySelector('[data-action="network-pdf"]'), toast = () => root.querySelector(".nc-toast:not([hidden])")?.textContent ?? "";
+    URL.createObjectURL = blob => { files.push(blob); return make.call(URL, blob); };
+    const read = async place => new TextDecoder("latin1").decode(await files[place].arrayBuffer());
+    if (pdf().textContent !== w.download) throw new Error("The PDF is offered as " + pdf().textContent);
+    pdf().click();
+    pdf().click();
+    await settle(1500);
+    if (files.length !== 1 || files[0].type !== "application/pdf") throw new Error("The PDF was made " + files.length + " times");
+    const written = await read(0), sheets = Number(written.match(/\/Count (\d+)/)[1]);
+    if (!written.startsWith("%PDF-1.4") || !written.endsWith("%%EOF\n") || sheets < 3 || written.split("/DCTDecode").length !== sheets + 1 || !written.includes("[0 0 595.50 842.25]")) throw new Error("The PDF does not hold its sheets: " + sheets);
+    if (!toast().includes(w.downloaded) || pdf().dataset.busy !== undefined || document.querySelector("iframe:not(#network-center-print)")) throw new Error("The PDF is not told, or its frame stays: " + toast());
+    // The page is painted as it reads: dark ink on white, its title first.
+    const jpeg = await files[0].arrayBuffer(), from = written.indexOf("\xff\xd8"), picture = await createImageBitmap(new Blob([jpeg.slice(from, written.indexOf("endstream", from) - 1)], {type: "image/jpeg"}));
+    const seen = document.createElement("canvas").getContext("2d");
+    seen.canvas.width = picture.width; seen.canvas.height = picture.height;
+    seen.drawImage(picture, 0, 0);
+    const ink = seen.getImageData(98, 98, 700, 70).data;
+    let darkest = 255;
+    for (let place = 0; place < ink.length; place += 4) darkest = Math.min(darkest, ink[place]);
+    if (picture.width !== 1588 || darkest > 60 || seen.getImageData(5, 5, 1, 1).data[0] < 250) throw new Error("The page is not painted as it reads: " + darkest);
+    // The share sheet of a phone, where printing is offered; closed without choosing, nothing more happens.
+    const shared = [], coarse = window.matchMedia;
+    window.matchMedia = query => query === "(pointer: coarse)" ? {matches: true} : coarse.call(window, query);
+    navigator.canShare = () => true;
+    navigator.share = async data => { shared.push(data.files[0]); if (shared.length === 2) throw new DOMException("closed", "AbortError"); if (shared.length === 3) throw new DOMException("no", "NotAllowedError"); };
+    const again = async () => {
+      root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+      root.querySelector('.nc-workshop [role="tab"][data-tab="import"]').click();
+      await settle(200);
+    };
+    await again();
+    if (pdf().textContent !== w.share) throw new Error("A phone is offered " + pdf().textContent);
+    for (let press = 0; press < 3; press++) { pdf().click(); await settle(1500); }
+    if (shared.length !== 3 || shared[0].name !== "network-center.pdf" || files.length !== 2) throw new Error("The PDF was shared " + shared.length + " times and kept " + files.length);
+    // The iPhone app opens the share sheet for a file it downloads; the Android app keeps it. Neither prints a page.
+    window.webkit = {messageHandlers: {externalBus: {}}};
+    hass.auth = {external: {}};
+    panel.hass = {...hass};
+    await settle(200);
+    await again();
+    if (button() || pdf().textContent !== w.share) throw new Error("The iPhone app is offered " + (button() ?? pdf()).textContent);
+    pdf().click();
+    await settle(1500);
+    if (files.length !== 3 || files[2].type !== "application/pdf" || shared.length !== 3) throw new Error("The iPhone app gets no file");
+    delete window.webkit;
+    await again();
+    if (pdf().textContent !== w.download) throw new Error("The Android app is offered " + pdf().textContent);
+    window.matchMedia = coarse;
+    document.body.append = append;
+    URL.createObjectURL = make;
+  }
+  if (params.get("check") === "channels") {
+    // The analysis of the channels: asked, refused, under way, done and asked every hour, with
+    // the answer about 40 MHz, the other way and the share of the time of each channel.
+    const w = panel.messages.channels, host = deep(".wifi-advice").getRootNode(), kept = name => host.querySelector('.analysis-card [data-kept="' + name + '"]');
+    const card = () => host.querySelector(".analysis-card").textContent, cards = kind => host.querySelector('[data-channels="' + kind + '"]')?.textContent ?? "";
+    if (!card().includes("24") || kept("analyse").getAttribute("aria-disabled") !== "false" || kept("hourly").getAttribute("aria-checked") !== "false") throw new Error("The analysis reads " + card());
+    const lines = [...host.querySelectorAll('[data-channels="wide"] li')].map(line => line.textContent);
+    if (!cards("wide").includes(w.question) || lines.length !== 3 || !lines[0].includes("40") || !lines[0].includes(w.unchanged) || !lines[1].includes("→")) throw new Error("The answer about 40 MHz reads " + cards("wide"));
+    const narrow = host.querySelector('[data-advice="wide"]');
+    if (narrow.querySelector("h4").textContent !== w.narrow || narrow.querySelectorAll("li").length !== 3 || !narrow.querySelectorAll("li")[1].textContent.includes(w.unchanged)) throw new Error("The other way reads " + narrow.textContent);
+    if (!cards("room").includes("52") || !cards("kept").includes(w.kept_text)) throw new Error("The room left, or what is kept, is not told");
+    const chart = band => [...host.querySelectorAll('[data-band="' + band + '"] .busy-chart li')], six = chart("2.4")[5], own = six.querySelector('[data-share="own"]').getBoundingClientRect(),
+      rest = six.querySelector('[data-share="rest"]').getBoundingClientRect(), track = six.querySelector('[data-part="track"]').getBoundingClientRect();
+    if (chart("2.4").length !== 13 || chart("5").length !== 19 || Math.abs(own.height / track.height - .33) > .02 || Math.abs(rest.height / track.height - .08) > .02 || Math.abs(rest.bottom - own.top) > 1
+      || !six.querySelector('[data-share="peak"]') || !six.querySelector(".busy-told").textContent.includes("41")) throw new Error("The channels are not drawn as they were found");
+    if (!host.querySelector('[data-band="2.4"] .channel-track')) throw new Error("The room of each radio left the band");
+    window.refuseAnalysis = true;
+    kept("analyse").focus();
+    kept("analyse").click();
+    await settle(200);
+    if (!host.querySelector('.analysis-card [role="alert"]') || host.activeElement !== kept("analyse")) throw new Error("A refusal is not told, or the focus left");
+    window.refuseAnalysis = false;
+    kept("analyse").click();
+    await settle(200);
+    if (window.analysesAsked.join() !== "now,now" || host.querySelector('.analysis-card [role="alert"]')) throw new Error("The analysis was not asked: " + window.analysesAsked);
+    publishDelta({channel_analysis: {hourly: false, ready: false, ends: now + 114, at: now - 600, passes: 24}}, {});
+    await settle(200);
+    if (kept("analyse").getAttribute("aria-disabled") !== "true" || !host.querySelector('.analysis-card [role="status"]') || host.activeElement !== kept("analyse")) throw new Error("The analysis under way is not told");
+    kept("analyse").click();
+    kept("hourly").focus();
+    kept("hourly").click();
+    await settle(200);
+    if (window.analysesAsked.join() !== "now,now,true" || kept("hourly").getAttribute("aria-checked") !== "true") throw new Error("The hourly analysis was not asked: " + window.analysesAsked);
+    const asked = window.adviceAsked.length;
+    publishDelta({channel_analysis: {hourly: true, ready: true, at: now, passes: 25}}, {});
+    await settle(200);
+    if (window.adviceAsked.length !== asked + 1 || host.activeElement !== kept("hourly") || kept("hourly").getAttribute("aria-checked") !== "true" || !card().includes("25")) throw new Error("What the analysis found was not read again");
+    publishDelta({channel_analysis: {hourly: false, ready: false, failed: true}}, {});
+    await settle(200);
+    if (!card().includes(w.run_failed) || !card().includes(w.not_ready)) throw new Error("A failed analysis reads " + card());
+    publishDelta({channel_analysis: null}, {});
+    await settle(200);
+    if (host.querySelector(".analysis-card")) throw new Error("The analysis stays without a listener");
+  }
+  if (params.get("check") === "impact") {
+    // The weak points, then what stops with one equipment in its record: read once, read again
+    // only when an attachment moves, and never leaving the tab.
+    const words = panel.messages.impact, table = () => deep(".impact-table"), record = () => deep(".record-impact");
+    const lines = () => [...table().tBodies[0].rows].map(row => row.dataset.liveNode + " " + [...row.cells].slice(1, 4).map(cell => cell.textContent).join("/"));
+    const expected = "gateway 21/0/0,router 20/20/0,office 16/8/8,hall 13/5/8,ap 6/2/4,cellar-ap 4/0/4";
+    if (lines().join() !== expected) throw new Error("The weak points read " + lines().join());
+    if (deep(".impact-alert strong").textContent !== (words.out_title_few ?? words.out_title_other).replace("{count}", "4")) throw new Error("The way out of Home Assistant is not counted");
+    const asked = () => window.impactAsked.join();
+    if (asked() !== "network") throw new Error("The weak points were asked as " + asked());
+    // A state that changes redraws the view and asks nothing again; a client that moves asks once.
+    publishDelta({}, {client1: {effective_status: "offline"}});
+    await settle(200);
+    if (asked() !== "network") throw new Error("A change of state asked the weak points again");
+    Object.assign(nodes.find(node => node.node_id === "client1"), {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"});
+    publishDelta({}, {client1: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
+    await settle(300);
+    if (asked() !== "network,network" || !lines().includes("ap 5/2/3")) throw new Error("A client that moved left " + lines().join() + " after " + asked());
+    // The name of an equipment opens its record on what stops with it, in the same tab.
+    deep('.impact-table tr[data-live-node="hall"] .infrastructure-name').click();
+    await settle(400);
+    const tab = () => deep('.record-tabs [aria-selected="true"]').dataset.tab;
+    if (tab() !== "impact" || !record()?.getClientRects().length) throw new Error("The record did not open on the impact");
+    const figures = [...record().querySelectorAll(".impact-figures dt")].map(figure => figure.textContent).join("/");
+    if (figures !== "5/8") throw new Error("The record counts " + figures);
+    const names = [...record().querySelectorAll('[data-group="cut"] .impact-device')].map(device => device.dataset.impactDevice);
+    if (names.slice(0, 3).join() !== "cellar-ap,ap,nas" && names.slice(0, 3).join() !== "ap,cellar-ap,nas") throw new Error("The network equipment does not come first: " + names.join());
+    if (!record().textContent.includes(words.silences_title)) throw new Error("The record does not say that Home Assistant is behind the switch");
+    // The equipment that carries many shows nine names, then all of them, the focus on the first one brought into view.
+    deep('.impact-table tr[data-live-node="router"] .infrastructure-name').click();
+    await settle(400);
+    const shown = () => record().querySelectorAll('[data-group="cut"] .impact-device:not(.impact-more)').length;
+    if (shown() !== 9) throw new Error("The record names " + shown() + " devices at first");
+    record().querySelector(".impact-more").click();
+    await settle(200);
+    if (shown() !== 20 || !record().contains(record().getRootNode().activeElement)) throw new Error("The other devices are not shown, or the focus was lost");
+    // A device opens its own record, which carries nothing and has no such tab.
+    record().querySelector('[data-impact-device="printer"]').click();
+    await settle(400);
+    if (tab() !== "overview" || deep('.record-tabs [data-tab="impact"]')) throw new Error("A device nothing depends on offers its impact");
+    if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "infrastructure") throw new Error("The tab was left");
+    // A refusal is told, and asked again once the network changed.
+    window.refuseImpact = true;
+    deep('.impact-table tr[data-live-node="office"] .infrastructure-name').click();
+    await settle(400);
+    if (record().querySelector('[role="status"]')?.textContent !== words.failed) throw new Error("A refusal is not told");
+    window.refuseImpact = false;
+    Object.assign(nodes.find(node => node.node_id === "client2"), {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"});
+    publishDelta({}, {client2: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
+    await settle(400);
+    if (!record().querySelector(".impact-figures")) throw new Error("The impact was not read again after a refusal");
+  }
+  if (params.get("check") === "life") {
+    // The last days of an equipment in its record: read when its tab is shown, for the period
+    // chosen, without the presence of a device that follows somebody, and never leaving the tab.
+    const words = panel.messages.life, life = () => deep(".equipment-life"), asked = () => window.lifeAsked.map(item => item.join(":")).join();
+    const cards = () => [...life().querySelectorAll("[data-life]")].map(card => card.dataset.life).join(), figure = key => life().querySelector(`[data-figure="${key}"] strong`)?.textContent;
+    const open = async id => { deep(`[data-live-node="${id}"]`).click(); await settle(400); };
+    if (asked() !== "client1:30" || cards() !== "days,places,signal,lines") throw new Error("The period was read as " + asked() + " and shows " + cards());
+    if (figure("outages") !== "1" || !/^99[.,]9/.test(figure("online"))) throw new Error("The figures read " + figure("online") + " and " + figure("outages"));
+    const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
+    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
+      throw new Error("The days read " + states.join());
+    if (life().querySelectorAll(".life-names li").length !== 2 || !life().querySelector('[data-life="places"]').textContent.includes(words.steady)) throw new Error("The access points are not told");
+    // The other period is asked once, the choice keeps the focus, and a state that changes asks nothing.
+    const choice = value => life().querySelector(`[role=radio][data-value="${value}"]`);
+    choice(7).focus();
+    choice(7).click();
+    await settle(300);
+    if (asked() !== "client1:30,client1:7" || life().querySelectorAll('[data-life="days"] .life-strip i').length !== 7 || life().getRootNode().activeElement !== choice(7)) throw new Error("The other period reads " + asked());
+    const now = () => life().querySelector("[data-now]");
+    publishDelta({}, {client1: {link_quality: {signal_dbm: -78, signal_level: "weak", signal_source: "router"}}});
+    await settle(200);
+    if (asked() !== "client1:30,client1:7" || !now()?.textContent.includes("78") || life().getRootNode().activeElement !== choice(7)) throw new Error("A weak signal now is not told, or the focus was lost: " + asked());
+    if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi") throw new Error("The tab was left");
+    // A device that follows somebody tells its Wi-Fi alone: no figure, no day.
+    if (innerWidth > 1000) {
+      await open("phone3");
+      deep('.record-tabs [data-tab="life"]').click();
+      await settle(400);
+      if (cards() !== "places,signal,lines" || life().querySelector(".life-strip, .life-figure") || !life().textContent.includes(words.personal)) throw new Error("The presence of a phone is told: " + cards());
+      // A refusal is told in the place of the period, and the next choice asks again.
+      window.refuseLife = true;
+      choice(30).click();
+      await settle(300);
+      if (life().querySelector('[role="status"]').textContent !== panel.messages.diagnosis.unavailable || cards()) throw new Error("A refusal is not told");
+      window.refuseLife = false;
+      choice(7).click();
+      await settle(300);
+      if (cards() !== "places,signal,lines") throw new Error("The period was not read again after a refusal");
+    }
+  }
+  if (params.get("check") === "sources") {
+    // The information sources on the first page: the drawing around Network Center where there is
+    // room for it, its counts alone on a phone, and the detail that opens over the overview.
+    const words = panel.messages.source_map, wide = innerWidth >= 1000, shown = element => !!element?.getClientRects().length;
+    const block = () => deep(".overview-sources"), detail = () => deep(".source-details"), scope = () => block().getRootNode();
+    const legend = () => [...block().querySelectorAll(".source-legend span")].map(entry => entry.querySelector("i").dataset.state + " " + parseInt(entry.textContent, 10));
+    if (legend().join() !== "active 25,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
+    const groups = [...block().querySelectorAll(".source-group")];
+    if (groups.length !== 6 || shown(groups[0]) !== wide || shown(block().querySelector(".source-hub")) !== wide || shown(block().querySelector(".source-open")) === wide)
+      throw new Error("At " + innerWidth + " px the sources are not drawn as they should be");
+    // Every name is either whole on its line or counted beside it.
+    if (wide) for (const group of groups) {
+      const line = group.querySelector(".source-names").getBoundingClientRect(), names = [...group.querySelectorAll(".source-names > span")];
+      const seen = names.filter(name => name.getBoundingClientRect().bottom <= line.bottom + 1), told = parseInt(group.querySelector(".source-more").textContent.replace(/\D/g, "") || "0", 10);
+      if (seen.length + told !== names.length || !seen.length || seen.some(name => name.getBoundingClientRect().right > line.right + 1))
+        throw new Error("A group shows " + seen.length + " names and counts " + told + " of " + names.length);
+    }
+    // One line for the source that fails, first, in the place of the devices it leaves without news.
+    const watch = deep(".overview-watch"), first = watch.querySelector(".overview-watch-group");
+    if (first.dataset.group !== "sources" || first.querySelectorAll(".overview-watch-item").length !== 1 || !first.textContent.includes("TP-Link Router")
+      || !first.querySelector(".overview-watch-action").textContent.includes("4") || watch.querySelectorAll('.overview-watch-item[data-group="silent"]').length !== 1)
+      throw new Error("The failing source must stand for its devices: " + first.textContent);
+    // Its detail opens over the overview, by the group, by that line or by the command of a phone.
+    const press = wide ? () => block().querySelector('.source-group[data-live-node="sources:presence"]') : () => block().querySelector(".source-open");
+    press().click();
+    await settle(300);
+    const heading = () => scope().querySelector(".inspector-heading h2, .inspector-heading h3, .inspector-heading strong");
+    if (!detail() || !heading()?.textContent.includes(wide ? words.groups.presence : words.title) || detail().querySelectorAll("section").length !== (wide ? 1 : 6))
+      throw new Error("The detail of the sources did not open: " + heading()?.textContent);
+    const row = key => detail().querySelector('input[data-source="' + key + '"]').closest("li");
+    if (row("tplink_router").dataset.state !== "failing" || row("tplink_router").querySelectorAll(".source-victims button").length !== 4
+      || row("tplink_router").querySelector("a[data-external]")?.getAttribute("href") !== "/config/integrations/integration/tplink_router" || !row("ping").textContent.includes("6"))
+      throw new Error("The failing source must say why, name its devices and lead to its integration: " + row("tplink_router").textContent);
+    // A switch applies at once and keeps the focus; a refusal gives the state in force back and says so.
+    const turn = async key => { const input = row(key).querySelector("input"); input.focus(); input.click(); await settle(300); };
+    await turn("ping");
+    if (JSON.stringify(window.sent.at(-1).change) !== '{"key":"ping","enabled":false}' || row("ping").dataset.state !== "off" || row("ping").querySelector("input").checked
+      || scope().activeElement !== row("ping").querySelector("input")) throw new Error("The source was not turned off where its switch is: " + row("ping").textContent);
+    if (!legend().includes("off 2")) throw new Error("The drawing does not follow the switch: " + legend().join());
+    window.refuseSources = true;
+    await turn("mqtt");
+    if (row("mqtt").dataset.state !== "active" || !row("mqtt").querySelector("input").checked || detail().querySelector('[role="alert"]')?.textContent !== panel.messages.setting_save_failed
+      || scope().activeElement !== row("mqtt").querySelector("input")) throw new Error("A refused switch must go back and say so");
+    window.refuseSources = false;
+    await turn("ping");
+    if (row("ping").dataset.state !== "active" || detail().querySelector('[role="alert"]')) throw new Error("The source was not turned on again");
+    // A device it leaves without news opens its record over the overview; closing it leaves the view as it was.
+    row("tplink_router").querySelector(".source-victims button:last-child").click();
+    await settle(400);
+    if (detail() || !heading()?.textContent.includes("Client 8") || !deep(".overview")) throw new Error("The device did not open over the overview: " + heading()?.textContent);
+    scope().querySelector(".inspector-close").click();
+    await settle(300);
+    const command = scope().activeElement;
+    if (!shown(command) || command.dataset.liveNode !== "sources:presence") throw new Error("Closing the device must give the focus back to what names it: " + command?.outerHTML.slice(0, 120));
+    press().click();
+    await settle(300);
+    scope().querySelector(".inspector-close").click();
+    await settle(300);
+    if (detail() || scope().activeElement !== press()) throw new Error("Closing the detail must give the focus back to its command");
+    // The source answers again: nothing is left of its failure, and its devices have their own lines while they say
+    // nothing, but the one that is only observed, which asks for nothing.
+    Object.assign(demoSources.find(source => source.key === "tplink_router"), {state: "active", reason: undefined, since: undefined});
+    publishDelta({sources: demoSources.map(source => ({...source}))});
+    await settle(300);
+    const left = [legend().join(), !!deep('.overview-watch-item[data-group="sources"]'), !!deep(".source-group[data-alert]"),
+      deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
+    if (left !== "active 26,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,

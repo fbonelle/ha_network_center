@@ -677,9 +677,10 @@ def register(hass: HomeAssistant) -> None:
         set_listener_radio,
         wifi_sources,
     )
+    from .insight_commands import analyze_channels, equipment_updates, failure_impact, set_aside_wifi_advice, wifi_advice
     from .known_commands import drop_address, known_device
     from .removal_commands import removal_preview, remove_equipment
-    from .report_commands import inventory_report, journal_day, network_quality
+    from .report_commands import equipment_life, inventory_report, journal_day, network_quality, week_summary
     from .settings_commands import (
         delivery_status,
         interrogate_now,
@@ -701,5 +702,6 @@ def register(hass: HomeAssistant) -> None:
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
+        failure_impact, wifi_advice, set_aside_wifi_advice, analyze_channels, equipment_updates, week_summary, equipment_life,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))

@@ -584,6 +584,9 @@ async def verify_addresses(request, entry, client):
     assert (await request("set_address_alert", enabled=False))["success"]
     await verify_alert_settings(request, hass, entry)
     await verify_listener_versions(request, hass, entry)
+    await verify_source_health(request, hass, entry)
+    await verify_insights(request, entry)
+    await verify_channel_analysis(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -644,6 +647,171 @@ async def verify_listener_versions(request, hass, entry):
     runtime.listener_cache = type(runtime.listener_cache)()
     await hass.async_block_till_done()
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
+
+
+async def verify_insights(request, entry):
+    """What the panel concludes from the published network: the commands answer on the exact Core, and refuse an unknown equipment."""
+    rows = entry.runtime_data.get_snapshot()["nodes"]
+    weak = (await request("failure_impact"))["result"]
+    assert set(weak) == {"home_assistant", "carriers", "unplaced", "network_only"} and len(weak["carriers"]) <= len(rows), weak
+    one = (await request("failure_impact", node_id=rows[0]["node_id"]))["result"]
+    assert one["node_id"] == rows[0]["node_id"] and isinstance(one["cut"], list), one
+    unknown = await request("failure_impact", node_id="00000000-0000-4000-8000-0000000000ff")
+    assert unknown["error"]["code"] == "not_found", unknown
+    print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
+    advice = (await request("wifi_advice"))["result"]
+    assert set(advice) == {"advice", "home", "radios", "fine"}, advice
+    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True)
+    assert refused["error"]["code"] == "not_found", refused
+    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False))["result"] == advice
+    print("Wi-Fi advice verified: read, refused for advice nobody gives, taken back", flush=True)
+    week = (await request("week_summary"))["result"]
+    assert {"internet", "faults", "absences", "look", "changes"} <= set(week) and week["end"] > week["start"], week
+    turned = (await request("set_alerts", week=True, week_day=0, week_hour=7))["result"]
+    assert (turned["week"], turned["week_day"], turned["week_hour"]) == (True, 0, 7), turned
+    assert not (await request("set_alerts", week=False, week_day=6, week_hour=18))["result"]["week"]
+    # The day it read is kept half a minute for the Journal, whose own lines are checked next.
+    entry.runtime_data.journal_recent.clear()
+    print("Week summary verified: read from Recorder, its schedule saved", flush=True)
+    # The first equipment whose status Recorder keeps: its days and what is told of them.
+    life = (await request("equipment_life", node_id=rows[0]["node_id"], days=30))["result"]
+    assert life["presence"] == "told" and life["availability"]["days"] and life["end"] > life["start"], life
+    unknown = await request("equipment_life", node_id="00000000-0000-4000-8000-0000000000ff", days=7)
+    assert unknown["error"]["code"] == "unknown_node", unknown
+    print("Last days of an equipment verified: read from Recorder and its statistics", flush=True)
+
+
+async def verify_channel_analysis(request, hass, entry):
+    """A listener asked for an analysis on its contract topic: running, then found in the advice, and asked every hour once turned on."""
+    entities, runtime, listener = er.async_get(hass), entry.runtime_data, "a1b2c3d4e5f8"
+    assert (await request("analyze_channels"))["error"]["code"] == "not_found"
+    status, analysis = (entities.async_get_or_create("sensor", "mqtt", f"hnc_listener_{listener}_{leaf}", suggested_object_id=f"hnc_listener_{listener}_{leaf}").entity_id
+                        for leaf in ("status", "analysis"))
+    said = []
+
+    async def publish(call):
+        said.append(dict(call.data))
+
+    former = hass.services.async_services().get("mqtt", {}).get("publish")
+    assert former is None, "the smoke test has no broker"
+    hass.services.async_register("mqtt", "publish", publish)
+
+    async def read(state, **found):
+        hass.states.async_set(status, "listening", {})
+        hass.states.async_set(analysis, state, found)
+        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.refresh()
+        await hass.async_block_till_done()
+        return runtime.get_snapshot()["channel_analysis"]
+
+    try:
+        assert await read("idle") == {"hourly": False, "ready": True}, runtime.get_snapshot()["channel_analysis"]
+        assert (await request("analyze_channels"))["success"]
+        assert said == [{"topic": f"ha_network_center/listener/{listener}/analysis/set", "payload": "start", "qos": 1, "retain": False}], said
+        now = int(dt_util.utcnow().timestamp())
+        assert (await read("running", started_ts=now, expected_s=114))["ends"] == now + 114
+        channel = {"band": "2.4", "channel": 6, "frequency": 2437, "heard": 21, "own": 8, "counted": None, "announced": 55, "networks": 5}
+        done = await read("done", started_ts=now - 114, finished_ts=now, channels=[channel])
+        assert done == {"hourly": False, "ready": True, "at": now, "passes": 1}, done
+        advice = (await request("wifi_advice"))["result"]
+        assert advice["channels"] == [{"band_ghz": 2.4, "channel": 6, "busy": 55, "own": 8, "networks": 5, "peak": 55}], advice
+        assert (await request("analyze_channels", hourly=True))["success"]
+        await hass.async_block_till_done()
+        assert runtime.get_snapshot()["channel_analysis"]["hourly"] and entry.options["channel_analysis_hourly"] is True
+        assert (await request("analyze_channels", hourly=False))["success"]
+        await hass.async_block_till_done()
+        assert "channel_analysis_hourly" not in entry.options and not runtime.get_snapshot()["channel_analysis"]["hourly"]
+    finally:
+        hass.services.async_remove("mqtt", "publish")
+        for entity_id in (status, analysis):
+            entities.async_remove(entity_id)
+            hass.states.async_remove(entity_id)
+        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.refresh()
+        await hass.async_block_till_done()
+    assert runtime.get_snapshot()["channel_analysis"] is None
+    print("Channel analysis verified: asked on its topic, running, found, every hour, and gone with its listener", flush=True)
+
+
+async def verify_source_health(request, hass, entry):
+    """An integration Home Assistant no longer starts: still listed, told once it lasts with the equipment it silences, and over once it answers."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.runtime.source_watch import HOLD_SECONDS
+    runtime, registry, entities, domain = entry.runtime_data, dr.async_get(hass), er.async_get(hass), "synthetic_watcher"
+    before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
+    printer = "00000000-0000-4000-8000-0000000000e1"
+    other = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain=domain, entry_id="synthetic_watcher", minor_version=1,
+                        options={}, source="user", subentries_data=None, title="Synthetic watcher", unique_id=None, version=1,
+                        state=ConfigEntryState.LOADED)
+    hass.config_entries._entries[other.entry_id] = other
+    device = registry.async_get_or_create(config_entry_id=other.entry_id, identifiers={(domain, "printer")}, name="Synthetic printer",
+                                          connections={("mac", "02:00:00:00:05:01")})
+    probe = entities.async_get_or_create("binary_sensor", domain, "printer", config_entry=other, device_id=device.id,
+                                         original_device_class="connectivity", suggested_object_id="synthetic_printer_answers").entity_id
+    hass.states.async_set(probe, "on", {"device_class": "connectivity"})
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": printer, "name": "Synthetic printer", "mac_addresses": ["02:00:00:00:05:01"], "state_entity": probe}]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+
+    async def read(age=0):
+        # The ten minutes a failure has to last are lived at once.
+        for key, failure in runtime.source_watch._failing.items():
+            runtime.source_watch._failing[key] = failure._replace(since=failure.since - age)
+        runtime.source_watch.configure()
+        await hass.async_block_till_done()
+        runtime.refresh()
+        snapshot = runtime.get_snapshot()
+        (row,) = [source for source in snapshot["sources"] if source["key"] == domain]
+        (node,) = [node for node in snapshot["nodes"] if node["node_id"] == printer]
+        return row, node
+
+    # The updates of an equipment are those of the devices that carry its address, by Home Assistant's own update entity.
+    from homeassistant.components.update import UpdateEntity
+    firmware = UpdateEntity()
+    firmware.hass, firmware._attr_installed_version, firmware._attr_latest_version = hass, "1.0", "1.1"
+    update = entities.async_get_or_create("update", domain, "printer", config_entry=other, device_id=device.id, suggested_object_id="synthetic_printer_firmware").entity_id
+    hass.states.async_set(update, firmware.state, firmware.state_attributes)
+    (found,) = [item for item in (await request("equipment_updates"))["result"]["equipment"] if item["node_id"] == printer]
+    (told,) = found["updates"]
+    assert (told["entity_id"], told["state"], told["installed"], told["latest"]) == (update, "available", "1.0", "1.1"), found
+    entities.async_remove(update)
+    hass.states.async_remove(update)
+    print("Equipment updates verified: an update entity of Home Assistant, read for the equipment that carries its address", flush=True)
+    row, node = await read()
+    assert (row["state"], node["effective_status"]) == ("active", "online"), (row, node)
+    (listed,) = [source for source in (await request("network_sources"))["result"] if source["key"] == domain]
+    assert listed["health"] == {"state": "active"} and listed["brings"] == {"tested": 1}, listed
+    # Home Assistant tries again and again: nothing is told before it has lasted, then the equipment names its source.
+    other._async_set_state(hass, ConfigEntryState.SETUP_RETRY, "refused")
+    hass.states.async_set(probe, "unavailable", {"device_class": "connectivity"})
+    row, node = await read()
+    assert row["state"] == "active" and "source" not in node.get("silent", {}), (row, node)
+    row, node = await read(HOLD_SECONDS)
+    assert (row["state"], row["reason"]) == ("failing", "setup") and node["silent"]["source"] == domain, (row, node)
+    (listed,) = [source for source in (await request("network_sources"))["result"] if source["key"] == domain]
+    assert listed["health"] == {name: row[name] for name in ("state", "reason", "since")} and list(runtime.source_failures) == [domain], listed
+    # An attempt under way is no answer; the integration that starts again is one.
+    other._async_set_state(hass, ConfigEntryState.SETUP_IN_PROGRESS, None)
+    assert (await read())[0]["state"] == "failing"
+    other._async_set_state(hass, ConfigEntryState.LOADED, None)
+    hass.states.async_set(probe, "on", {"device_class": "connectivity"})
+    row, node = await read()
+    assert row["state"] == "active" and "silent" not in node and runtime.source_failures == {}, (row, node)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    entities.async_clear_config_entry(other.entry_id)
+    registry.async_clear_config_entry(other.entry_id)
+    hass.config_entries._entries.pop(other.entry_id)
+    hass.states.async_remove(probe)
+    runtime.source_watch.configure()
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    print("Source health verified: an integration that no longer starts, the equipment it silences, and its return")
 
 
 async def verify_joined_reports(request, hass, entry):

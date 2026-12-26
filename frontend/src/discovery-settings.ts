@@ -44,8 +44,8 @@ class DiscoverySettings {
     // Closed, each section says what it holds: the recipients, then the scope of the search.
     const count = settings?.targets?.length ?? 0;
     const summary = messages.config_summary;
-    summarize(this.title, messages.discovery.title, count ? pluralText(pluralForms(summary, "recipients"), this.hass()?.language ?? "en", count)
-      .replace("{count}", count.toLocaleString(this.hass()?.language)) : summary.recipients_none);
+    summarize(this.title, messages.discovery.title, count ? fillText(pluralText(pluralForms(summary, "recipients"), this.hass()?.language ?? "en", count),
+      {count: count.toLocaleString(this.hass()?.language)}) : summary.recipients_none);
     // Saved as they change; the discovery window says it once under its title instead.
     this.legend.replaceChildren(messages.discovery.targets, " ", saveModeLabel("now", messages.settings.save_now));
     this.scope.textContent = messages.discovery.targets_scope;
@@ -81,7 +81,7 @@ class DiscoverySettings {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "×";
-      remove.setAttribute("aria-label", this.messages.discovery.remove_target.replace("{name}", name(id)));
+      remove.setAttribute("aria-label", fillText(this.messages.discovery.remove_target, {name: name(id)}));
       remove.onclick = () => void this.save(remove, id, false);
       chip.append(name(id), remove);
       chips.append(chip);

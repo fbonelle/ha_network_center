@@ -277,7 +277,9 @@
               "settings_changed": "Inställningar ändrade",
               "discovery_run": "Upptäckt körd från panelen",
               "interrogation_requested": "Utfrågning begärd från panelen",
-              "discovery_failed": "En upptäcktskörning misslyckades"
+              "discovery_failed": "En upptäcktskörning misslyckades",
+              "source_failed": "En källa svarar inte längre",
+              "source_recovered": "En källa svarar igen"
             }
           }
         }
@@ -455,6 +457,45 @@
     },
     "listener_version_unnamed": {
       "message": "Wi-Fi-lyssnare"
+    },
+    "week_title": {
+      "message": "Nätverkscenter: din vecka"
+    },
+    "week_figures": {
+      "message": "Fel: {faults} · internetavbrott: {outages} · korta frånvaron: {absences}"
+    },
+    "week_outage_time": {
+      "message": "Tid utan internet: {duration}"
+    },
+    "week_fault_open": {
+      "message": "Svarar inte: {names}"
+    },
+    "week_sources": {
+      "message": "Källor som inte längre svarar: {names}"
+    },
+    "week_latency": {
+      "message": "Hög latens från {start} till {end}: {median} ms, mot {baseline} ms"
+    },
+    "week_recurring_wan": {
+      "message": "Internetavbrott från {start} till {end}, flera dagar"
+    },
+    "week_recurring_lan": {
+      "message": "Störningar i det lokala nätverket från {start} till {end}, flera dagar"
+    },
+    "week_unstable": {
+      "message": "Byter ofta status: {names}"
+    },
+    "week_weak": {
+      "message": "Svag Wi-Fi-signal: {names}"
+    },
+    "week_wifi": {
+      "message": "Wi-Fi-råd att läsa: {count}"
+    },
+    "week_waiting": {
+      "message": "Nya enheter att sortera: {count}"
+    },
+    "week_more": {
+      "message": "{names} och {count} till"
     }
   },
   "options": {
