@@ -116,7 +116,8 @@ class Capture:
         """Give every frame of the channel to ``meter`` until None ends the analysis.
 
         The clients of the declared radios stay followed meanwhile. CaptureError when the
-        socket is closed or refuses the filter: nothing changed then.
+        socket is closed or refuses the filter: nothing changed then, but at the end of an
+        analysis, where a capture that cannot go back to the declared radios alone is closed.
         """
         sock = self._socket
         if sock is None:
@@ -131,7 +132,11 @@ class Capture:
         try:
             self._attach(sock, self._declared)
         except CaptureError:
-            self._meter = former
+            if meter is None:
+                # Rather nothing than the frames of the others beyond the analysis that was asked.
+                self.close()
+            else:
+                self._meter = former
             raise
 
     def dropped(self) -> int:

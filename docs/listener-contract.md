@@ -154,7 +154,8 @@ the frames of the declared BSSIDs only. While one runs it also hands over the be
 responses of the other networks, and the headers alone of every other frame: it cuts them after
 their addresses, so their content, encrypted or not, never reaches the listener. The addresses
 serve to tell two networks apart and are forgotten with the analysis. What leaves the listener
-is a share of the time and a number of networks per channel: no name, no address, no exchange.
+is a share of the time and a number of networks per channel: no name, no address, no exchange. A
+listener that cannot go back to the declared BSSIDs alone closes its capture and opens it again.
 
 Network Center publishes `start` (QoS 1, not retained) when an administrator asks for an
 analysis, or every hour once an administrator turned that on, never while the **Wi-Fi

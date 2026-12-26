@@ -174,16 +174,17 @@ async def _waiting(hass: HomeAssistant, entry: ConfigEntry) -> int:
 
 async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """The week that ends now, today included; ``HistoryUnavailable`` when Recorder cannot be read."""
-    today = dt_util.now().date()
+    # Held before the readings: an unload meanwhile takes it from the entry.
+    runtime, today = entry.runtime_data, dt_util.now().date()
     # One day after the other: the past ones are kept once read, and the memory of one read stays bounded.
     days = [await journal_view(hass, entry, (today - timedelta(days=before)).isoformat()) for before in range(DAYS - 1, -1, -1)]
     # The same days as the Journal, from the midnight the first one starts at.
     report = await quality_report(hass, entry, DAYS, since=dt_util.utc_from_timestamp(float(days[0]["start"])))
     waiting = await _waiting(hass, entry)
     home = await read_home_networks(hass, entry)
-    snapshot = entry.runtime_data.get_snapshot()
+    snapshot = runtime.get_snapshot()
     advice = wifi_advice(snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-                         snapshot.get("wifi_security") or (), home, entry.runtime_data.channel_watch.usage(dt_util.utcnow().timestamp()))["advice"]
+                         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(dt_util.utcnow().timestamp()))["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)
     _LOGGER.debug("Week summarized: faults=%d, outages=%d, absences=%d, to_look_at=%d, changes=%d", found["faults"]["count"],
                   found["internet"]["outages"], found["absences"]["count"], len(found["look"]), len(found["changes"]))

@@ -248,6 +248,13 @@ class ChannelTests(unittest.TestCase):
         self.assertIsNone(elsewhere(radio(36, 80), taken, True), "half of 80 MHz costs more than sharing")
         self.assertEqual(elsewhere(radio(36, 40), [*taken, *radio(116, 80)], False), (132, 40))
 
+    def test_a_channel_the_analysis_did_not_listen_to_is_no_quiet_one(self):
+        moving = heard_radios(ImpactMap.of([gateway((5, 100, 80, "Demo"))], None))
+        quiet = {(5, channel): 10 for channel in (36, 40, 44, 48)}
+        self.assertEqual(elsewhere(moving, [], False, quiet), (36, 80), "found quiet, before one nobody listened to")
+        self.assertEqual(elsewhere(moving, [], False, {**quiet, (5, 44): 80}), (52, 80), "found busy, after one nobody listened to")
+        self.assertEqual(elsewhere(moving, [], False, {(2.4, 1): 90}), (36, 80), "nothing listened to on that band: the lowest")
+
     def test_6_ghz_has_room_up_to_channel_93(self):
         answer = read(gateway((6, 5, 160, "Demo")), access_point("box", (6, 5, 160, "Box")))
         self.assertEqual(told(answer, "shared")[0]["to"], [{"radios": [{"node_id": "router"}], "channel": 33, "width": 160, "free": True}])

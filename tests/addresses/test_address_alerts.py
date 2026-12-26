@@ -168,7 +168,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             runtime = Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
         runtime.hass.services.async_call = AsyncMock()
         runtime.hass.async_create_task = MagicMock(side_effect=lambda job, *args: job.close())
-        runtime.absence_store = AsyncMock()
+        runtime.absence_store = AsyncMock(async_delay_save=MagicMock())
         return runtime
 
     async def test_the_alert_is_off_by_default_and_follows_its_options(self):

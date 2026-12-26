@@ -328,7 +328,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_alert_says_how_to_keep_the_address(self):
         runtime = self.runtime(records())
-        runtime.absence_store = AsyncMock()
+        runtime.absence_store = AsyncMock(async_delay_save=MagicMock())
         runtime.hass.async_create_task = MagicMock(side_effect=lambda job, *args: job.close())
         runtime.address_alert = {"enabled": True, "target": None}
         self.assertTrue(runtime.alert_address_change(SWITCH, "Switch", "192.168.1.3", "192.168.1.60", 0, True))

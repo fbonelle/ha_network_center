@@ -286,8 +286,11 @@ def elsewhere(moving: Sequence[HeardRadio], others: Sequence[HeardRadio], halved
         return None
     free = [(channel, width) for channel, span in _open_blocks(band, width)
             if not any(item.band == band and overlap(span, room) for item in others for room in item.spans)]
-    # The busiest channel of a wide block is the one its radio waits for.
-    return min(free, key=lambda place: max((taken or {}).get((band, place[0] + step), 0) for step in range(0, width // 5, 4)), default=None)
+    # The busiest channel of a wide block is the one its radio waits for. A channel the analysis could
+    # not listen to is no quiet one: it stands between the free and the busy ones.
+    found = taken or {}
+    unknown = 50 if any(where == band for where, _ in found) else 0
+    return min(free, key=lambda place: max(found.get((band, place[0] + step), unknown) for step in range(0, width // 5, 4)), default=None)
 
 
 def moved(radios: Iterable[HeardRadio], channel: int, width: int) -> list[HeardRadio]:

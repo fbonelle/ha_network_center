@@ -78,10 +78,12 @@ def equipment_updates(hass: HomeAssistant, connection: ActiveConnection, msg: di
 
 async def _advice(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """The Wi-Fi advice of the current snapshot, beside the Zigbee and Thread networks, with what the administrator set aside."""
+    # Held before the reading: an unload meanwhile takes it from the entry.
+    runtime = entry.runtime_data
     home = await read_home_networks(hass, entry)
-    snapshot = entry.runtime_data.get_snapshot()
+    snapshot = runtime.get_snapshot()
     return read_advice(snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-                       snapshot.get("wifi_security") or (), home, entry.runtime_data.channel_watch.usage(time()))
+                       snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(time()))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_network_center/wifi_advice"})

@@ -289,6 +289,13 @@ class Reading(unittest.TestCase):
         with self.assertRaises(CaptureError):
             closed.measure(AirtimeMeter(frozenset()))
 
+    def test_a_capture_that_cannot_go_back_to_the_declared_radios_is_closed(self) -> None:
+        with mock.patch.object(self.capture, "_attach", side_effect=[None, CaptureError("refused")]):
+            self.capture.measure(AirtimeMeter(frozenset()))
+            with self.assertRaises(CaptureError):
+                self.capture.measure(None)
+        self.assertEqual((self.capture._meter, self.capture._socket, self.capture.running), (None, None, False), "nothing of the others is read any more")
+
     def test_the_length_on_the_air_comes_with_a_frame_that_was_cut(self) -> None:
         aux = struct.pack("=5I", 0, 1500, 60, 0, 0)
 

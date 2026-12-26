@@ -545,6 +545,8 @@ class AlertQueue:
         self.pending_notices[uuid4().hex] = {
             "notification_id": notification_id, "purpose": purpose, "title": title,
             "message": message, "at": dt_util.utcnow().timestamp(), "origin": origin, "told": [], "failed": [], "sending": [], "shown": False}
+        # Written even when nothing leaves now: what queued it, a summary or a version told, will not queue it again.
+        self.absence_store.async_delay_save(self.absence_payload, 1)
         self.schedule_delivery()
 
     def tell_listener_versions(self, now: float) -> None:

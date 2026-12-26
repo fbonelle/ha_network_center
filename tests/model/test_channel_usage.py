@@ -60,6 +60,16 @@ class WideTests(unittest.TestCase):
         answer = read(gateway((2.4, 1, 40, "Demo")), usage=every_24({3: 5, 12: 1}))
         self.assertEqual((answer["wide"]["channel"], answer["wide"]["neighbours"], answer["wide"]["on"]), (11, 1, [12]))
 
+    def test_a_channel_nobody_listened_to_is_no_free_one(self):
+        def answer(missing, networks=None):
+            usage = {key: value for key, value in every_24(networks).items() if key[1] not in missing}
+            return read(gateway((2.4, 1, 40, "Demo")), usage=usage).get("wide")
+        self.assertIsNone(answer({5}), "channel 5 is reached from both ends")
+        self.assertEqual((answer({2})["answer"], answer({2})["channel"]), ("moves", 11), "the other end was listened to")
+        self.assertIsNone(answer({2}, {9: 1}), "taken at one end, unknown at the other")
+        self.assertEqual(answer({2}, {9: 1, 3: 2})["answer"], "no", "taken at both ends")
+        self.assertEqual(answer({12, 13})["answer"], "now", "channels a country leaves out")
+
     def test_the_networks_of_the_home_can_move_out_of_its_way(self):
         answer = read(gateway((2.4, 1, 40, "Demo")), access_point("hall", (2.4, 6, 20, "One")), access_point("attic", (2.4, 11, 20, "Two")),
                       usage=every_24({11: 2}), home=[("Zigbee", 15), ("Thread", 20)])

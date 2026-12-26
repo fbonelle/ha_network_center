@@ -65,7 +65,9 @@ def keep_wide(radios: Sequence[HeardRadio], home: Sequence[HomeNetwork], usage: 
 
     ``answer`` is ``now``, ``moves`` with the channel of each network that has to move (``to``),
     or ``no`` with the networks of others that prevent it (``neighbours``, and the channels they
-    stand on, ``on``): these cannot be moved. None without a 40 MHz network, or before an analysis.
+    stand on, ``on``): these cannot be moved. None without a 40 MHz network, or before an analysis
+    that listened to every channel in reach. Channels 12 and 13 are not offered everywhere: a card
+    that may not listen there says that nobody around may stand there either.
     """
     units = units_of(radios, 2.4)
     wide = max((unit for unit in units if any(item.width == 40 for item in unit.radios)), key=lambda unit: unit.weight, default=None)
@@ -77,7 +79,13 @@ def keep_wide(radios: Sequence[HeardRadio], home: Sequence[HomeNetwork], usage: 
     for channel, second, left in ((CLEAR_24[0], CLEAR_24[0] + 4, CLEAR_24[2]), (CLEAR_24[2], CLEAR_24[2] - 4, CLEAR_24[0])):
         reached = [item for item in reached_24(channel, second) if item != channel]
         on = [item for item in reached if (heard := usage.get((2.4, item))) is not None and heard.networks]
+        if not on and any((2.4, item) not in usage for item in reached if item <= CLEAR_24[2]):
+            # A channel the analysis could not listen to: nothing says that nobody stands there.
+            continue
         places.append((sum(usage[2.4, item].networks for item in on), channel != wide.channel, channel, left, reached, on))
+    if not places or (len(places) < 2 and places[0][0]):
+        # An end of the band not wholly listened to might be free: nothing is said, rather than no.
+        return None
     neighbours, elsewhere, channel, left, reached, on = min(places)
     found: dict[str, Any] = {"radios": [item.reference() for item in wide.radios], "channel": channel}
     if neighbours:
