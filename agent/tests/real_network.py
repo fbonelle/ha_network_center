@@ -49,6 +49,8 @@ AGENT_ID, PORT = "02005e00aa01", 28473
 FUNCTIONS = ["dhcp", "mdns", "names", "ping", "sweep", "upnp"]
 # Every machine of the network, by the last number of its addresses; the phone has none until it arrives.
 MACHINES = {"router": 1, "agent": 20, "printer": 30, "television": 31, "computer": 32, "switch": 33, "silent": 50, "center": 60, "phone": 40}
+# The size of a receive buffer past the bound of the host (asm-generic/socket.h), which Python does not name.
+SO_RCVBUFFORCE = 33
 SERVICES = ("router", "printer", "television", "computer", "switch")
 
 
@@ -202,21 +204,29 @@ class Watched:
         self.kinds: set[str] = set()
         # The addresses the kernel asked for: an empty packet makes it ask who has one, and leaves only once somebody answers.
         self.resolved: set[str] = set()
+        self._frames: list[bytes] = []
         self._ready = threading.Event()
         threading.Thread(target=self._watch, daemon=True).start()
-        self._ready.wait(5)
+        if not self._ready.wait(5):
+            raise AssertionError("What the agent sends cannot be watched")
 
     def _watch(self) -> None:
         # A namespace is entered by one thread: the others stay where they are.
         netns.setns(space("bridge"))
         # Its port goes away with the network, at the end of the check.
         with contextlib.suppress(OSError), socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003)) as port:
+            # A sweep sends hundreds of frames at once: none is lost, and they are read once all of it is over.
+            port.setsockopt(socket.SOL_SOCKET, SO_RCVBUFFORCE, 8_388_608)
             port.bind(("agent", 0))
             self._ready.set()
             while True:
-                frame = Ether(port.recv(65_535))
-                if frame.src == mac("agent") and frame.type != 0x86DD:
-                    self.kinds.add(self._kind(frame))
+                self._frames.append(port.recv(65_535))
+
+    def read(self) -> None:
+        """Read what was kept: every frame of the agent, IPv6 left out, which the kernel speaks by itself."""
+        for frame in map(Ether, self._frames):
+            if frame.src == mac("agent") and frame.type != 0x86DD:
+                self.kinds.add(self._kind(frame))
 
     def _kind(self, frame: Any) -> str:
         """What a frame is, and whether it stays on this network."""
@@ -320,8 +330,9 @@ async def check(key: str, arrive: Callable[[], None], watched: Watched) -> None:
             mac("phone"): {"ip": ip("phone"), "hostname": "Demo-phone"}})
         listening.cancel()
         await opened.close()
+    watched.read()
     if watched.resolved != {str(address) for address in NETWORK.hosts()} - {ip("agent")}:
-        raise AssertionError(f"The sweep asks for every address of its network but its own, and for no other: {len(watched.resolved)}")
+        raise AssertionError(f"The sweep asks for every address of its network but its own, and for no other: {len(watched.resolved)} asked for")
     # As its guide says it: nothing else, nothing to another network, nothing to the Internet.
     said = {"arp", "empty", "icmp", "protocol 2", "tcp 8080", "tcp answer", "udp 53", "udp 137", "udp 161", "udp 1900", "udp 5353"}
     if watched.kinds != said:
