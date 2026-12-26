@@ -609,6 +609,12 @@ const panelStyleSheet = `
       :host([data-embedded]) .workspace :is(.constellation-view,.diagram-viewport) {flex:1 0 min(30rem,62dvh)}
       :host([data-embedded]) .workspace .graph-stage {flex:1 0 min(18rem,44dvh)}
       :host([data-embedded]) .workspace :is(.scroll-list:has(> :is(.constellation-frame,.graph-frame)),.constellation-frame,.graph-frame,.diagram-stage) {flex:1 0 auto}
+      /* The legend of the constellation closes its block in the panel, and says beside it that the view is partial. */
+      .constellation-foot {display:flex;align-items:flex-end;gap:16px}
+      :host([data-embedded]) .workspace[data-drawing] .constellation-foot > :is(.constellation-legend,.constellation-partial) {margin:0;padding:0;background:none}
+      .constellation-foot > .constellation-legend {flex:1 1 auto;min-width:0}
+      .constellation-foot > .constellation-partial {flex:none;margin-inline-start:auto;color:var(--lt-accent-ink)}
+      .constellation-foot > .constellation-partial::first-letter {text-transform:uppercase}
       /* On a wide panel a drawing has the whole width and all the height: its controls stand on the
          line of the views (panel-drawing.ts), its legend closes the same block, and the record of
          the selection opens over its right side. */
@@ -623,13 +629,7 @@ const panelStyleSheet = `
         :host([data-embedded]) .workspace[data-drawing] .diagram-stage {--topology-ground:var(--lt-raised)}
         :host([data-embedded]) .workspace[data-drawing] .diagram-stage > .stage-edge {--stage-ground:var(--lt-raised)}
         :host([data-embedded]) .workspace[data-drawing] :is(.constellation-foot,.diagram-legend) {flex:none;margin:0;padding:8px 14px 10px}
-        .constellation-foot {display:flex;align-items:flex-end;gap:16px}
-        :host([data-embedded]) .workspace[data-drawing] .constellation-foot > :is(.constellation-legend,.constellation-partial) {margin:0;padding:0;background:none}
-        .constellation-foot > .constellation-legend {flex:1 1 auto;min-width:0}
-        .constellation-foot > .constellation-partial {flex:none;margin-inline-start:auto;color:var(--lt-accent-ink)}
-        .constellation-foot > .constellation-partial::first-letter {text-transform:uppercase}
         :host([data-embedded]) .workspace[data-drawing] .graph-legend {padding:8px 12px 10px}
-        :host([data-embedded]) .workspace[data-drawing] :is(.constellation-tools,.diagram-bar) {margin:0;padding:8px 12px;background:none}
         :host([data-embedded]) .workspace[data-drawing] > .inspector:not([hidden]) {position:absolute;z-index:8;inset:12px 12px auto auto;width:min(23.75rem,calc(100% - 24px));
           max-height:calc(100% - 24px);box-shadow:0 8px 30px rgb(0 0 0 / .2)}
       }
@@ -666,7 +666,7 @@ const panelStyleSheet = `
       .node-role {color:var(--secondary-text-color);font-size:var(--nc-font-s);line-height:1.35}
       .device-row {border-bottom:0;border-radius:12px;background:color-mix(in srgb,var(--topology-wire) 5%,var(--topology-surface))}
       nav button,.administration > details {border-radius:14px}
-      nav button:focus-visible,.explorer button:focus-visible,.constellation-tools button:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
+      nav button:focus-visible,.explorer button:focus-visible,.constellation-docked:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
       .diagram-node.parent-highlight {outline:2px solid var(--topology-accent);border-radius:18px}
       .diagram-viewport {border-radius:18px}
       :host([data-density="compact"]) .diagram-kind{padding:2px 4px}

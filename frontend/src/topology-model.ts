@@ -569,6 +569,12 @@ function wireSpeedClass(mbps?: number | null): string {
   return mbps <= 100 ? "100m" : mbps <= 1000 ? "1g" : mbps <= 2500 ? "2g5" : mbps <= 5000 ? "5g" : "10g";
 }
 
+/** The declared speeds of the cables drawn, one per class, the slowest first: what the colours of a drawing stand for. */
+function wireSpeeds(nodes: readonly TopologyNode[]) {
+  const drawn = new Set(nodes.filter(node => node.parent_id && node.link === "wired" && !node.mapAssociation).map(node => wireSpeedClass(node.speed_mbps)));
+  return ([["100m", 100], ["1g", 1000], ["2g5", 2500], ["5g", 5000], ["10g", 10000]] as const).filter(([name]) => drawn.has(name));
+}
+
 /**
  * The state a reader sees. An equipment that is only observed and that nothing sees now, its router
  * or a listener saying so, is away or switched off: that is no lack of news, and nothing to look into.

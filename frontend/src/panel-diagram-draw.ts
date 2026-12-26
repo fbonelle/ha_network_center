@@ -10,18 +10,10 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   const snapshot = this.snapshot;
   if (!snapshot) return;
   this.diagramViewport.setAttribute("aria-label", this.messages.scrollable_network_diagram);
-  this.diagramLess.setAttribute("aria-label", this.messages.zoom_out);
-  this.diagramMore.setAttribute("aria-label", this.messages.zoom_in);
-  this.diagramReset.textContent = this.messages.fit_view;
-  this.diagramReset.setAttribute("aria-pressed", String(this.diagramFit));
-  this.diagramReset.title = this.messages.reset_view;
   this.diagramLabels.setAttribute("aria-label", this.messages.diagram_labels);
   this.diagramLabels.options[0].textContent = this.messages.names;
   this.diagramLabels.options[1].textContent = this.messages.ip_addresses;
   this.diagramLabels.options[2].textContent = this.messages.hide_labels;
-  // The percentage and the step limits follow the scale actually drawn; positionFrame
-  // refreshes them once the fitted scale is known.
-  this.showDiagramScale(this.diagramFit ? this.diagramScaleNow : this.zoom);
 
   const observer = snapshot.observer_node_id;
   const path = observer && this.selection && this.showObserverPath &&
@@ -107,16 +99,28 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
   const spread = stage > 0 && this.hasAttribute("data-embedded") ? diagramSpread(base, {width: available, height: stage}) : undefined;
   if (spread && spread.scale > 1) base = layoutTopology(nodes, wide, 120, spread.row, grouping, spread.column);
   const foldable = [...groupInfo.keys()];
-  const allUnfolded = foldable.length > 0 && foldable.every(id => grouping!.packed.has(id));
-  this.diagramFoldAll.hidden = !foldable.length || !!matching;
-  this.diagramFoldAll.textContent = allUnfolded ? this.messages.collapse_all_groups : this.messages.expand_all_groups;
-  this.diagramFoldAll.onclick = () => {
-    this.diagramUnfoldAll = !allUnfolded;
-    this.diagramUnfolded.clear();
-    console.debug("[ha_network_center] Diagram groups all unfolded: %s, groups=%d", !allUnfolded, foldable.length);
-    this.render();
-    this.diagramFoldAll.focus({preventScroll: true});
-  };
+  // On a phone the end devices of a parent are folded under it instead: the same control unfolds them all.
+  const carriers = mobileBranches ? [...branches.descendants.keys()] : [];
+  const allUnfolded = mobileBranches ? carriers.length > 0 && carriers.every(id => this.mobileDiagramExpanded.has(id))
+    : foldable.length > 0 && foldable.every(id => grouping!.packed.has(id));
+  this.diagramLayoutControls = [{key: "fold-all", icon: allUnfolded ? "mdi:unfold-less-horizontal" : "mdi:unfold-more-horizontal",
+    label: allUnfolded ? this.messages.collapse_all_groups : this.messages.expand_all_groups,
+    // A drawing that shows everything has nothing to unfold: its control keeps its place.
+    disabled: !(mobileBranches ? carriers : foldable).length || !!matching,
+    run: () => {
+      if (mobileBranches) {
+        this.mobileDiagramExpanded.clear();
+        if (!allUnfolded) for (const id of carriers) this.mobileDiagramExpanded.add(id);
+      } else {
+        this.diagramUnfoldAll = !allUnfolded;
+        this.diagramUnfolded.clear();
+      }
+      console.debug("[ha_network_center] Diagram groups all unfolded: %s, groups=%d", !allUnfolded, (mobileBranches ? carriers : foldable).length);
+      this.render();
+    }}];
+  // The percentage and the step limits follow the scale actually drawn; positionFrame
+  // refreshes them once the fitted scale is known.
+  this.showDiagramScale(this.diagramFit ? this.diagramScaleNow : this.zoom);
   const columns = base.width / 120;
   let compactWidth = !wide && !this.manage && columns && available
     ? Math.min(120, Math.max(86, Math.floor(available / columns))) : 120;

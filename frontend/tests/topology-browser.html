@@ -3214,10 +3214,10 @@
         await settle();
         const wifiView = panelRoot.querySelector("network-center-wifi-card").shadowRoot;
         const tileNames = () => [...wifiView.querySelectorAll(".wifi-tile .wifi-name")].map(name => name.textContent);
-        const sortChoice = mode => wifiView.querySelector('[data-wifi-sort="'+mode+'"]');
-        assert(sortChoice("name").getAttribute("aria-pressed")==="true" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
-          wifiView.querySelector(".wifi-weak").textContent==="1 au signal faible",
-          "The Wi-Fi tab must offer the sort and count the weak signals: "+tileNames().join("|")+" / "+wifiView.querySelector(".wifi-tools")?.textContent);
+        const order = () => wifiView.querySelector('.wifi-bar [data-tool="order"]');
+        assert(order().getAttribute("aria-label")==="Trier : nom" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
+          wifiView.querySelector(".wifi-weak").getAttribute("aria-label")==="1 au signal faible",
+          "The Wi-Fi tab must offer the sort and count the weak signals: "+tileNames().join("|")+" / "+wifiView.querySelector(".wifi-bar")?.textContent);
         const signals = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal")?.getAttribute("aria-label") ?? "-");
         assert(signals.join("|")==="-|signal bon, −58 dBm|signal faible, −76 dBm" &&
           wifiView.querySelector('.wifi-signal[data-level="good"]').title==="−58 dBm · bon · ↓ 866 Mbit/s · ↑ 780 Mbit/s" &&
@@ -3226,11 +3226,12 @@
         // The figure is readable without a pointer, and the three levels are explained once.
         const figuresOf = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal .wifi-dbm")?.textContent ?? "-");
         assert(figuresOf.join("|")==="-|−58 dBm|−76 dBm" &&
-          wifiView.querySelector(".wifi-tools .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
+          wifiView.querySelector(".view-settings .wifi-legend").textContent==="Bon à partir de −60 dBm, correct jusqu’à −70 dBm, faible en dessous.",
           "A tile must write its signal in dBm and the view must explain the levels: "+figuresOf.join("|"));
-        sortChoice("signal").click();
+        order().focus();
+        order().click();
         await settle();
-        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===sortChoice("signal"),
+        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===order() && order().getAttribute("aria-label")==="Trier : signal",
           "Sorting by signal must put the weakest first and the clients without a signal last: "+tileNames().join("|"));
         wifiView.querySelector(".wifi-weak").click();
         await settle();
@@ -4469,7 +4470,7 @@
         }
         // Zoom controls read "−  Ajuster  +": the diagram opens fitted, a step leaves the
         // fitted view and "Ajuster" brings it back.
-        const [zoomOut, fitView, zoomIn] = diagramView.querySelectorAll(".diagram-zoom button");
+        const [zoomOut, fitView, zoomIn] = diagramView.querySelectorAll(".drawing-zoom button");
         const percent = () => parseInt(diagramView.querySelector(".diagram-tools output").textContent, 10);
         assert(fitView.getAttribute("aria-pressed") === "true" && zoomOut && zoomIn, "Diagram must open fitted");
         const fitted = percent();

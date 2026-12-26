@@ -159,10 +159,18 @@ class LanTopologyView extends HTMLElement {
   // A drawing of the panel puts what goes with it here on a wide screen (panel-drawing.ts): the
   // panel shows it at the end of the line of the views. The path to the selection then stands in its record.
   readonly drawingTools = document.createElement("div");
-  readonly drawingNotice = document.createElement("div");
-  readonly drawingControls = document.createElement("div");
+  readonly drawingNotice = document.createElement("button");
+  readonly drawingBar = new DrawingBar();
+  readonly wifiBar = new WifiBar();
+  /** The way back from a branch, or the path to the selection above the drawing of a card. */
+  readonly drawingPath = document.createElement("div");
+  /** Above the drawing of a card, and of the panel on the whole screen: the path and the bar. */
+  readonly drawingRow = document.createElement("div");
   readonly recordPath = document.createElement("div");
-  drawingOutside = false;
+  drawingPlace?: DrawingPlace;
+  /** Shows or hides the names of the map, among its display settings in the panel. */
+  readonly graphNames = document.createElement("input");
+  readonly graphNamesLabel = document.createElement("span");
   readonly viewModeButtons = new Map<TopologyView, HTMLButtonElement>();
   readonly embeddedCards = new Map<TopologyView, LanTopologyView>();
   embeddedScroll = 0;
@@ -318,11 +326,7 @@ class LanTopologyView extends HTMLElement {
   readonly fullScreen = new FullView(this, () => this.followFullView());
   diagramUpstream?: TopologyNode;
   diagramTools = document.createElement("div");
-  diagramZoom = document.createElement("div");
   diagramStage = document.createElement("div");
-  diagramLess = document.createElement("button");
-  diagramMore = document.createElement("button");
-  diagramReset = document.createElement("button");
   diagramScale = document.createElement("output");
   diagramLabels = document.createElement("select");
   diagramPath = document.createElement("button");
@@ -337,8 +341,8 @@ class LanTopologyView extends HTMLElement {
   // Groups of end devices the reader unfolded in a drawing too tall for its stage.
   diagramUnfolded = new Set<string>();
   diagramUnfoldAll = false;
-  diagramBar = document.createElement("div");
-  diagramFoldAll = document.createElement("button");
+  /** What the bar holds for the schematic: folding or unfolding all its groups. */
+  diagramLayoutControls: DrawingControl[] = [];
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;

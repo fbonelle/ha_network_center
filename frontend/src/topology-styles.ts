@@ -40,7 +40,8 @@ function headerIllustration() {
 
 // Every status bubble of every view, for one health value: list rows, explorer, overview
 // and infrastructure rows, Wi-Fi tiles, constellation and schematic nodes, status pills, the
-// access points of the overview and the Internet tile of the header.
+// access points of the overview, the Internet tile of the header and the end devices of the map,
+// whose dot is the bubble itself.
 function statusBubbles(health: string) {
   return [
     `.device-row[data-health="${health}"] .device-label::after`,
@@ -51,6 +52,7 @@ function statusBubbles(health: string) {
     `.status-pill[data-health="${health}"]::before`,
     `.overview-point[data-health="${health}"] .overview-point-name::before`,
     `.header-tile[data-health="${health}"] > strong::before`,
+    `.graph-stage:not([data-many],[data-searching],[data-lit]) .graph-node[data-health="${health}"]:not([data-hub],[aria-current]) .graph-dot`,
   ];
 }
 
@@ -67,7 +69,7 @@ function statusMotionRule(healths: string[], animation: string) {
 // only fade. All loops divide 12 s and stop with the animation switches and the
 // reduced-motion preference.
 const statusMotion = `
-  @keyframes lt-breathe {50%{opacity:.45}}
+  @keyframes lt-breathe {50%{opacity:var(--lt-breath,.45)}}
   @keyframes lt-blink {50%{opacity:.2}}
   @keyframes lt-fade {50%{opacity:.6}}
   @keyframes lt-ring {0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--topology-critical) 45%,transparent)}
@@ -299,7 +301,7 @@ const designStyles = `
   .diagram-viewport {border:0;border-radius:var(--lt-radius)}
   .diagram-node .diagram-kind {color:var(--lt-tone);background:color-mix(in srgb,var(--lt-tone) 16%,var(--topology-surface))}
   .diagram-node .diagram-kind > ha-icon {color:var(--lt-tone)}
-  .diagram-wires path {stroke:color-mix(in srgb,var(--secondary-text-color) 55%,transparent)}
+  .diagram-wires path {stroke:var(--speed-tone,color-mix(in srgb,var(--secondary-text-color) 55%,transparent))}
   .diagram-wires rect.diagram-cluster {fill:color-mix(in srgb,var(--primary-text-color,CanvasText) 3%,transparent);
     stroke:color-mix(in srgb,var(--secondary-text-color) 40%,transparent);stroke-width:1.2}
   .diagram-wires rect.diagram-cluster:is([data-medium="wifi"],[data-medium="mesh"],[data-medium="mixed"]) {stroke-dasharray:6 5}
@@ -415,7 +417,6 @@ const designStyles = `
   /* Constellation: hubs with their devices on rings, wired inside and Wi-Fi outside. The
      plane keeps layout pixels and is scaled to fit; the view scrolls once zoomed. */
   [data-health="pending"] {--status-tone:var(--warning-color,#f2a93b)}
-  .constellation-tools:empty {display:none}
   .constellation-frame {position:relative;min-width:0;min-height:0}
   .constellation-upstream .constellation-label {opacity:1;max-width:12em}
   .constellation-node.constellation-upstream {width:44px;height:44px;background:var(--lt-raised);border:2px solid var(--topology-accent)}
@@ -431,15 +432,6 @@ const designStyles = `
   .selection-path .selection-step[data-outside] {border:1px dashed color-mix(in srgb,var(--topology-wire) 55%,transparent)}
   .selection-path .selection-step[aria-current] {font-weight:500;color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .selection-path .selection-step:hover {background:var(--lt-raised-hover)}
-  /* The path to the selection and the zoom share one row above the drawing, in both graph views. */
-  :is(.constellation-tools,.diagram-bar) > .selection-path {flex:1 1 10rem;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  :is(.constellation-tools,.diagram-bar) > .selection-path::-webkit-scrollbar {display:none}
-  :is(.constellation-tools,.diagram-bar) > .selection-path .selection-step {flex:none}
-  .constellation-tools > .constellation-zoom {align-items:center;margin-block:0;padding:3px;border-radius:18px}
-  .constellation-tools > .constellation-zoom button {width:36px;height:36px;min-width:0;padding:0;display:grid;place-items:center;font-size:var(--nc-font-l);--mdc-icon-size:18px}
-  .constellation-tools > .constellation-zoom [data-map-key="fit"] {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  .constellation-tools > .constellation-zoom [aria-pressed="true"] {color:var(--primary-text-color);font-weight:500;
-    background:color-mix(in srgb,var(--topology-accent) 18%,transparent)}
   /* Reserved details column: nothing selected yet. */
   .inspector[data-empty] :is(.inspector-heading,.inspector-actions) {display:none}
   .inspector-empty {margin:0;padding:32px 16px;text-align:center;color:var(--secondary-text-color);font-size:var(--nc-font-m);line-height:1.5}
@@ -449,17 +441,6 @@ const designStyles = `
   .wifi-station-heading {position:sticky;top:0;z-index:2;background:var(--card-background-color,Canvas);padding-block:.3em}
   .wifi-group-hint {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   @container (max-width:500px) {.explorer-path button:nth-last-child(2) {font-weight:600;text-decoration:underline;text-underline-offset:3px}}
-  .constellation-tools {position:sticky;top:0;inset-inline:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
-    padding-block:4px;background:var(--topology-surface)}
-  .constellation-tools > button {min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
-    color:var(--primary-text-color);background:var(--lt-raised)}
-  .constellation-tools > button:hover {background:var(--lt-raised-hover)}
-  .constellation-tools > [data-map-key="edit"][aria-pressed="true"] {color:var(--nc-on-accent,var(--text-primary-color,#fff));background:var(--topology-accent)}
-  .constellation-tools > [data-map-key="focus"] {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
-  .constellation-zoom {display:flex;gap:2px;margin-inline-start:auto;padding:3px;border-radius:20px;background:var(--lt-raised)}
-  .constellation-zoom button {min-width:32px;height:32px;padding:0 10px;border:0;border-radius:16px;background:transparent;
-    color:var(--primary-text-color);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
-  .constellation-zoom button:hover {background:var(--lt-raised-hover)}
   /* Banner of the Wi-Fi clients waiting for their access point, with the grouped editor. */
   .constellation-banner {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 6px;padding:8px 8px 8px 14px;
     border-radius:12px;font-size:var(--nc-font-s);color:var(--primary-text-color);
@@ -512,15 +493,24 @@ const designStyles = `
   .constellation-sample.line.unknown {border-top-style:dotted}
   .constellation-label .radio-band {display:flex;width:max-content;margin:2px auto}
   .constellation-ring.ghost {stroke:color-mix(in srgb,var(--lt-tone-unconfirmed) 50%,transparent)}
-  .constellation-wire {stroke:color-mix(in srgb,var(--topology-wire) 55%,transparent);stroke-width:3;stroke-linecap:round}
+  .constellation-wire {stroke:var(--speed-tone,color-mix(in srgb,var(--topology-wire) 55%,transparent));stroke-width:3;stroke-linecap:round}
   .constellation-wire.wireless {stroke-dasharray:6 6;stroke-width:2}
   .constellation-wire.estimated {stroke-dasharray:1 6;stroke-width:2}
   .constellation-wire.ghost {stroke:var(--lt-tone-unconfirmed);stroke-dasharray:1 6;stroke-width:2}
   .constellation-flow {stroke:var(--topology-accent);stroke-width:3;stroke-linecap:round;stroke-dasharray:2 16;display:none}
   .constellation-wire.active-link + .constellation-flow {display:inline}
 
-  /* Wired links of the schematic and the constellation. The colour changes only when the device at
-     the far end needs attention; a wire downstream of a fault fades so the faulty leg stands out. */
+  /* The colour of a cable follows its declared speed, in the three drawings: one hue, the further from the
+     ground the faster, mixed with the theme so that it reads on a light and on a dark one. An undeclared
+     speed keeps the neutral wire, and red, orange and blue stay those of a state. */
+  :host {--speed:#8a6ce8}
+  [data-speed="100m"] {--speed-tone:color-mix(in srgb,var(--speed) 60%,var(--lt-raised))}
+  [data-speed="1g"] {--speed-tone:color-mix(in srgb,var(--speed) 82%,var(--lt-raised))}
+  [data-speed="2g5"] {--speed-tone:var(--speed)}
+  [data-speed="5g"] {--speed-tone:color-mix(in srgb,var(--speed) 70%,var(--primary-text-color))}
+  [data-speed="10g"] {--speed-tone:color-mix(in srgb,var(--speed) 40%,var(--primary-text-color))}
+  /* Wired links of the schematic and the constellation. A state that needs attention takes the colour of
+     the wire; a wire downstream of a fault fades so the faulty leg stands out. */
   .diagram-wires .diagram-edge[data-wire-health="pending"],.constellation-wire.wired[data-wire-health="pending"] {stroke:var(--warning-color,#b17822)}
   .diagram-wires .diagram-edge:is([data-wire-health="offline"],[data-wire-health="down"]),
   .constellation-wire.wired:is([data-wire-health="offline"],[data-wire-health="down"]) {stroke:var(--error-color,#b94444)}
@@ -616,7 +606,7 @@ const designStyles = `
   :host([data-sized]) :is(.scroll-list:has(> .graph-frame),.graph-frame) {flex:1 0 auto}
   .graph-stage > svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   .graph-plane {position:absolute;inset:0;pointer-events:none}
-  .graph-wire {stroke:color-mix(in srgb,var(--topology-wire) 62%,transparent);stroke-width:1.8;stroke-linecap:round}
+  .graph-wire {stroke:var(--speed-tone,color-mix(in srgb,var(--topology-wire) 62%,transparent));stroke-width:1.8;stroke-linecap:round}
   .graph-wire:is([data-link="wifi"],[data-link="mesh"]) {stroke:color-mix(in srgb,var(--lt-tone-network) 65%,transparent);stroke-dasharray:3 6}
   .graph-wire:is([data-link="estimated"],[data-link="unknown"]) {stroke-dasharray:1 6}
   .graph-wire[data-speed="2g5"] {stroke-width:2.8}
@@ -627,6 +617,20 @@ const designStyles = `
   .graph-stage[data-lit] .graph-wire:not([data-lit]) {opacity:.18}
   .graph-stage[data-lit] .graph-wire[data-lit] {opacity:1}
   .graph-stage[data-searching] .graph-wire:not([data-found]) {opacity:.12}
+  /* The map moves like the schematic: a light runs along the living cables (wire-glow), faster where
+     traffic is measured, and the dashes of the Wi-Fi links drift towards their access point. */
+  .graph-dot {--lt-breath:.72}
+  .graph-stage .wire-glow {stroke-width:2.2}
+  .graph-stage .wire-glow:is([data-speed="5g"],[data-speed="10g"]) {stroke-width:3}
+  .graph-stage:is([data-lit],[data-searching]) .wire-glow {display:none!important}
+  :host(:not([data-no-traffic])) .graph-stage .wire-glow[data-active-link] {--wire-period:var(--traffic-period);opacity:.9!important}
+  @keyframes graph-drift {to{stroke-dashoffset:36}}
+  @media (prefers-reduced-motion:no-preference) {
+    :host(:not([data-no-animation]):not([data-no-traffic])) .graph-stage:not([data-many]) .graph-wire:is([data-link="wifi"],[data-link="mesh"])[data-wire-health="online"] {
+      animation:graph-drift 6s linear infinite}
+    :host(:not([data-no-animation]):not([data-no-status])) .graph-node[data-hub]:is([data-health="offline"],[data-health="unreachable"]):not([aria-current]) .graph-dot {
+      animation:lt-alert 2.4s ease-out infinite}
+  }
   /* The colour says what an equipment is while it is there, and its state when it is not. */
   :is(.graph-node,.graph-swatch) {--graph-tone:var(--teal-color,#009688)}
   :is(.graph-node,.graph-swatch):is([data-link="wired"],[data-link="unknown"]) {--graph-tone:var(--blue-grey-color,#607d8b)}
@@ -671,17 +675,6 @@ const designStyles = `
   .graph-node:focus-visible {outline:none}
   .graph-node:focus-visible .graph-dot {outline:2px solid var(--topology-accent);outline-offset:3px}
   .graph-node[aria-current] .graph-dot {box-shadow:0 0 0 3px var(--lt-raised),0 0 0 5px var(--topology-accent)}
-  /* One column at the right, and a second one beside it on a stage too short for them all; the
-     map answers between the buttons. */
-  .graph-tools {position:absolute;z-index:6;inset:8px calc(8px + var(--graph-covered,0px)) 8px auto;display:grid;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,40px);
-    justify-content:start;gap:6px;direction:rtl;pointer-events:none}
-  .graph-tools button {pointer-events:auto;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--divider-color,#8884);border-radius:12px;cursor:pointer;
-    color:var(--lt-accent-ink);background:var(--topology-surface);--mdc-icon-size:20px}
-  .graph-tools button:hover {background:var(--lt-raised-hover)}
-  .graph-tools button[aria-pressed="false"] {color:var(--secondary-text-color)}
-  .graph-tools button:focus-visible,.graph-legend button:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
-  /* Fingers zoom by themselves; the two buttons are for a mouse and for the keyboard. */
-  @media (hover:none) {.graph-tools :is([data-map-key="zoom-in"],[data-map-key="zoom-out"]) {display:none}}
   .graph-legend {display:flex;flex-wrap:wrap;gap:6px;flex:none}
   .graph-legend[hidden] {display:none}
   /* On a phone the legend is one line that slides, so that the map keeps the height. */
@@ -693,6 +686,12 @@ const designStyles = `
   .graph-legend button:hover {background:var(--lt-raised-hover)}
   .graph-legend button[aria-pressed="false"] {color:var(--secondary-text-color);text-decoration:line-through}
   .graph-legend button[aria-pressed="false"] .graph-swatch {opacity:.35}
+  /* What the colours of the cables stand for, after what the legend hides and shows. */
+  .speed-key {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:0;padding:0 6px 0 12px;border:0;border-inline-start:1px solid var(--divider-color);list-style:none;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .speed-key:first-child {border:0;padding-inline-start:0}
+  .speed-key:empty {display:none}
+  .speed-key li {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  @media (max-width:600px) {.speed-key {flex:none;flex-wrap:nowrap}}
   .graph-swatch {flex:none;box-sizing:border-box;width:11px;height:11px;border-radius:50%;background:var(--graph-tone)}
 
   .constellation-legend {display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;padding:8px 6px 2px;border:0;list-style:none;font-size:var(--nc-font-s);
@@ -700,6 +699,7 @@ const designStyles = `
   .constellation-legend li {display:inline-flex;align-items:center;gap:6px}
   .constellation-sample {display:inline-block;box-sizing:border-box}
   .constellation-sample.line {width:22px;border-top:2px solid color-mix(in srgb,var(--topology-wire) 55%,transparent)}
+  .constellation-sample.line.speed {border-top:3px solid var(--speed-tone)}
   .constellation-sample.line.wireless {border-top:2px dashed var(--lt-tone-network)}
   .constellation-sample.line.traffic {border-top:3px dotted var(--topology-accent)}
   /* Sample of the glow of living wired links: a light running along a neutral wire. */
@@ -753,22 +753,61 @@ const designStyles = `
   .subview-tools > button:hover {background:var(--lt-raised)}
   .subview-tools > button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   .subview-tools > button[hidden] {display:none}
-  /* On a wide panel, what goes with a drawing stands on the line of the views (panel-drawing.ts):
-     what asks for an answer, the search, the filters, then the controls of the drawing. */
+  /* What goes with a drawing (panel-drawing.ts): in the panel what asks for an answer, the search, the
+     display settings, then the bar of the drawing, on the line of the views or, on a narrow panel, on
+     a line of its own; just above the drawing in a card and on the whole screen. */
   .subview-tools:has(> .drawing-tools[data-shown]) {flex:1 1 auto}
   .drawing-tools:not([data-shown]) {display:none}
   .drawing-tools[data-shown] {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 8px;flex:1 1 auto;min-width:0}
-  .drawing-tools[data-shown] > input[type="search"] {flex:1 1 10rem;width:10rem;max-width:18rem;min-width:0;height:36px;min-height:36px;margin:0;padding:0 14px;box-sizing:border-box;border-radius:18px;font-size:var(--nc-font-s)}
-  :is(.drawing-notices,.drawing-controls) {display:flex;align-items:center;gap:6px;min-width:0}
-  :is(.drawing-notices,.drawing-controls):empty {display:none}
-  .drawing-notices > .selection-path {flex-wrap:nowrap;padding-block:0}
+  .drawing-tools[data-narrow] {position:relative;flex:1 0 100%;flex-wrap:nowrap;gap:6px}
+  .subview-tools:has(> .drawing-tools[data-narrow]) {flex:1 0 100%}
+  .drawing-tools[data-narrow]:has(> .drawing-path:not(:empty)) {flex-wrap:wrap}
+  :is(.drawing-tools[data-shown],.view-tools-rest) > input[type="search"] {flex:1 1 10rem;width:10rem;max-width:18rem;min-width:0;height:36px;min-height:36px;margin:0;padding:0 14px;box-sizing:border-box;border-radius:18px;font-size:var(--nc-font-s)}
+  :is(.drawing-tools[data-narrow],.view-tools[data-narrow] > .view-tools-rest) > input[type="search"] {flex:1 1 4rem;max-width:none;height:40px;border-radius:20px}
   .drawing-notice {min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);font-weight:500;cursor:pointer;white-space:nowrap;
     color:var(--primary-text-color);background:color-mix(in srgb,var(--warning-color,#b17822) 20%,var(--topology-surface))}
+  .drawing-notice[hidden] {display:none}
   .drawing-notice:hover {background:color-mix(in srgb,var(--warning-color,#b17822) 30%,var(--topology-surface))}
-  .drawing-tools :is(.drawing-notice,.diagram-fold-all):focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
-  .drawing-controls > .constellation-tools {position:static;padding:0;background:none;flex-wrap:nowrap}
-  .drawing-controls > .diagram-bar {margin:0}
-  .drawing-controls > [hidden] {display:none}
+  .drawing-notice:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .drawing-tools > .drawing-notice {margin-inline-end:auto}
+  .drawing-tools > .drawing-bar {margin-inline-start:0}
+  /* On a narrow panel what asks for an answer stands at the foot of the drawing. */
+  :is(.constellation-frame,.graph-stage) > .drawing-notice {position:absolute;z-index:6;inset:auto auto 10px 10px}
+  .diagram-stage > .drawing-notice {align-self:flex-start;flex:none;margin:8px 0 0 10px}
+  /* The bar: what is particular to the drawing, then one group for the zoom and the whole screen. */
+  .drawing-bar {display:flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto}
+  .drawing-bar > div {display:flex;align-items:center;gap:2px}
+  .drawing-bar > div[hidden] {display:none}
+  .drawing-own {gap:6px}
+  .drawing-zoom {padding:0 3px;border-radius:18px;background:var(--lt-raised)}
+  .drawing-bar button {box-sizing:border-box;width:36px;height:36px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border:0;border-radius:18px;
+    background:transparent;color:var(--primary-text-color);font:inherit;cursor:pointer;--mdc-icon-size:20px}
+  .drawing-bar button[hidden] {display:none}
+  .drawing-own button {width:40px;background:var(--lt-raised)}
+  .drawing-bar button:hover:not(:disabled) {background:var(--lt-raised-hover)}
+  .drawing-bar button:disabled {opacity:.4;cursor:default}
+  .drawing-bar button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  /* Pressed, a control carries the accent mixed with the body text, which reads at 4.5:1 or more. */
+  .drawing-bar button[aria-pressed="true"] {color:var(--lt-accent-ink)}
+  .drawing-own button[aria-pressed="true"] {background:color-mix(in srgb,var(--topology-accent) 18%,transparent)}
+  /* Fingers zoom by themselves: on a narrow panel and on a touch screen the two steps leave their room. */
+  @media (hover:none) {.drawing-bar :is([data-map-key="zoom-in"],[data-map-key="zoom-out"]) {display:none}}
+  .drawing-tools[data-narrow] .drawing-bar {gap:6px}
+  .drawing-tools[data-narrow] .drawing-bar :is([data-map-key="zoom-in"],[data-map-key="zoom-out"]) {display:none}
+  .drawing-tools[data-narrow] .drawing-zoom {gap:6px;padding:0;background:none}
+  .drawing-tools[data-narrow] .drawing-bar button {width:40px;height:40px;border-radius:20px;background:var(--lt-raised)}
+  /* Above the drawing of a card, and of the panel on the whole screen: the path to the selection, then the bar. */
+  .drawing-row {display:flex;align-items:center;gap:6px;flex:none;margin-bottom:6px}
+  .drawing-row[hidden],.drawing-row:not(:has(button:not([hidden]))) {display:none}
+  .drawing-path {display:flex;min-width:0}
+  .drawing-path:empty {display:none}
+  .drawing-row > .drawing-path {flex:1 1 10rem}
+  .drawing-tools[data-narrow] > .drawing-path {flex:1 0 100%}
+  .drawing-path > .selection-path {flex:1 1 auto;min-width:0;padding-block:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .drawing-path > .selection-path::-webkit-scrollbar {display:none}
+  .drawing-path .selection-step {flex:none}
+  .graph-names input {margin:0;width:18px;height:18px;accent-color:var(--topology-accent)}
+  .graph-names {display:flex;align-items:center;gap:10px;min-height:36px;font-size:var(--nc-font-s);color:var(--primary-text-color);cursor:pointer}
   /* A fold that opens over the page, as a menu under its button (bindFoldAsMenu): the filters of a drawing, those of the inventory. */
   details.fold-menu {position:relative;flex:none;margin:0;padding:0}
   details.fold-menu > summary {box-sizing:border-box;min-height:36px;padding:0 14px;border-radius:18px;font-size:var(--nc-font-s);color:var(--primary-text-color);background:var(--lt-raised);white-space:nowrap}
@@ -780,6 +819,17 @@ const designStyles = `
     background:var(--topology-surface);box-shadow:0 8px 24px rgb(0 0 0 / .18)}
   .fold-menu > .fold-menu-body > :not([hidden]) {margin:0}
   .fold-menu > .fold-menu-body > :not([hidden]) ~ :not([hidden]) {margin-block-start:12px}
+  /* In a menu each group of filters takes a line. */
+  .fold-menu .filter-chips {flex-direction:column;gap:10px}
+  .fold-menu .filter-chip-group {flex-wrap:wrap}
+  .fold-menu .filter-chip-group + .filter-chip-group {padding-inline-start:0;border-inline-start:0}
+  /* The display settings of a view show their icon. */
+  .view-settings.fold-menu > summary {display:flex;align-items:center;justify-content:center;gap:8px;width:auto;list-style:none;--mdc-icon-size:18px}
+  .view-settings.fold-menu > summary::-webkit-details-marker {display:none}
+  :is(.drawing-tools,.view-tools-rest) > .view-settings > summary::after {content:none}
+  /* On a narrow panel the button is an icon and its menu opens under the whole line. */
+  :is(.drawing-tools[data-narrow],.view-tools[data-narrow] > .view-tools-rest) > details.fold-menu {position:static}
+  :is(.drawing-tools[data-narrow],.view-tools[data-narrow] > .view-tools-rest) > details.fold-menu > summary {min-width:40px;min-height:40px;padding:0 10px;border-radius:20px;--mdc-icon-size:20px}
   /* The path to the selection of a drawing, in its record. */
   .record-path:empty {display:none}
   .record-path {flex:none;padding:6px 10px 0}
@@ -1254,18 +1304,35 @@ const designStyles = `
   .response-sparkline path {vector-effect:non-scaling-stroke}
   .wifi-signal {flex:none;display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;font-size:var(--nc-font-s);font-weight:400;
     color:var(--secondary-text-color);white-space:nowrap}
-  .wifi-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
-  .wifi-tools .view-switch {margin:0}
-  .wifi-tools > span {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .wifi-legend {flex-basis:100%;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The line of tools of a view (panel-wifi-tools.ts): what the view shows on one side, what goes with it on
+     the other. It stays above what scrolls; on a narrow panel each side takes a line. */
+  .view-tools {position:relative;flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 12px}
+  .view-tools[hidden],.view-tools > [hidden] {display:none}
+  .view-tools-lead,.view-tools-rest {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+  .view-tools-rest {flex:1 1 auto;justify-content:flex-end}
+  .view-tools .view-switch {margin:0}
+  .view-tools[data-narrow] > div {flex:1 0 100%}
+  .view-tools[data-narrow] > .view-tools-lead {justify-content:space-between;min-height:40px}
+  .view-tools[data-narrow] > .view-tools-rest:has(> input) {flex-wrap:nowrap}
+  /* The state of the analysis takes two lines rather than push the switch under it. */
+  .view-tools[data-narrow] .analysis-state {flex:1 1 9rem}
+  .view-tool {display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:36px;padding:0 14px;border:0;border-radius:18px;
+    font:inherit;font-size:var(--nc-font-s);white-space:nowrap;color:var(--primary-text-color);background:var(--lt-raised);cursor:pointer;--mdc-icon-size:18px}
+  .view-tool:hover {background:var(--lt-raised-hover)}
+  .view-tool:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .view-tool[aria-disabled="true"] {opacity:.5;cursor:default}
+  .view-tools[data-narrow] .view-tool {min-height:40px;border-radius:20px}
+  .analysis-state {min-width:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .analysis-state[data-tone="warning"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  .analysis-hourly {display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:var(--nc-font-s);color:var(--primary-text-color);cursor:pointer}
+  .wifi-legend {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .view-tools + .wifi-legend {margin-block-end:12px}
   .wifi-dbm {font-variant-numeric:tabular-nums}
-  .wifi-weak {min-height:30px;padding:4px 12px;border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 55%,transparent);border-radius:999px;
-    font:inherit;font-size:var(--nc-font-s);color:inherit;background:none;cursor:pointer}
+  .wifi-weak {border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 70%,transparent);background:none}
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
-  .wifi-weak:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
   .wifi-advice {container:advice / inline-size;display:block}
-  .wifi-advice-intro {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-advice-intro {margin:12px 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
   .advice-side {margin-block-start:12px}
   .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
@@ -1275,15 +1342,31 @@ const designStyles = `
   .advice-card p {margin:0;font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color)}
   .advice-card .advice-todo {color:var(--primary-text-color)}
   .advice-todo strong {font-weight:500}
-  /* The channel each radio should take reads as a line of its own. */
+  /* The arrangement of a band: a line per network, where it stands and where it goes. */
+  .advice-plan {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
+  .advice-plan :is(th,td) {padding:7px 0;border-top:1px solid var(--divider-color);font-weight:400;vertical-align:baseline;overflow-wrap:break-word}
+  .advice-plan th {text-align:start}
+  .advice-plan td {padding-inline-start:12px;text-align:end;color:var(--secondary-text-color)}
+  .advice-plan strong {font-weight:500;color:var(--primary-text-color)}
+  .advice-plan [data-tone="good"] {color:color-mix(in srgb,var(--success-color,#34815b) 70%,var(--primary-text-color,#212121))}
+  .advice-plan [data-tone="warning"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+  @container advice (max-width:480px) {
+    .advice-plan tr {display:block;padding:6px 0 7px;border-top:1px solid var(--divider-color)}
+    .advice-plan :is(th,td) {display:block;padding:0;border:0;text-align:start}
+    .advice-plan td {font-size:var(--nc-font-s)}
+  }
+  /* The channels another choice would take read as lines of their own. */
   .advice-card .advice-moves {display:grid;gap:4px;font-weight:500}
   .advice-moves li {overflow-wrap:break-word}
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
   .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
   .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
-  .advice-foot small {font-size:inherit;color:var(--secondary-text-color)}
   .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
+  .advice-fold {margin:0;padding:0;border:0;color:var(--secondary-text-color)}
+  .advice-fold[open] {flex:1 0 100%}
+  .advice-fold summary {min-height:24px;font-size:var(--nc-font-s);cursor:pointer}
+  .advice-fold > :not(summary) {margin-block-start:6px}
   .advice-none {margin:0;color:var(--secondary-text-color)}
   .advice-aside {display:grid;gap:12px}
   .advice-aside summary {min-height:32px;font-size:var(--nc-font-m);cursor:pointer}
@@ -1300,14 +1383,6 @@ const designStyles = `
   .channel-track i[data-told] {background:repeating-linear-gradient(-45deg,var(--warning-color,#b17822) 0 6px,color-mix(in srgb,var(--warning-color,#b17822) 62%,transparent) 6px 10px)}
   .channel-axis {position:relative;height:1.4em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .channel-axis span {position:absolute;transform:translateX(-50%)}
-  /* The analysis of the channels: what it found last and its command, then the switch that repeats it. */
-  .analysis-card {margin-block-end:12px}
-  .analysis-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
-  .analysis-text {flex:1 1 14rem;display:grid;gap:2px;min-width:0}
-  .analysis-head .nc-button {margin-inline-start:auto}
-  .analysis-head .nc-button[aria-disabled="true"] {opacity:.5;cursor:default}
-  .analysis-card .nc-switch-row {padding-block:4px 0}
-  .advice-card p[data-tone="warning"] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   /* A column per channel, as many as fit on a line: the share of the time, the bar, the channel and the networks of others. */
   .advice-card .busy-title {color:var(--primary-text-color)}
   .advice-card .busy-chart {display:grid;grid-template-columns:repeat(auto-fit,minmax(1.8em,1fr));gap:10px 2px;font-size:var(--nc-font-s)}
@@ -1486,24 +1561,11 @@ const designStyles = `
   @container(max-width:479px) {
     .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}
   }
-  /* Schematic: the path to the selection, the folding of the groups and the zoom share a row
-     above the drawing, so no control covers a device; links read from the wires, so the
+  /* Schematic: links read from the wires, so the
      medium badge only shows when link speeds are asked for. */
   .diagram-stage {position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
   .diagram-stage > .diagram-viewport {flex:1 1 auto;min-height:0}
   .diagram-stage:has(> .diagram-viewport[hidden]) {display:none}
-  .diagram-bar {display:flex;align-items:center;gap:6px;flex:none;margin-bottom:6px}
-  .diagram-fold-all {flex:none;min-height:36px;padding:0 14px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);cursor:pointer;
-    color:var(--primary-text-color);background:var(--lt-raised)}
-  .diagram-fold-all:hover {background:var(--lt-raised-hover)}
-  .diagram-zoom {flex:none;margin-inline-start:auto;display:flex;align-items:center;gap:2px;padding:3px;border-radius:20px;background:var(--lt-raised)}
-  .diagram-zoom button {width:36px;height:36px;padding:0;display:grid;place-items:center;border:0;border-radius:18px;background:transparent;
-    color:inherit;font:inherit;font-size:var(--nc-font-l);cursor:pointer;--mdc-icon-size:18px}
-  .diagram-zoom button:hover:not(:disabled) {background:var(--lt-raised-hover)}
-  /* « − Ajuster + »: the middle button names the fitted view and shows when it is on. */
-  .diagram-zoom button:nth-child(2) {width:auto;padding:0 12px;font-size:var(--nc-font-s)}
-  /* Pressed, Fit carries the accent mixed with the body text, which reads at 4.5:1 or more. */
-  .diagram-zoom button[aria-pressed="true"] {color:var(--lt-accent-ink)}
   /* A group of end devices: a one-line handle with its count, in the place of a device. */
   .diagram-node.diagram-group {transform:none;width:max-content;min-height:0;height:40px;box-sizing:border-box;display:flex;align-items:center;gap:8px;
     padding:0 8px 0 12px;border:1px solid color-mix(in srgb,var(--topology-wire) 55%,transparent);border-radius:20px;

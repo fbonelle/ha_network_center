@@ -15,7 +15,7 @@ LanTopologyView.prototype.renderFullView = lanTopologyRenderFullView;
  */
 function lanTopologyRenderFullView(this: LanTopologyView) {
   const button = this.fullView, words = this.messages.card_controls, shown = this.fullScreen.shown;
-  const drawing = this.view === "diagram" || this.view === "network_map" || this.view === "network_graph";
+  const drawing = drawingViews.has(this.view);
   this.toggleAttribute("data-full-drawing", shown && drawing);
   button.hidden = !(this.config.fullscreen || shown || (drawing && this.hasAttribute("data-embedded")));
   const label = shown ? words.fullscreen_exit : words.fullscreen;
@@ -35,16 +35,14 @@ function lanTopologyRenderFullView(this: LanTopologyView) {
       button.removeAttribute("title");
     }
   }
-  // The constellation and the map place the button themselves, among their own tools.
-  const place = this.view === "diagram" ? this.diagramZoom : drawing ? null : this.workspace.firstElementChild;
-  if (place && button.parentElement !== place) {
-    if (this.view === "diagram") place.append(button);
-    else place.prepend(button);
-  }
+  // The bar of a drawing holds the button after the zoom.
+  const place = drawing ? null : this.workspace.firstElementChild;
+  if (place && button.parentElement !== place) place.prepend(button);
 }
 
 function lanTopologyRender(this: LanTopologyView) {
   if (this.hidden) return;
+  const holdWifi = this.view === "wifi" ? this.holdWifiPlace() : undefined;
   // On a phone the overview follows the page scroll; the other views keep their own list scroll.
   this.list.classList.toggle("overview-list", this.view === "overview");
   // The backbone table keeps its record beside it, like the overview.
@@ -72,16 +70,17 @@ function lanTopologyRender(this: LanTopologyView) {
       ? topologyViewLabel(this.fixedView, this.messages)
       : this.messages.network_title);
   }
-  this.viewSettingsLabel.textContent = this.messages.card_controls.view_settings;
   this.arrangeDrawing();
-  this.viewSettings.hidden = this.fixedView==="diagram" && !!this.config.compact;
+  // The tabbed card shows other views in the same place: the line of tools leaves with the Wi-Fi one.
+  if (this.view !== "wifi") this.wifiBar.element.hidden = this.wifiBar.legend.hidden = true;
   this.renderFullView();
   this.renderOverview();
   if (this.manage) { this.renderPanel(); return; }
   const searchLabel = this.messages.find_a_device;
-  this.search.placeholder = searchLabel;
+  // Beside the controls of a drawing on a phone, the field has no room for its whole sentence.
+  this.search.placeholder = this.drawingPlace === "row" || this.wifiSearchIsShort() ? this.messages.journal.search_short : searchLabel;
   this.search.setAttribute("aria-label", searchLabel);
-  this.deviceControls.hidden = (this.view === "network_graph" && this.drawingOutside) || (this.view === "wifi" && this.wifiMode === "advice") || this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
+  this.deviceControls.hidden = (this.view === "network_graph" && this.drawingPlace !== "above") || this.view === "overview" || this.view === "infrastructure" || this.view === "explorer" || this.view === "conflicts" || this.view === "incidents" || (this.view === "diagram" && !!this.config.compact);
   this.linkFilter.hidden = this.view === "wifi";
   const statuses: Record<string, string> = this.messages.statuses;
   const links: Record<string, string> = this.messages.link_options;
@@ -219,22 +218,20 @@ function lanTopologyRender(this: LanTopologyView) {
   if (this.view === "network_map") {
     const displayed = this.withInternet(visible ? nodes.filter(node => visible.has(node.node_id)) : nodes);
     this.networkMap.selected = this.selection;
-    const places = this.drawingPlaces();
-    // Nothing to draw leaves nothing to zoom, to edit or to place.
-    if (places && !displayed.length) for (const place of [places.tools, places.notice, this.recordPath]) place.replaceChildren();
     if (displayed.length) this.networkMap.draw(this.list, displayed, this.list.clientWidth || this.diagramHostWidth,
       JSON.stringify([query,statusFilter,linkFilter,this.config.root,this.config.family]), this.config, (target,node)=>this.appendBand(target,node), this.locale, id => void this.selectNode(id), (id,target) => this.openPlacement(id,target), () => this.render(),
-      ids => this.openWaitingPlacement(ids), this.fullView.hidden ? undefined : this.fullView, places, this.stageCover());
-    else this.list.textContent = this.messages.no_devices_to_display;
+      this.drawingPlaces(), ids => this.openWaitingPlacement(ids));
+    else this.leaveDrawingEmpty();
+    this.renderDrawingNotice(displayed);
     return;
   }
   if (this.view === "network_graph") {
     const displayed = this.withInternet(visible ? nodes.filter(node => visible.has(node.node_id)) : nodes, this.config.root);
     this.networkGraph.selected = this.selection;
     if (displayed.length) this.networkGraph.draw(this.list, displayed, lit ? new Set(displayed.filter(named).map(node => node.node_id)) : null, lit,
-      this.config, this.locale, {inspect: id => void this.selectNode(id), medium: node => this.linkMedium(node)},
-      this.fullView.hidden ? undefined : this.fullView, this.stageCover());
-    else this.list.textContent = this.messages.no_devices_to_display;
+      this.config, this.locale, {inspect: id => void this.selectNode(id), medium: node => this.linkMedium(node)}, this.drawingPlaces());
+    else this.leaveDrawingEmpty();
+    this.renderDrawingNotice(displayed);
     return;
   }
   if (isPanelPage(this.view)) return;
@@ -261,13 +258,13 @@ function lanTopologyRender(this: LanTopologyView) {
   }
 
   if (this.view === "diagram") {
-    if (showDiagram) {
-      this.renderDiagram(statuses, visible ? nodes.filter((node) => visible.has(node.node_id)) : nodes,
-        query, matching);
-    } else {
+    const displayed = visible ? nodes.filter((node) => visible.has(node.node_id)) : nodes;
+    if (showDiagram) this.renderDiagram(statuses, displayed, query, matching);
+    else {
       this.diagramKey = "";
-      this.list.textContent = this.messages.no_devices_to_display;
+      this.leaveDrawingEmpty();
     }
+    this.renderDrawingNotice(displayed);
     return;
   }
 
@@ -277,6 +274,7 @@ function lanTopologyRender(this: LanTopologyView) {
   }
   if (this.view === "wifi") {
     this.renderWifiList(this.snapshot, statuses, nodes, matching);
+    holdWifi?.();
     return;
   }
   this.renderTreeList(this.snapshot, statuses, query, nodes, matching, visible);

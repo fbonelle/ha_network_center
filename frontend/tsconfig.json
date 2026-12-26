@@ -49,7 +49,7 @@
     "src/equipment-diagnostic.ts", "src/equipment-life.ts",
     "src/tree-navigation.ts",
     "src/scrollbars.ts", "src/graph-gestures.ts", "src/full-view.ts",
-    "src/network-map.ts", "src/graph-layout.ts", "src/network-graph.ts",
+    "src/drawing-bar.ts", "src/network-map.ts", "src/graph-layout.ts", "src/network-graph.ts",
     "src/network-explorer.ts",
     "src/network-sources.ts", "src/network-quality.ts", "src/network-overview.ts", "src/failure-impact.ts", "src/paper-pdf.ts", "src/network-file.ts", "src/channel-analysis.ts", "src/wifi-advice.ts", "src/network-infrastructure.ts",
     "src/attachment-commit.ts",
@@ -86,7 +86,7 @@
     "src/panel-filters.ts",
     "src/panel-render.ts",
     "src/panel-incidents.ts",
-    "src/panel-wifi-list.ts",
+    "src/panel-wifi-tools.ts", "src/panel-wifi-list.ts",
     "src/panel-tree.ts",
     "src/panel-define.ts",
     "src/topology-cards.ts"

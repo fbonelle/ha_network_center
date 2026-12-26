@@ -37,14 +37,26 @@ function lanTopologyWithInternet(this: LanTopologyView, nodes: TopologyNode[], r
   const internet: TopologyNode = {node_id:"wan", name:"Internet", node_type:"internet",
     parent_id:null, is_root:true, ip:null, family:null, effective_status:this.snapshot?.wan?.status ?? "unknown",
     maintenance:false, maintenance_until:null};
-  return [internet, ...nodes.map(node => node.node_id === gateway ? {...node, parent_id:"wan", link:"wired"} : node)];
+  // What reaches the gateway from the Internet is no declared Ethernet link: it carries no speed.
+  return [internet, ...nodes.map(node => node.node_id === gateway ? {...node, parent_id:"wan", link:"wired", speed_mbps:null} : node)];
 }
 
 function lanTopologyShowDiagramScale(this: LanTopologyView, scale: number) {
   // Shows the drawn scale next to the zoom controls and stops the steps at the zoom limits.
   this.diagramScale.textContent = scale.toLocaleString(this.locale.language, { style: "percent", maximumFractionDigits: 0 });
-  this.diagramLess.disabled = scale <= 0.1;
-  this.diagramMore.disabled = scale >= 2;
+  // The row layout of a phone keeps its own width fit, so its zoom stays relative to it.
+  const step = (by: number) => this.setZoom((this.diagramRows ? this.zoom : this.diagramScaleNow) + by);
+  this.drawingBar.show(this.messages, this.diagramLayoutControls, {
+    out: () => step(-0.25), in: () => step(0.25), atLeast: scale <= 0.1, atMost: scale >= 2, fitted: this.diagramFit,
+    fit: () => {
+      this.diagramFocusKey = "";
+      this.diagramFit = true;
+      // The row layout scales by its zoom alone: fitting it means its natural size again.
+      this.zoom = 1;
+      console.debug("[ha_network_center] Diagram fitted to its stage");
+      this.render();
+    },
+  }, this.fullView.hidden ? undefined : this.fullView);
 }
 
 function lanTopologySetZoom(this: LanTopologyView, scale: number, settled = true) {
@@ -140,7 +152,7 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
     }, node.node_id === this.selection, outside);
   }
   this.diagramTrail.hidden = this.diagramViewport.hidden || !this.diagramTrail.childElementCount;
-  this.placeDiagramTrail();
+  keepChildren(this.drawingPlaces().path, this.diagramTrail.hidden ? [] : [this.diagramTrail]);
   // A path longer than its row scrolls sideways; it opens on its last step, the selection.
   this.diagramTrail.scrollLeft = this.diagramTrail.scrollWidth;
 }
@@ -151,7 +163,8 @@ function lanTopologyRenderDiagramLegend(this: LanTopologyView, nodes: TopologyNo
   const media = new Set(nodes.filter(node => node.parent_id).map(node => node.link === "mesh" ? "wifi" : node.link ?? "unknown"));
   const living = nodes.some(node => node.parent_id && node.link === "wired" && node.mapAssociation !== "network" &&
     wireIsAlive(wireHealth(node)));
-  const key = JSON.stringify([this.locale.language, [...states].sort(), [...media].sort(), living]);
+  const speeds = wireSpeeds(nodes);
+  const key = JSON.stringify([this.locale.language, [...states].sort(), [...media].sort(), living, speeds.map(([name]) => name)]);
   if (key === this.diagramLegendKey) return;
   this.diagramLegendKey = key;
   const o = this.messages.constellation;
@@ -169,6 +182,11 @@ function lanTopologyRenderDiagramLegend(this: LanTopologyView, nodes: TopologyNo
   if (media.has("wired")) items.push(entry(links.wired, "line"));
   if (media.has("wifi")) items.push(entry(links.wifi, "line wireless"));
   if (media.has("unknown")) items.push(entry(links.unknown, "line unknown"));
+  for (const [speed, mbps] of speeds) {
+    const item = entry(rateText(this.locale.language, mbps), "line speed");
+    (item.firstElementChild as HTMLElement).dataset.speed = speed;
+    items.push(item);
+  }
   if (living) {
     const rhythm = entry(o.legend_wire_rhythm, "line glow");
     rhythm.dataset.motion = "";

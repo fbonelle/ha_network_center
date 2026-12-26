@@ -3,14 +3,12 @@
 interface LanTopologyView {
   renderWifiList: typeof lanTopologyRenderWifiList;
   readWifiAdvice: typeof lanTopologyReadWifiAdvice;
-  wifiModeSwitch: typeof lanTopologyWifiModeSwitch;
   setAsideAdvice: typeof lanTopologySetAsideAdvice;
   askAnalysis: typeof lanTopologyAskAnalysis;
 }
 
 LanTopologyView.prototype.renderWifiList = lanTopologyRenderWifiList;
 LanTopologyView.prototype.readWifiAdvice = lanTopologyReadWifiAdvice;
-LanTopologyView.prototype.wifiModeSwitch = lanTopologyWifiModeSwitch;
 LanTopologyView.prototype.setAsideAdvice = lanTopologySetAsideAdvice;
 LanTopologyView.prototype.askAnalysis = lanTopologyAskAnalysis;
 
@@ -24,7 +22,7 @@ function lanTopologyReadWifiAdvice(this: LanTopologyView) {
   const reading = this.advice.reading = {};
   this.advice.key = key;
   this.advice.failed = false;
-  hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice"}).then(answer => {
+  hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice", arranged: true}).then(answer => {
     if (this.advice.reading !== reading) return;
     this.advice.reading = undefined;
     this.advice.answer = answer;
@@ -39,31 +37,6 @@ function lanTopologyReadWifiAdvice(this: LanTopologyView) {
   });
 }
 
-/** The clients or the advice, with how many pieces of advice ask for something. */
-function lanTopologyWifiModeSwitch(this: LanTopologyView): HTMLElement {
-  const w = this.messages.wifi_advice, todo = adviceToDo(this.advice.answer), modes = document.createElement("div");
-  modes.className = "view-switch wifi-modes";
-  modes.setAttribute("role", "group");
-  modes.setAttribute("aria-label", this.messages.plan.mode_label);
-  for (const [mode, label] of [["clients", w.mode_clients], ["advice", w.mode + (todo ? " (" + todo.toLocaleString(this.locale.language) + ")" : "")]] as const) {
-    const choice = document.createElement("button");
-    choice.type = "button";
-    choice.dataset.wifiMode = mode;
-    choice.textContent = label;
-    choice.setAttribute("aria-pressed", String(this.wifiMode === mode));
-    choice.onclick = () => {
-      if (this.wifiMode === mode) return;
-      this.wifiMode = mode;
-      this.advice.refused = false;
-      console.debug("[ha_network_center] Wi-Fi view changed: mode=%s", mode);
-      this.render();
-      this.list.querySelector<HTMLElement>('[data-wifi-mode="' + mode + '"]')?.focus();
-    };
-    modes.append(choice);
-  }
-  return modes;
-}
-
 /** Sets a piece of advice aside or takes it back, one at a time; the focus goes to what follows it. */
 async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, aside: boolean) {
   const hass = this.current;
@@ -73,7 +46,7 @@ async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, a
   // A reading still under way does not know this answer: it is given up, and made again once this one is saved.
   if (this.advice.reading) this.advice.key = this.advice.reading = undefined;
   try {
-    this.advice.answer = await hass.callWS<WifiAdvice>({type: "ha_network_center/set_aside_wifi_advice", token, aside});
+    this.advice.answer = await hass.callWS<WifiAdvice>({type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true});
   } catch (error) {
     console.warn("[ha_network_center] Wi-Fi advice could not be set aside: code=%s", requestErrorCode(error));
     this.advice.refused = true;
@@ -107,24 +80,18 @@ async function lanTopologyAskAnalysis(this: LanTopologyView, hourly?: boolean) {
 
 function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, statuses: Record<string, string>, nodes: TopologyNode[], matching: Set<string> | null): void {
   // The panel offers the advice beside the clients; the Lovelace card stays the list.
-  const panel = this.hasAttribute("data-embedded");
-  if (panel) {
+  if (this.hasAttribute("data-embedded")) {
     this.readWifiAdvice();
     if (this.wifiMode === "advice") {
-      const head = document.createElement("div");
-      head.className = "wifi-tools";
-      head.append(this.wifiModeSwitch());
-      // Drawn again at each revision: the control in use, the open list and the place in the page stay.
-      const top = this.list.scrollTop, open = this.list.querySelector<HTMLDetailsElement>(".advice-aside")?.open;
-      const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset : undefined;
-      this.list.replaceChildren(head, drawWifiAdvice(this.advice, snapshot, this.locale, {
+      this.arrangeWifi([]);
+      // Drawn again at each revision: the control in use, the open folds and the place in the page stay.
+      const top = this.list.scrollTop, open = new Set([...this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")].filter(fold => fold.open).map(fold => fold.dataset.fold));
+      const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined;
+      this.list.replaceChildren(drawWifiAdvice(this.advice, snapshot, this.locale, {
         inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.setAsideAdvice(token, aside),
-        saving: this.advice.saving, refused: this.advice.refused, ask: () => void this.askAnalysis(), hourly: value => void this.askAnalysis(value),
-        moment: seconds => this.nearMoment(seconds), asking: this.advice.asking, askRefused: this.advice.askRefused}));
-      const fold = this.list.querySelector<HTMLDetailsElement>(".advice-aside");
-      if (fold && open) fold.open = true;
-      if (held?.kept) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held.kept)}"]`)?.focus({preventScroll: true});
-      else if (held?.wifiMode) this.list.querySelector<HTMLElement>(`[data-wifi-mode="${held.wifiMode}"]`)?.focus({preventScroll: true});
+        saving: this.advice.saving, refused: this.advice.refused}));
+      for (const fold of this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) fold.open = open.has(fold.dataset.fold);
+      if (held) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
       this.list.scrollTop = top;
       return;
     }
@@ -148,69 +115,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   }
   this.list.replaceChildren();
   const compare = this.alphabetical();
-  // Once a client reports its signal the view offers to sort each group by the weakest one,
-  // and to keep only the clients whose signal is weak.
+  // The clients in view tell what the line of tools offers: those with a weak signal, and the order.
   const words = this.messages.link;
-  const shown = [...stations.values()].flatMap(group => group.members);
-  const weak = shown.filter(node => node.link_quality?.signal_level === "weak").length;
-  if (!weak) this.wifiWeakOnly = false;
-  if (shown.some(node => node.link_quality?.signal_dbm != null)) {
-    const tools = document.createElement("div");
-    tools.className = "wifi-tools";
-    if (panel) tools.append(this.wifiModeSwitch());
-    const label = document.createElement("span");
-    label.textContent = words.sort_label;
-    const sorts = document.createElement("div");
-    sorts.className = "view-switch";
-    sorts.setAttribute("role", "group");
-    sorts.setAttribute("aria-label", words.sort_label);
-    for (const [mode, text] of [["name", words.sort_name], ["signal", words.sort_signal]] as const) {
-      const choice = document.createElement("button");
-      choice.type = "button";
-      choice.dataset.wifiSort = mode;
-      choice.textContent = text;
-      choice.setAttribute("aria-pressed", String(this.wifiSort === mode));
-      choice.onclick = () => {
-        if (this.wifiSort === mode) return;
-        this.wifiSort = mode;
-        this.render();
-        this.list.querySelector<HTMLElement>('[data-wifi-sort="' + mode + '"]')?.focus();
-      };
-      sorts.append(choice);
-    }
-    tools.append(label, sorts);
-    if (weak) {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "wifi-weak";
-      chip.textContent = this.format(pluralText(pluralForms(words, "weak"), this.locale.language, weak), {count: weak});
-      chip.setAttribute("aria-pressed", String(this.wifiWeakOnly));
-      chip.onclick = () => {
-        this.wifiWeakOnly = !this.wifiWeakOnly;
-        this.render();
-        this.list.querySelector<HTMLElement>(".wifi-weak")?.focus();
-      };
-      tools.append(chip);
-    }
-    // What the three levels mean, once: the tiles then say the level and the figure.
-    const legend = document.createElement("p");
-    legend.className = "wifi-legend";
-    const limits = this.snapshot?.thresholds;
-    if (limits) {
-      legend.textContent = this.format(words.legend, {good: dbmText(this.locale.language, limits.signal_good_dbm),
-        fair: dbmText(this.locale.language, limits.signal_fair_dbm)});
-      tools.append(legend);
-    }
-    this.list.append(tools);
-  } else {
-    this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
-    if (panel) {
-      const tools = document.createElement("div");
-      tools.className = "wifi-tools";
-      tools.append(this.wifiModeSwitch());
-      this.list.append(tools);
-    }
-  }
+  this.arrangeWifi([...stations.values()].flatMap(group => group.members));
   if (this.wifiWeakOnly) {
     for (const [key, group] of stations) {
       group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
@@ -337,7 +244,6 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     }
     this.list.append(heading, explanation, tiles);
   }
-  // The tools stay above that sentence: the advice about the radios needs no client.
   if (!stations.size) this.list.append(this.messages.no_wi_fi_devices_to_display);
   return;
 }

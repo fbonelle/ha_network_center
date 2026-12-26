@@ -80,14 +80,14 @@ Two groups stand too close? Hold a hub (an access point, a switch, a router) wit
 
 ## Network map
 
-Move freely over the whole network, as on Home Assistant's own maps. Every device is a dot around what carries it, laid out by itself so that the drawing fills the screen, upright or lying down; the network equipment, the servers and the Internet access have their icon. A solid line is a cable, thicker for a faster link, a dashed one is Wi-Fi, a dotted one an attachment that is estimated or unknown. The colour tells the kind of device while it is there, red one that does not answer, grey one that is away, asleep or switched off, a hollow dot one without news.
+Move freely over the whole network, as on Home Assistant's own maps. Every device is a dot around what carries it, laid out by itself so that the drawing fills the screen, upright or lying down; the network equipment, the servers and the Internet access have their icon. A solid line is a cable, in a stronger colour and thicker for a faster link when its speed is declared, a dashed one is Wi-Fi, a dotted one an attachment that is estimated or unknown. The colour tells the kind of device while it is there, red one that does not answer, grey one that is away, asleep or switched off, a hollow dot one without news.
 
 - **With the fingers:** spread or bring together two fingers to zoom, slide one to move the map, slide a device to place it where you want; it stays there and the others make room. Two quick taps beside the devices zoom in.
 - **With the mouse:** drag the map or a device. The wheel zooms in the sidebar and on the whole screen; on a dashboard, hold **Ctrl** (or **⌘** on Mac).
 - **From the keyboard:** the arrows go from one device to the nearest one that way, **+** and **−** zoom, **0** shows everything.
 - **Touch a device** to open its record.
 
-From afar the map names what carries other devices and what does not answer; the other names appear when you come closer, with the room, as long as they cover nothing. The buttons give the whole screen, fit the network, turn the automatic layout off or on again (which also releases the devices you placed), and hide the names. The legend counts each group: select one to hide it, again to show it. The search lights the devices it finds and leaves the others in place. What you move is kept while the page is open and changes nothing else.
+From afar the map names what carries other devices and what does not answer; the other names appear when you come closer, with the room, as long as they cover nothing. The buttons turn the automatic layout off or on again (which also releases the devices you placed), zoom, fit the network and give the whole screen. The legend counts each group: select one to hide it, again to show it; it also names the speeds of your cables. With the animations on, a light runs along the cables that answer and the Wi-Fi links drift. The search lights the devices it finds and leaves the others in place. What you move is kept while the page is open and changes nothing else.
 
 ![Network map](screenshots/network-graph-en.png)
 
@@ -197,7 +197,7 @@ On Constellation and Schematic, open **View settings and filters** to find searc
 | `share_selection` | `false` | Shares the device selected by hand with the other Network Center cards of the page that also share their selection. A card placed in a pop-up then shows the device chosen elsewhere. |
 | `show_badges`, `show_wifi_band`, `show_link_speed` | Badges and band on. Speed on everywhere except the Schematic | Show connectivity badges, observed Wi-Fi band and configured Ethernet speed. |
 | `editable` | `false` | Constellation only. Offer attachment changes to an authorized administrator. Moving a hub on the drawing needs no option. |
-| `animations`, `animate_navigation`, `animate_status`, `animate_traffic` | `true` | Master switch and individual controls for branch transitions, the status pulses and measured traffic. Each status pulses at its own rhythm, and a living wired link carries a glow that runs faster on a faster link; **Configuration → Display** in the sidebar turns status animations off everywhere. Reduced motion stops all three. An idle link stays still. |
+| `animations`, `animate_navigation`, `animate_status`, `animate_traffic` | `true` | Master switch and individual controls for branch transitions, the status pulses and measured traffic. Each status pulses at its own rhythm, and in the Schematic, the Constellation and the Map a living wired link carries a glow that runs faster on a faster link; **Configuration → Display** in the sidebar turns status animations off everywhere. Reduced motion stops all three. An idle link stays still. |
 
 ### Colours and theme
 

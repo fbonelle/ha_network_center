@@ -18,6 +18,8 @@ const graphNamesLength = 62;
 const graphFitLength = 34;
 // The height of a line of a name and its longest line, in sizes of its letters, and the room kept around it.
 const graphNameLine = 1.3, graphNameLength = 14.6, graphNameGap = 3;
+// Beyond this count of links, only those of the backbone are animated.
+const graphLivelyLinks = 250;
 // How far a pointer moves before it moves something: a finger is less precise than a mouse.
 const graphDragStart = {mouse: 4, touch: 9};
 
@@ -41,15 +43,17 @@ class NetworkGraph {
   private readonly stage = document.createElement("div");
   private readonly wires = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   private readonly plane = document.createElement("div");
-  private readonly tools = document.createElement("div");
   private readonly legend = document.createElement("div");
+  /** The speeds of the cables drawn, with their colour. */
+  private readonly speedKey = document.createElement("ul");
   private readonly layout = new GraphLayout();
   private readonly buttons = new Map<string, GraphButton>();
   /** The letters the names are written in, read from the page: a reader may ask for larger ones. */
   private letters = {size: 12, family: "sans-serif"};
   /** Measures the names without the page having to lay them out. */
   private readonly ruler = document.createElement("canvas").getContext?.("2d");
-  private readonly lines = new Map<string, {line: SVGLineElement; from: string}>();
+  /** The link of each equipment to its parent, and the light that runs along it while the link lives. */
+  private readonly lines = new Map<string, {line: SVGLineElement; from: string; glow?: SVGLineElement}>();
   /** Where the origin of the layout stands on the screen, and how large the map is drawn. */
   private view = {x: 0, y: 0, zoom: 1};
   private size = {width: 0, height: 0};
@@ -70,7 +74,8 @@ class NetworkGraph {
   private readonly sizing = new ResizeObserver(() => this.resize());
   private observed = false;
   private redraw: () => void = () => undefined;
-  private words = topologyLocale().messages;
+  /** Shows the bar again as things stand, once a control of its own changed. */
+  private showOwnBar?: () => void;
 
   constructor() {
     this.element.className = "graph-frame";
@@ -78,12 +83,11 @@ class NetworkGraph {
     this.stage.setAttribute("role", "group");
     this.wires.setAttribute("aria-hidden", "true");
     this.plane.className = "graph-plane";
-    this.tools.className = "graph-tools";
     this.legend.className = "graph-legend";
+    this.speedKey.className = "speed-key";
     this.legend.setAttribute("role", "group");
-    this.stage.append(this.wires, this.plane, this.tools);
+    this.stage.append(this.wires, this.plane);
     this.element.append(this.stage, this.legend);
-    this.buildTools();
     this.bindGestures();
   }
 
@@ -96,10 +100,9 @@ class NetworkGraph {
   }
 
   draw(host: HTMLElement, nodes: TopologyNode[], found: ReadonlySet<string> | null, search: string, config: CardOptions,
-       locale: ReturnType<typeof topologyLocale>, handlers: NetworkGraphHandlers, full?: HTMLButtonElement, covered = 0) {
+       locale: ReturnType<typeof topologyLocale>, handlers: NetworkGraphHandlers, places: DrawingPlaces, covered = places.covered) {
     const m = locale.messages;
-    this.words = m;
-    this.redraw = () => this.draw(host, nodes, found, search, config, locale, handlers, full, this.covered);
+    this.redraw = () => this.draw(host, nodes, found, search, config, locale, handlers, places, this.covered);
     if (this.element.parentElement !== host || host.childNodes.length !== 1) host.replaceChildren(this.element);
     this.stage.setAttribute("aria-label", m.network_graph);
     const children = topologyChildren(nodes);
@@ -136,7 +139,7 @@ class NetworkGraph {
     this.drawLines(handlers, found);
     this.stage.toggleAttribute("data-searching", !!found);
     this.stage.toggleAttribute("data-names", this.names);
-    this.renderTools(m, full);
+    this.showBar(m, places);
     if (!this.observed) {
       this.observed = true;
       this.sizing.observe(this.stage);
@@ -171,7 +174,8 @@ class NetworkGraph {
     const groups = [...["wired", "wifi", "mesh", "unknown"].map(link => ["link:" + link, m.link_options[link as "wired"]]),
       ...["offline", "unreachable", "unknown", "sleeping", "maintenance", "powered_off", "away"].map(status => ["state:" + status, m.statuses[status as "offline"]])]
       .filter(([group]) => counts.has(group));
-    this.legend.hidden = !wanted || !groups.length;
+    const speeds = wireSpeeds(nodes);
+    this.legend.hidden = !wanted || !(groups.length || speeds.length);
     this.legend.setAttribute("aria-label", m.graph.show);
     const known = new Map([...this.legend.querySelectorAll<HTMLButtonElement>("button")].map(button => [button.dataset.group!, button]));
     groups.forEach(([group, label], index) => {
@@ -199,6 +203,14 @@ class NetworkGraph {
       if (this.legend.children[index] !== button) this.legend.insertBefore(button, this.legend.children[index] ?? null);
     });
     for (const button of known.values()) button.remove();
+    this.speedKey.replaceChildren(...speeds.map(([speed, mbps]) => {
+      const item = document.createElement("li"), sample = document.createElement("span");
+      sample.className = "constellation-sample line speed";
+      sample.dataset.speed = speed;
+      item.append(sample, rateText(language, mbps));
+      return item;
+    }));
+    if (this.legend.lastElementChild !== this.speedKey) this.legend.append(this.speedKey);
   }
 
   private drawButtons(m: TopologyMessages, hub: (node: TopologyNode) => boolean, found: ReadonlySet<string> | null, handlers: NetworkGraphHandlers) {
@@ -262,7 +274,10 @@ class NetworkGraph {
 
   private drawLines(handlers: NetworkGraphHandlers, found: ReadonlySet<string> | null) {
     const linked = new Map(this.shown.filter(node => node.parent_id && this.buttons.has(node.parent_id)).map(node => [node.node_id, node]));
-    for (const [id, {line}] of this.lines) if (!linked.has(id)) { line.remove(); this.lines.delete(id); }
+    for (const [id, {line, glow}] of this.lines) if (!linked.has(id)) { line.remove(); glow?.remove(); this.lines.delete(id); }
+    // Each moving link is painted again at every frame: a very large map only moves its backbone.
+    const many = linked.size > graphLivelyLinks;
+    this.stage.toggleAttribute("data-many", many);
     for (const [id, node] of linked) {
       let held = this.lines.get(id);
       if (!held) {
@@ -279,51 +294,52 @@ class NetworkGraph {
       line.dataset.speed = medium === "wired" ? wireSpeedClass(node.speed_mbps) : "";
       line.dataset.wireHealth = constellationState(node);
       line.toggleAttribute("data-found", !!found?.has(id));
+      const lives = medium === "wired" && !node.mapAssociation && wireIsAlive(wireHealth(node)) && (!many || this.buttons.get(id)?.hub);
+      if (!lives) {
+        held.glow?.remove();
+        held.glow = undefined;
+        continue;
+      }
+      if (!held.glow) {
+        held.glow = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        held.glow.setAttribute("class", "wire-glow");
+        line.after(held.glow);
+      }
+      held.glow.dataset.speed = line.dataset.speed;
+      held.glow.dataset.wireHealth = wireHealth(node);
+      this.refreshTraffic(node);
     }
   }
 
-  private buildTools() {
-    const tool = (key: string, icon: string, run: () => void) => {
-      const button = document.createElement("button"), image = document.createElement("ha-icon");
-      button.type = "button";
-      button.dataset.mapKey = key;
-      image.setAttribute("icon", icon);
-      image.setAttribute("aria-hidden", "true");
-      button.append(image);
-      button.onclick = run;
-      this.tools.append(button);
-    };
-    tool("fit", "mdi:image-filter-center-focus", () => this.showAll());
-    tool("physics", "mdi:graph-outline", () => {
-      this.automatic = !this.automatic;
-      this.layout.release();
-      if (this.automatic) this.layout.warm(graphHeat);
-      else this.layout.rest();
-      console.debug("[ha_network_center] Network map: automatic layout=%s", this.automatic);
-      this.renderTools(this.words);
-      this.wake();
-    });
-    tool("names", "mdi:format-letter-case", () => {
-      this.names = !this.names;
-      this.stage.toggleAttribute("data-names", this.names);
-      this.renderTools(this.words);
-    });
-    tool("zoom-in", "mdi:plus", () => this.zoomBy(1.5));
-    tool("zoom-out", "mdi:minus", () => this.zoomBy(1 / 1.5));
+  /** The light runs faster on a link whose measured traffic is higher. */
+  refreshTraffic(node: TopologyNode) {
+    const glow = this.lines.get(node.node_id)?.glow, active = (node.traffic_mbps ?? 0) > 0;
+    glow?.toggleAttribute("data-active-link", active);
+    glow?.style.setProperty("--traffic-period", active ? constellationFlowDuration(node) : "");
   }
 
-  private renderTools(m: TopologyMessages, full?: HTMLButtonElement) {
-    const labels: Record<string, string> = {fit: m.constellation.fit, physics: m.graph.physics, names: m.graph.names,
-      "zoom-in": m.constellation.zoom_in, "zoom-out": m.constellation.zoom_out};
-    const pressed: Record<string, boolean> = {physics: this.automatic, names: this.names};
-    if (full && this.tools.firstElementChild !== full) this.tools.prepend(full);
-    for (const button of this.tools.querySelectorAll<HTMLButtonElement>("button")) {
-      const key = button.dataset.mapKey ?? "";
-      if (!(key in labels)) continue;
-      button.title = labels[key];
-      button.setAttribute("aria-label", labels[key]);
-      if (key in pressed) button.setAttribute("aria-pressed", String(pressed[key]));
-    }
+  /** Shows or hides the names of the equipment. */
+  showNames(names: boolean) {
+    this.names = names;
+    this.stage.toggleAttribute("data-names", names);
+    this.showOwnBar?.();
+  }
+
+  /** The bar of the map: its automatic layout and, in a card, its names, which the display settings hold in the panel. */
+  private showBar(m: TopologyMessages, places: DrawingPlaces) {
+    this.showOwnBar = () => places.bar.show(m, [
+      ...(places.panel ? [] : [{key: "names", icon: "mdi:format-letter-case", label: m.graph.names, pressed: this.names, run: () => this.showNames(!this.names)}]),
+      {key: "physics", icon: "mdi:family-tree", label: m.graph.physics, pressed: this.automatic, run: () => {
+        this.automatic = !this.automatic;
+        this.layout.release();
+        if (this.automatic) this.layout.warm(graphHeat);
+        else this.layout.rest();
+        console.debug("[ha_network_center] Network map: automatic layout=%s", this.automatic);
+        this.showOwnBar?.();
+        this.wake();
+      }},
+    ], {out: () => this.zoomBy(1 / 1.5), fit: () => this.showAll(), in: () => this.zoomBy(1.5)}, places.full);
+    this.showOwnBar();
   }
 
   private get still() {
@@ -365,8 +381,8 @@ class NetworkGraph {
     if (!points.length || !this.size.width) return undefined;
     const xs = points.map(point => point.x), ys = points.map(point => point.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    // Clear of the names on each side, and of the tools on the right.
-    const {width, height} = this.size, wide = width > 600, margin = {left: wide ? 64 : 40, right: wide ? 84 : 52, top: 34, bottom: 44};
+    // Clear of the names on each side.
+    const {width, height} = this.size, side = width > 600 ? 74 : 44, margin = {left: side, right: side, top: 34, bottom: 44};
     const zoom = Math.min(1.25, Math.max(graphFitLength / this.spread(), Math.min(
       Math.max(60, width - margin.left - margin.right) / (right - left || 1), Math.max(60, height - margin.top - margin.bottom) / (bottom - top || 1))));
     return {zoom, x: (width + margin.left - margin.right) / 2 - (left + right) / 2 * zoom,
@@ -387,11 +403,10 @@ class NetworkGraph {
     this.wake();
   }
 
-  /** What opens over the right side of the stage: the tools stand clear of it, and the map slides back once it closes. */
+  /** What opens over the right side of the stage: the map slides back once it closes. */
   private cover(width: number) {
     if (width === this.covered) return;
     this.covered = width;
-    this.stage.style.setProperty("--graph-covered", width + "px");
     if (width || !this.slid) return;
     const from = this.glide?.to ?? this.view, back = this.slid;
     this.slid = 0;
@@ -475,14 +490,16 @@ class NetworkGraph {
       const [left, top] = on(point);
       button.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`;
     }
-    for (const [id, {line, from}] of this.lines) {
+    for (const [id, {line, from, glow}] of this.lines) {
       const one = this.layout.points.get(from), other = this.layout.points.get(id);
       if (!one || !other) continue;
       const [x1, y1] = on(one), [x2, y2] = on(other);
-      line.setAttribute("x1", x1.toFixed(1));
-      line.setAttribute("y1", y1.toFixed(1));
-      line.setAttribute("x2", x2.toFixed(1));
-      line.setAttribute("y2", y2.toFixed(1));
+      for (const drawn of glow ? [line, glow] : [line]) {
+        drawn.setAttribute("x1", x1.toFixed(1));
+        drawn.setAttribute("y1", y1.toFixed(1));
+        drawn.setAttribute("x2", x2.toFixed(1));
+        drawn.setAttribute("y2", y2.toFixed(1));
+      }
     }
     // An equipment grows less than the map does: close by it leaves room, from afar it stays readable.
     this.stage.style.setProperty("--graph-size", Math.min(1.5, Math.max(0.62, zoom ** 0.45)).toFixed(2));
@@ -574,7 +591,8 @@ class NetworkGraph {
 
   private bindGestures() {
     const stage = this.stage;
-    const tool = (event: Event) => event.composedPath().includes(this.tools);
+    // What asks for an answer stands on the map of a narrow panel: pressing it moves nothing.
+    const tool = (event: Event) => !!(event.target as Element).closest(".drawing-notice");
     stage.addEventListener("pointerdown", event => {
       if (tool(event) || (event.pointerType === "mouse" && event.button !== 0)) return;
       if (event.isPrimary) { this.pointers.clear(); this.pinch = undefined; this.gesture = false; }
@@ -697,7 +715,7 @@ class NetworkGraph {
 
   /** The keyboard: the arrows go to the nearest equipment that way, plus, minus and zero zoom and fit. */
   private key(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.composedPath().includes(this.tools)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || (event.target as Element).closest(".drawing-notice")) return;
     const zoom = {"+": 1.4, "=": 1.4, "-": 1 / 1.4}[event.key];
     const way = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]}[event.key];
     if (zoom) this.zoomBy(zoom);

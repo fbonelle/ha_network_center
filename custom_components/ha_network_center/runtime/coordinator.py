@@ -80,6 +80,7 @@ from .node_entities import NodeEntities
 from .node_rows import NodeRows
 from .option_updates import OptionUpdates
 from .radio_changes import RadioChangeTracker, security_findings
+from .radio_loads import RadioLoads
 from .refresh_effects import EffectGuard, failure_of
 from .setting_preview import SettingPreview, presence_changes
 from .snapshot_builder import SnapshotInputs, annotate_row, build_snapshot, keep_unchanged, lost_source_rows, node_evidence
@@ -162,6 +163,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The channel of each declared radio and the protection of each declared network, as the
         # Wi-Fi listeners last heard them, and the findings an administrator marked as seen.
         self.radio_changes = RadioChangeTracker()
+        # How busy their channels were over the last minutes: what the Wi-Fi advice rests on.
+        self.radio_loads = RadioLoads()
         self.security_seen: frozenset[str] = frozenset()
         # The topology whose removed devices the tracker has already forgotten.
         self._attachments_topology: Any = None

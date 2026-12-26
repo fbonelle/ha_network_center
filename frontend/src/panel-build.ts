@@ -205,21 +205,7 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
   this.diagramFrame.className = "diagram-frame";
   this.diagramSurface.className = "diagram-surface";
   this.diagramTools.className = "diagram-tools";
-  this.diagramLess.type = this.diagramMore.type = this.diagramReset.type = "button";
-  this.diagramLess.textContent = "−";
-  this.diagramMore.textContent = "+";
   bindGraphGestures(this.diagramViewport,this.diagramSurface,() => this.diagramRows ? this.zoom : this.diagramScaleNow, (scale, settled) => this.setZoom(scale, settled),.1,2);
-  // The narrow row layout keeps its own width fit, so its zoom stays relative to it.
-  this.diagramLess.addEventListener("click", () => this.setZoom((this.diagramRows ? this.zoom : this.diagramScaleNow) - 0.25));
-  this.diagramMore.addEventListener("click", () => this.setZoom((this.diagramRows ? this.zoom : this.diagramScaleNow) + 0.25));
-  this.diagramReset.addEventListener("click", () => {
-    this.diagramFocusKey = "";
-    this.diagramFit = true;
-    // The phone row layout scales by its zoom alone: fitting it means its natural size again.
-    this.zoom = 1;
-    console.debug("[ha_network_center] Diagram fitted to its stage");
-    this.render();
-  });
   for (const mode of ["name", "ip", "hidden"]) this.diagramLabels.add(new Option("", mode));
   this.diagramLabels.addEventListener("change", () => {
     console.debug("[ha_network_center] Diagram labels changed", this.diagramLabels.value);
@@ -232,14 +218,6 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
     this.render();
   });
   this.diagramPathStatus.setAttribute("role", "status");
-  // The path to the selection, the folding of the groups and the zoom share one row above
-  // the schematic, as in the constellation; the other settings live in the tools.
-  this.diagramZoom.className = "diagram-zoom";
-  this.diagramZoom.append(this.diagramLess, this.diagramReset, this.diagramMore);
-  this.diagramBar.className = "diagram-bar";
-  this.diagramFoldAll.type = "button";
-  this.diagramFoldAll.className = "diagram-fold-all";
-  this.diagramFoldAll.hidden = true;
   this.diagramTools.append(this.diagramScale, this.diagramLabels, this.diagramPath, this.diagramPathStatus);
   this.diagramFrame.append(this.diagramSurface);
   this.diagramViewport.append(this.diagramFrame);
@@ -383,28 +361,45 @@ function lanTopologyBuildWorkspace(this: LanTopologyView, root: ShadowRoot) : vo
   this.fullView.dataset.mapKey = "full";
   this.fullView.onclick = () => void this.fullScreen.toggle();
   content.append(this.fullView);
-  if (this.fixedView === "network_map" || this.fixedView === "diagram") {
+  if (drawingViews.has(this.fixedView ?? "")) {
     this.viewSettings.className = "view-settings";
     const settings = document.createElement("div");
     settings.className = "fold-menu-body";
-    settings.append(this.deviceControls,this.diagramTools);
+    if (this.fixedView === "network_graph") {
+      // The legend of the map hides and shows its equipment: its settings hold the names alone.
+      const names = document.createElement("label");
+      names.className = "graph-names";
+      this.graphNames.type = "checkbox";
+      this.graphNames.checked = true;
+      this.graphNames.onchange = () => this.networkGraph.showNames(this.graphNames.checked);
+      names.append(this.graphNames, this.graphNamesLabel);
+      settings.append(names);
+      content.append(this.deviceControls);
+    } else settings.append(this.deviceControls,this.diagramTools);
     this.viewSettings.append(this.viewSettingsLabel,settings);
-    bindFoldAsMenu(this.viewSettings, () => this.drawingOutside);
-    content.append(this.viewSettings);
-  } else content.append(this.deviceControls,this.diagramTools);
+    bindFoldAsMenu(this.viewSettings, () => this.drawingPlace !== "above");
+    this.drawingRow.className = "drawing-row";
+    content.append(this.viewSettings,this.drawingRow);
+  } else {
+    // The tabbed card shows the schematic among other views: its bar stands above it, under the filters they share.
+    this.drawingRow.className = "drawing-row";
+    this.drawingRow.hidden = true;
+    content.append(this.deviceControls,this.diagramTools,this.drawingRow);
+  }
   // The map has its own legend to show and hide: only the search stands above it.
   this.deviceControls.toggleAttribute("data-search-only", this.fixedView === "network_graph");
   // On a wide panel the record opens over a drawing, which keeps the whole width (see the styles).
   workspace.toggleAttribute("data-drawing", drawingViews.has(this.fixedView ?? ""));
   this.drawingTools.className = "drawing-tools";
-  this.drawingNotice.className = "drawing-notices";
-  this.drawingControls.className = "drawing-controls";
+  this.drawingNotice.type = "button";
+  this.drawingNotice.className = "drawing-notice";
+  this.drawingNotice.hidden = true;
+  this.drawingPath.className = "drawing-path";
   this.diagramTrail.className = "selection-path";
   this.diagramTrail.setAttribute("role","navigation");
   this.diagramStage.className = "diagram-stage";
   this.diagramLegend.className = "constellation-legend diagram-legend";
-  this.diagramBar.append(this.diagramTrail, this.diagramFoldAll, this.diagramZoom);
-  this.diagramStage.append(this.diagramBar, this.diagramViewport, this.diagramLegend);
+  this.diagramStage.append(this.diagramViewport, this.diagramLegend);
   this.diagramEdges = bindStageEdges(this.diagramStage, this.diagramViewport, this.diagramFrame);
   content.append(this.diagramStage,this.detached,this.incidentControls,this.list);
   workspace.append(content, this.detailRegion);

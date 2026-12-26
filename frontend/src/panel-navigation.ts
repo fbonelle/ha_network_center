@@ -222,7 +222,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       if (activeGroup && panelViewGroup(view) === activeGroup) carried = card.selection;
       card.embeddedScroll = (view === "diagram" ? card.diagramViewport : card.list).scrollTop;
       card.hidden = true;
-      if (card.drawingOutside) card.viewSettings.open = false;
+      card.viewSettings.open = false;
       card.clearDetails();
       card.positionInspector();
     }

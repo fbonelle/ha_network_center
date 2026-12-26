@@ -292,12 +292,13 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         view = AsyncMock(side_effect=lambda hass, entry, date: {"date": date, "start": midnight(date).timestamp(), "end": now.timestamp(), "entries": []})
         quality_read = AsyncMock(return_value={})
         entry = SimpleNamespace(options={"disabled_network_sources": ["arp"]}, runtime_data=SimpleNamespace(
-            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
+            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=SimpleNamespace(averages=lambda now: {}),
+            get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
         rows = [{"key": "a", "policy": "review", "node": None}, {"key": "b", "policy": "ignore", "node": None}, {"key": "c", "policy": "review", "node": {}}]
         with patch.object(week_summary, "journal_view", view), patch.object(week_summary, "quality_report", quality_read), \
                 patch.object(week_summary, "inventory_preview", MagicMock()), patch.object(week_summary, "presentation", return_value={"rows": rows}), \
                 patch.object(week_summary.dt_util, "now", return_value=now):
-            found = await week_summary.read_week(SimpleNamespace(config=SimpleNamespace(components=set())), entry)
+            found = await week_summary.read_week(SimpleNamespace(config=SimpleNamespace(components=set()), async_add_executor_job=AsyncMock(side_effect=lambda job: job())), entry)
         self.assertEqual([call.args[2] for call in view.await_args_list], [(now.date() - timedelta(days=before)).isoformat() for before in range(6, -1, -1)])
         self.assertEqual(found["look"], [{"kind": "waiting", "count": 2}])
         self.assertEqual(quality_read.await_args.kwargs, {"since": datetime(2026, 12, 19, tzinfo=PARIS)}, "measured over the days the summary names, not over seven times 24 hours")

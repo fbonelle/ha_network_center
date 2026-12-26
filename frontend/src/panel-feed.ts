@@ -137,6 +137,10 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       const node = snapshot.nodes.find(item => item.node_id === id);
       if (node) NetworkMap.refreshTraffic(this.list, node);
     }
+    if (this.view === "network_graph" && "traffic_mbps" in fields) {
+      const node = snapshot.nodes.find(item => item.node_id === id);
+      if (node) this.networkGraph.refreshTraffic(node);
+    }
     if (this.view === "explorer" && "traffic_mbps" in fields)
       this.list.querySelector(`[data-explorer-node="${CSS.escape(id)}"]`)?.toggleAttribute("data-active-link",(fields.traffic_mbps ?? 0)>0);
     if (!fields.effective_status) continue;

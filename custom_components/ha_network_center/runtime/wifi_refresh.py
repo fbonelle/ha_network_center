@@ -42,6 +42,7 @@ from ..sources.wifi_networks import (
 from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
 from .radio_changes import CHANNEL, RadioChangeTracker, declared_subjects, radio_readings
+from .radio_loads import RadioLoads
 
 # How many answers of the declared radios are kept for one topology before starting over:
 # several per client of the largest tree, so that readings that keep changing cannot grow it without end.
@@ -72,6 +73,7 @@ class WifiRefresh:
     access_points_left: frozenset[tuple[str, str]]
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
+    radio_loads: RadioLoads
     _radio_changes_topology: Any
     entry_id: str
     hass: HomeAssistant
@@ -451,6 +453,7 @@ class WifiRefresh:
         """
         if self.paused_since is not None:
             return
+        self.radio_loads.observe(readings.heard_radios, now)
         tracker = self.radio_changes
         if self._radio_changes_topology is not self.topology:
             # Radios and networks only leave with the topology: the values held are sorted once for each.

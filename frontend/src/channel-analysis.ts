@@ -24,13 +24,6 @@ interface WideVerdict {
   shared?: number;
   home?: HomeRadioNetwork[];
 }
-/** A network at 20 MHz on the channel advised, and whether that changes its channel or its width. */
-interface NarrowPlace {
-  radios: AdviceRadio[];
-  channel: number;
-  moved: boolean;
-  narrower: boolean;
-}
 /** Neighbouring channels of 5 or 6 GHz where nearly nothing is heard. */
 interface QuietRoom {
   band_ghz: number;
@@ -38,53 +31,22 @@ interface QuietRoom {
   last: number;
 }
 
-interface AnalysisHandlers {
-  /** Asks the listeners for an analysis now, or for one every hour from now on. */
-  ask(): void;
-  hourly(value: boolean): void;
-  moment(seconds: number): string;
-  /** Whether a request is on its way, and whether the last one was refused. */
-  asking: boolean;
-  askRefused: boolean;
+/** Where the analysis stands, in a few words for the line of tools: under way, failed, refused, or when the last one was made. */
+function analysisState(m: TopologyMessages, language: string, analysis: NonNullable<Snapshot["channel_analysis"]>, refused: boolean,
+                       moment: (seconds: number) => string): {text: string; tone: "" | "warning"; role: "" | "status" | "alert"} {
+  const w = m.channels;
+  if (refused) return {text: w.refused, tone: "warning", role: "alert"};
+  if (analysis.ends != null) return {text: formatTopologyMessage(w.running, language,
+    {time: new Date(analysis.ends * 1000).toLocaleTimeString(language, timeOptions({timeStyle: "short"}))}), tone: "", role: "status"};
+  if (analysis.failed) return {text: w.run_failed, tone: "warning", role: "status"};
+  return {text: analysis.at == null ? "" : formatTopologyMessage(w.analysed, language, {when: moment(analysis.at)}), tone: "", role: ""};
 }
 
-/** The analysis: when the last one was made, the one under way, and the two commands. */
-function analysisCard(m: TopologyMessages, language: string, analysis: NonNullable<Snapshot["channel_analysis"]>, handlers: AnalysisHandlers): HTMLElement {
-  const w = m.channels, say = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
-  const box = document.createElement("section"), text = document.createElement("div"), title = document.createElement("h4"), run = document.createElement("button");
-  box.className = "advice-card analysis-card";
-  title.textContent = w.title;
-  text.className = "analysis-text";
-  text.append(title);
-  const line = (words: string, tone = "") => {
-    const told = document.createElement("p");
-    told.textContent = words;
-    if (tone) told.dataset.tone = tone;
-    text.append(told);
-    return told;
-  };
-  const running = analysis.ends != null;
-  if (running) line(say(w.running, {time: new Date(analysis.ends! * 1000).toLocaleTimeString(language, timeOptions({timeStyle: "short"}))})).setAttribute("role", "status");
-  if (analysis.failed) line(w.run_failed, "warning").setAttribute("role", "status");
-  if (analysis.at != null) line([say(w.last, {when: handlers.moment(analysis.at)}), say(w.passes, {count: analysis.passes ?? 1})].join(" · "));
-  else if (!running && !analysis.failed) line(w.never);
-  // An analysis under way, or no listener to make one, leaves the command in place with its reason.
-  const waiting = running || !analysis.ready;
-  if (!analysis.ready && !running) line(w.not_ready);
-  if (handlers.askRefused) line(w.refused, "warning").setAttribute("role", "alert");
-  run.type = "button";
-  run.className = "nc-button";
-  run.dataset.kind = "secondary";
-  run.dataset.kept = "analyse";
-  run.textContent = w.run;
-  run.setAttribute("aria-disabled", String(waiting || handlers.asking));
-  run.onclick = () => { if (!waiting && !handlers.asking) handlers.ask(); };
-  const head = document.createElement("div"), hourly = shellSwitchRow(w.hourly, w.hourly_hint, analysis.hourly, value => handlers.hourly(value));
-  head.className = "analysis-head";
-  head.append(text, run);
-  hourly.querySelector<HTMLElement>(".nc-switch")!.dataset.kept = "hourly";
-  box.append(head, hourly);
-  return box;
+/** What the analysis is: whether it can be made now, how many rest behind the figures, how long one takes and what is kept of the neighbours. */
+function analysisCard(m: TopologyMessages, language: string, analysis: NonNullable<Snapshot["channel_analysis"]>): HTMLElement {
+  const w = m.channels;
+  return channelCard("analysis", "", w.title, !analysis.ready && analysis.ends == null ? w.not_ready : "", [], [
+    analysis.at == null ? w.never : formatTopologyMessage(w.passes, language, {count: analysis.passes ?? 1}), w.hourly_hint, w.kept_text]);
 }
 
 /** The equipment of some radios, each named once. */
@@ -96,11 +58,6 @@ function radioOwners(language: string, radios: AdviceRadio[], name: (id: string)
 function placeLine(m: TopologyMessages, language: string, names: string, channel: number, width: number, changes: boolean): string {
   const place = formatTopologyMessage(m.radios.heard_channel, language, {channel}) + " · " + width.toLocaleString(language) + " MHz";
   return changes ? names + " → " + place : names + " · " + place + " · " + m.channels.unchanged;
-}
-
-/** What each network is set to, everything at 20 MHz. */
-function narrowLines(m: TopologyMessages, language: string, places: NarrowPlace[], name: (id: string) => string): string[] {
-  return places.map(place => placeLine(m, language, radioOwners(language, place.radios, name), place.channel, 20, place.moved || place.narrower));
 }
 
 /** Whether 40 MHz may stay on 2.4 GHz, in words: the answer, the channels that would allow it, and what it costs. */
@@ -154,10 +111,25 @@ function moveList(lines: string[]): HTMLElement {
   return list;
 }
 
-/** The answer about 40 MHz, first of the advice. */
+/** The answer about 40 MHz when it may stay: a card of what is fine. */
 function wideCard(m: TopologyMessages, language: string, verdict: WideVerdict, name: (id: string) => string): HTMLElement {
   const told = wideWords(m, language, verdict, name);
-  return channelCard("wide", verdict.answer === "now" ? "fine" : "act", m.channels.question, told.text, told.lines, told.notes);
+  return channelCard("wide", "fine", m.channels.question, told.text, told.lines, told.notes);
+}
+
+/** The answer about 40 MHz when it may not stay, folded under the arrangement that asks for 20 MHz. */
+function wideFold(m: TopologyMessages, language: string, verdict: WideVerdict, name: (id: string) => string): HTMLDetailsElement {
+  const told = wideWords(m, language, verdict, name), fold = document.createElement("details"), label = document.createElement("summary");
+  fold.className = "advice-fold";
+  fold.dataset.fold = label.dataset.kept = "wide";
+  label.textContent = verdict.answer === "no" ? m.wifi_advice.stay_no : m.wifi_advice.stay_moves;
+  fold.append(label, ...[told.text, ...told.notes].map(text => {
+    const line = document.createElement("p");
+    line.textContent = text;
+    return line;
+  }));
+  if (told.lines.length) fold.children[1].after(moveList(told.lines));
+  return fold;
 }
 
 /** Where 5 and 6 GHz have room. */

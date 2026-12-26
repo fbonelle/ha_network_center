@@ -6,8 +6,8 @@ import { runInNewContext } from "node:vm";
 
 import { bundle, languages } from "./bundle-source.mjs";
 
-const {wideWords, narrowLines, adviceWords, adviceSignature, topologyLocale} = runInNewContext(
-  bundle + "\n({wideWords, narrowLines, adviceWords, adviceSignature, topologyLocale})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
+const {wideWords, analysisState, adviceSignature, topologyLocale} = runInNewContext(
+  bundle + "\n({wideWords, analysisState, adviceSignature, topologyLocale})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 const plain = value => JSON.parse(JSON.stringify(value)), spaces = text => text.replace(/[\u00a0\u202f]/g, " ");
 const names = {box: "Passerelle", router: "Routeur", hall: "Hall"}, name = id => names[id];
 const main = [{node_id: "router"}, {node_id: "hall"}];
@@ -37,18 +37,14 @@ test("the channels that would allow it, and what they cost", () => {
   assert.deepEqual([moved.lines, moved.notes], [["Routeur et Hall → canal 11 · 40 MHz"], []]);
 });
 
-test("everything at 20 MHz, with what does not change", () => {
-  const lines = plain(narrowLines(topologyLocale("fr").messages, "fr", [{radios: main, channel: 1, moved: false, narrower: true},
-    {radios: [{node_id: "box"}], channel: 6, moved: false, narrower: false}], name)).map(spaces);
-  assert.deepEqual(lines, ["Routeur et Hall → canal 1 · 20 MHz", "Passerelle · canal 6 · 20 MHz · inchangé"]);
-});
-
-test("the neighbours of the channel to take are counted once an analysis heard them", () => {
-  const note = to => spaces(plain(adviceWords(topologyLocale("fr").messages, "fr", {level: "act", kind: "crowded", band_ghz: 2.4, radios: [{node_id: "hall"}],
-    others: [{node_id: "box"}], channel: 6, to: [{radios: [{node_id: "hall"}], channel: 11, free: true, ...to}]}, name, {radio_loaded_percent: 70, signal_fair_dbm: -70})).notes);
-  assert.match(note({}), /un réseau voisin peut s’y trouver/);
-  assert.equal(note({neighbours: 2, utilization: 30}), "Réseaux voisins entendus sur le canal 11 : 2. Ce canal est occupé 30 % du temps là où il est entendu.");
-  assert.equal(note({neighbours: 0, utilization: 5}), "Ce canal est occupé 5 % du temps là où il est entendu.");
+test("the line of tools says where the analysis stands, a refusal first", () => {
+  const {messages} = topologyLocale("fr"), moment = seconds => "aujourd’hui à " + seconds;
+  const state = (analysis, refused = false) => plain(analysisState(messages, "fr", {hourly: false, ready: true, ...analysis}, refused, moment));
+  assert.deepEqual(state({at: 100}), {text: "Canaux analysés aujourd’hui à 100", tone: "", role: ""});
+  assert.deepEqual(state({}), {text: "", tone: "", role: ""});
+  assert.deepEqual([state({ends: 900, at: 100}).role, /^En cours/.test(state({ends: 900, at: 100}).text)], ["status", true]);
+  assert.deepEqual([state({failed: true, at: 100}).tone, state({failed: true, at: 100}).text], ["warning", "La dernière analyse n’a pas abouti."]);
+  assert.deepEqual([state({ends: 900}, true).role, state({ends: 900}, true).text], ["alert", "L’analyse n’a pas pu être lancée."]);
 });
 
 test("every answer has its words in every language", () => {
