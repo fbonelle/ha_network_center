@@ -35,8 +35,10 @@ if TYPE_CHECKING:
     from ..model.topology import Topology
 
 _LOGGER = logging.getLogger(__name__)
-# What the agents found is read again at most this often: a refresh reads it for every equipment.
-FINDINGS_SECONDS = 2.0
+# How long what the agents found is read once for all, when nothing changed: only its age moves on, and is counted in minutes.
+FINDINGS_SECONDS = 30.0
+# Where the networks lie when no agent stands on any.
+_NOWHERE: dict[tuple[str, AgentNetwork], Place] = {}
 
 
 class AgentWatch:
@@ -60,8 +62,13 @@ class AgentWatch:
         self._mqtt = MqttLink(hass, self.hub)
         self._connecting = asyncio.Lock()
         self._save_waits = False
-        self._read: tuple[float, Findings] | None = None
+        # What the agents found as it was last read: when, with which agents there, and their networks lying where.
+        self._read: tuple[float, list[str], dict[tuple[str, AgentNetwork], Place], Findings] | None = None
         self._placed: tuple[Any, dict[tuple[str, AgentNetwork], Place]] = (None, {})
+        # The networks of the agents that were Home Assistant's own, each with the reading of here that said so.
+        self._here: dict[tuple[str, IPv4Network], Mapping[str, str]] = {}
+        # The connection being tried with an agent that is added.
+        self._trying: DirectLink | None = None
         self.running = False
 
     async def start(self, options: Mapping[str, Any]) -> None:
@@ -83,11 +90,12 @@ class AgentWatch:
         links = []
         for agent_id, (target, said) in kept.items():
             link = DirectLink(self.hass, self.hub, target, agent_id, self.publish, self._listener_told)
-            link.kept.update(said)
+            for topic, payload in said.items():
+                link.keep(topic, payload)
             self.hub.owners[agent_id] = link
             self.hub.take(link, agent_id, "status", b"offline")
             for topic, payload in said.items():
-                self.hub.take(link, agent_id, topic.rpartition("/")[2], payload.encode())
+                self.hub.take(link, agent_id, topic.rpartition("/")[2], payload.encode(), live=False)
             links.append(link)
         return links
 
@@ -133,14 +141,19 @@ class AgentWatch:
             if isinstance(former, DirectLink):
                 # Its calls with the key it had would keep the agent from answering this one.
                 await former.close()
-            link = DirectLink(self.hass, self.hub, target, None, self.publish, self._listener_told)
+            link = self._trying = DirectLink(self.hass, self.hub, target, None, self.publish, self._listener_told)
             refused = await link.verify()
+            self._trying = None
+            if not self.running:
+                # Unloaded meanwhile: nothing is kept of it.
+                await link.close()
+                return "unreachable"
             if refused is None and (link.agent_id != agent_id if agent_id is not None else link.agent_id in self.hub.owners):
                 refused = "in_use" if link.agent_id in self.hub.owners else "other_agent"
             if refused is not None or link.agent_id is None:
                 await link.close()
-                if isinstance(former, DirectLink):
-                    await former.look_after()
+                if isinstance(former, DirectLink) and self.running and self.hub.owners.get(former.agent_id or "") is former:
+                    await former.reopen()
                 return refused or "unreachable"
             listener = known.info.listener if (known := self.hub.agents.get(link.agent_id)) is not None and known.info is not None else None
             before = await self.hub.adopt(link, link.agent_id)
@@ -170,6 +183,8 @@ class AgentWatch:
     async def close(self) -> None:
         """Leave nothing open; what the agents said last is kept for the next start."""
         self.running = False
+        if self._trying is not None:
+            await self._trying.close()
         direct = bool(self.hub.owners)
         await self.hub.close()
         if direct:
@@ -214,11 +229,15 @@ class AgentWatch:
     # What a refresh reads -----------------------------------------------------------------------------
 
     def findings(self) -> Findings:
-        """What the agents found, read once for everything that asks for it at the same moment."""
-        now = self._now()
-        if self._read is None or not 0 <= now - self._read[0] < FINDINGS_SECONDS:
-            self._read = (now, Findings(self.hub.agents.values(), now, self.place))
-        return self._read[1]
+        """What the agents found, read once for everything that asks for it.
+
+        It is read again when an agent said something, came or left, when their networks lie
+        elsewhere, or when it is old: a refresh asks for it for every equipment, every few seconds.
+        """
+        now, places, there = self._now(), self.places(), [agent.agent_id for agent in self.hub.agents.values() if agent.online]
+        if self._read is None or self._read[1] != there or self._read[2] is not places or not 0 <= now - self._read[0] < FINDINGS_SECONDS:
+            self._read = (now, there, places, Findings(self.hub.agents.values(), now, self.place, self._own_networks()[1].values()))
+        return self._read[3]
 
     @staticmethod
     def _now() -> float:
@@ -236,13 +255,24 @@ class AgentWatch:
         """Where every network of every agent lies, worked out again when the agents, the tree or the readings of here changed."""
         stood = [(agent.agent_id, network) for agent in self.hub.agents.values() if agent.info is not None for network in agent.info.networks]
         if not stood:
-            return {}
+            return _NOWHERE
         topology, (networks, neighbours) = self._topology(), self._own_networks()
         # The objects are kept with the answer: one of the same identity is the same object.
         read_for = (id(topology), networks, id(neighbours), tuple(self.left), tuple(stood))
         if self._placed[0] is None or self._placed[0][0] != read_for:
-            self._placed = ((read_for, topology, neighbours),
-                            {(agent_id, network): place(agent_id, network, topology.nodes.values(), networks, neighbours, self.left) for agent_id, network in stood})
+            before, placed = self._placed[1], {}
+            for agent_id, network in stood:
+                found, key = place(agent_id, network, topology.nodes.values(), networks, neighbours, self.left), (agent_id, network.network)
+                if found.site is None:
+                    self._here[key] = neighbours
+                elif self._here.get(key) is neighbours:
+                    # Its router just changed there, a new box at the same address for instance, and
+                    # nothing was read here since: the next reading tells whether it changed here too.
+                    found = next((former for (one, other), former in before.items() if (one, other.network) == key), Place())
+                else:
+                    self._here.pop(key, None)
+                placed[agent_id, network] = found
+            self._placed = ((read_for, topology, neighbours), placed)
         return self._placed[1]
 
     def elsewhere(self, macs: Collection[str]) -> Place | None:

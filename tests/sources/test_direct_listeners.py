@@ -19,6 +19,7 @@ from custom_components.ha_network_center.sources import listeners
 from custom_components.ha_network_center.sources.channel_analysis import read_analysis
 from custom_components.ha_network_center.sources.direct_listeners import OBJECTS_LIMIT, DirectListener
 from custom_components.ha_network_center.sources.listeners import (
+    COMMAND_ROOT,
     ListenerCache,
     ListenerClearing,
     ListenerIndex,
@@ -239,6 +240,36 @@ class Withdrawn(IsolatedAsyncioTestCase):
                               entry("sensor.radio_signal", f"radio_{RADIO}_signal"), entry("text.slot", "bssids_1"),
                               entry("sensor.other", "status", listener="020000000003"))
         self.enterContext(patch.object(listener_forget.er, "async_get", side_effect=lambda _: self.known))
+        self.enterContext(patch.object(listener_forget, "FIRST_SECONDS", 0.02))
+        self.enterContext(patch.object(listener_forget, "NEXT_SECONDS", 0.02))
+        # What the broker keeps, given back once somebody asks for it.
+        self.broker, self.stopped = {}, MagicMock()
+
+        async def subscribe(_hass, topic, received, qos, encoding):
+            for name, payload in self.broker.items():
+                if name.startswith(topic.removesuffix("#")):
+                    received(Obj(topic=name, payload=payload, retain=True))
+            received(Obj(topic=f"{COMMAND_ROOT}/{LISTENER}/live", payload=b"x", retain=False))
+            return self.stopped
+
+        self.enterContext(patch("homeassistant.components.mqtt.async_subscribe", subscribe))
+
+    async def test_what_an_attempt_cut_short_left_is_found_by_the_next_one(self):
+        # The discovery went, and with it the entities: only the broker names what stays.
+        self.known = registry()
+        left = [f"{COMMAND_ROOT}/{LISTENER}/client/{CLIENT}/state", f"{COMMAND_ROOT}/{LISTENER}/radio/{RADIO}/measures"]
+        self.broker = {**dict.fromkeys(left, b"x"), f"{COMMAND_ROOT}/020000000003/status": b"online"}
+        self.assertTrue(await withdraw_listener(self.hass, LISTENER))
+        sent = [call.args[2]["topic"] for call in self.hass.services.async_call.await_args_list]
+        self.assertTrue(set(left) <= set(sent))
+        self.assertTrue(all(topic.startswith(f"{COMMAND_ROOT}/{LISTENER}/") for topic in sent), "nothing of another listener")
+        self.assertEqual(sent[-1], f"{COMMAND_ROOT}/{LISTENER}/status")
+        self.stopped.assert_called_once()
+
+    async def test_a_broker_that_cannot_be_read_is_cleared_of_what_is_known(self):
+        with patch("homeassistant.components.mqtt.async_subscribe", side_effect=KeyError("private")):
+            self.assertTrue(await withdraw_listener(self.hass, LISTENER))
+        self.assertGreater(self.hass.services.async_call.await_count, 5)
 
     async def test_nothing_of_it_stays_on_the_broker(self):
         self.assertTrue(await withdraw_listener(self.hass, LISTENER))

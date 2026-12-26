@@ -279,7 +279,9 @@ class NetworkInventory {
     const hass = this.hass();
     if (!hass) return "failed";
     try {
-      done?.(await hass.callWS<T>(command));
+      // Asked first: the arguments of an optional call are not read when there is nothing to call.
+      const answer = await hass.callWS<T>(command);
+      done?.(answer);
     } catch (error) {
       const code = requestErrorCode(error);
       console.warn("[ha_network_center] Inventory answer refused: what=%s, code=%s", what, code);

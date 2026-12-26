@@ -23,6 +23,7 @@ from custom_components.ha_network_center.agents.settings import with_settings
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
+from custom_components.ha_network_center.sources.listeners import COMMAND_ROOT
 from tests.agents.bench import CARD, GARAGE, OFFICE, PHONE, FakeLink, info
 
 KEY = new_key()
@@ -144,6 +145,50 @@ class Called(DirectCase):
             await self.until(lambda: len(self.agent.kept) == 2)
         self.assertEqual(self.agent.kept[1], {f"{ROOT}/{OFFICE}/config": '{"functions":["mdns"],"followed":[]}'})
 
+    async def test_what_is_kept_of_an_agent_is_bounded_and_its_own(self):
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.row["online"])
+        (link,) = self.watch.hub.owners.values()
+        before = dict(link.kept)
+        for topic in ("ha_network_center/other", "homeassistant/sensor/x/config", f"{ROOT}/{OFFICE}/found/sweep"):
+            link.keep(topic, "x")
+        self.assertEqual(link.kept, before)
+        long, client = "x" * (direct_link.KEPT_SIZE // 4), f"{COMMAND_ROOT}/{CARD}/client"
+        for index in range(9):
+            link.keep(f"{client}/{index}/attributes", long)
+        self.assertEqual(len(link.kept) - len(before), 3, "within its bound")
+        link.keep(f"{client}/0/attributes", "")
+        link.keep(f"{client}/9/attributes", long)
+        self.assertIn(f"{client}/9/attributes", link.kept, "what is forgotten makes room")
+        self.assertEqual(link._kept_size, sum(len(topic) + len(payload) for topic, payload in link.kept.items()))
+
+    async def test_whatever_fails_while_an_agent_speaks_it_is_called_again_and_nothing_it_said_is_logged(self):
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.row["online"])
+        with patch.object(DirectLink, "_deliver", side_effect=RuntimeError("private text")), self.assertLogs(direct_link.__name__, "ERROR") as logs:
+            await self.agent.say("info", info(name="Changed"))
+            await self.until(lambda: len(self.agent.kept) > 1)
+        self.assertIn("RuntimeError", logs.output[0])
+        self.assertNotIn("private", "".join(logs.output))
+        await self.until(lambda: self.row["online"])
+
+    async def test_an_end_while_an_agent_is_being_added_leaves_nothing_at_work(self):
+        await self.begin(answering=False)
+        # Somebody takes the call, and never says a word.
+        with socket.create_server(("127.0.0.1", self.port)):
+            adding = asyncio.create_task(self.watch.connect(self.target()))
+            await self.until(lambda: self.watch._trying is not None and self.watch._trying._task is not None)
+            tried = self.watch._trying
+            await asyncio.sleep(0.02)
+            self.assertFalse(adding.done())
+            await self.watch.close()
+            async with asyncio.timeout(2):
+                self.assertEqual(await adding, "unreachable")
+        self.assertIsNone(tried._task)
+        self.assertEqual(self.watch.hub.owners, {})
+
     async def test_an_agent_that_is_not_there_is_called_again(self):
         await self.begin()
         await self.watch.connect(self.target())
@@ -205,6 +250,57 @@ class Called(DirectCase):
         self.assertIsNone(await self.watch.connect(self.target(other), OFFICE))
         await self.until(lambda: self.row["online"])
         self.assertEqual((len(self.watch.hub.links), self.store.async_save.call_args.args[0]["agents"][OFFICE]["key"]), (2, other))
+
+    async def test_the_former_key_calls_nobody_while_another_is_tried_nor_after(self):
+        self.enterContext(patch.object(direct_link, "VERIFY_SECONDS", 1))
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.row["online"])
+        former, seen, verify = self.watch.hub.owners[OFFICE], [], direct_link.DirectLink.verify
+
+        async def looked_at_meanwhile(link):
+            # The look at every link comes round every ten seconds, and a key can take longer to be tried.
+            await self.watch.hub.look_after()
+            seen.append(former._task)
+            return await verify(link)
+
+        with patch.object(direct_link.DirectLink, "verify", looked_at_meanwhile):
+            with self.assertLogs(direct_link.__name__, "WARNING"):
+                self.assertEqual(await self.watch.connect(self.target(new_key()), OFFICE), "refused")
+            await self.until(lambda: self.row["online"])
+            self.assertIs(self.watch.hub.owners[OFFICE], former, "the key it had still holds")
+            self.assertIsNone(await self.watch.connect(self.target(), OFFICE))
+        await self.watch.hub.look_after()
+        self.assertEqual((seen, former._task), ([None, None], None))
+        self.assertIsNot(self.watch.hub.owners[OFFICE], former)
+
+    async def test_an_agent_removed_while_a_key_is_tried_is_not_called_again(self):
+        self.enterContext(patch.object(direct_link, "VERIFY_SECONDS", 1))
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.row["online"])
+        former, verify = self.watch.hub.owners[OFFICE], direct_link.DirectLink.verify
+
+        async def removed_meanwhile(link):
+            await self.watch.remove(OFFICE)
+            return await verify(link)
+
+        with patch.object(direct_link.DirectLink, "verify", removed_meanwhile), self.assertLogs(direct_link.__name__, "WARNING"):
+            self.assertEqual(await self.watch.connect(self.target(new_key()), OFFICE), "refused")
+        self.assertEqual((former._task, self.watch.rows(), self.watch.hub.owners), (None, [], {}))
+
+    async def test_a_look_that_ends_after_the_unload_opens_nothing_again(self):
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.row["online"])
+        link, held = self.watch.hub.owners[OFFICE], asyncio.Event()
+        with patch.object(self.broker, "look_after", held.wait):
+            looking = asyncio.create_task(self.watch.hub.look_after())
+            await asyncio.sleep(0)
+            await self.watch.close()
+            held.set()
+            await looking
+        self.assertIsNone(link._task)
 
     async def test_an_agent_that_was_on_the_broker_leaves_it(self):
         await self.begin()

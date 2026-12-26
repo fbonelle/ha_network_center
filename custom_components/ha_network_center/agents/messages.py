@@ -37,6 +37,8 @@ FACTS: Mapping[str, tuple[str, ...]] = {
 }
 # The bounds of what is read: a message in bytes, its devices, its networks, a text and a list of services.
 MESSAGE_LIMIT, DEVICES_LIMIT, NETWORKS_LIMIT, TEXT_LIMIT, SERVICES_LIMIT = 2_097_152, 512, 8, 160, 24
+# From how many seconds the clock of an agent is another one than Home Assistant's.
+SKEW_SECONDS = 60.0
 _ID = re.compile(r"[0-9a-f]{12}")
 _VERSION = re.compile(r"[0-9A-Za-z.+-]{1,40}")
 _INTERFACE = re.compile(r"[A-Za-z0-9_.:-]{1,15}")
@@ -167,27 +169,44 @@ def _network(raw: Any) -> AgentNetwork | None:
     return AgentNetwork(interface, network, address, _mac(raw.get("mac")), router, _mac(raw.get("router_mac")) if router else None)
 
 
-def _function(raw: Any, now: float) -> FunctionState | None:
+def _moment(value: Any, now: float, skew: float) -> float | None:
+    """A time an agent wrote, on Home Assistant's clock and never ahead of it; ``skew`` is how late the clock of the agent is."""
+    at = listener_time(value, now - skew + CLOCK_TOLERANCE_SECONDS)
+    return None if at is None else min(at + skew, now)
+
+
+def read_skew(payload: bytes, now: float) -> float | None:
+    """How late the clock of an agent is, in seconds, by the message it just wrote; None when it does not say.
+
+    Under a minute it is the time a message takes: the two clocks are one.
+    """
+    clock = _figure((_object(payload) or {}).get("clock"))
+    if clock is None:
+        return None
+    return now - clock if abs(now - clock) >= SKEW_SECONDS else 0.0
+
+
+def _function(raw: Any, now: float, skew: float) -> FunctionState | None:
     """Where one function stands."""
     if not isinstance(raw, dict) or raw.get("state") not in STATES:
         return None
     reason = raw.get("reason")
     figures = {key: value for key in FIGURES if (value := _figure(raw.get(key))) is not None}
-    if "at" in figures and (at := listener_time(figures["at"], now + CLOCK_TOLERANCE_SECONDS)) is not None:
-        figures["at"] = min(at, now)
+    if "at" in figures and (at := _moment(figures["at"], now, skew)) is not None:
+        figures["at"] = at
     else:
         figures.pop("at", None)
     return FunctionState(raw["state"], (reason if isinstance(reason, str) and reason in REASONS else "failed") if raw["state"] == "unavailable" else None, figures)
 
 
-def read_info(payload: bytes, now: float) -> AgentInfo | None:
+def read_info(payload: bytes, now: float, skew: float = 0.0) -> AgentInfo | None:
     """What an agent says of itself, or None when the message cannot be read."""
     raw = _object(payload)
     if raw is None or not isinstance(raw.get("functions"), dict):
         return None
     listed = raw.get("networks")
     networks = [network for item in (listed[:NETWORKS_LIMIT] if isinstance(listed, list) else ()) if (network := _network(item))]
-    functions = {key: state for key in FUNCTIONS if (state := _function(raw["functions"].get(key), now))}
+    functions = {key: state for key in FUNCTIONS if (state := _function(raw["functions"].get(key), now, skew))}
     wifi = raw["functions"].get(WIFI)
     wifi = wifi if isinstance(wifi, dict) else {}
     return AgentInfo(_text(raw.get("name")) or "Agent", _matching(raw.get("version"), _VERSION), raw.get("encrypted") is True, tuple(networks), functions,
@@ -203,19 +222,19 @@ def read_asked(payload: bytes) -> Asked | None:
                  tuple(ip for item in raw.get("followed", []) if (ip := _private(item))))
 
 
-def read_found(function: str, payload: bytes, now: float) -> tuple[Device, ...] | None:
+def read_found(function: str, payload: bytes, now: float, skew: float = 0.0) -> tuple[Device, ...] | None:
     """What a function found, or None when the message cannot be read; a device that cannot be is left out."""
     raw = _object(payload)
     if raw is None or not isinstance(raw.get("devices"), list):
         return None
-    return tuple(found for item in raw["devices"][:DEVICES_LIMIT] if (found := _device(function, item, now)))
+    return tuple(found for item in raw["devices"][:DEVICES_LIMIT] if (found := _device(function, item, now, skew)))
 
 
-def _device(function: str, raw: Any, now: float) -> Device | None:
+def _device(function: str, raw: Any, now: float, skew: float) -> Device | None:
     """One device, which has at least an address and a time."""
     if not isinstance(raw, dict):
         return None
-    ip, mac, at = _private(raw.get("ip")), _mac(raw.get("mac")), listener_time(raw.get("at"), now + CLOCK_TOLERANCE_SECONDS)
+    ip, mac, at = _private(raw.get("ip")), _mac(raw.get("mac")), _moment(raw.get("at"), now, skew)
     if at is None or (ip is None and mac is None):
         return None
     facts = {key: value for key in FACTS.get(function, ()) if (value := _text(raw.get(key)))}
@@ -224,4 +243,4 @@ def _device(function: str, raw: Any, now: float) -> Device | None:
     alive = raw["alive"] if function == PING and isinstance(raw.get("alive"), bool) else None
     if function == PING and alive is None:
         return None
-    return Device(min(at, now), ip, mac, facts, services, alive, _figure(raw.get("ms")) if alive else None)
+    return Device(at, ip, mac, facts, services, alive, _figure(raw.get("ms")) if alive else None)

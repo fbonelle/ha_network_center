@@ -62,9 +62,9 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 | --- | --- | --- |
 | `sweep` | Who is on the networks, with IP and MAC addresses | One empty UDP packet per address, every 5 minutes, 510 addresses at most |
 | `dhcp` | The devices that ask for an address, with the name they give | Nothing |
-| `mdns` | The names and services devices announce (Bonjour) | One question a day |
-| `upnp` | The devices that announce themselves (SSDP), with their maker and model | One question a day; the page of each device that announced it, read at its own address only |
-| `names` | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day |
+| `mdns` | The names and services devices announce (Bonjour) | One question a day, sent twice, and one empty UDP packet to a device heard at an address the host does not know, for its MAC address |
+| `upnp` | The devices that announce themselves (SSDP), with their maker and model | One question a day, sent twice; the page of each device that announced it, read at its own address only; the same empty packet |
+| `names` | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day, and one empty UDP packet per address, once a day, on networks of 510 addresses at most, to know who is there |
 | `ping` | Whether the addresses followed answer | One ping a minute per address, up to three when one is not answered |
 | `wifi` | Runs the Wi-Fi listener of [the listener contract](listener-contract.md) | Nothing |
 
@@ -76,6 +76,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
   "contract": 1,
   "version": "2026.12.3.18",
   "name": "Office agent",
+  "clock": 1767002435,
   "encrypted": true,
   "networks": [{
     "interface": "eth0",
@@ -102,6 +103,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 | `contract` | The version of this contract. |
 | `version` | The version of the agent. Network Center compares it with its own. |
 | `name` | The name an administrator gave the agent, else that of its host. |
+| `clock` | The time of the agent when it writes this message, in seconds since the epoch. Network Center reads by it the times of an agent whose machine is not on time; it is no news by itself. |
 | `encrypted` | Whether what the agent sends is encrypted up to the broker, or up to Network Center. |
 | `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. |
 | `functions` | Where each function stands. |
@@ -175,6 +177,11 @@ A device has at least an address and a time.
 | `netbios`, `dns`, `snmp`, `description`, `manufacturer`, `model` | `names` | The name each question obtained, then what SNMP declares. |
 | `alive`, `ms` | `ping` | Whether the address answered, and in how many milliseconds. |
 
+The address a device asks for is not always the one it gets: `dhcp` gives an `ip` only for a
+device that takes one, on a network of the agent. Several devices of one `mac` in `sweep` are one
+machine with several addresses. An address that did not leave the agent (its own network is down)
+is left out of `ping`: that says nothing of the equipment.
+
 A text is one line of 160 characters at most, without what cannot be printed. A device is kept for
 seven days after it was last seen. The times alone are told again every five minutes at most: a
 device that says nothing new is no news.
@@ -184,7 +191,8 @@ device that says nothing new is no news.
 An agent is a program on another machine: nothing it writes is taken as it is. A message is at most
 2 MiB. One that cannot be read is set aside whole; a device, a network or a fact that does not
 follow this page is left out alone; a time that cannot be one (before the epoch, or more than a day
-ahead of Home Assistant's own clock) is none. Only private addresses are read (RFC 1918).
+ahead of Home Assistant's own clock) is none. When the `clock` of an agent that is there differs
+from Home Assistant's by a minute or more, its times are read with that difference. Only private addresses are read (RFC 1918).
 
 What an agent finds joins the inventory like any other reading, without an entity per device. A
 device an agent finds on a network that is not Home Assistant's is on that network: its addresses

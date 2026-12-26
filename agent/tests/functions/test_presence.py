@@ -46,6 +46,19 @@ class Followed(Bench):
             self.there.clear()
             await self.finds(self.presence, lambda devices: devices and not devices[0]["alive"], "the one that left")
 
+    async def test_a_question_that_cannot_leave_says_nothing_and_stops_no_other(self) -> None:
+        def ask(address: str) -> float | None:
+            if address == "192.168.1.11":
+                raise OSError(errno.ENETUNREACH, "synthetic")
+            return 1.0
+
+        self.presence = Presence(self.clock, self.changed, self.read_host, ask)
+        self.presence.follow(("192.168.1.10", "192.168.1.11"))
+        run = await self.working(self.presence)
+        found = await self.finds(self.presence, bool, "the one that answers")
+        self.assertEqual([(item["ip"], item["alive"]) for item in found], [("192.168.1.10", True)])
+        self.assertFalse(run.done())
+
     async def test_a_few_are_asked_at_once(self) -> None:
         busy, most, lock = [0], [0], threading.Lock()
         done = threading.Event()
@@ -78,6 +91,12 @@ class Pings(unittest.TestCase):
             with self.subTest(answers=answers), mock.patch.object(presence.ping3, "ping", side_effect=answers) as asked:
                 self.assertEqual(ping("192.168.1.10"), expected)
                 self.assertEqual(asked.call_count, len(answers))
+
+    def test_nobody_at_an_address_is_no_answer_and_a_network_down_no_reading(self) -> None:
+        with mock.patch.object(presence.ping3, "ping", side_effect=OSError(errno.EHOSTUNREACH, "synthetic")):
+            self.assertIsNone(presence.ping("192.168.1.10"))
+        with mock.patch.object(presence.ping3, "ping", side_effect=OSError(errno.ENETUNREACH, "synthetic")), self.assertRaises(OSError):
+            presence.ping("192.168.1.10")
 
     def test_the_right_to_ping_is_the_one_of_the_kernel(self) -> None:
         with mock.patch.object(presence, "holds", lambda wanted: True):

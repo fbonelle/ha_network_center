@@ -1,7 +1,8 @@
 """Bonjour (mDNS): the names and the services devices announce to their network.
 
-The function listens. Once a day it also asks, in two packets: which kinds of service there
-are, then who offers each. It announces nothing and answers nobody.
+The function listens. Once a day it also asks which kinds of service there are, then who offers
+each; both questions are sent twice, since one packet is easily lost on Wi-Fi. A device heard at an address the kernel does not know gets one empty
+packet, so that its MAC address is known. It announces nothing and answers nobody.
 """
 
 from __future__ import annotations
@@ -18,10 +19,12 @@ from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
 from ..probes.announced import announced_host
-from .finds import SERVICES_LIMIT, Finds, text
+from .finds import SERVICES_LIMIT, Finds, keep_named, text
 
 _LOGGER = logging.getLogger(__name__)
-ASK_EVERY = 86400.0
+ASK_EVERY, TIMES_ASKED = 86400.0, 2
+# How often the devices that announced themselves are given their MAC address.
+LOOK_EVERY = 300.0
 # How long the kinds of service are given to come before each is asked who offers it.
 KINDS_AFTER = 5.0
 KINDS_LIMIT = 64
@@ -63,6 +66,7 @@ class Bonjour(Function):
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
+        self._time = clock
         self._read_host = read_host
         self._read_neighbours = read_neighbours
         self._finds = Finds(clock, changed)
@@ -82,12 +86,17 @@ class Bonjour(Function):
             cache = joined.zeroconf.cache
             joined.zeroconf.async_add_listener(_Heard(cache, lambda host: self._hear(cache, host)), None)
             working()
-            while True:
-                await self._ask(joined.zeroconf)
-                self._finds.name_macs(await self._read_neighbours())
-                await asyncio.sleep(ASK_EVERY)
+            async with asyncio.TaskGroup() as group:
+                group.create_task(self._ask_daily(joined.zeroconf))
+                group.create_task(keep_named(self._finds, self._read_neighbours, LOOK_EVERY))
         finally:
             await joined.async_close()
+
+    async def _ask_daily(self, joined: Zeroconf) -> None:
+        while True:
+            for _ in range(TIMES_ASKED):
+                await self._ask(joined)
+            await asyncio.sleep(ASK_EVERY)
 
     async def _ask(self, joined: Zeroconf) -> None:
         """Ask which kinds of service there are, then who offers each one that was heard."""

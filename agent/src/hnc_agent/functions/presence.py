@@ -37,9 +37,15 @@ def _may_ping() -> bool:
 
 
 def ping(address: str) -> float | None:
-    """How long an address took to answer, in milliseconds; None when it did not."""
+    """How long an address took to answer, in milliseconds; None when it did not. An OSError says that nothing was asked."""
     for _ in range(TRIES):
-        answer = ping3.ping(address, timeout=PING_WAIT, unit="ms")
+        try:
+            answer = ping3.ping(address, timeout=PING_WAIT, unit="ms")
+        except OSError as err:
+            if err.errno != errno.EHOSTUNREACH:
+                raise
+            # The kernel found nobody at that address: that is no answer.
+            continue
         if isinstance(answer, float):
             return answer
     return None
@@ -94,15 +100,25 @@ class Presence(Function):
         within = [ip for ip in self._followed if host.holds(ip) is not None]
         self._outside = len(self._followed) - len(within)
 
+        unsent = 0
+
         async def one(ip: str) -> None:
+            nonlocal unsent
             async with limit:
-                took = await asyncio.to_thread(self._ask, ip)
+                try:
+                    took = await asyncio.to_thread(self._ask, ip)
+                except OSError:
+                    # The question did not leave this machine (a cable out, a network that goes
+                    # away): that says nothing of the equipment, and the others are still asked.
+                    unsent += 1
+                    return
             if ip in self._followed:
                 self._answers[ip] = (took is not None, took, self._time.now())
 
         await asyncio.gather(*map(one, within))
         self._changed()
-        _LOGGER.debug("Pinged: asked=%d answered=%d outside=%d", len(within), sum(1 for alive, _, _ in self._answers.values() if alive), self._outside)
+        _LOGGER.debug("Pinged: asked=%d answered=%d outside=%d unsent=%d", len(within),
+                      sum(1 for alive, _, _ in self._answers.values() if alive), self._outside, unsent)
 
     def report(self) -> dict[str, object]:
         """How many addresses are followed, how many answer, and how many are out of reach of this agent."""

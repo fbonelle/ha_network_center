@@ -159,7 +159,11 @@ function agentCard(m: TopologyMessages, language: string, agent: AgentRow, liste
   const link = agentLinkLine(m, agent);
   if (link) card.append(link);
   if (link) link.append(agentCommand(agent.mode === "direct" ? words.change_key : words.go_direct, agent.id + ":connect", () => handlers.connect(agent)));
-  if (agent.trouble === "refused") return card;
+  if (agent.trouble === "refused") {
+    // Its line says why: another key brings it back, and it may be one that is given up.
+    card.append(agentCommand(words.remove, agent.id + ":remove", () => handlers.remove(agent)));
+    return card;
+  }
   if (!agent.online) {
     const away = document.createElement("p");
     away.className = "agent-away";
@@ -230,8 +234,9 @@ function agentFunctionRow(m: TopologyMessages, language: string, agent: AgentRow
   input.type = "checkbox";
   input.setAttribute("role", "switch");
   input.setAttribute("aria-label", words.functions[key] + " · " + agent.name);
-  input.checked = state.on && !impossible;
-  // A function that cannot run is not turned on; one that was asked before can still be given up.
+  // One that was asked stays on although it cannot run: it starts once the host allows it, and can be
+  // given up. One that was not asked is not turned on while it cannot run.
+  input.checked = state.on;
   input.disabled = impossible && !state.on;
   input.dataset.agentKey = agent.id + ":" + key;
   input.onchange = () => handlers.turn(agent, key, input.checked);

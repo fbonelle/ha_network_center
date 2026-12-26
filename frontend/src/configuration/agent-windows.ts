@@ -48,7 +48,7 @@ class FollowedWindow {
         if (tick.checked) this.chosen.add(node.node_id); else this.chosen.delete(node.node_id);
         this.footer();
       };
-      name.textContent = node.name;
+      writeName(name, node.name);
       detail.textContent = node.ip ?? "";
       label.append(tick, name, detail);
       item.append(label);
@@ -108,7 +108,7 @@ class NewNetworkWindow {
   private answer?: NetworkAnswer;
 
   constructor(private readonly hass: TopologyHass, private readonly messages: TopologyMessages, language: string,
-              private readonly agent: AgentRow, private readonly network: AgentNetwork, snapshot: Snapshot, private readonly saved: (nodeId: string | null) => void) {
+              private readonly agent: AgentRow, private readonly network: AgentNetwork, snapshot: Snapshot, private readonly saved: (added?: {node_id: string; name: string}) => void) {
     const words = messages.agents;
     this.routers = snapshot.nodes.filter(node => node.node_type === "router" || node.node_type === "gateway")
       .sort((a, b) => a.name.localeCompare(b.name, language, {numeric: true}));
@@ -151,16 +151,18 @@ class NewNetworkWindow {
 
   private async save() {
     const words = this.messages.agents;
-    let created: string | null = null;
+    const adds = this.answer === "router" || this.answer === "place";
+    let added: {node_id: string; name: string} | undefined;
     const hass = {...this.hass, callWS: async <T,>(message: object) => {
-      const answer = await this.hass.callWS<{node_id?: string | null}>(message as never);
-      created = answer?.node_id ?? null;
+      const answer = await this.hass.callWS<{node_id: string | null; name?: string}>(message as never);
+      // A router that was there already is not added; one that is new has the name the agent read of it, when it read one.
+      if (adds && answer.node_id) added = {node_id: answer.node_id, name: answer.name ?? ""};
       return answer as T;
     }} as TopologyHass;
     await this.window.send(hass, {type: "ha_network_center/answer_agent_network", agent_id: this.agent.id, network: this.network.network,
       answer: this.answer, ...(this.answer === "known" ? {node_id: this.list.value} : {}),
-      ...(this.answer === "router" || this.answer === "place" ? {name: fillText(words.new_name, {name: this.agent.name})} : {})},
-    "Agent network", code => code === "settings_changed" || code === "not_found" ? words.changed : words.failed, () => this.saved(created));
+      ...(adds ? {name: fillText(words.new_name, {name: this.agent.name})} : {})},
+    "Agent network", code => code === "settings_changed" || code === "not_found" ? words.changed : words.failed, () => this.saved(added));
   }
 
   open(root: Node) {
@@ -185,7 +187,9 @@ class AgentLinkWindow {
   constructor(private readonly hass: TopologyHass, private readonly messages: TopologyMessages, private readonly language: string,
               private readonly agent: AgentRow | undefined, private readonly saved: () => void) {
     const words = messages.agents;
-    this.mode = agent ? "direct" : "mqtt";
+    // Without a broker in Home Assistant, only one way works.
+    const broker = !!hass.config?.components?.includes("mqtt");
+    this.mode = agent || !broker ? "direct" : "mqtt";
     const change = agent?.mode === "direct";
     this.window = new DeclarationWindow("agent-window", {icon: "mdi:lan-connect",
       title: change ? fillText(words.change_title, {name: agent.name}) : agent ? agent.name : words.add_title}, messages,
@@ -202,8 +206,9 @@ class AgentLinkWindow {
     const choices = document.createElement("fieldset"), question = document.createElement("legend");
     choices.className = "nc-assign-choices";
     question.textContent = words.add_question;
-    choices.append(question, agentChoice("agent-link", "mqtt", words.by_mqtt, words.by_mqtt_hint, true, () => this.choose("mqtt")),
-      agentChoice("agent-link", "direct", words.by_direct, words.by_direct_hint, false, () => this.choose("direct")));
+    const ways = [agentChoice("agent-link", "mqtt", words.by_mqtt, broker ? words.by_mqtt_hint : words.by_mqtt_none, broker, () => this.choose("mqtt")),
+      agentChoice("agent-link", "direct", words.by_direct, words.by_direct_hint, !broker, () => this.choose("direct"))];
+    choices.append(question, ...(broker ? ways : ways.reverse()));
     this.direct.className = "agent-link-form";
     this.direct.append(this.fields(), this.keyField(), this.note(change));
     this.window.shell.body.replaceChildren(...(agent ? [] : [choices]), this.direct);

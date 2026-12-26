@@ -66,9 +66,9 @@ class Announced(Bench):
         site = web.TCPSite(runner, "127.0.0.1", 0)
         await site.start()
         self.port = runner.addresses[0][1]
-        patch = mock.patch.object(upnp, "SsdpListener", Listener)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (mock.patch.object(upnp, "SsdpListener", Listener), mock.patch.object(upnp, "ASKED_AGAIN_AFTER", 0.01)):
+            patch.start()
+            self.addCleanup(patch.stop)
         self.upnp = Upnp(self.clock, self.changed, self.read_host, self.read_neighbours)
 
     def url(self, page: str = "root.xml") -> str:
@@ -79,7 +79,7 @@ class Announced(Bench):
         run = await self.working(self.upnp)
         listener = Listener.all[0]
         self.assertEqual((listener.source, listener.wanted), (("127.0.0.1", 0), ROOT_DEVICES))
-        await until(lambda: listener.searches == 1, "the question of the day")
+        await until(lambda: listener.searches == 2, "the question of the day, sent twice")
         listener.announce(self.url())
         found = await self.finds(self.upnp, lambda devices: devices and "mac" in devices[0], "the box")
         self.assertEqual(found, [{"ip": "127.0.0.1", "mac": BOX, "type": "InternetGatewayDevice", "manufacturer": "Acme", "model": "Box 7",

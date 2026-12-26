@@ -130,7 +130,7 @@
         if (message.type === "manifest/list") return message.integrations.filter(domain => domain === "demo_cloud").map(domain => ({domain, name:"Demo Cloud"}));
         if (message.type==="frontend/get_translations") return {resources:{
           "component.ha_network_center.options.step.restore_settings.description":"{missing}",
-          "component.ha_network_center.options.step.confirm_partial_restore.description":"Introuvables :\n\n- Entités : {entities}",
+          "component.ha_network_center.options.step.confirm_partial_restore.description":"Introuvables :\n\n- Entités : {entities}",
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
         }};
@@ -276,6 +276,14 @@
           if (window.listenerRefusal) throw {code:window.listenerRefusal};
           window.listenerFollow=message.bssid;
           return null;
+        }
+        // What is asked about an agent is kept, and refused when a check says so; its key is synthetic.
+        if (type === "ha_network_center/new_agent_key") return {key:"k".repeat(43)};
+        if (/^ha_network_center\/(?:set_agent_function|check_agent_function|set_agent_followed|remove_agent|answer_agent_network|connect_agent)$/.test(type)) {
+          (window.agentCalls ??= []).push(message);
+          if (window.agentRefusal) throw {code:window.agentRefusal};
+          // A new router takes the name the agent read of it; one that was there keeps its own.
+          return type.endsWith("answer_agent_network") && message.answer!=="skip" ? {node_id:message.node_id ?? "added", name:message.node_id ? "Known router" : "Demo Box 5"} : {node_id:null};
         }
         if (type === "ha_network_center/set_wifi_radios") {
           window.radioWrite=message;
@@ -751,7 +759,7 @@
         await settle();
         assert(journal.textContent.includes(expected),"Wrong journal status for "+mode);
       }
-      assert(journal.textContent.includes("Journée calme : 3 équipements supervisés sur 4") &&
+      assert(journal.textContent.includes("Journée calme : 3 équipements supervisés sur 4") &&
         journal.textContent.includes("L’accès Internet est resté disponible."),"A quiet day must say what stayed fine");
       const lastDay=[...status.querySelectorAll("button")].find(button=>button.textContent.startsWith("Aller au"));
       assert(status.textContent.includes("Le dernier changement date du") && lastDay,"An empty day must offer the last day with changes");
@@ -786,7 +794,7 @@
       assert(journal.textContent.includes("Nouvelle borne radio sur Synthetic SSID · 02:00:00:00:00:21") &&
         !journal.textContent.includes("Synthetic SSID →"),"New radio wording");
       assert(/pendant 30\s*min/.test(journal.textContent) && journal.textContent.includes("critique") &&
-        journal.textContent.includes("aussi touchés : "+devices[1]),"Fault details");
+        journal.textContent.includes("aussi touchés : "+devices[1]),"Fault details");
       const context=journal.querySelector(".journal-context");
       assert(context.textContent.includes("Déjà en cours à minuit") && context.textContent.includes("Tout le réseau") &&
         context.textContent.includes("Éteint exprès depuis"),"Context at midnight");
@@ -845,16 +853,16 @@
         burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup en Wi-Fi"),
         "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
       const ended=told("clients_reassigned_ended");
-      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué en Wi-Fi") &&
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué en Wi-Fi") &&
         /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
         "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
       const scan=told("devices_discovered");
       assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
         "The devices of one scan must make one line with a link each: "+scan.textContent);
       assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
-        told("source_lost").textContent.includes("Source introuvable dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
-        told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
-        told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
+        told("source_lost").textContent.includes("Source introuvable dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
+        told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
+        told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
         "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
       window.journalFixture="removed";
       refresh.click();
@@ -1411,7 +1419,7 @@
           "A match accepted by the backend must not ask for a validation");
         assert(cells("inventory-decide").some(text => /^Interface probable de «.(Station météo|Weather station).»$/.test(text)),
           "An interface proposal must name its equipment: " + cells("inventory-decide").join(" / "));
-        assert(cells("inventory-decide").filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
+        assert(cells("inventory-decide").filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
           "Each waiting report asks its own question: " + cells("inventory-decide").join(" / "));
         // A line opens the record of its equipment on its own question, and gets the focus back.
         const secondLine = () => networkInventory.querySelector('[data-line="secondAlias"]');
@@ -1522,7 +1530,7 @@
         removalInventory.remove(strayRow);
         await settle();
         const seenWindow = panelRoot.querySelector("dialog.nc-removal-window");
-        assert(!seenWindow.querySelector("[data-kind=destructive]") && /Vu par : /.test(seenWindow.textContent) &&
+        assert(!seenWindow.querySelector("[data-kind=destructive]") && /Vu par : /.test(seenWindow.textContent) &&
           seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").textContent==="Ignorer", "A connected device can only be ignored: "+seenWindow.textContent);
         seenWindow.querySelector(".nc-dialog-close").click();
         window.removalSeen = undefined;
@@ -1643,7 +1651,7 @@
         const recordAction = pattern => [...recordDialog.querySelectorAll("button")].find(b=>pattern.test(b.textContent));
         assert(recordDialog.open && recordDialog.matches(":modal") && networkInventory.querySelector(".inventory-results [data-item]"),
           "A record opened from the review list must open in a modal dialog above the list");
-        assert(recordDialog.textContent.includes("Est-ce le même appareil ?") && !recordDialog.querySelector("details.nc-fold").open,
+        assert(recordDialog.textContent.includes("Est-ce le même appareil ?") && !recordDialog.querySelector("details.nc-fold").open,
           "A pending report must open on its question, technical details folded");
         const claims = [...recordDialog.querySelectorAll(".nc-evidence-row")].map(row => row.dataset.match + ":" + row.textContent);
         assert(claims.some(row => row === "true:Aucune autre fiche ne réclame cette adresse" || row === "false:Une autre fiche réclame cette adresse"),
@@ -1984,7 +1992,7 @@
           "The form must ask with the presence fields it shows, emptied ones included: "+JSON.stringify(window.settingPreviews.at(-1)));
         assert(!effect.hidden && effect.nextElementSibling.matches("footer") && announced.length===2 &&
           announced[0].dataset.tone==="info" && announced[0].querySelector("strong").textContent==="À l’enregistrement" &&
-          announced[0].querySelector("p").textContent==="Demo passera de Hors ligne à En ligne : la nouvelle source répond en ce moment." &&
+          announced[0].querySelector("p").textContent==="Demo passera de Hors ligne à En ligne : la nouvelle source répond en ce moment." &&
           [...announced[0].querySelectorAll(".status-pill")].map(pill=>pill.dataset.health).join()==="offline,online" &&
           announced[0].querySelector(".nc-effect-more").textContent.startsWith("L’incident ouvert sera clos comme « suite à un réglage », sans notification de retour.") &&
           announced[1].dataset.tone==="warning" && announced[1].querySelector("strong").textContent==="Source qui ne publie qu’à ses changements" &&
@@ -1999,7 +2007,7 @@
         // A state that gets worse is told in the warning tone, with the name being typed.
         await answer({identity:{name:"Renamed"},presence:{state_entity:"binary_sensor.old",sleepy:true}});
         assert(effect.querySelectorAll(".nc-effect").length===1 && effect.querySelector(".nc-effect").dataset.tone==="warning" &&
-          effect.querySelector("p").textContent==="Renamed passera de En ligne à Sans nouvelles : aucune lecture ne permet de trancher.",
+          effect.querySelector("p").textContent==="Renamed passera de En ligne à Sans nouvelles : aucune lecture ne permet de trancher.",
           "A state without news must be announced as a warning: "+effect.textContent);
         equipmentEditor.querySelector("footer button").click();
         await settle();
@@ -2064,7 +2072,7 @@
         assert(bulkAsked.type==="ha_network_center/tracking_preview" && bulkAsked.tracking==="observe" && bulkAsked.node_ids.length===1 &&
           !bulkEffect.hidden && bulkEffect.nextElementSibling.matches("footer") &&
           bulkEffect.querySelector(".nc-effect").dataset.tone==="info" && bulkEffect.querySelector("strong").textContent==="À l’application" &&
-          bulkEffect.querySelector("p").textContent==="1 incident ouvert sera clos comme « suite à un réglage » : "+snapshot.nodes.find(node=>node.node_id===bulkAsked.node_ids[0]).name+"." &&
+          bulkEffect.querySelector("p").textContent==="1 incident ouvert sera clos comme « suite à un réglage » : "+snapshot.nodes.find(node=>node.node_id===bulkAsked.node_ids[0]).name+"." &&
           bulkEffect.querySelector(".nc-effect-more").textContent.startsWith("L’absence de cet équipement n’ouvrira plus d’incident"),
           "The tracking of a selection must announce the incidents it ends: "+bulkEffect.textContent);
         bulkDialog.querySelector('.nc-segmented [data-value="supervise"]').click();
@@ -2264,7 +2272,7 @@
         const applyAll = sameForAll?.querySelector(".nc-button");
         assert(sameForAll?.querySelector("strong").textContent === "Même réponse pour tous" && allMode.value === "wifi" &&
           [...allMode.options].map(option => option.value).join() === "wifi,wired" && applyAll.disabled &&
-          sameForAll.querySelector("[role=status]").textContent === "S’applique aux 2 appareils sans réponse ; chacun reste modifiable.",
+          sameForAll.querySelector("[role=status]").textContent === "S’applique aux 2 appareils sans réponse ; chacun reste modifiable.",
           "Several waiting clients must offer one answer for all, which waits for its destination: " + sameForAll?.textContent);
         allTarget.value = "0";
         allTarget.dispatchEvent(new Event("change"));
@@ -2407,7 +2415,7 @@
         host.value = "sw";
         host.dispatchEvent(new Event("change"));
         assert(linkSave().textContent==="Enregistrer 1 réponse" && !linkSave().disabled &&
-          linkDialog.querySelector(".nc-dialog-note").textContent==="1 réponse sur 2 ; les autres attendront.",
+          linkDialog.querySelector(".nc-dialog-note").textContent==="1 réponse sur 2 ; les autres attendront.",
           "A chosen host makes an answer, and the others wait: "+linkDialog.querySelector(".nc-dialog-note").textContent);
         irrigation.querySelector('input[value="unknown"]').click();
         // A second press while the first save is under way sends nothing more, and a refused answer stays chosen.
@@ -2512,8 +2520,8 @@
         window.denyUpdates = "unauthorized";
         const deniedWrites = await press(deniedDialog);
         assert(deniedWrites === "unlinked-1,unlinked-2" &&
-          banner(deniedDialog).join(" · ") === "Rien n’a été enregistré · Vous n’avez pas le droit d’enregistrer ces rattachements. Rien n’a été renvoyé ; vos réponses sont gardées." &&
-          outcomesOf(deniedDialog).every(text => text === "Non enregistré : vous n’avez pas le droit de modifier le réseau.") &&
+          banner(deniedDialog).join(" · ") === "Rien n’a été enregistré · Vous n’avez pas le droit d’enregistrer ces rattachements. Rien n’a été renvoyé ; vos réponses sont gardées." &&
+          outcomesOf(deniedDialog).every(text => text === "Non enregistré : vous n’avez pas le droit de modifier le réseau.") &&
           [...deniedDialog.querySelectorAll('input[value="wifi"]')].every(input => input.checked && !input.disabled) &&
           deniedDialog.querySelector('.nc-dialog-actions [data-kind="primary"]').textContent === "Enregistrer 2 réponses",
           "A denial must be one write, say why and keep both answers: " + deniedWrites + " · " + banner(deniedDialog).join(" · "));
@@ -2563,7 +2571,7 @@
         await settle();
         const todoCard = title => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h3").textContent===title);
         const addressCard = todoCard("Adresses manquantes");
-        assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
+        assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
           "The missing addresses card must say why a routed address has no MAC: "+addressCard?.querySelector("p").textContent);
         assert(/^3 équipements répondent sans adresse MAC ou IP connue\. Le balayage des adresses est actif et n’a pas trouvé cette adresse/.test(addressCard.querySelector("p").textContent),
           "A sweep already turned on is not advised again, and an address nothing here can read is not asked for: "+addressCard.querySelector("p").textContent);
@@ -2632,6 +2640,51 @@
         publishAll({...findingSnapshot, revision: 928});
         await settle();
         assert(!todoCard("2 agents à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
+        // A network an agent stands on and nobody declared is asked about once, nothing chosen in advance.
+        const garageNetwork = {network:"192.168.50.0/24", address:"192.168.50.20", router:"192.168.50.1", router_mac:"02:00:5e:10:00:50", elsewhere:true, unknown:true, devices:12};
+        publishAll({...findingSnapshot, revision: 9282, agents:[{id:"02005e00aa02", name:"Garage agent", mode:"direct", online:true, encrypted:true, version:integration, devices:12,
+          address:"192.168.50.20", port:28473, networks:[garageNetwork], functions:{}}]});
+        await settle();
+        const newNetwork = todoCard("Nouveau réseau"), networkWindow = () => panelRoot.querySelector(".agent-window[open]");
+        const networkButton = text => [...networkWindow().querySelectorAll("button")].find(button => button.textContent===text);
+        const networkAnswer = value => networkWindow().querySelector('input[name="agent-network"][value="'+value+'"]');
+        assert(newNetwork, "A new network must be asked about in To do: "+workshop.textContent);
+        cardButton(newNetwork, "Répondre…").click();
+        await settle();
+        assert(!networkWindow().querySelector("input:checked") && networkButton("Enregistrer").disabled && networkWindow().textContent.includes("02:00:5E:10:00:50"),
+          "Nothing must be chosen in advance: "+networkWindow().textContent);
+        networkAnswer("known").click();
+        const knownRouters = networkWindow().querySelector("select");
+        assert(!knownRouters.hidden && !knownRouters.value && networkButton("Enregistrer").disabled, "A router already there must be named before anything is saved");
+        knownRouters.value = knownRouters.options[1].value;
+        knownRouters.dispatchEvent(new Event("change"));
+        window.agentRefusal = "in_use";
+        networkButton("Enregistrer").click();
+        await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/answer_agent_network", agent_id:"02005e00aa02", network:"192.168.50.0/24",
+            answer:"known", node_id:knownRouters.options[1].value}]) && networkWindow().querySelector(".nc-dialog-banner") && networkAnswer("known").checked,
+          "A refused answer must be told in the window, which keeps it: "+JSON.stringify(window.agentCalls));
+        delete window.agentRefusal;
+        networkButton("Enregistrer").click();
+        await settle();
+        assert(!networkWindow() && !toastText().includes("a été ajouté"), "A router that was there already is not told as added: "+toastText());
+        cardButton(todoCard("Nouveau réseau"), "Répondre…").click();
+        await settle();
+        networkAnswer("router").click();
+        networkButton("Enregistrer").click();
+        await settle();
+        assert(!networkWindow() && toastText().includes("Demo Box 5 a été ajouté au réseau."), "A new router must be told by the name it took: "+toastText());
+        cardButton(todoCard("Nouveau réseau"), "Répondre…").click();
+        await settle();
+        networkAnswer("skip").click();
+        assert(networkWindow().querySelector("select").hidden && !networkButton("Enregistrer").disabled, "Another answer needs no router");
+        networkButton("Enregistrer").click();
+        await settle();
+        assert(!networkWindow() && window.agentCalls.at(-1).answer==="skip" && !("node_id" in window.agentCalls.at(-1)) && workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
+          "Not knowing must be saved alone, and leave To do in view: "+JSON.stringify(window.agentCalls));
+        delete window.agentCalls;
+        publishAll({...findingSnapshot, revision: 928});
+        await settle();
         // The record of an equipment on a network Home Assistant does not see says so, without asking for anything.
         panelRoot.host.showRecord("away");
         await settle();
@@ -2704,7 +2757,7 @@
         await answerRestore("unfit");
         assert(restoreText()?.textContent === "binary_sensor.demo_motion", "A refused restore must name the entity: " + restoreText()?.textContent);
         await answerRestore("elsewhere");
-        assert(restoreText()?.textContent === "Introuvables :\n\n- Entités : sensor.demo_elsewhere" && restoreText().clientHeight >= 3 * 16 - 1,
+        assert(restoreText()?.textContent === "Introuvables :\n\n- Entités : sensor.demo_elsewhere" && restoreText().clientHeight >= 3 * 16 - 1,
           "The confirmation must name what is not found, line by line: " + restoreText()?.textContent + " " + restoreText()?.clientHeight);
         restoreWindow().querySelector(".nc-dialog-close").click();
         await settle();
@@ -2739,8 +2792,8 @@
         assert(window.__proposalDecisions[1].refused===false && !refusals(), "A refused proposal must be offered again on request");
         // What a Wi-Fi listener hears of a radio is offered on its card: only what is not specified yet is filled in.
         const heardLine = radioDialog.querySelector(".nc-radio-heard");
-        assert(heardLine?.querySelector("p").textContent==="Entendue par l’écouteur Wi-Fi : canal 36 · 80 MHz · Wi-Fi 6." &&
-          heardLine.querySelector("button")?.textContent==="Compléter : 80 MHz" &&
+        assert(heardLine?.querySelector("p").textContent==="Entendue par l’écouteur Wi-Fi : canal 36 · 80 MHz · Wi-Fi 6." &&
+          heardLine.querySelector("button")?.textContent==="Compléter : 80 MHz" &&
           heardLine.querySelector("button").getAttribute("aria-label")==="Compléter la radio 5 GHz avec ce que l’écouteur Wi-Fi entend",
           "A radio a listener hears must say what it hears and what filling in will set: "+heardLine?.textContent);
         // A card is titled by the name of its radio, with the channel a listener hears it on.
@@ -2832,8 +2885,8 @@
         await settle();
         const namesCard = todoCard("Noms à donner");
         assert(namesCard?.querySelector("p").textContent==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
-          "mDNS et NetBIOS peuvent demander ce nom aux appareils eux-mêmes ; rien n’est renommé sans vous. "+
-          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
+          "mDNS et NetBIOS peuvent demander ce nom aux appareils eux-mêmes ; rien n’est renommé sans vous. "+
+          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
           "An equipment no source names must offer the name probes: "+namesCard?.querySelector("p").textContent);
         [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer mDNS et NetBIOS").click();
         await settle();
@@ -3081,7 +3134,7 @@
         assert(rangeDialog.open && rangeDialog.querySelector(".nc-dialog-title").textContent==="Plages d’adresses du réseau" && rangeSave().disabled &&
           rangeInputs().map(input => input.value).join()==="192.168.50.100,192.168.50.199,192.168.50.2,192.168.50.49",
           "The range window must open on what is declared: "+rangeInputs().map(input => input.value).join());
-        assert(rangeDialog.querySelector("[data-range-sweep]").textContent.startsWith("Ce réseau tient dans un balayage (254 adresses) : le balayage continue d’interroger toutes ses adresses"),
+        assert(rangeDialog.querySelector("[data-range-sweep]").textContent.startsWith("Ce réseau tient dans un balayage (254 adresses) : le balayage continue d’interroger toutes ses adresses"),
           "The range window must say that a network that fits in one sweep stays swept whole: "+rangeDialog.querySelector("[data-range-sweep]").textContent);
         typeRange(rangeInputs()[1], "192.168.50.90");
         assert(rangeSave().disabled && rangeDialog.querySelector(".nc-dialog-footer").textContent.includes("Une plage va d’une première adresse à une adresse plus grande."),
@@ -3171,14 +3224,14 @@
         await settle();
         const largeDialog = [...infraView.querySelectorAll("dialog.nc-range-window")].find(dialog => dialog.open);
         const largeSweep = () => largeDialog.querySelector("[data-range-sweep]").textContent;
-        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage (2\u202f048 adresses) : il n’est balayé qu’une fois des plages de 510 adresses au plus déclarées.",
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage (2\u202f048 adresses) : il n’est balayé qu’une fois des plages de 510 adresses au plus déclarées.",
           "A large network without a range must say that it is not swept: "+largeSweep());
         const largeInputs = [...largeDialog.querySelectorAll(".nc-range-row input")];
         typeRange(largeInputs[0], "10.20.1.1");typeRange(largeInputs[1], "10.20.1.200");
-        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage : le balayage interrogera ces plages, soit 200 adresses, plus les adresses déjà connues en dehors.",
+        assert(largeSweep()==="Ce réseau est trop grand pour un seul balayage : le balayage interrogera ces plages, soit 200 adresses, plus les adresses déjà connues en dehors.",
           "Typed ranges must say how many addresses the sweep will ask: "+largeSweep());
         typeRange(largeInputs[1], "10.20.4.200");
-        assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
+        assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
           "Ranges beyond the limit must say that the network is not swept: "+largeSweep());
         largeDialog.querySelector(".nc-dialog-close").click();
         largeDialog.querySelector(".nc-dialog-close").click();
@@ -3186,7 +3239,7 @@
         // Before the first address reading nothing is known of the networks: the plan says so and stays offered.
         publishAll({...planSnapshot, revision: 9291, address_plans:null});
         await settle();
-        assert(!planCard() && infraView.querySelector(".plan-intro").textContent==="Les adresses n’ont pas encore été lues : le plan apparaît après la première lecture d’adresses." &&
+        assert(!planCard() && infraView.querySelector(".plan-intro").textContent==="Les adresses n’ont pas encore été lues : le plan apparaît après la première lecture d’adresses." &&
           planMode("plan").getAttribute("aria-pressed")==="true", "Before the first reading the plan must wait, not say that no network exists");
         publishAll({...planSnapshot, revision: 930, address_plans:[planOf({all_dhcp:true, static_ranges:[]})]});
         await settle();
@@ -3220,7 +3273,7 @@
         const wifiView = panelRoot.querySelector("network-center-wifi-card").shadowRoot;
         const tileNames = () => [...wifiView.querySelectorAll(".wifi-tile .wifi-name")].map(name => name.textContent);
         const order = () => wifiView.querySelector('.wifi-bar [data-tool="order"]');
-        assert(order().getAttribute("aria-label")==="Trier : nom" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
+        assert(order().getAttribute("aria-label")==="Trier : nom" && tileNames().join("|")==="Aaa sans signal|"+qualityNodes[2].name+"|"+qualityNodes[3].name &&
           wifiView.querySelector(".wifi-weak").getAttribute("aria-label")==="1 au signal faible",
           "The Wi-Fi tab must offer the sort and count the weak signals: "+tileNames().join("|")+" / "+wifiView.querySelector(".wifi-bar")?.textContent);
         const signals = [...wifiView.querySelectorAll(".wifi-tile")].map(tile => tile.querySelector(".wifi-signal")?.getAttribute("aria-label") ?? "-");
@@ -3236,7 +3289,7 @@
         order().focus();
         order().click();
         await settle();
-        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===order() && order().getAttribute("aria-label")==="Trier : signal",
+        assert(tileNames().join("|")===qualityNodes[3].name+"|"+qualityNodes[2].name+"|Aaa sans signal" && wifiView.activeElement===order() && order().getAttribute("aria-label")==="Trier : signal",
           "Sorting by signal must put the weakest first and the clients without a signal last: "+tileNames().join("|"));
         wifiView.querySelector(".wifi-weak").click();
         await settle();
@@ -3355,13 +3408,13 @@
         await settle();
         workshopTab("todo").click();
         await settle();
-        const planTodo = todoCard("Plan d’adressage : 5 points à revoir");
+        const planTodo = todoCard("Plan d’adressage : 5 points à revoir");
         assert(planTodo?.querySelector("p").textContent.startsWith("Ce que les plages et les attributions déclarées contredisent"),
           "The findings of the address plan must be counted in To do: "+[...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].map(title => title.textContent).join("|"));
         planTodo.querySelector(".nc-todo-actions button").click();
         await settle();
         const planWindow = panelRoot.querySelector("dialog.nc-plan-window");
-        assert(planWindow?.open && panel.view==="administration" && planWindow.querySelector(".nc-dialog-title").textContent==="Plan d’adressage : points à revoir" &&
+        assert(planWindow?.open && panel.view==="administration" && planWindow.querySelector(".nc-dialog-title").textContent==="Plan d’adressage : points à revoir" &&
           planWindow.querySelectorAll(".plan-finding").length===6 && planWindow.querySelector(".nc-port-heading").textContent==="Réseau · "+planNodes[0].name+" · 192.168.50.0/24",
           "The findings must open as a window over Administration: "+planWindow?.textContent.slice(0,200));
         window.addressAck = undefined;
@@ -3404,7 +3457,7 @@
         // Import and backup: the YAML section with the date of the last export, and the settings backup.
         workshopTab("import").click();
         assert(workshopPanel("import").querySelector("details").open &&
-          /^Dernier export : 2 janv\.? 2026$/.test(workshopPanel("import").querySelector(".section-state").textContent),
+          /^Dernier export : 2 janv\.? 2026$/.test(workshopPanel("import").querySelector(".section-state").textContent),
           "The YAML section must give the date of the last export");
         assert([...workshopPanel("import").querySelectorAll("button")].some(b=>b.textContent==="Télécharger la sauvegarde"),
           "Import and backup must offer the settings backup");
@@ -3440,12 +3493,12 @@
         const watching = settingsPanel("supervision").querySelector(".setting-rows");
         const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
         assert(settingsTab("supervision").getAttribute("aria-selected")==="true" && watching.querySelector('[data-control="supervision_enabled"]')
-          && watching.querySelector(".source-setting small").textContent===(observing ? "Observateur : "+observing.name : "Aucun observateur choisi")
+          && watching.querySelector(".source-setting small").textContent===(observing ? "Observateur : "+observing.name : "Aucun observateur choisi")
           && watching.querySelector(".source-setting button").getAttribute("aria-label")==="Modifier… Réseau surveillé depuis",
           "Supervision must open on what is watched and from where: "+watching.textContent);
         // Each section states what it holds, in the list.
         assert(/^Active · délai 2\smin · historique 30\sj$/.test(settingsTab("supervision").querySelector("small").textContent)
-          && settingsTab("discovery").querySelector("small").textContent==="À la demande · Destinataires : notification persistante",
+          && settingsTab("discovery").querySelector("small").textContent==="À la demande · Destinataires : notification persistante",
           "Configuration sections must summarize their state: "+settingsTab("supervision").textContent+" / "+settingsTab("discovery").textContent);
         // Each block says how it saves: the delays with the bar's Save, a rule in its own window.
         assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged"
@@ -3519,8 +3572,8 @@
           return internetRow.querySelector("small").textContent;
         };
         const quality = {connectivity:"observed", download:"observed", upload:"not_configured", latency:"failed_measurement"};
-        assert(internetLine({status:"online", quality, metrics:{}, line_entities:["sensor.demo_rx","sensor.demo_tx"]})==="Capteurs lus : connexion, débits, latence et 2 mesures de la ligne" &&
-          internetLine({status:"online", quality:{...quality, download:"not_configured", latency:"not_configured"}, metrics:{}})==="Capteurs lus : connexion" &&
+        assert(internetLine({status:"online", quality, metrics:{}, line_entities:["sensor.demo_rx","sensor.demo_tx"]})==="Capteurs lus : connexion, débits, latence et 2 mesures de la ligne" &&
+          internetLine({status:"online", quality:{...quality, download:"not_configured", latency:"not_configured"}, metrics:{}})==="Capteurs lus : connexion" &&
           internetLine({status:"not_configured", quality:{}, metrics:{}})==="Aucun capteur choisi",
           "The Internet line must name the kinds of sensors read: "+internetRow.textContent);
         panel.renderSourceSettings();
@@ -3564,17 +3617,17 @@
           listenerBlocks[0].querySelector("strong").textContent==="Garage listener" &&
           listenerBlocks[0].querySelector(".source-listener-state").textContent==="à l’écoute" &&
           listenerBlocks[0].querySelector(".source-listener-version.source-listener-behind").textContent===
-            "Version 2026.12.3.15 · mise à jour conseillée : "+panelRoot.host.snapshot.version && !listenerBlocks[1].querySelector(".source-listener-version") &&
+            "Version 2026.12.3.15 · mise à jour conseillée : "+panelRoot.host.snapshot.version && !listenerBlocks[1].querySelector(".source-listener-version") &&
           listenerBlocks[0].querySelectorAll("small")[1].textContent==="Entend 2,4 GHz et 5 GHz · 6 radios écoutées · 1 client entendu",
           "A listener must say its state, its version, its bands, its radios and its clients: "+listenerBlocks[0]?.textContent);
         // While it listens, a listener also says how well it hears the radios, which ones weakly, and its own load.
-        assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
-          listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
+        assert(listenerBlocks[0].querySelector(".source-listener-reception").textContent==="Réception des radios : 3 bien entendues, 1 moyennement, 1 faible, 1 non entendue" &&
+          listenerBlocks[0].querySelector(".source-listener-advice").textContent==="Faibles : Cellar · 2,4 GHz. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second." &&
           listenerBlocks[0].querySelector(".source-listener-frames").textContent.replace(/\s/g, " ")==="1 240 trames entendues par minute, aucune perdue" &&
           !listenerBlocks[1].querySelector(".source-listener-reception, .source-listener-frames"),
           "A listener that listens must say its reception and its frames, an offline one nothing: "+listenerBlocks[0]?.textContent);
         assert("attention" in listenerBlocks[1].dataset && listenerBlocks[1].querySelector(".source-listener-state").textContent==="hors ligne" &&
-          /^Depuis .+\. Ses clients ne sont plus lus ; les autres écouteurs continuent\.$/.test(listenerBlocks[1].querySelector("small").textContent),
+          /^Depuis .+\. Ses clients ne sont plus lus ; les autres écouteurs continuent\.$/.test(listenerBlocks[1].querySelector("small").textContent),
           "An offline listener must say since when and what it means: "+listenerBlocks[1]?.textContent);
         assert(getComputedStyle(listenerBlocks[1]).borderTopColor!==getComputedStyle(listenerBlocks[0]).borderTopColor,
           "A listener to check must be drawn in the warning tone");
@@ -3584,7 +3637,7 @@
         const followOptions = [...followList().options].map(option => option.textContent);
         assert(listenerBlocks[0].querySelector(".source-listener-follow span").textContent==="Radio à suivre" &&
           followList().getAttribute("aria-label")==="Radio à suivre · Garage listener" && followList().value==="" &&
-          followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
+          followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
             `${nodes[0].name} · 5 GHz – 2 (canal 100)`, `${nodes[1].name} · 5 GHz`].join(" | ") &&
           [...followList().querySelectorAll("optgroup")].map(group => group.label).join()===[nodes[0].name, nodes[1].name].join() &&
           !listenerBlocks[1].querySelector("select") && !agentsPage.textContent.includes("02:00:00"),
@@ -3604,7 +3657,7 @@
         followList().dispatchEvent(new Event("change"));
         await settle();
         assert(window.listenerWrite.bssid===null && window.listenerWrite.previous==="02:00:00:00:00:06" && followList().value==="02:00:00:00:00:06" &&
-          agentsPage.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
+          agentsPage.textContent.includes("Le choix a changé entre-temps ; la liste a été relue."),
           "A refused choice must be told and the list must show what holds");
         delete window.listenerRefusal;
         // A followed radio that stays silent makes the listener one to check, in the warning tone.
@@ -3627,15 +3680,104 @@
         agentsPage.querySelector('[role="status"] button').click();
         await settle();
         assert(!agentsPage.querySelector('[role="status"]').textContent && agentsPage.querySelectorAll(".source-listener").length===2, "Trying again must read the listeners");
-        // Without a listener there is nothing to turn on: one block says that it is optional.
+        // Without an agent nor a listener there is nothing to turn on: one block says that it is optional.
         window.listenerRows = [];
         publishAll(Object.assign(snapshot, {sources:publishedSources(), revision:snapshot.revision+1}));
         await panel.refreshSources(); await settle();
-        const absentListener = agentsPage.querySelector(".source-absent");
-        assert(absentListener?.querySelector("strong").textContent==="Écouteurs Wi-Fi" &&
-          absentListener.querySelector("span").textContent==="Aucun écouteur installé (optionnel)" && !agentsPage.querySelector("input") &&
-          settingsTab("agents").querySelector("small").textContent==="Aucun écouteur installé (optionnel)",
-          "Without a listener the section must say it is optional: "+agentsPage.textContent+" / "+settingsTab("agents").textContent);
+        assert(agentsPage.textContent.includes("Aucun agent installé (optionnel)") && !agentsPage.querySelector("input") &&
+          [...agentsPage.querySelectorAll("a")].some(link => link.textContent==="Installer un agent" && /agent\/README\.fr\.md/.test(link.href)) &&
+          settingsTab("agents").querySelector("small").textContent==="Aucun agent installé (optionnel)",
+          "Without an agent the section must say it is optional: "+agentsPage.textContent+" / "+settingsTab("agents").textContent);
+        // Two ways to add an agent. Without a broker in Home Assistant the direct connection comes first, chosen, and MQTT says why not.
+        const agentWindow = () => panelRoot.querySelector(".agent-window[open]"), agentButton = text => [...agentWindow().querySelectorAll("button")].find(button => button.textContent===text);
+        const agentWays = () => [...agentWindow().querySelectorAll('input[name="agent-link"]')].map(input => input.value+(input.checked ? "*" : "")).join();
+        const typeInto = (field, value) => { field.value = value; field.dispatchEvent(new Event("input")); };
+        const plainHass = {...hass, language:"fr-FR"};
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(agentWays()==="direct*,mqtt" && agentWindow().textContent.includes("Demande un serveur MQTT dans Home Assistant, qui n’en a pas.") &&
+          !agentWindow().querySelector(".agent-link-form").hidden, "Without a broker the direct connection must come first: "+agentWays()+" / "+agentWindow().textContent);
+        const [agentAddress, agentPortField] = agentWindow().querySelectorAll(".agent-link-address input");
+        assert(!agentWindow().textContent.includes("kkkk") && agentPortField.value==="28473" && agentButton("Vérifier et ajouter").disabled, "The key must not be written in clear, and an address is needed");
+        typeInto(agentAddress, "192.168.50.300");
+        assert(agentButton("Vérifier et ajouter").disabled, "An address that is none must not be called");
+        typeInto(agentAddress, " 192.168.50.20 ");
+        window.agentRefusal = "refused";
+        agentButton("Vérifier et ajouter").click(); await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/connect_agent", address:"192.168.50.20", port:28473, key:"k".repeat(43)}]) &&
+          agentWindow().querySelector(".nc-dialog-banner")?.textContent.includes("clé") && !agentButton("Vérifier et ajouter").disabled,
+          "A refused key must be told in the window, which stays: "+JSON.stringify(window.agentCalls)+" / "+agentWindow().textContent);
+        delete window.agentRefusal;
+        agentButton("Vérifier et ajouter").click(); await settle();
+        assert(!agentWindow() && window.agentCalls.length===2, "An agent that answered must close the window");
+        panel.hass = {...plainHass, config:{...plainHass.config, components:["mqtt"]}}; await settle();
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(agentWays()==="mqtt*,direct" && agentWindow().querySelector(".agent-link-form").hidden && agentButton("Installer un agent"), "With a broker MQTT must come first: "+agentWays());
+        agentWindow().querySelector('input[value="direct"]').click(); await settle();
+        assert(!agentWindow().querySelector(".agent-link-form").hidden && agentButton("Vérifier et ajouter"), "The other way must be one press away");
+        agentWindow().close(); await settle();
+        panel.hass = plainHass;
+        // The cards: each function with its switch, applied at once.
+        window.agentCalls = [];
+        const agentFunctions = states => Object.fromEntries(["sweep","dhcp","mdns","upnp","names","ping","wifi"]
+          .map(key => [key, {on:false, state:"off", ...states[key]}]));
+        const shownAgents = [
+          {id:"02005e00aa01", name:"Office agent", mode:"mqtt", online:true, encrypted:false, version:snapshot.version, devices:3, followed:[],
+            networks:[{network:"192.0.2.0/24", address:"192.0.2.20", devices:3}],
+            functions:agentFunctions({sweep:{on:true, state:"on", every:300, count:3}, ping:{on:true, state:"on", every:60}, wifi:{on:true, state:"unavailable", reason:"no_monitor"},
+              dhcp:{state:"unavailable", reason:"no_rights"}})},
+          {id:"02005e00aa02", name:"Garage agent", mode:"direct", online:false, encrypted:true, trouble:"refused", version:snapshot.version, devices:0, address:"192.168.50.20", port:28473,
+            networks:[{network:"192.168.50.0/24", address:"192.168.50.20", router:"192.168.50.1", router_mac:"02:00:5e:10:00:50", elsewhere:true, unknown:true, devices:12}], functions:{}}];
+        // One equipment has an address on the network of the first agent, another one lies elsewhere.
+        const nodesBefore = snapshot.nodes;
+        const publishAgents = () => publishAll(Object.assign(snapshot, {agents:shownAgents.map(agent => ({...agent})), revision:snapshot.revision+1,
+          nodes:nodesBefore.map((node, index) => index===0 ? {...node, ip:"192.0.2.42"} : index===1 ? {...node, ip:"198.51.100.7"} : node)}));
+        publishAgents(); await settle();
+        const agentControl = key => agentsPage.querySelector('[data-agent-key="'+key+'"]'), office = "02005e00aa01:";
+        assert(agentsPage.querySelectorAll(".agent-card").length===2 && agentControl(office+"sweep").checked && !agentControl(office+"mdns").checked,
+          "Each agent must have its card, each function its switch: "+agentsPage.textContent);
+        assert(agentControl(office+"wifi").checked && !agentControl(office+"wifi").disabled && agentControl(office+"dhcp").disabled && !agentControl(office+"dhcp").checked,
+          "A function that was asked and cannot run must read as asked, so that it can be given up; one that was not is not turned on");
+        agentControl(office+"wifi").focus();
+        agentControl(office+"wifi").click(); await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/set_agent_function", agent_id:"02005e00aa01", function:"wifi", on:false}]) &&
+          panelRoot.activeElement===agentControl(office+"wifi"), "A function that cannot run must be given up with its switch, which keeps the focus: "+JSON.stringify(window.agentCalls));
+        window.agentRefusal = "unavailable"; window.agentCalls = [];
+        agentControl(office+"mdns").focus();
+        agentControl(office+"mdns").click(); await settle();
+        assert(window.agentCalls[0].on===true && !agentControl(office+"mdns").checked && agentsPage.querySelector('[role="status"]').textContent && panelRoot.activeElement===agentControl(office+"mdns"),
+          "A refused switch must be told, go back and keep the focus: "+agentsPage.querySelector('[role="status"]').textContent);
+        delete window.agentRefusal; window.agentCalls = [];
+        agentControl(office+"wifi:check").click(); await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/check_agent_function", agent_id:"02005e00aa01", function:"wifi"}]) &&
+          !agentsPage.querySelector('[role="status"]').textContent, "A function must be looked at again on request: "+JSON.stringify(window.agentCalls));
+        // The equipment a ping follows: one ticked is sent with what the window was opened with; changed meanwhile, the window says so and stays.
+        window.agentCalls = []; window.agentRefusal = "settings_changed";
+        agentControl(office+"ping:choose").click(); await settle();
+        assert(agentButton("Enregistrer").disabled, "Nothing is saved while nothing changed");
+        const [followable, unreachable] = agentWindow().querySelectorAll('input[type="checkbox"]');
+        assert(followable && !unreachable && agentWindow().textContent.includes("192.0.2.42") && !agentWindow().textContent.includes("198.51.100.7"),
+          "The window must list what the agent can reach, and that alone: "+agentWindow().textContent);
+        followable.click();
+        agentButton("Enregistrer").click(); await settle();
+        assert(window.agentCalls[0].type==="ha_network_center/set_agent_followed" && window.agentCalls[0].node_ids.length===1 && window.agentCalls[0].previous.length===0 &&
+          agentWindow()?.querySelector(".nc-dialog-banner"), "A choice changed elsewhere must be told in the window: "+JSON.stringify(window.agentCalls));
+        delete window.agentRefusal;
+        agentButton("Enregistrer").click(); await settle();
+        assert(!agentWindow() && window.agentCalls.length===2, "A saved choice must close the window");
+        // An agent whose key is refused can take another one, or be removed.
+        window.agentCalls = [];
+        agentControl("02005e00aa02:connect").click(); await settle();
+        assert(!agentWindow().querySelector('input[name="agent-link"]') && agentWindow().querySelector(".agent-link-address input").value==="192.168.50.20" && agentButton("Vérifier et remplacer"),
+          "Another key must be proposed for the same address: "+agentWindow().textContent);
+        agentButton("Vérifier et remplacer").click(); await settle();
+        assert(window.agentCalls[0].agent_id==="02005e00aa02" && !agentWindow(), "The new key must name the agent it is for: "+JSON.stringify(window.agentCalls));
+        window.agentCalls = [];
+        agentControl("02005e00aa02:remove").click(); await settle();
+        assert(!window.agentCalls.length && agentWindow().querySelector("[data-kind=destructive]"), "A removal must be asked first");
+        agentWindow().querySelector("[data-kind=destructive]").click(); await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/remove_agent", agent_id:"02005e00aa02"}]) && !agentWindow(), "The removal must be sent once: "+JSON.stringify(window.agentCalls));
+        delete window.agentCalls; delete snapshot.agents;
+        publishAll(Object.assign(snapshot, {revision:snapshot.revision+1, nodes:nodesBefore})); await settle();
         delete window.listenerRows;
         // How often the addresses are read and the devices asked is chosen in a list, saved at once; refused, what holds comes back.
         publishAll(Object.assign(snapshot, {probe_cycle:{...snapshot.probe_cycle, start_hour:3}, revision:snapshot.revision+1}));
@@ -3738,7 +3880,7 @@
         await settle();
         // The recipients read on their line; the list to choose from opens under it.
         const chooseRecipients = discovery.querySelector(".source-setting button"), recipients = () => discovery.querySelector(".recipient-editor");
-        assert(recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="false" && discovery.textContent.includes("Par défaut : notification persistante dans Home Assistant"),
+        assert(recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="false" && discovery.textContent.includes("Par défaut : notification persistante dans Home Assistant"),
           "The recipients must read on their line: "+discovery.textContent);
         chooseRecipients.click();
         assert(!recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="true", "The recipients must open under their line");
@@ -3787,13 +3929,13 @@
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
         // Its last questions are a minute old: from yesterday when these checks run just after midnight.
         const probeText = key => sourceLine(key).textContent;
-        assert(/dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
-          && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
-          && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
+        assert(/dernière interrogation (?:aujourd’hui|hier) à \d\d:\d\d : 5 appareils, 2 ont répondu$/.test(probeText("probe_mdns"))
+          && /dernière interrogation .+ : 5 appareils, aucun n’a répondu$/.test(probeText("probe_netbios"))
+          && probeText("probe_snmp").endsWith("indisponible : les réseaux de Home Assistant ne sont pas connus"),
           "The identification probes must say when they last asked and what: "+["probe_mdns","probe_netbios","probe_snmp"].map(probeText).join(" | "));
         // Once on, the reverse DNS probe says when it last asked and what it obtained, or that every equipment has a name.
         const reverseText = () => sourceLine("reverse_dns").textContent;
-        assert(/dernière interrogation .+ : 4 noms demandés, 1 obtenu$/.test(reverseText()),
+        assert(/dernière interrogation .+ : 4 noms demandés, 1 obtenu$/.test(reverseText()),
           "The reverse DNS probe must say what it asked: "+reverseText());
         snapshot.reverse_dns = {...snapshot.reverse_dns, unnamed: 0};
         publishAll({...snapshot, revision: ++snapshot.revision});
@@ -3817,7 +3959,7 @@
           "The next cycle must be named as people say it: "+interrogate.textContent);
         // Once on, the sweep says what it covers beside its switch.
         assert(sourceLine("address_sweep").textContent
-          .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
+          .endsWith("Balayage : 253 adresses interrogées à chaque lecture · 41 ont répondu · 3 appareils inconnus"),
           "The address sweep must say what it covers and what answered: "+sourceLine("address_sweep").textContent);
         // Durations take a number and a unit, shown in the most readable unit; edits wait for the save bar.
         const grace = supervision.querySelector('input[data-setting="failure_grace_seconds"]');
@@ -3889,7 +4031,7 @@
         limit("signal_good_dbm").dispatchEvent(new Event("input"));
         [...limitBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
         await settle();
-        assert(!(window.__thresholdCalls ?? []).length && /^Signal Wi-Fi bon à partir de : saisissez une valeur entière entre −90\sdBm et −30\sdBm\.$/.test(limitStatus()),
+        assert(!(window.__thresholdCalls ?? []).length && /^Signal Wi-Fi bon à partir de : saisissez une valeur entière entre −90\sdBm et −30\sdBm\.$/.test(limitStatus()),
           "A value out of its range must be refused in words: "+limitStatus());
         limit("signal_good_dbm").value = "-55";
         limit("signal_good_dbm").dispatchEvent(new Event("input"));
@@ -3960,7 +4102,7 @@
         window.alertRefusal = false;
         control("test").click();
         await settle();
-        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
+        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
           "A test send must reach every recipient and report its outcome");
         control("address").click();
         await settle();
@@ -4059,8 +4201,8 @@
         const names = snapshot.nodes.filter(node => ["0", "1"].includes(node.node_id)).map(node => node.name);
         assert(findingRows().length===2 && conflictCount()===countBefore+2, "The findings about the protection must be listed and counted: "+conflictCount());
         assert(findingRows()[0].querySelector("strong").textContent==="Même réseau, sécurité différente" &&
-          findingRows()[0].querySelector("p").textContent==="Demo n’est pas protégé de la même façon partout : WPA2 sur "+names[1]+" ; WPA2 et WPA3 sur "+names[0]+"." &&
-          findingRows()[0].querySelector("small").textContent.endsWith("Source : écouteur Wi-Fi."), "A network protected in two ways must name each way and its equipment: "+findingRows()[0].textContent);
+          findingRows()[0].querySelector("p").textContent==="Demo n’est pas protégé de la même façon partout : WPA2 sur "+names[1]+" ; WPA2 et WPA3 sur "+names[0]+"." &&
+          findingRows()[0].querySelector("small").textContent.endsWith("Source : écouteur Wi-Fi."), "A network protected in two ways must name each way and its equipment: "+findingRows()[0].textContent);
         assert(findingRows()[1].querySelector("strong").textContent==="Réseau ouvert" &&
           findingRows()[1].querySelector("p").textContent==="Demo-Guests est diffusé sans mot de passe par "+names[0]+"." &&
           findingRows()[1].querySelector("[data-review]").textContent==="Vu", "An open network must say who broadcasts it: "+findingRows()[1].textContent);
@@ -4270,7 +4412,7 @@
           !proposal.closest("label").querySelector("select").hidden && move.querySelector(".nc-waiting-pending").hidden &&
           /^Enregistrer 1 réponse$/.test(primary(move).textContent) && !primary(move).disabled,
           "The hub a client was dropped on must be proposed and ready to save");
-        assert(/^Aujourd’hui : sous /.test(move.querySelector(".nc-waiting-known").textContent) &&
+        assert(/^Aujourd’hui : sous /.test(move.querySelector(".nc-waiting-known").textContent) &&
           [...move.querySelectorAll('input[type="radio"]')].map(input => input.value).join() === "wifi,wired,network",
           "A device that waits for nothing is asked where it goes: a radio, a cable or a router's network");
         window.placementCommits = [];
@@ -4326,7 +4468,7 @@
           /ligne 3/.test(pastedCards()[1].querySelector(".nc-waiting-known").textContent),
           "Reading a pasted list must place nothing and give one card per device it names, with its line");
         const unmatched = pasted.querySelector(".nc-waiting-unmatched");
-        assert(pasted.querySelector(".nc-waiting-paste [role=status]").textContent === "Lignes : 3 · reconnues : 2 · non reconnues : 1" &&
+        assert(pasted.querySelector(".nc-waiting-paste [role=status]").textContent === "Lignes : 3 · reconnues : 2 · non reconnues : 1" &&
           !unmatched.hidden && unmatched.querySelector("summary").textContent === "1 ligne non reconnue" &&
           unmatched.querySelector("li").textContent === "ligne 2 · inconnu · Aucun équipement correspondant" &&
           pasted.querySelector(".nc-dialog-subtitle").textContent === "2 appareils",
@@ -4334,7 +4476,7 @@
         // Not answering is not "I don't know": nothing is chosen in advance, nothing can be saved, and each card says so.
         assert(!pasted.querySelector('input[type="radio"]:checked') && primary(pasted).disabled &&
           pastedCards().every(card => !card.querySelector(".nc-waiting-pending").hidden &&
-            card.querySelector(".nc-waiting-pending").textContent === "Sans réponse : rien ne change pour cet appareil.") &&
+            card.querySelector(".nc-waiting-pending").textContent === "Sans réponse : rien ne change pour cet appareil.") &&
           !pasted.querySelector('input[value="unknown"]'),
           "A pasted device starts without an answer, says that nothing changes for it, and is not offered “I don't know”");
         // One answer for all, then one device's own: the shared one fills the devices without an answer only.
@@ -4684,7 +4826,7 @@
         for (const [bad, option] of [[{root:42}, "root"], [{lan_entity:false}, "lan_entity"], [{wan_entity:["test"]}, "wan_entity"], [["root"], "type"]]) {
           let message = "";
           try { strict.setConfig(bad); } catch (error) { message = error.message; }
-          assert(message === "Configuration de carte invalide : " + option,
+          assert(message === "Configuration de carte invalide : " + option,
             "The summary card must refuse " + JSON.stringify(bad) + " and name the option: " + message);
         }
         document.documentElement.lang = language;
@@ -4723,7 +4865,7 @@
         for (const outside of ["https://example.invalid/page", "//example.invalid/page", "javascript:void(0)", "http://"]) {
           let message = "";
           try { tapCard.setConfig({tap_action:{action:"navigate", navigation_path:outside}}); } catch (error) { message = error.message; }
-          assert(message.startsWith("Configuration de carte invalide : navigation_path doit mener à une page de Home Assistant"),
+          assert(message.startsWith("Configuration de carte invalide : navigation_path doit mener à une page de Home Assistant"),
             "A page outside Home Assistant must be refused with the option named: " + outside + " → " + message);
         }
         document.documentElement.lang = language;

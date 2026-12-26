@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .messages import FUNCTIONS, WIFI, AgentInfo, Asked, Device, is_agent_id, read_asked, read_found, read_info
+from .messages import FUNCTIONS, WIFI, AgentInfo, Asked, Device, is_agent_id, read_asked, read_found, read_info, read_skew
 from .settings import AGENTS_LIMIT
 
 if TYPE_CHECKING:
@@ -70,6 +70,10 @@ class Agent:
     found: dict[str, tuple[Device, ...]] = field(default_factory=dict)
     # What it was last asked, and when.
     asked: tuple[Asked, float] | None = None
+    # How late its clock is on Home Assistant's, in seconds, by the last message it wrote while it was listened to.
+    skew: float = 0.0
+    # Devices removed while it was away: it is told when it is back.
+    to_forget: set[str] = field(default_factory=set)
 
     @property
     def online(self) -> bool:
@@ -140,8 +144,8 @@ class AgentHub:
     # What the agents say -------------------------------------------------------------------------
 
     @callback
-    def take(self, link: Link, agent_id: str, what: str, payload: bytes) -> None:
-        """Read one message of an agent."""
+    def take(self, link: Link, agent_id: str, what: str, payload: bytes, *, live: bool = True) -> None:
+        """Read one message of an agent; one that is not ``live`` was written some time ago, and kept."""
         if not is_agent_id(agent_id) or self.owners.get(agent_id, link) is not link:
             return
         agent = self.agents.get(agent_id)
@@ -154,7 +158,12 @@ class AgentHub:
             return
         agent.link = link
         now = self._clock()
-        if what == "info" and (info := read_info(payload, now)) is not None:
+        if what == "info" and live and (skew := read_skew(payload, now)) is not None and skew != agent.skew:
+            if bool(skew) != bool(agent.skew):
+                _LOGGER.log(logging.WARNING if skew else logging.INFO, "The clock of an agent %s", "is not on time: its times are read with the difference"
+                            if skew else "is on time again")
+            agent.skew = skew
+        if what == "info" and (info := read_info(payload, now, agent.skew)) is not None:
             changed, agent.info = info != agent.info, info
         elif what == "config" and (applied := read_asked(payload)) is not None:
             changed, agent.applied = applied != agent.applied, applied
@@ -167,7 +176,7 @@ class AgentHub:
             return
         if changed:
             self._changed()
-        self.hass.async_create_task(self.enforce(), "ha_network_center agent settings")
+        self._enforce_soon()
 
     def _new(self, link: Link, agent_id: str) -> Agent | None:
         """An agent that was never heard, within what a home can hold."""
@@ -201,10 +210,16 @@ class AgentHub:
             agent.asked = None
         agent.link = link
         self._changed()
+        if there:
+            # An agent says that it is there last: only now can it be told what it is asked.
+            self._enforce_soon()
+
+    def _enforce_soon(self) -> None:
+        self.hass.async_create_task(self.enforce(), "ha_network_center agent settings")
 
     def _found(self, agent: Agent, function: str, payload: bytes, now: float) -> None:
         """What a function found, whole: it replaces what it had found before."""
-        devices = read_found(function, payload, now) if payload else ()
+        devices = read_found(function, payload, now, agent.skew) if payload else ()
         if devices is None:
             _LOGGER.debug("Findings of an agent were set aside: function=%s", function)
             return
@@ -221,7 +236,11 @@ class AgentHub:
         """Send each agent that is there what it is asked, while it does not say that it applies it."""
         now = self._clock()
         for agent in list(self.agents.values()):
-            if not agent.online or agent.applied is None or agent.info is None or (wanted := self._wanted(agent)) is None:
+            if not agent.online or agent.applied is None or agent.info is None:
+                continue
+            if agent.to_forget:
+                await self._forget(agent, agent.to_forget)
+            if (wanted := self._wanted(agent)) is None:
                 continue
             # A function an older agent does not have is not asked of it.
             wanted = Asked(wanted.functions & frozenset(agent.info.functions), wanted.followed)
@@ -245,16 +264,22 @@ class AgentHub:
         """
         gone, told = set(macs), True
         for agent in list(self.agents.values()):
-            named = sorted(gone & {device.mac for found in agent.found.values() for device in found if device.mac})
-            if not named:
-                continue
-            heard = agent.online
-            for start in range(0, len(named), FORGET_LIMIT):
-                heard = heard and await self._send(agent, "forget", json.dumps(named[start:start + FORGET_LIMIT]))
-            told = told and heard
-            if heard:
-                agent.found = {function: tuple(device for device in found if device.mac not in gone) for function, found in agent.found.items()}
+            if named := gone & {device.mac for found in agent.found.values() for device in found if device.mac}:
+                told = await self._forget(agent, named) and told
         return told
+
+    async def _forget(self, agent: Agent, macs: Collection[str]) -> bool:
+        """Have one agent erase devices, now or once it is back; whether it was told now."""
+        named = sorted(macs)
+        heard = agent.online
+        for start in range(0, len(named), FORGET_LIMIT):
+            heard = heard and await self._send(agent, "forget", json.dumps(named[start:start + FORGET_LIMIT]))
+        if heard:
+            agent.to_forget.difference_update(named)
+            agent.found = {function: tuple(device for device in found if device.mac not in named) for function, found in agent.found.items()}
+        else:
+            agent.to_forget.update(named)
+        return heard
 
     async def clear_on(self, link: Link, agent_id: str) -> bool:
         """Leave nothing of an agent on a link it no longer uses."""

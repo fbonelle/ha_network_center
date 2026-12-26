@@ -1256,6 +1256,7 @@ const designStyles = `
     background:color-mix(in srgb,var(--primary-text-color,CanvasText) 5%,var(--topology-surface))}
   .source-details li .display-switch {padding:0;min-height:32px}
   .source-details li strong {flex:1 1 auto;min-width:0;font-size:var(--nc-font-m);font-weight:500}
+  .source-details .source-agent {display:flex;align-items:center;gap:8px;min-height:32px}
   .source-details li small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .source-details li[data-state="failing"] small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
   .source-details li[data-state="silent"] small[data-trouble] {color:color-mix(in srgb,var(--info-color,#039be5) 40%,var(--primary-text-color))}

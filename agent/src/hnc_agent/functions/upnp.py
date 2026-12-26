@@ -1,8 +1,9 @@
 """UPnP: boxes, televisions and loudspeakers, with the maker and the model they declare.
 
-The function listens to their announcements (SSDP). Once a day it also asks who is there, and
-reads the description each device names, once a day at most. That page is read from the device
-that announced it only: at its own private address, without following it anywhere else.
+The function listens to their announcements (SSDP). Once a day it also asks who is there, twice,
+since one packet is easily lost on Wi-Fi, and reads the description each device names, once a day
+at most. That page is read from the device that announced it only: at its own private address,
+without following it anywhere else.
 """
 
 from __future__ import annotations
@@ -22,10 +23,14 @@ from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
 from ..probes.announced import upnp_facts
-from .finds import Finds, text
+from .finds import Finds, keep_named, text
 
 _LOGGER = logging.getLogger(__name__)
 ASK_EVERY = 86400.0
+# How many times it asks who is there, and how far apart: a device may take four seconds to answer (MX).
+TIMES_ASKED, ASKED_AGAIN_AFTER = 2, 5.0
+# How often the devices that announced themselves are given their MAC address.
+LOOK_EVERY = 300.0
 ROOT_DEVICES = "upnp:rootdevice"
 # How long a device may take to give its description, how large it may be, and how many wait to be read.
 DESCRIPTION_WAIT, DESCRIPTION_LIMIT, WAITING_LIMIT = 5.0, 262_144, 128
@@ -66,14 +71,17 @@ class Upnp(Function):
             async with asyncio.TaskGroup() as group:
                 group.create_task(self._ask(listeners))
                 group.create_task(self._describe())
+                group.create_task(keep_named(self._finds, self._read_neighbours, LOOK_EVERY))
         finally:
             for listener in started:
                 await listener.async_stop()
 
     async def _ask(self, listeners: list[SsdpListener]) -> None:
         while True:
-            for listener in listeners:
-                await listener.async_search()
+            for _ in range(TIMES_ASKED):
+                for listener in listeners:
+                    await listener.async_search()
+                await asyncio.sleep(ASKED_AGAIN_AFTER)
             await asyncio.sleep(ASK_EVERY)
 
     def _hear(self, device: SsdpDevice, kind: str, source: SsdpSource) -> None:

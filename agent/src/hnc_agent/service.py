@@ -51,7 +51,7 @@ class Service:
         self._server = DirectServer(config.direct, self._time) if config.direct is not None else None
         self.link = self.new_link()
         self.wifi_function = WifiFunction(config.wifi, self.new_link, self._time, host, card)
-        self.agent = Agent(config, self.link, lambda changed: self._functions(host, changed), host)
+        self.agent = Agent(config, self.link, lambda changed: self._functions(host, changed), host, clock)
 
     def _functions(self, host: Callable[[], Awaitable[Host]], changed: Callable[[], None]) -> list[Function]:
         """Every function of the agent; ``changed`` is what each one calls when it has something new to tell."""

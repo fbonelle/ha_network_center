@@ -79,6 +79,20 @@ class TheArrivals(Bench):
                          [("192.168.1.10", PRINTER, None), ("192.168.1.11", PHONE, "Demo phone")])
         self.assertEqual(self.arrivals.report(), {"count": 2})
 
+    async def test_an_address_a_device_only_wishes_for_is_not_its_own(self) -> None:
+        await self.working(self.arrivals)
+        await until(lambda: "eth0" in self.sockets and self.sockets["eth0"].open, "the socket")
+        hear, there = self.sockets["eth0"].waiting.put_nowait, lambda: [(item.get("ip"), item.get("hostname")) for item in self.devices(self.arrivals)]
+        # Back from another network, a phone asks for the address it had there, then looks for one here.
+        hear(decoded(message(3, PHONE, option(50, bytes((10, 20, 30, 40))), option(12, b"Demo phone"))))
+        await until(lambda: there() == [(None, "Demo phone")], "the phone, without an address")
+        hear(decoded(message(1, PHONE, option(50, bytes((192, 168, 1, 90))))))
+        hear(decoded(message(3, PHONE, option(50, bytes((192, 168, 1, 11))))))
+        await until(lambda: there() == [("192.168.1.11", "Demo phone")], "the address it took")
+        # Given another one later, it holds that one alone.
+        hear(decoded(message(3, PHONE, option(50, bytes((192, 168, 1, 12))))))
+        await until(lambda: [ip for ip, _name in there()] == ["192.168.1.12"], "the new address alone")
+
     async def test_what_is_no_request_of_a_device_is_left_aside(self) -> None:
         await self.working(self.arrivals)
         await until(lambda: self.sockets, "the socket")

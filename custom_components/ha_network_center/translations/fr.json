@@ -261,9 +261,9 @@
               "clients_reassigned_ended": "Fin des clients indiqués d’un coup par le routeur",
               "setting_applied": "État suite à un réglage",
               "alert_rule_removed": "Règle d’alerte retirée avec son équipement",
-              "entities_withdrawn": "Entités retirées : rien à mesurer",
-              "source_relinked": "Source recréée dans Home Assistant : lue de nouveau",
-              "source_lost": "Source introuvable dans Home Assistant : plus lue",
+              "entities_withdrawn": "Entités retirées : rien à mesurer",
+              "source_relinked": "Source recréée dans Home Assistant : lue de nouveau",
+              "source_lost": "Source introuvable dans Home Assistant : plus lue",
               "device_relinked": "Lié de nouveau à son appareil Home Assistant",
               "equipment_added": "Équipement ajouté",
               "equipment_removed": "Équipement retiré",
@@ -291,10 +291,10 @@
       "message": "La configuration enregistrée de la topologie réseau est invalide."
     },
     "address_alert_dependents": {
-      "message": "Équipements qui en dépendent : {count}"
+      "message": "Équipements qui en dépendent : {count}"
     },
     "address_alert_reserve": {
-      "message": "L’adresse est dans la plage DHCP : réservez-en une sur le routeur pour qu’elle ne change plus"
+      "message": "L’adresse est dans la plage DHCP : réservez-en une sur le routeur pour qu’elle ne change plus"
     },
     "new_device_title": {
       "message": "Nouvel appareil : {name}"
@@ -324,7 +324,7 @@
       "message": "Sans doute une interface de {name}"
     },
     "new_device_known": {
-      "message": "Probablement {name}, déjà connu : même nom, nouvelle adresse MAC privée"
+      "message": "Probablement {name}, déjà connu : même nom, nouvelle adresse MAC privée"
     },
     "new_device_private": {
       "message": "Adresse MAC privée : c’est peut-être un appareil que vous connaissez déjà"
@@ -363,10 +363,10 @@
       "message": "{count} changements sur le réseau"
     },
     "alert_morning": {
-      "message": "Ce matin : {title}"
+      "message": "Ce matin : {title}"
     },
     "alert_quiet_over": {
-      "message": "Fin des heures silencieuses : {title}"
+      "message": "Fin des heures silencieuses : {title}"
     },
     "alert_since": {
       "message": "Depuis {time}"
@@ -375,7 +375,7 @@
       "message": "sous {parent}"
     },
     "alert_behind": {
-      "message": "équipements derrière : {count}"
+      "message": "équipements derrière : {count}"
     },
     "alert_absent": {
       "message": "Absent {duration}, de {start} à {end}"
@@ -411,7 +411,7 @@
       "message": "Internet est coupé depuis {time}."
     },
     "alert_meanwhile": {
-      "message": "Pendant ce temps :"
+      "message": "Pendant ce temps :"
     },
     "alert_late": {
       "message": "envoyé avec retard"
@@ -459,22 +459,22 @@
       "message": "Agent"
     },
     "week_title": {
-      "message": "Centre réseau : votre semaine"
+      "message": "Centre réseau : votre semaine"
     },
     "week_figures": {
-      "message": "Pannes : {faults} · coupures Internet : {outages} · courtes absences : {absences}"
+      "message": "Pannes : {faults} · coupures Internet : {outages} · courtes absences : {absences}"
     },
     "week_outage_time": {
-      "message": "Temps sans Internet : {duration}"
+      "message": "Temps sans Internet : {duration}"
     },
     "week_fault_open": {
-      "message": "Ne répondent pas : {names}"
+      "message": "Ne répondent pas : {names}"
     },
     "week_sources": {
-      "message": "Sources qui ne répondent plus : {names}"
+      "message": "Sources qui ne répondent plus : {names}"
     },
     "week_latency": {
-      "message": "Latence élevée de {start} à {end} : {median} ms, contre {baseline} ms"
+      "message": "Latence élevée de {start} à {end} : {median} ms, contre {baseline} ms"
     },
     "week_recurring_wan": {
       "message": "Coupures Internet de {start} à {end}, plusieurs jours"
@@ -483,16 +483,16 @@
       "message": "Réseau local perturbé de {start} à {end}, plusieurs jours"
     },
     "week_unstable": {
-      "message": "Changent souvent d’état : {names}"
+      "message": "Changent souvent d’état : {names}"
     },
     "week_weak": {
-      "message": "Signal Wi-Fi faible : {names}"
+      "message": "Signal Wi-Fi faible : {names}"
     },
     "week_wifi": {
-      "message": "Conseils Wi-Fi à lire : {count}"
+      "message": "Conseils Wi-Fi à lire : {count}"
     },
     "week_waiting": {
-      "message": "Nouveaux appareils à trier : {count}"
+      "message": "Nouveaux appareils à trier : {count}"
     },
     "week_more": {
       "message": "{names} et {count} de plus"
@@ -570,7 +570,7 @@
               "link_confirmed": "Liaison physique vérifiée"
             },
             "data_description": {
-              "link": "« Selon les observations » reprend la liaison que les sources détectent : aujourd’hui {detected}. Choisissez une liaison seulement pour corriger ce qui est détecté."
+              "link": "« Selon les observations » reprend la liaison que les sources détectent : aujourd’hui {detected}. Choisissez une liaison seulement pour corriger ce qui est détecté."
             }
           },
           "presence": {
@@ -592,10 +592,10 @@
               "ip_assignment": "Attribution de l’adresse IP"
             },
             "data_description": {
-              "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
-              "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
+              "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
+              "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
               "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
-              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant.",
+              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant.",
               "ip_assignment": "Une déclaration, pas une lecture. Une adresse réservée est toujours la même, où qu’elle soit dans la plage DHCP."
             }
           },
@@ -626,7 +626,7 @@
               "absence_notify_target": "Destinataire de l’alerte d’absence"
             },
             "data_description": {
-              "absence_alert_minutes": "Délai en minutes (0 = désactivé). Exemples : NAS 5, tondeuse 1440.",
+              "absence_alert_minutes": "Délai en minutes (0 = désactivé). Exemples : NAS 5, tondeuse 1440.",
               "absence_notify_target": "Laissez vide pour utiliser les destinataires communs (Configuration › Alertes)."
             }
           },
@@ -636,10 +636,10 @@
               "ssid_entity": "Capteur SSID",
               "usual_ssid": "SSID habituel",
               "bssid_entity": "Capteur BSSID du client",
-              "access_point_unknown": "Borne non communiquée : ne plus demander"
+              "access_point_unknown": "Borne non communiquée : ne plus demander"
             },
             "data_description": {
-              "access_point_unknown": "Pour un client connu seulement sur le réseau de son routeur. À activer quand aucune source ne donne sa borne ; le placer sous une borne désactive ce choix."
+              "access_point_unknown": "Pour un client connu seulement sur le réseau de son routeur. À activer quand aucune source ne donne sa borne ; le placer sous une borne désactive ce choix."
             }
           },
           "radios": {
@@ -724,15 +724,15 @@
       },
       "confirm_restore": {
         "title": "Vérifier le remplacement",
-        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}"
+        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}"
       },
       "confirm_partial_restore": {
         "title": "Restaurer malgré des éléments introuvables",
-        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}\n\nIntrouvables dans ce Home Assistant :\n\n- Entités : {entities}\n- Pièces et étiquettes : {places}\n- Équipements dont l’appareil manque : {devices}\n\nTout le reste est restauré. Les équipements concernés sont listés dans Administration → À faire : une entité qui revient dans les 30 jours est reprise toute seule. Les pièces et étiquettes introuvables sont retirées."
+        "description": "Ajouts : {added} · Retraits : {removed} · Modifications : {updated} · Changements d’observateur : {observer} · Réglages modifiés : {settings} · Réglages absents de la sauvegarde, laissés tels quels : {kept}\n\nIntrouvables dans ce Home Assistant :\n\n- Entités : {entities}\n- Pièces et étiquettes : {places}\n- Équipements dont l’appareil manque : {devices}\n\nTout le reste est restauré. Les équipements concernés sont listés dans Administration → À faire : une entité qui revient dans les 30 jours est reprise toute seule. Les pièces et étiquettes introuvables sont retirées."
       },
       "dhcp_preview": {
         "title": "Examiner les associations DHCP",
-        "description": "Vérifiez l’IP configurée, la MAC en cache et l’appareil du registre. Validez une association pour la confirmer. Ambiguës : {ambiguous}. Sans correspondance : {unmatched}. Exclues ou indisponibles : {unavailable}.",
+        "description": "Vérifiez l’IP configurée, la MAC en cache et l’appareil du registre. Validez une association pour la confirmer. Ambiguës : {ambiguous}. Sans correspondance : {unmatched}. Exclues ou indisponibles : {unavailable}.",
         "data": {
           "node_id": "Association à confirmer"
         }
@@ -760,7 +760,7 @@
           "stale_fault_days": "Un équipement qui ne répond plus depuis ce nombre de jours apparaît dans Administration › À faire.",
           "address_sweep_minutes": "Fréquence à laquelle les adresses sont relues et, quand le balayage des adresses est activé, à laquelle le réseau est balayé.",
           "probe_interval_hours": "Fréquence à laquelle les sondes d’identification et le DNS inverse interrogent de nouveau chaque appareil connu (de 1 heure à 30 jours, 24 par défaut).",
-          "probe_start_hour": "Heure locale (0–23) à laquelle un cycle s’ouvre ; un appareil absent à cette heure est interrogé dès qu’il réapparaît. Laisser vide pour interroger chaque appareil de nouveau une fois l’intervalle écoulé."
+          "probe_start_hour": "Heure locale (0–23) à laquelle un cycle s’ouvre ; un appareil absent à cette heure est interrogé dès qu’il réapparaît. Laisser vide pour interroger chaque appareil de nouveau une fois l’intervalle écoulé."
         }
       },
       "inventory_settings": {
@@ -818,7 +818,7 @@
       "configuration_changed": "La configuration a changé. Rouvrez les options.",
       "no_backup": "Aucune sauvegarde précédente disponible.",
       "backup_failed": "La vérification de la sauvegarde a échoué.",
-      "dhcp_no_matches": "Aucune association DHCP admissible. Ambiguës : {ambiguous}. Sans correspondance : {unmatched}. Exclues ou indisponibles : {unavailable}."
+      "dhcp_no_matches": "Aucune association DHCP admissible. Ambiguës : {ambiguous}. Sans correspondance : {unmatched}. Exclues ou indisponibles : {unavailable}."
     },
     "error": {
       "duplicate_device": "Cet appareil Home Assistant ou l’une de ses adresses MAC est déjà associé à un autre nœud.",
@@ -829,7 +829,7 @@
       "missing_references": "Références absentes ou inconnues. Corrigez le YAML et relancez l’aperçu.",
       "invalid_rule_hours": "Renseigne le début et la fin de la plage silencieuse.",
       "router_required": "Choisissez le routeur qui signale ce traceur.",
-      "router_has_clients": "D’autres équipements sont sur le réseau de ce routeur : son rôle ne peut pas changer. Rattachez d’abord ces équipements à un autre routeur, dans Administration › Équipements.",
+      "router_has_clients": "D’autres équipements sont sur le réseau de ce routeur : son rôle ne peut pas changer. Rattachez d’abord ces équipements à un autre routeur, dans Administration › Équipements.",
       "retention_removes": "Enregistrer ces valeurs retire définitivement {removed} incidents résolus de l’historique. Validez de nouveau pour confirmer.",
       "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle.",
       "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4."
@@ -881,7 +881,7 @@
       "fix_flow": {
         "step": {
           "init": {
-            "description": "Associations d’appareils en double : {duplicate_devices}. Capteurs de connectivité partagés : {shared_sources}. Appareils avec plusieurs sources de connectivité possibles : {ambiguous_devices}. Références (10 maximum) : {references}. Modifiez les nœuds concernés dans les options de Centre réseau pour sélectionner les appareils et capteurs appropriés.",
+            "description": "Associations d’appareils en double : {duplicate_devices}. Capteurs de connectivité partagés : {shared_sources}. Appareils avec plusieurs sources de connectivité possibles : {ambiguous_devices}. Références (10 maximum) : {references}. Modifiez les nœuds concernés dans les options de Centre réseau pour sélectionner les appareils et capteurs appropriés.",
             "data": {
               "target": "Réglages à ouvrir"
             }
@@ -898,7 +898,7 @@
       "fix_flow": {
         "step": {
           "init": {
-            "description": "{count} référence(s) configurée(s) sont introuvables dans Home Assistant. Références (10 au maximum) : {references}. Rétablissez ces sources ou choisissez des remplacements dans les options de Centre réseau.",
+            "description": "{count} référence(s) configurée(s) sont introuvables dans Home Assistant. Références (10 au maximum) : {references}. Rétablissez ces sources ou choisissez des remplacements dans les options de Centre réseau.",
             "data": {
               "target": "Réglages à ouvrir"
             }

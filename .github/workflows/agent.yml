@@ -109,7 +109,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Tests inside the image
-        run: docker build --pull --target test --progress plain -f agent/Dockerfile .
+        run: docker build --pull --target test --progress plain --tag hnc-agent-test -f agent/Dockerfile .
+      - name: The agent on a real network
+        # A bridge, seven machines and the agent, each in a network namespace of the container:
+        # what it finds is compared with who is there, and every frame it sends with its guide.
+        run: docker run --rm --privileged --network none hnc-agent-test python tests/real_network.py
       - name: Type check inside the image
         env:
           PYTHON: ${{ needs.project.outputs.python }}

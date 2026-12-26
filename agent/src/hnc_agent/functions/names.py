@@ -1,7 +1,9 @@
 """The names of the devices, asked of each one once a day: NetBIOS, SNMP and reverse DNS (``probes/``).
 
 Only a device the kernel resolved on a private network of the host is asked, at the address it
-answered from. Reverse DNS is asked of the router of that network, for what it knows itself.
+answered from. Once a day each address of these networks gets one empty packet, as in a sweep,
+so that the kernel knows who is there whatever the other functions do. Reverse DNS is asked of
+the router of that network, for what it knows itself.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from ..probes.asking import MAX_PER_READING, ask_all
 from ..probes.dns_names import reverse_names
 from ..probes.netbios import netbios_name
 from ..probes.snmp import SnmpReader
+from ..probes.sweep import resolve_addresses, whole_networks
 from .finds import Finds, text
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,11 +53,20 @@ class Names(Function):
         try:
             await snmp.ready(asyncio.to_thread)
             working()
+            woken: float | None = None
             while True:
+                if woken is None or self._time.now() - woken >= ASK_EVERY:
+                    woken = self._time.now()
+                    await self._wake()
                 await self._ask(snmp)
                 await asyncio.sleep(LOOK_EVERY)
         finally:
             snmp.close()
+
+    async def _wake(self) -> None:
+        """Make the kernel resolve who is there; networks too large for a sweep are left as the kernel knows them."""
+        networks = (await self._read_host()).networks
+        await resolve_addresses(whole_networks({network.address.network for network in networks}, {network.address.ip for network in networks})[0])
 
     async def _ask(self, snmp: SnmpReader) -> None:
         """Ask each device that is there and was not asked today, by each way at once."""

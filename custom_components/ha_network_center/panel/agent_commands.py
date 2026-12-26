@@ -17,7 +17,7 @@ from homeassistant.core import callback
 
 from ..agents.direct_link import Target, new_key
 from ..agents.messages import FUNCTIONS
-from ..agents.places import network_key, with_network_left
+from ..agents.places import network_key, with_network_left, without_networks_of
 from ..agents.settings import FOLLOWED_LIMIT, with_settings, without_agent
 from ..model.address_plan import NETWORK_OWNERS
 from ..model.document import NODE, _uuid
@@ -36,6 +36,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 AGENT_ID = vol.Match(r"^[0-9a-f]{12}$")
+# The characters of a record's name at most, as the forms bound it.
+NAME_LIMIT = 120
 
 
 @websocket_api.websocket_command({
@@ -106,7 +108,7 @@ async def set_agent_followed(hass: HomeAssistant, connection: ActiveConnection, 
     vol.Required("answer"): vol.In(("router", "known", "place", "skip")),
     vol.Optional("node_id"): vol.All(str, _uuid),
     # The name of a record that is created, when the agent read none.
-    vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+    vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=NAME_LIMIT)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -199,7 +201,7 @@ def _new_router(watch: AgentWatch, network: AgentNetwork, msg: dict[str, Any]) -
     found = watch.findings().of(macs)
     said = [name for item in found for name in (item.hostname, *(entry.get("name") for entry in item.names.values()),
                                                 *(fact["value"] for fact in item.facts if fact["field"] == "model")) if name and meaningful_hostname(name)]
-    return {"node_id": str(uuid4()), "name": said[0] if said else msg.get("name") or str(network.network), "importance": "ignored",
+    return {"node_id": str(uuid4()), "name": said[0][:NAME_LIMIT] if said else msg.get("name") or str(network.network), "importance": "ignored",
             "node_type": "gateway" if msg["answer"] == "place" else "router", **({"is_root": True} if msg["answer"] == "place" else {}),
             **({"ip": network.router} if network.router else {})}
 
@@ -243,7 +245,7 @@ async def remove_agent(hass: HomeAssistant, connection: ActiveConnection, msg: d
     if not await watch.remove(agent.agent_id):
         connection.send_error(msg["id"], "unavailable", "What the agent left could not be cleared")
         return
-    options = without_agent(entry.options, agent.agent_id)
+    options = without_networks_of(without_agent(entry.options, agent.agent_id), agent.agent_id)
     if options != entry.options:
         with setting_origin("panel"):
             hass.config_entries.async_update_entry(entry, options=options)

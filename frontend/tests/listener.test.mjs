@@ -123,12 +123,12 @@ test("a listener says how well it hears the radios, which ones weakly, and what 
   const listener = {state: "listening", reception: {good: 11, weak: 2, silent: 1,
     weak_radios: [{name: "Cellar", band_ghz: 2.4}, {name: "Router", band_ghz: 5, index: 1}]}};
   assert.equal(listenerReception(m, "en", listener), "Reception of the radios: 11 heard well, 2 weak, 1 not heard");
-  assert.equal(listenerReception(fr, "fr", listener), "Réception des radios : 11 bien entendues, 2 faibles, 1 non entendue");
-  assert.equal(listenerReception(fr, "fr", {state: "listening", reception: {good: 1, fair: 3}}), "Réception des radios : 1 bien entendue, 3 moyennement");
+  assert.equal(listenerReception(fr, "fr", listener), "Réception des radios : 11 bien entendues, 2 faibles, 1 non entendue");
+  assert.equal(listenerReception(fr, "fr", {state: "listening", reception: {good: 1, fair: 3}}), "Réception des radios : 1 bien entendue, 3 moyennement");
   assert.equal(listenerWeakHint(m, "en", listener),
     "Weak: Cellar · 2.4 GHz and Router · 5 GHz – 1. Move the listener closer to these access points, or add a second one.");
   assert.equal(listenerWeakHint(fr, "fr", listener),
-    "Faibles : Cellar · 2,4 GHz et Router · 5 GHz – 1. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second.");
+    "Faibles : Cellar · 2,4 GHz et Router · 5 GHz – 1. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second.");
   for (const quiet of [{state: "listening"}, {state: "listening", reception: {}}, {state: "listening", reception: {good: 3}}]) {
     assert.equal(listenerWeakHint(m, "en", quiet), "");
   }
@@ -140,9 +140,9 @@ test("a listener that stays on the radio it follows says so, instead of counting
   const m = topologyMessagesEn, fr = topologyLocale("fr").messages;
   const tuned = {state: "listening", follow_state: "tuned", reception: {good: 1, silent: 5, followed: "good"}};
   assert.equal(listenerReception(m, "en", tuned), "Followed radio: heard well. The 5 others are not listened to while it follows it.");
-  assert.equal(listenerReception(fr, "fr", tuned), "Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.");
+  assert.equal(listenerReception(fr, "fr", tuned), "Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.");
   assert.equal(listenerReception(fr, "fr", {...tuned, reception: {weak: 1, silent: 1, followed: "weak"}}),
-    "Radio suivie : faiblement entendue. L’autre n’est pas écoutée tant qu’il la suit.");
+    "Radio suivie : faiblement entendue. L’autre n’est pas écoutée tant qu’il la suit.");
   assert.equal(listenerReception(m, "en", {...tuned, reception: {fair: 1, followed: "fair"}}), "Followed radio: heard fairly.",
     "a listener given one radio has no other to name");
   // While it searches its radio it goes through every channel again: the usual counts stand.

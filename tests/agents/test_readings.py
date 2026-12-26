@@ -22,7 +22,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import inventory_monitor
 from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
 from custom_components.ha_network_center.sources.presence import read_agent_ping, read_trackers, silence, tracker_silence
-from tests.agents.bench import BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
+from tests.agents.bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
 
 NODE, ROUTER = UUID(int=1), UUID(int=2)
 
@@ -53,7 +53,7 @@ class Inventory(ReadingCase):
         self.enterContext(patch(f"{module}.er.async_entries_for_device", return_value=[]))
 
     def test_a_device_joins_its_record_and_an_unknown_one_waits_for_an_answer(self):
-        introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
+        introduce(self.hub, self.link, networks=ALONE, on=("sweep",), at=self.now)
         self.says(sweep=[device(10, at=self.now), device(11, PHONE, self.now - 5)], dhcp=[device(11, PHONE, self.now - 5, hostname="demo-phone")])
         rows = {row["key"]: row for row in preview(self.hass, self.entry)["rows"]}
         printer, phone = rows[str(NODE)], rows["mac:" + PHONE]
@@ -63,7 +63,7 @@ class Inventory(ReadingCase):
         self.assertIn(("hostname", "demo-phone", "dhcp"), [(fact["field"], fact["value"], fact["source"]) for fact in phone["identity"]])
 
     def test_what_an_agent_remembers_is_the_last_address_and_no_new_device(self):
-        introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
+        introduce(self.hub, self.link, networks=ALONE, on=("sweep",), at=self.now)
         self.says(sweep=[device(10, at=self.now - 7200), device(11, PHONE, self.now - 90000)])
         rows = inventory_rows(self.hass, self.entry)
         self.assertEqual(set(rows), {str(NODE)}, "one nobody has seen for a day is not there to be sorted")
@@ -71,8 +71,8 @@ class Inventory(ReadingCase):
         self.assertNotIn("located_at", rows[str(NODE)])
 
     def test_two_agents_that_see_one_device_make_one_line(self):
-        introduce(self.hub, self.link, networks=[])
-        introduce(self.hub, self.link, GARAGE, networks=[])
+        introduce(self.hub, self.link, networks=ALONE)
+        introduce(self.hub, self.link, GARAGE, networks=ALONE)
         for agent in (OFFICE, GARAGE):
             self.says(agent, sweep=[device(11, PHONE, self.now)])
         rows = inventory_rows(self.hass, self.entry)
@@ -110,7 +110,9 @@ class Inventory(ReadingCase):
         self.elsewhere()
         self.says(sweep=[device(10, PRINTER, self.now), device(12, PRINTER, self.now - 9)])
         row = inventory_rows(self.hass, self.entry, [(PRINTER, "192.168.7.10")])[str(NODE)]
-        self.assertEqual((row["ip_sites"], row.get("network_router")), ({}, None))
+        self.assertEqual((row["ip_sites"], row.get("network_router"), row["ips"]), ({}, None, ["192.168.7.10"]))
+        row = inventory_rows(self.hass, self.entry)[str(NODE)]
+        self.assertEqual(row["ips"], ["192.168.7.10", "192.168.7.12"], "without an address here, those of there are its own")
 
     def test_a_probe_and_a_name_server_ask_nothing_of_an_address_of_another_network(self):
         self.elsewhere()
@@ -124,7 +126,7 @@ class Inventory(ReadingCase):
         self.assertEqual(ProbeRunner.address(row, *asked), "192.168.7.10")
 
     def test_an_agent_that_is_away_gives_no_address_of_now(self):
-        introduce(self.hub, self.link, networks=[])
+        introduce(self.hub, self.link, networks=ALONE)
         self.says(sweep=[device(10, at=self.now)])
         self.hub.take(self.link, OFFICE, "status", b"offline")
         row = inventory_rows(self.hass, self.entry)[str(NODE)]
@@ -137,7 +139,7 @@ class Inventory(ReadingCase):
         self.assertEqual(inventory_rows(self.hass, self.entry)[str(NODE)]["agents"], [])
 
     def test_the_names_an_agent_read_stand_beside_those_of_the_integration(self):
-        introduce(self.hub, self.link, networks=[])
+        introduce(self.hub, self.link, networks=ALONE)
         self.says(names=[device(10, at=self.now, netbios="PRN01")])
         runner = MagicMock(entry=self.entry, results={probe_key([PRINTER]): {"mdns": {"name": "printer", "at": 5}}})
         self.assertEqual(set(ProbeRunner.results_for(runner, [PRINTER])), {"mdns", "netbios"})
@@ -151,7 +153,7 @@ class Presence(ReadingCase):
         return read_trackers(record, Obj(get=lambda _: None, disabled=()), Obj(async_get=lambda _: None), self.now, (), said)
 
     def test_a_sweep_that_finds_an_equipment_says_it_is_there(self):
-        introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
+        introduce(self.hub, self.link, networks=ALONE, on=("sweep",), at=self.now)
         self.says(sweep=[device(10, at=self.now)])
         observation, listed = self.read()
         self.assertTrue(observation.reachable)
@@ -160,7 +162,7 @@ class Presence(ReadingCase):
         self.assertFalse(self.read()[0].reachable)
 
     def test_an_agent_that_is_away_is_the_cause_of_the_silence(self):
-        introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
+        introduce(self.hub, self.link, networks=ALONE, on=("sweep",), at=self.now)
         self.says(sweep=[device(10, at=self.now)])
         self.hub.take(self.link, OFFICE, "status", b"offline")
         observation, listed = self.read()
@@ -168,7 +170,7 @@ class Presence(ReadingCase):
         self.assertEqual(silence(tracker_silence(listed, self.now)), {"cause": "agent", "provider": "agent", "source": f"agent:{OFFICE}"})
 
     def test_an_equipment_with_a_presence_of_its_own_is_not_judged_by_an_agent(self):
-        introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
+        introduce(self.hub, self.link, networks=ALONE, on=("sweep",), at=self.now)
         self.says(sweep=[device(10, at=self.now)])
         self.assertEqual(self.read(state_entity="binary_sensor.printer"), (None, []))
 

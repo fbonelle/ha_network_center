@@ -699,7 +699,11 @@ const dialogShellStyles = `
   .agent-link-note {display:flex;gap:12px;margin:0;padding:12px 14px;border-radius:12px;font-size:var(--nc-font-s);line-height:1.45;
     background:color-mix(in srgb,var(--primary-text-color,#212121) 6%,transparent)}
   .agent-link-note ha-icon {flex:none;--mdc-icon-size:20px;color:var(--success-color,#43a047)}
-  @media (max-width:420px) {.agent-link-address {grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:420px) {
+    .agent-link-address {grid-template-columns:minmax(0,1fr)}
+    .agent-window .nc-stale-list label {grid-template-columns:auto minmax(0,1fr)}
+    .agent-window .nc-stale-list small {grid-column:2}
+  }
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
   .nc-assign-choices legend {padding:0;margin-block-end:4px;font-weight:500}
   .nc-assign-choices label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from ipaddress import ip_address, ip_network
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -12,6 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center.agents import hub as hub_module
 from custom_components.ha_network_center.agents.mqtt_link import MqttLink
+from custom_components.ha_network_center.agents.places import Place
 from custom_components.ha_network_center.agents.settings import AGENTS_LIMIT, read_settings, with_settings, without_agent
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.panel import agent_commands
@@ -122,6 +124,48 @@ class Watch(WatchCase):
         self.assertEqual(self.watch.ping(node), [], "its ping was turned off")
         await self.settle()
 
+    async def test_what_the_agents_found_is_read_once_until_something_changes(self):
+        introduce(self.watch.hub, self.link, on=("sweep",))
+        with patch.object(self.watch, "_now", return_value=NOW) as clock:
+            read = self.watch.findings()
+            clock.return_value = NOW + 20
+            self.assertIs(self.watch.findings(), read, "a refresh asks for it every few seconds")
+            for change in (lambda: setattr(clock, "return_value", NOW + 31), lambda: setattr(clock, "return_value", NOW - 5),
+                           lambda: setattr(self.link, "connected", False), lambda: setattr(self.link, "connected", True),
+                           lambda: setattr(self, "host", (ip_network("10.7.0.0/24"),)),
+                           lambda: self.watch.hub.take(self.link, OFFICE, "found/sweep", found(device(10)))):
+                change()
+                again = self.watch.findings()
+                self.assertIsNot(again, read)
+                self.assertIs(self.watch.findings(), again)
+                read = again
+        self.watch.hub.take(self.link, OFFICE, "status", b"")
+        self.assertIs(self.watch.findings(), self.watch.findings(), "without any agent too")
+        await self.settle()
+
+    async def test_a_box_replaced_by_another_at_its_address_makes_no_new_network(self):
+        introduce(self.watch.hub, self.link)
+        self.host, self.neighbours = (ip_network("192.168.7.0/24"),), {"192.168.7.1": BOX}
+        network = self.watch.hub.agents[OFFICE].info.networks[0]
+        self.assertEqual(self.watch.place(OFFICE, network), Place(router_id=str(ROUTER)))
+        # The agent sees the new box first: nothing was read here since.
+        changed = "02:00:5e:00:bb:77"
+        said = json.loads(info())
+        said["networks"][0]["router_mac"] = changed
+        self.watch.hub.take(self.link, OFFICE, "info", json.dumps(said).encode())
+        network = self.watch.hub.agents[OFFICE].info.networks[0]
+        self.assertEqual(self.watch.place(OFFICE, network), Place(router_id=str(ROUTER)))
+        self.neighbours = {"192.168.7.1": changed}
+        self.assertIsNone(self.watch.place(OFFICE, network).site, "read here too, it is the box of here")
+        # An agent carried behind another box of the same addresses: the next reading of here says so.
+        said["networks"][0]["router_mac"] = "02:00:5e:00:bb:78"
+        self.watch.hub.take(self.link, OFFICE, "info", json.dumps(said).encode())
+        network = self.watch.hub.agents[OFFICE].info.networks[0]
+        self.assertIsNone(self.watch.place(OFFICE, network).site)
+        self.neighbours = {"192.168.7.1": changed}
+        self.assertEqual(self.watch.place(OFFICE, network), Place("02:00:5e:00:bb:78", None, True))
+        await self.settle()
+
     async def test_nothing_is_published_after_the_end(self):
         await self.watch.close()
         count = len(self.published)
@@ -183,7 +227,7 @@ class Commands(WatchCase):
 
     async def test_an_agent_that_is_gone_is_removed_with_its_settings(self):
         introduce(self.watch.hub, self.link)
-        self.entry.options = with_settings({"other": 1}, OFFICE, functions=[])
+        self.entry.options = {**with_settings({"other": 1}, OFFICE, functions=[]), "agent_networks_left": [f"{OFFICE}/10.1.0.0/24"]}
         self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), ["in_use"], "one that runs would come back at once")
         self.watch.hub.take(self.link, OFFICE, "status", b"offline")
         self.link.error = OSError("private")
@@ -237,6 +281,13 @@ class Commands(WatchCase):
         self.assertEqual((network["router_id"], network["elsewhere"], network.get("unknown")), (record["node_id"], True, None))
         self.assertEqual(await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="skip"), ["not_found"],
                          "the question no longer stands")
+
+    async def test_a_long_name_an_agent_read_is_cut_to_what_a_record_holds(self):
+        await self.elsewhere()
+        self.watch.hub.take(self.link, OFFICE, "found/upnp", found(device(1, BOX, model="Demo Box " + "5" * 150)))
+        with patch.object(agent_commands, "record_change"):
+            self.assertEqual(await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="router"), [])
+        self.assertEqual(self.entry.data["nodes"][-1]["name"], "Demo Box " + "5" * 111)
 
     async def test_another_place_is_a_gateway_at_the_top_and_its_own_addresses_are_declared(self):
         await self.elsewhere(same=False)
@@ -303,9 +354,9 @@ class OverMqtt(IsolatedAsyncioTestCase):
         self.mqtt.is_connected.side_effect = KeyError
         self.assertFalse(self.link.connected)
         received = self.mqtt.async_subscribe.call_args.args[2]
-        received(Obj(topic=f"ha_network_center/agent/{OFFICE}/found/sweep", payload=b"{}"))
-        received(Obj(topic=f"ha_network_center/agent/{OFFICE}/config/set", payload=b"{}"))
-        self.hub.take.assert_called_once_with(self.link, OFFICE, "found/sweep", b"{}")
+        received(Obj(topic=f"ha_network_center/agent/{OFFICE}/found/sweep", payload=b"{}", retain=True))
+        received(Obj(topic=f"ha_network_center/agent/{OFFICE}/config/set", payload=b"{}", retain=False))
+        self.hub.take.assert_called_once_with(self.link, OFFICE, "found/sweep", b"{}", live=False)
         stop = self.mqtt.async_subscribe.return_value
         await self.link.close()
         await self.link.close()

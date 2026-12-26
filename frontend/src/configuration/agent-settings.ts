@@ -223,7 +223,7 @@ class AgentSettings {
     const text = document.createElement("p");
     // Its one command is not named Save: how it saves goes without saying.
     window.shell.setSaveMode("staged", "");
-    text.textContent = words.remove_text;
+    text.textContent = agent.mode === "direct" ? words.remove_direct : words.remove_text;
     window.shell.body.replaceChildren(text);
     window.footer([{label: words.remove_action, kind: "destructive", onClick: () => void window.send(hass,
       {type: "ha_network_center/remove_agent", agent_id: agent.id}, "Agent removal", () => words.failed, () => this.element.querySelector<HTMLElement>("button")?.focus())}]);

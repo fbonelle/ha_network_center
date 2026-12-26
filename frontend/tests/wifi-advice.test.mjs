@@ -52,7 +52,7 @@ test("two networks in one place: a narrower channel each, useful only once it sl
 test("Zigbee and Thread under the Wi-Fi: which side moves", () => {
   const stays = [{radios: [{node_id: "router"}], from: {channel: 1, width: 20}}];
   const told = say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, places: stays, home: [{name: "Thread", channel: 12, to: 25}, {name: "Zigbee2MQTT", channel: 20, state: "under"}]});
-  assert.equal(told.title, "Sous votre Wi-Fi : Thread (canal 12)");
+  assert.equal(told.title, "Sous votre Wi-Fi : Thread (canal 12)");
   assert.match(told.text, /^Votre Wi-Fi recouvre Thread \(canal 12\)\./);
   assert.deepEqual(lines(told), ["Routeur | canal 1 · 20 MHz", "Thread | canal 12 | canal 25", "Zigbee2MQTT | canal 20 | sous votre Wi-Fi"]);
   assert.match(told.notes, /^Quand un réseau Zigbee ou Thread change de canal/);

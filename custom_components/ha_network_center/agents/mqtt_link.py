@@ -64,7 +64,7 @@ class MqttLink:
     def _received(self, message: Any) -> None:
         agent_id, _, what = message.topic.removeprefix(f"{ROOT}/").partition("/")
         if not what.endswith("/set"):
-            self.hub.take(self, agent_id, what, bytes(message.payload))
+            self.hub.take(self, agent_id, what, bytes(message.payload), live=not message.retain)
 
     async def send(self, agent_id: str, order: str, payload: str) -> None:
         """Publish one order, not retained: an agent that is away is asked again when it comes back."""

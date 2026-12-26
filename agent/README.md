@@ -13,9 +13,9 @@ Agents**. All are off when you install it.
 | --- | --- | --- |
 | **Address sweep** | Who is there, with IP and MAC addresses | One empty packet per address, every 5 minutes, 510 addresses at most |
 | **Arrivals on the network (DHCP)** | A device that joins is seen at once, with the name it gives | Nothing, it listens |
-| **Bonjour (mDNS)** | The names and services devices announce | One question a day, then it listens |
-| **UPnP** | Boxes, televisions, loudspeakers, with their maker and model | One question a day, then it listens; it reads the page of each device that announces itself |
-| **Device names** | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day |
+| **Bonjour (mDNS)** | The names and services devices announce | One question a day, sent twice, then it listens; one empty packet to a device whose MAC address is unknown |
+| **UPnP** | Boxes, televisions, loudspeakers, with their maker and model | One question a day, sent twice, then it listens; it reads the page of each device that announces itself; the same empty packet |
+| **Device names** | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day, and one empty packet per address once a day |
 | **Ping** | Whether the equipment you chose answers | One ping a minute per equipment |
 | **Wi-Fi listening** | Which access point serves each Wi-Fi client, and how busy the channels are | Nothing, it listens. It needs a spare Wi-Fi card |
 
@@ -25,8 +25,11 @@ nothing on any device. It does not look for open ports.
 ## Requirements
 
 - A Linux host with Docker, on the network you want to see.
-- An MQTT broker connected to Home Assistant, and a broker user for the agent (see
-  [The broker account](#the-broker-account)).
+- A way to talk to Network Center, one of the two:
+  - **an MQTT broker** connected to Home Assistant, and a broker user for the agent (see
+    [The broker account](#the-broker-account)): the simplest on your own network;
+  - **the direct connection**, without any broker: advised for an agent on another network (see
+    [Without a broker](#without-a-broker-the-direct-connection)).
 - For Wi-Fi listening only, a Wi-Fi card used for nothing else (see [Wi-Fi listening](#wi-fi-listening)).
 
 ## Installation
@@ -64,6 +67,41 @@ network of the containers.
 `latest` follows the highest version released. To stay on a version you chose, put its number
 instead (`2026.12.3.18`), the one of the integration.
 
+### Without a broker: the direct connection
+
+Network Center calls the agent, on an encrypted connection that answers one key only.
+
+1. In Network Center, open **Configuration → Agents → Add an agent…**, choose **Network Center
+   calls, direct connection**, and copy the key. Leave the window open: the key is shown once.
+2. Paste the key in a file named `agent_key`, beside the compose file, and replace the MQTT lines:
+
+   ```yaml
+       environment:
+         AGENT_NAME: Workshop agent
+         AGENT_LANGUAGE: en
+         AGENT_KEY_FILE: /run/secrets/agent_key
+       secrets: [agent_key]
+   secrets:
+     agent_key:
+       file: ./agent_key
+   ```
+
+3. Run `docker compose up -d`.
+4. Back in the window, type the address of the agent, then **Check and add**.
+
+If the machine has a firewall, let the Home Assistant host reach TCP port 28473 (`AGENT_PORT`
+changes it). **Never open that port on your router.** To reach an agent in another place, use a VPN
+such as WireGuard or Tailscale, and give Network Center the address the agent has there.
+
+What protects this connection: TLS 1.3 with the key both share, so that nothing crosses the network
+in clear and nobody answers without the key; callers from the Internet dropped before anything is
+said; each failed attempt of a caller makes its next one wait; one connection at a time. With a key,
+the agent uses no broker, whatever the MQTT variables say.
+
+With Wi-Fi listening, everything the agent hears goes through that same connection: Network Center
+shows it all, and Home Assistant holds no entity of the listener. If you use these entities in your
+automations or your history, keep MQTT for that agent.
+
 **Coming from the Wi-Fi listener.** The agent replaces it. In your compose file, put the new image
 and rename three variables: `LISTENER_INTERFACE` becomes `WIFI_INTERFACE`, `LISTENER_NAME` becomes
 `AGENT_NAME` and `LISTENER_LANGUAGE` becomes `AGENT_LANGUAGE`. Then turn on **Wi-Fi listening**: its
@@ -76,7 +114,8 @@ entities keep their names and their history. The former image stays at 2026.12.3
 | `AGENT_NAME` | the name of the host | The name of the agent in Network Center. |
 | `AGENT_LANGUAGE` | `en` | Language of the entities of Wi-Fi listening: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Their identifiers stay in English. |
 | `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. Set it only if the host has no address of its own to read. |
-| `MQTT_HOST`, `MQTT_PORT` | required, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
+| `AGENT_KEY_FILE`, `AGENT_PORT` | none, `28473` | The direct connection: the file that holds the key Network Center gave, and the port the agent waits on. `AGENT_KEY` is accepted, a secret file is better. Without a key, the agent uses the broker below. |
+| `MQTT_HOST`, `MQTT_PORT` | required without a key, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on your own network, to avoid between two networks. |
 | `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. See [Reading the log](#reading-the-log). |
@@ -104,7 +143,8 @@ of different releases work together: a function an older agent does not have is 
 1. Stop the container.
 2. Clear what the agent left on the broker: `docker compose run --rm network-center-agent remove`.
    From Network Center, **Remove this agent…** in **Configuration → Agents** does the same for an
-   agent that is offline.
+   agent that is offline. An agent on a direct connection leaves nothing on a broker: remove it from
+   Network Center, which then forgets its key.
 
 ## When something does not work
 
@@ -121,8 +161,17 @@ others. The agent looks again by itself, less and less often, and at once with *
 | The card cannot listen to every exchange | Its driver has no monitor mode: another card is needed. |
 | The card carries the network of the agent | Listening would cut the agent off: use another card, or connect the machine with a cable. |
 
-`docker ps` shows the container `unhealthy` when the agent has not reached its broker, or when
-Wi-Fi listening is on and its capture has stopped. The agent then joins its broker again by itself,
+**An agent on a direct connection that Network Center cannot reach.** The card says why: *cannot
+reach it* (the agent is stopped, its address changed, or a firewall drops the call), *the key does
+not match* (**Change the key…** gives a new one), or *another Home Assistant is already connected*.
+
+**Functions that turn on or off by themselves, every minute.** Two Home Assistant on the same broker
+see the same agent, and each asks it again for its own settings. Set the agent in one of them only:
+one where nobody set it asks nothing of it.
+
+`docker ps` shows the container `unhealthy` when the agent has not reached its broker (or, on a
+direct connection, when its port is taken by another program), or when Wi-Fi listening is on and its
+capture has stopped. The agent then joins its broker again by itself,
 within 30 seconds of its return. A container that stops for good ends with one line in its log and
 an exit code: 2 the settings, 4 the broker (for `remove` only), 70 anything else.
 
@@ -141,7 +190,7 @@ topic, at any level.
 
 ```text
 2026-12-26 09:00:01 INFO    Agent 2026.12.3.18 starting: language=en wifi_card=none level=INFO
-2026-12-26 09:00:01 INFO    Taken back from the broker: functions=mdns,sweep followed=0
+2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
 2026-12-26 09:00:02 INFO    Function mdns: on
@@ -157,7 +206,7 @@ runs; the agent returns to `LOG_LEVEL` when it restarts.
 
 ## The broker account
 
-Give the agent an account of its own on the broker, limited to its own topics. Without that limit,
+This part is for an agent that uses a broker. Give the agent an account of its own on the broker, limited to its own topics. Without that limit,
 an agent somebody took over could command every MQTT device of your home.
 
 `<id>` is the MAC address of the interface that carries the agent's network, and `<card>` that of
@@ -222,7 +271,8 @@ To turn it on:
 4. Turn on **Wi-Fi listening** under **Configuration → Agents**.
 
 A **Wi-Fi listener** device then appears in Home Assistant, under Settings → Devices & services →
-MQTT, with one tracker per client heard and the measures of each radio. Stopping the function, or
+MQTT, with one tracker per client heard and the measures of each radio (not on a [direct
+connection](#without-a-broker-the-direct-connection), where Network Center alone shows them). Stopping the function, or
 the container, puts the card back in station mode. The topics and payloads are described in
 [the listener contract](../docs/listener-contract.md).
 

@@ -80,7 +80,9 @@ class Heard(Bench):
         found = await self.finds(self.bonjour, lambda devices: devices and "mac" in devices[0], "the printer and its MAC address")
         self.assertEqual(found, [{"ip": "192.168.1.10", "name": "Printer", "model": "Demo", "manufacturer": "Acm", "services": ["_ipp._tcp · 631"],
                                   "mac": PRINTER, "at": 1_700_001_000}])
-        self.assertEqual(self.joined.sent, [[bonjour._KINDS], [KIND]], "two questions, once")
+        await until(lambda: len(self.joined.sent) >= 4, "the questions of the day")
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.joined.sent, [[bonjour._KINDS], [KIND]] * 2, "two questions, each sent twice")
         self.assertEqual(self.bonjour.report(), {"every": 86400, "count": 1})
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)

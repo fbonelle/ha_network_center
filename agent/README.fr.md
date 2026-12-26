@@ -13,9 +13,9 @@ Agents**. Toutes sont coupées à l'installation.
 | --- | --- | --- |
 | **Balayage des adresses** | Qui est là, avec son adresse IP et son adresse MAC | Un paquet vide par adresse, toutes les 5 minutes, 510 adresses au plus |
 | **Arrivées sur le réseau (DHCP)** | Un appareil qui se connecte est vu tout de suite, avec le nom qu'il donne | Rien, elle écoute |
-| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, puis elle écoute |
-| **UPnP** | Box, téléviseurs, enceintes, avec leur fabricant et leur modèle | Une question par jour, puis elle écoute ; elle lit la page de chaque appareil qui s'annonce |
-| **Noms des appareils** | Ce qu'un appareil répond quand on lui demande qui il est : NetBIOS, SNMP, DNS inverse | Une question de chaque sorte par appareil et par jour |
+| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, envoyée deux fois, puis elle écoute ; un paquet vide à un appareil dont elle ignore l'adresse MAC |
+| **UPnP** | Box, téléviseurs, enceintes, avec leur fabricant et leur modèle | Une question par jour, envoyée deux fois, puis elle écoute ; elle lit la page de chaque appareil qui s'annonce ; le même paquet vide |
+| **Noms des appareils** | Ce qu'un appareil répond quand on lui demande qui il est : NetBIOS, SNMP, DNS inverse | Une question de chaque sorte par appareil et par jour, et un paquet vide par adresse une fois par jour |
 | **Ping** | Si les équipements choisis répondent | Un ping par minute et par équipement |
 | **Écoute Wi-Fi** | Quelle borne sert chaque client Wi-Fi, et l'occupation des canaux | Rien, elle écoute. Il lui faut une carte Wi-Fi libre |
 
@@ -25,8 +25,11 @@ modifie aucun appareil. Il ne cherche pas les ports ouverts.
 ## Prérequis
 
 - Une machine Linux avec Docker, sur le réseau que vous voulez voir.
-- Un serveur MQTT relié à Home Assistant, et un utilisateur MQTT pour l'agent (voir
-  [Le compte MQTT de l'agent](#le-compte-mqtt-de-lagent)).
+- De quoi parler à Centre réseau, l'un des deux :
+  - **un serveur MQTT** relié à Home Assistant, et un utilisateur MQTT pour l'agent (voir
+    [Le compte MQTT de l'agent](#le-compte-mqtt-de-lagent)) : le plus simple sur votre propre réseau ;
+  - **la connexion directe**, sans aucun serveur MQTT : conseillée pour un agent sur un autre réseau
+    (voir [Sans serveur MQTT](#sans-serveur-mqtt--la-connexion-directe)).
 - Pour l'écoute Wi-Fi seulement, une carte Wi-Fi qui ne sert à rien d'autre (voir [Écoute Wi-Fi](#écoute-wi-fi)).
 
 ## Installation
@@ -64,6 +67,42 @@ celui des conteneurs.
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
 à la place (`2026.12.3.18`), celui de l'intégration.
 
+### Sans serveur MQTT : la connexion directe
+
+Centre réseau appelle l'agent, par une connexion chiffrée qui ne répond qu'à une clé.
+
+1. Dans Centre réseau, ouvrez **Configuration → Agents → Ajouter un agent…**, choisissez **Centre
+   réseau appelle, connexion directe**, et copiez la clé. Laissez la fenêtre ouverte : la clé n'est
+   montrée qu'une fois.
+2. Collez la clé dans un fichier `agent_key`, à côté du fichier compose, et remplacez les lignes MQTT :
+
+   ```yaml
+       environment:
+         AGENT_NAME: Agent de l'atelier
+         AGENT_LANGUAGE: fr
+         AGENT_KEY_FILE: /run/secrets/agent_key
+       secrets: [agent_key]
+   secrets:
+     agent_key:
+       file: ./agent_key
+   ```
+
+3. Lancez `docker compose up -d`.
+4. De retour dans la fenêtre, saisissez l'adresse de l'agent, puis **Vérifier et ajouter**.
+
+Si la machine a un pare-feu, laissez Home Assistant joindre son port TCP 28473 (`AGENT_PORT` le
+change). **N'ouvrez jamais ce port sur votre box.** Pour joindre un agent dans un autre lieu, passez
+par un VPN comme WireGuard ou Tailscale, et donnez à Centre réseau l'adresse que l'agent y porte.
+
+Ce qui protège cette connexion : TLS 1.3 avec la clé que les deux partagent, donc rien ne circule en
+clair et personne ne répond sans la clé ; les appels venus d'Internet coupés avant tout échange ;
+chaque essai raté d'un appelant fait attendre le suivant ; une seule connexion à la fois. Avec une
+clé, l'agent n'utilise aucun serveur MQTT, quoi que disent les variables MQTT.
+
+Avec l'écoute Wi-Fi, tout ce que l'agent entend passe par cette même connexion : Centre réseau montre
+tout, et Home Assistant n'a aucune entité de l'écouteur. Si vous utilisez ces entités dans vos
+automatisations ou votre historique, gardez MQTT pour cet agent.
+
 **Vous aviez l'écouteur Wi-Fi.** L'agent le remplace. Dans votre fichier compose, mettez la nouvelle
 image et renommez trois variables : `LISTENER_INTERFACE` devient `WIFI_INTERFACE`, `LISTENER_NAME`
 devient `AGENT_NAME` et `LISTENER_LANGUAGE` devient `AGENT_LANGUAGE`. Allumez ensuite **Écoute
@@ -76,7 +115,8 @@ Wi-Fi** : ses entités gardent leur nom et leur historique. L'ancienne image res
 | `AGENT_NAME` | le nom de la machine | Le nom de l'agent dans Centre réseau. |
 | `AGENT_LANGUAGE` | `en` | Langue des entités de l'écoute Wi-Fi : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Leurs identifiants restent en anglais. |
 | `AGENT_ID` | l'adresse MAC de la machine | Ce à quoi Centre réseau reconnaît l'agent, 12 chiffres hexadécimaux minuscules. À donner seulement si la machine n'a pas d'adresse à lire. |
-| `MQTT_HOST`, `MQTT_PORT` | obligatoire, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
+| `AGENT_KEY_FILE`, `AGENT_PORT` | aucun, `28473` | La connexion directe : le fichier qui contient la clé donnée par Centre réseau, et le port sur lequel l'agent attend. `AGENT_KEY` est accepté, un fichier secret est préférable. Sans clé, l'agent utilise le serveur MQTT ci-dessous. |
+| `MQTT_HOST`, `MQTT_PORT` | obligatoire sans clé, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. Sans TLS, le mot de passe et tout ce qui est publié traversent le réseau en clair : sans conséquence sur votre propre réseau, à éviter entre deux réseaux. |
 | `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Voir [Lire le journal](#lire-le-journal). |
@@ -105,7 +145,8 @@ pas n'est simplement pas proposée.
 1. Arrêtez le conteneur.
 2. Effacez ce que l'agent a laissé sur le serveur MQTT : `docker compose run --rm network-center-agent remove`.
    Dans Centre réseau, **Retirer cet agent…**, sous **Configuration → Agents**, fait la même chose
-   pour un agent hors ligne.
+   pour un agent hors ligne. Un agent en connexion directe ne laisse rien sur un serveur MQTT :
+   retirez-le de Centre réseau, qui oublie alors sa clé.
 
 ## Quand quelque chose ne marche pas
 
@@ -123,8 +164,18 @@ jamais les autres. L'agent recontrôle seul, de moins en moins souvent, et tout 
 | La carte ne sait pas écouter tous les échanges | Son pilote n'a pas de mode moniteur : il faut une autre carte. |
 | La carte relie l'agent au réseau | L'écouter couperait l'agent : prenez une autre carte, ou reliez la machine par câble. |
 
-`docker ps` indique le conteneur `unhealthy` quand l'agent n'a pas joint son serveur MQTT, ou quand
-l'écoute Wi-Fi est allumée et que sa capture s'est arrêtée. L'agent rejoint seul son serveur, dans
+**Un agent en connexion directe que Centre réseau n'arrive pas à joindre.** La carte dit pourquoi : il
+*n'arrive pas à le joindre* (l'agent est arrêté, son adresse a changé, ou un pare-feu coupe l'appel),
+*la clé ne correspond pas* (**Changer la clé…** en donne une nouvelle), ou *un autre Home Assistant
+est déjà connecté*.
+
+**Des fonctions qui s'allument ou se coupent toutes seules, chaque minute.** Deux Home Assistant reliés
+au même serveur MQTT voient le même agent, et chacun lui redemande ses propres réglages. Ne réglez
+l'agent que dans l'un des deux : celui où personne ne l'a réglé ne lui demande rien.
+
+`docker ps` indique le conteneur `unhealthy` quand l'agent n'a pas joint son serveur MQTT (ou, en
+connexion directe, quand un autre programme occupe son port), ou quand l'écoute Wi-Fi est allumée et
+que sa capture s'est arrêtée. L'agent rejoint seul son serveur, dans
 les 30 secondes qui suivent son retour. Un conteneur qui s'arrête pour de bon finit par une ligne
 dans son journal et un code de sortie : 2 les réglages, 4 le serveur MQTT (pour `remove` seulement),
 70 tout le reste.
@@ -144,7 +195,7 @@ est en anglais. Aucune ligne ne porte d'adresse, de nom ni de sujet MQTT, à auc
 
 ```text
 2026-12-26 09:00:01 INFO    Agent 2026.12.3.18 starting: language=fr wifi_card=none level=INFO
-2026-12-26 09:00:01 INFO    Taken back from the broker: functions=mdns,sweep followed=0
+2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
 2026-12-26 09:00:02 INFO    Function mdns: on
@@ -160,7 +211,7 @@ Assistant, change le niveau pendant que l'agent tourne ; il revient à `LOG_LEVE
 
 ## Le compte MQTT de l'agent
 
-Donnez à l'agent un compte à lui sur le serveur MQTT, limité à ses propres sujets. Sans cette limite,
+Cette partie concerne un agent qui passe par un serveur MQTT. Donnez à l'agent un compte à lui sur le serveur MQTT, limité à ses propres sujets. Sans cette limite,
 un agent dont quelqu'un aurait pris le contrôle pourrait commander tous les appareils MQTT de votre maison.
 
 `<id>` est l'adresse MAC de l'interface qui porte le réseau de l'agent, et `<carte>` celle de sa carte

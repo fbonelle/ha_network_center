@@ -22,6 +22,9 @@ SWEEP_EVERY = 300.0
 # A neighbour the kernel knew already is asked again five seconds after the packet (delay_first_probe_time),
 # three times one second apart: the table says who is there once that has passed.
 CONFIRMED_AFTER = 7.0
+# One the kernel has just heard is not asked again: it holds it as reachable for 45 seconds at most
+# (1.5 times base_reachable_time). Those the host speaks with all the time, its router first, are among them.
+HELD_AS_REACHABLE = 45.0
 
 
 class Sweep(Function):
@@ -65,8 +68,9 @@ class Sweep(Function):
         await asyncio.sleep(CONFIRMED_AFTER)
         now, answered = self._time.now(), 0
         for item in await self._read_neighbours():
-            # Confirmed since the sweep began: it is there. Anything older is no news.
-            if item.age <= now - started and host.holds(item.ip) is not None:
+            # Confirmed since the sweep began, or so shortly before that the kernel had no reason to ask: it is
+            # there. Anything older is no news.
+            if item.age <= now - started + HELD_AS_REACHABLE and host.holds(item.ip) is not None:
                 answered += 1
                 self._finds.see(item.ip, {}, item.age, mac=item.mac)
         self._swept, self._answered = now, answered

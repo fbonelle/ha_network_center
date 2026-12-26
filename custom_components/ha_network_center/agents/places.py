@@ -41,6 +41,12 @@ def with_network_left(options: Mapping[str, Any], key: str) -> dict[str, Any]:
     return {**options, AGENT_NETWORKS_LEFT: [*(item for item in networks_left(options) if item != key), key][-MAX_NETWORKS_LEFT:]}
 
 
+def without_networks_of(options: Mapping[str, Any], agent_id: str) -> dict[str, Any]:
+    """The options once an agent is removed: the networks that its identifier names go with it."""
+    left = [item for item in networks_left(options) if not item.startswith(f"{agent_id}/")]
+    return {**{key: value for key, value in options.items() if key != AGENT_NETWORKS_LEFT}, **({AGENT_NETWORKS_LEFT: left} if left else {})}
+
+
 def network_key(agent_id: str, network: AgentNetwork) -> str:
     """What names a network from one start to the next: its router's MAC address, else the agent that stands on it."""
     return network.router_mac or f"{agent_id}/{network.network}"

@@ -22,7 +22,7 @@ from .finds import Finds, text
 _LOGGER = logging.getLogger(__name__)
 SERVER_PORT = 67
 # The two messages of a device that wants an address: what it looks for, and what it takes.
-_ASKING = frozenset({"DISCOVER", "REQUEST"})
+_LOOKING, _TAKING = "DISCOVER", "REQUEST"
 # After this many messages in a row that cannot be read, the socket is opened again.
 UNREADABLE_LIMIT = 100
 
@@ -35,19 +35,21 @@ class Arrivals(Function):
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  open_socket: Callable[[str], Any] = lambda interface: AsyncDHCP4Socket(interface, port=SERVER_PORT)) -> None:
         self._read_host = read_host
+        self._host = Host(None, None, (), frozenset())
         self._open = open_socket
         self._finds = Finds(clock, changed)
 
     async def check(self) -> None:
         """Listening takes a private network, and the right to read what goes by on it."""
-        if not (await self._read_host()).networks:
+        self._host = await self._read_host()
+        if not self._host.networks:
             raise Unavailable("no_network")
         if not holds(NET_RAW):
             raise Unavailable("no_rights")
 
     async def run(self, working: Callable[[], None]) -> None:
         """Listen on each interface of the host that has a private network."""
-        interfaces = sorted({network.interface for network in (await self._read_host()).networks})
+        interfaces = sorted({network.interface for network in self._host.networks})
         async with asyncio.TaskGroup() as group:
             for interface in interfaces:
                 group.create_task(self._listen(interface))
@@ -70,15 +72,19 @@ class Arrivals(Function):
 
     def _hear(self, message: Any) -> None:
         """Keep what a device said of itself when it asked for an address."""
-        if message.message_type.name not in _ASKING:
+        if (kind := message.message_type.name) not in (_LOOKING, _TAKING):
             return
         options, mac = message.dhcp["options"], str(message.dhcp["chaddr"]).lower()[:17]
-        ip = str(options.get("requested_ip") or message.dhcp["ciaddr"] or "")
         if len(mac) != 17 or int(mac[:2], 16) & 1:
             return
-        # A device that has no address yet is told by its MAC address alone.
-        self._finds.see(ip if ip not in ("", "0.0.0.0") else mac, {
+        # A device that looks for an address names the one it would like, and one that comes from
+        # another network asks for the one it had there: neither is its own. It is then told by its
+        # MAC address alone.
+        ip = str(options.get("requested_ip") or message.dhcp["ciaddr"] or "") if kind == _TAKING else ""
+        held = ip if self._host.holds(ip) is not None else mac
+        self._finds.see(held, {
             "hostname": text(_decoded(options.get("host_name"))), "vendor": text(_decoded(options.get("vendor_id")))}, mac=mac)
+        self._finds.only_at(held, mac)
 
     def report(self) -> dict[str, object]:
         """How many devices asked for an address lately."""

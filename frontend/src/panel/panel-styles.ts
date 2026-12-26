@@ -252,12 +252,12 @@ const panelStyleSheet = `
       }
       /* The listeners of a source, one block each. */
       .source-listeners {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:12px}
-      .source-listener, .source-absent {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;min-width:0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;overflow-wrap:anywhere}
+      .source-listener {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;min-width:0;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;overflow-wrap:anywhere}
       .source-listener-head {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
       .source-listener-state {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       .source-listener[data-attention] {border-color:var(--warning-color,#f0b429);background:var(--lt-warning-bg,rgba(240,180,41,.14))}
       .source-listener[data-attention] .source-listener-state {font-weight:500;color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
-      .source-listener small, .source-absent small {grid-column:auto}
+      .source-listener small {grid-column:auto}
       .source-listener small.source-listener-behind {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .source-listener[data-attention] small {color:var(--primary-text-color)}
       /* The radio a listener follows: its caption, then a list that takes the width left, whole on a phone. */

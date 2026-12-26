@@ -12,6 +12,8 @@ NOW = 1_798_300_000.0
 OFFICE, GARAGE = "02005e00aa01", "02005e00aa02"
 PRINTER, PHONE, BOX = "02:00:5e:00:00:10", "02:00:5e:00:00:11", "02:00:5e:00:bb:01"
 CARD = "02005e00ff01"
+# The network of an agent that knows neither its own MAC address nor its router: it says nothing of them.
+ALONE = [{"interface": "eth0", "network": "192.168.7.0/24", "address": "192.168.7.5"}]
 
 
 class FakeLink:

@@ -330,7 +330,7 @@ function lanTopologyMissingAccessPoints(this: LanTopologyView, integration?: str
   const names = new Map((this.snapshot?.nodes ?? []).map(node => [node.node_id, node.name]));
   return missing.map(item => this.format(item.cause === "collection_stopped"
     ? this.messages.admin_summary.sources_stopped : this.messages.admin_summary.sources_option_off,
-  {router: names.get(item.router_id) ?? this.messages.unknown})).join(" ; ");
+  {router: names.get(item.router_id) ?? this.messages.unknown})).join(this.messages.security_findings.mismatch_separator);
 }
 
 /** The sources that fail, the agents and the Wi-Fi listeners left out: their section says more of them. */
@@ -342,7 +342,7 @@ const failingNetworkSources = (view: LanTopologyView) =>
 function lanTopologySourcesSummary(this: LanTopologyView): string {
   const missing = this.missingAccessPoints();
   return [...(missing ? [missing] : []), ...failingNetworkSources(this).map(item => item.name + " · " + sourceTrouble(this.messages, this.locale.language, item))]
-    .join(" ; ") || this.messages.admin_summary.sources_ok;
+    .join(this.messages.security_findings.mismatch_separator) || this.messages.admin_summary.sources_ok;
 }
 
 function lanTopologySourcesNeedAttention(this: LanTopologyView): boolean {
@@ -505,10 +505,10 @@ function lanTopologyShowAgentsWindow(this: LanTopologyView) {
 /** What a new network that an agent stands on is, asked over Administration. A router just added is still to attach. */
 function lanTopologyShowAgentNetwork(this: LanTopologyView, agent: AgentRow, network: AgentNetwork) {
   if (!this.current || !this.snapshot) return;
-  new NewNetworkWindow(this.current, this.messages, this.locale.language, agent, network, this.snapshot, nodeId => {
+  new NewNetworkWindow(this.current, this.messages, this.locale.language, agent, network, this.snapshot, added => {
     this.adminWorkshop.update();
-    if (nodeId) this.showToast(fillText(this.messages.agents.new_saved, {name: fillText(this.messages.agents.new_name, {name: agent.name})}),
-      {label: this.messages.incident_text.open_record, onClick: () => this.showRecord(nodeId)});
+    if (added) this.showToast(fillText(this.messages.agents.new_saved, {name: added.name}),
+      {label: this.messages.incident_text.open_record, onClick: () => this.showRecord(added.node_id)});
   }).open(this.shadowRoot!);
 }
 

@@ -7,7 +7,7 @@ from unittest import TestCase
 from uuid import UUID
 
 from custom_components.ha_network_center.agents.messages import AgentNetwork
-from custom_components.ha_network_center.agents.places import MAX_NETWORKS_LEFT, Place, network_key, networks_left, place, with_network_left
+from custom_components.ha_network_center.agents.places import MAX_NETWORKS_LEFT, Place, network_key, networks_left, place, with_network_left, without_networks_of
 from custom_components.ha_network_center.model.models import Node
 from tests.agents.bench import BOX, OFFICE, PHONE, PRINTER
 
@@ -70,3 +70,8 @@ class Places(TestCase):
         kept = options["agent_networks_left"]
         self.assertEqual((len(kept), kept[0], options["other"]), (MAX_NETWORKS_LEFT, f"{OFFICE}/10.3.0.0/24", 1))
         self.assertEqual(with_network_left(options, kept[0])["agent_networks_left"][-1], kept[0], "one told again is the latest")
+
+    def test_a_removed_agent_takes_along_the_networks_its_identifier_names(self):
+        options = {"other": 1, "agent_networks_left": [BOX, f"{OFFICE}/10.3.0.0/24"]}
+        self.assertEqual(without_networks_of(options, OFFICE), {"other": 1, "agent_networks_left": [BOX]})
+        self.assertEqual(without_networks_of({"other": 1, "agent_networks_left": [f"{OFFICE}/10.3.0.0/24"]}, OFFICE), {"other": 1})

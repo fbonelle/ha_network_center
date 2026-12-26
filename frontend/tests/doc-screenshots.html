@@ -443,7 +443,7 @@ const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, c
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
-const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris"},
+const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(view === "agentadd" ? {components: ["mqtt"]} : {})},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
@@ -886,6 +886,9 @@ if (cardViews[view]) {
     [...root.querySelectorAll(".nc-todo-grid button")].find(button => button.textContent === panel.messages.agents.new_answer).click();
     await settle(300);
     root.querySelector('.agent-window[open] input[value="router"]').click();
+    await settle(200);
+    const box = root.querySelector(".agent-window[open]").getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "inventory") {
     const inventoryView = root.querySelector(".inventory-page .wifi-inventory");
@@ -1976,7 +1979,7 @@ if (cardViews[view]) {
     const words = panel.messages.source_map, wide = innerWidth >= 1000, shown = element => !!element?.getClientRects().length;
     const block = () => deep(".overview-sources"), detail = () => deep(".source-details"), scope = () => block().getRootNode();
     const legend = () => [...block().querySelectorAll(".source-legend span")].map(entry => entry.querySelector("i").dataset.state + " " + parseInt(entry.textContent, 10));
-    if (legend().join() !== "active 25,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
+    if (legend().join() !== "active 27,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
     const groups = [...block().querySelectorAll(".source-group")];
     if (groups.length !== 6 || shown(groups[0]) !== wide || shown(block().querySelector(".source-hub")) !== wide || shown(block().querySelector(".source-open")) === wide)
       throw new Error("At " + innerWidth + " px the sources are not drawn as they should be");
@@ -2036,7 +2039,7 @@ if (cardViews[view]) {
     await settle(300);
     const left = [legend().join(), !!deep('.overview-watch-item[data-group="sources"]'), !!deep(".source-group[data-alert]"),
       deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
-    if (left !== "active 26,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
+    if (left !== "active 28,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,

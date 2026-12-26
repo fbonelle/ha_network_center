@@ -20,8 +20,23 @@ test("every code the integration's commands send is a known code", () => {
   }
   // The codes the inventory commands send through a variable.
   for (const code of ["invalid_association", "inventory_changed", "inventory_in_use", "existing_tracker", "invalid_topology"]) codes.add(code);
+  // Why an agent was not reached: what its link says, then what the watch of the agents answers.
+  const link = readFileSync(new URL("agents/direct_link.py", backend), "utf8"), watch = readFileSync(new URL("runtime/agent_watch.py", backend), "utf8");
+  const reasons = [.../^UNREACHABLE, REFUSED, BUSY = (.+)$/m.exec(link)[1].matchAll(/"([a-z_]+)"/g), ...watch.matchAll(/(?:return|refused =) "([a-z_]+)"/g),
+    ...watch.matchAll(/ else "([a-z_]+)"$/gm)].map(match => match[1]);
+  assert.ok(["unreachable", "refused", "busy", "in_use", "other_agent"].every(reason => reasons.includes(reason)), "the reasons were read: " + reasons);
+  for (const code of [...reasons, "invalid_address"]) codes.add(code);
   assert.ok(codes.size > 20, "the backend codes were read");
   for (const code of codes) assert.ok(KNOWN_ERROR_CODES.has(code), code + " must be a known code");
+});
+
+test("every code a view decides on is a known code: it would never be met otherwise", () => {
+  const met = new Set();
+  for (const name of readdirSync(sources, {recursive: true}).filter(file => file.endsWith(".ts") && !file.startsWith("i18n"))) {
+    for (const match of readFileSync(new URL(name, sources), "utf8").matchAll(/\bcode === "([a-z_]+)"/g)) met.add(match[1]);
+  }
+  assert.ok(met.size > 5, "the views were read");
+  for (const code of met) assert.ok(KNOWN_ERROR_CODES.has(code) || code === "failed", code + " must be a known code");
 });
 
 test("a refused request names a known code only, never what a server chose to say", () => {

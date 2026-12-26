@@ -206,6 +206,12 @@ test("French quotation marks hold their words with a narrow no-break space", () 
   }
 });
 
+test("a French sign never starts a line: what stands before it is a no-break space", () => {
+  const texts = value => typeof value === "string" ? [value] : Object.values(value).flatMap(texts);
+  const apart = [...texts(locale("fr").messages), ...texts(translations("translations/fr.json"))].filter(text => /\S [;:!?»](\s|$)/.test(text));
+  assert.deepEqual(apart, []);
+});
+
 test("follows the 12 or 24 hours of the Home Assistant profile and tells moments near today", () => {
   const time = runInNewContext(bundle + `
     ({follow: followTopologyTimeFormat, moment: formatTopologyMoment, near: formatTopologyNearMoment, options: timeOptions, clock: clockText});`,

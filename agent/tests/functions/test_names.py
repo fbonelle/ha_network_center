@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from unittest import mock
 
 from functions.bench import BOTH, NOWHERE, PHONE, PRINTER, Bench
-from harness import until
+from harness import HOST, until
 from hnc_agent.core.host import Neighbour
 from hnc_agent.functions import names
 from hnc_agent.functions.names import ASK_EVERY, Names
@@ -44,7 +45,13 @@ class Asked(Bench):
             self.dns.append((resolver, addresses))
             return {mac: "printer.lan" if mac == PRINTER else None for mac, _ip in addresses}, len(addresses)
 
-        for patch in (mock.patch.object(names, "netbios_name", netbios), mock.patch.object(names, "reverse_names", reverse),
+        self.woken: list[list[str]] = []
+
+        async def resolve(targets: list[str]) -> int:
+            self.woken.append(targets)
+            return len(targets)
+
+        for patch in (mock.patch.object(names, "netbios_name", netbios), mock.patch.object(names, "resolve_addresses", resolve), mock.patch.object(names, "reverse_names", reverse),
                       mock.patch.object(names, "SnmpReader", Snmp), mock.patch.object(names, "LOOK_EVERY", 0.01)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -65,6 +72,16 @@ class Asked(Bench):
         self.time[0] += ASK_EVERY + 1
         await until(lambda: len(self.netbios) == 6, "the next day")
         self.assertEqual(self.names.report(), {"every": 86400, "count": 2}, "one that says nothing is not listed")
+
+    async def test_the_kernel_learns_who_is_there_once_a_day_without_the_sweep(self) -> None:
+        await self.working(self.names)
+        await until(lambda: bool(self.woken), "the addresses resolved")
+        own = str(HOST.networks[0].address.ip)
+        self.assertEqual((len(self.woken[0]), own in self.woken[0]), (HOST.networks[0].address.network.num_addresses - 3, False))
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(self.woken), 1)
+        self.time[0] += names.ASK_EVERY
+        await until(lambda: len(self.woken) == 2, "the next day")
 
     async def test_only_a_device_that_is_there_on_a_network_of_the_host_is_asked(self) -> None:
         self.host = BOTH

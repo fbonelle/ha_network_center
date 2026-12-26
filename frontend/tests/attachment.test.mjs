@@ -238,7 +238,7 @@ test("a retry that fails says so, and counts what the window already saved", () 
   const french = fakeShell();
   showAttachmentOutcome(french, retry, topologyLocale("fr"), "OK", 2);
   assert.deepEqual(french.shown, {tone: "warning", title: "Cette tentative a échoué",
-    text: "2 sur 3 déjà enregistrés. Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés."});
+    text: "2 sur 3 déjà enregistrés. Chaque appareil dit pourquoi ; les appareils non enregistrés restent sélectionnés."});
   showAttachmentOutcome(french, [...retry, {node: "d", result: "skipped"}], topologyLocale("fr"), "OK", 1);
   assert.match(french.shown.text, /^1 sur 3 déjà enregistré\. /);
 });

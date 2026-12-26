@@ -50,8 +50,11 @@ WAIT_FIRST, WAIT_LONGEST = 1.0, 60.0
 SEND_TIMEOUT_SECONDS = 10.0
 # How long an agent that is being added has to say who it is, once called.
 VERIFY_SECONDS = 30.0
-# How many topics are kept of one agent, and how many messages wait while it is being verified.
-KEPT_LIMIT, WAITING_LIMIT = 4096, 256
+# How many topics are kept of one agent, and how many characters in all: far more than an agent
+# and its listener have to say, and less than an agent takes back when a session opens.
+KEPT_LIMIT, KEPT_SIZE = 4096, 524_288
+# How many messages wait while an agent is being verified.
+WAITING_LIMIT = 256
 # Why an agent is not reached: nobody answers there, the key is not its key, or another Home Assistant holds it.
 UNREACHABLE, REFUSED, BUSY = "unreachable", "refused", "busy"
 
@@ -110,12 +113,15 @@ class DirectLink:
         self.trouble: str | None = None
         # What the agent said and keeps, by topic, as a broker holds it.
         self.kept: dict[str, str] = {}
+        self._kept_size = 0
         # The Wi-Fi listener that runs in the agent, once it has said something here.
         self.listener: DirectListener | None = None
         self._changed = changed
         self._listener_told = listener_told
         self._socket: aiohttp.ClientWebSocketResponse | None = None
         self._task: asyncio.Task[None] | None = None
+        # Whether it was closed: the look that comes round for every link then leaves it so.
+        self._closed = False
         self._waiting: list[tuple[str, str]] = []
         # Set when a call ended, one way or the other, or when the agent has said who it is.
         self._answered = asyncio.Event()
@@ -129,17 +135,25 @@ class DirectLink:
         return self._socket is not None
 
     async def look_after(self) -> None:
-        """Call the agent from now on, once."""
-        if self._task is None or self._task.done():
+        """Call the agent from now on, once; one that was closed calls nobody."""
+        if not self._closed and (self._task is None or self._task.done()):
             self._task = self.hass.async_create_background_task(self._run(), "ha_network_center agent connection")
 
     async def close(self) -> None:
-        """End the session and call no more."""
+        """End the session and call no more, unless it is opened again."""
+        self._closed = True
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # Whoever waits for its answer has it: there will be none.
+        self._answered.set()
+
+    async def reopen(self) -> None:
+        """Call the agent again after a close."""
+        self._closed = False
+        await self.look_after()
 
     async def verify(self) -> str | None:
         """Call an agent that is being added: None once it has said who it is, else why it is not reached."""
@@ -170,6 +184,9 @@ class DirectLink:
                 if not self._told:
                     self._told = True
                     _LOGGER.warning("Agent not reached: link=direct, reason=%s, error=%s", self.trouble, type(err).__name__)
+            except Exception as err:  # noqa: BLE001 - whatever an agent says, it is called again, and nothing it wrote is logged
+                self.trouble = UNREACHABLE
+                _LOGGER.error("The session with an agent failed: link=direct, error=%s", type(err).__name__)
             self._answered.set()
             if self.trouble != before:
                 self._changed()
@@ -183,7 +200,8 @@ class DirectLink:
         async with asyncio.timeout(ANSWER_SECONDS) as bound, session.ws_connect(
                 f"wss://{self.target.address}:{self.target.port}/", ssl=tls_context(self.target.key), heartbeat=HEARTBEAT_SECONDS,
                 timeout=aiohttp.ClientWSTimeout(ws_close=SEND_TIMEOUT_SECONDS), max_msg_size=MESSAGE_LIMIT + 1024) as opened:
-            await opened.send_str("kept\n" + json.dumps({topic: payload for topic, payload in self.kept.items() if _worth_giving_back(topic)}))
+            await opened.send_str("kept\n" + json.dumps(
+                {topic: payload for topic, payload in self.kept.items() if _worth_giving_back(topic)}, ensure_ascii=False))
             bound.reschedule(None)
             self._socket, self.trouble, self._told = opened, None, False
             try:
@@ -201,12 +219,7 @@ class DirectLink:
     def _read(self, frame: str) -> None:
         """One message of the agent: kept as a broker keeps it, then read."""
         topic, _, payload = frame.partition("\n")
-        if not payload:
-            self.kept.pop(topic, None)
-        elif topic.startswith("ha_network_center/") and "/found/" not in topic and (topic in self.kept or len(self.kept) < KEPT_LIMIT):
-            # What an agent finds is said anew at each session, and is the bulk of what it says; what
-            # its listener would announce to a broker is of no use here.
-            self.kept[topic] = payload
+        self.keep(topic, payload)
         if self.accepted:
             self._deliver(topic, payload)
             return
@@ -216,6 +229,19 @@ class DirectLink:
         if self.agent_id is None and what == "info" and topic.startswith(f"{ROOT}/") and is_agent_id(agent_id):
             self.agent_id = agent_id
             self._answered.set()
+
+    def keep(self, topic: str, payload: str) -> None:
+        """Keep the last message of a topic, or forget it once it is empty.
+
+        What an agent finds is said anew at each session, and is the bulk of what it says; what
+        its listener would announce to a broker is of no use here.
+        """
+        self._kept_size -= len(topic) + len(former) if (former := self.kept.pop(topic, None)) is not None else 0
+        size = len(topic) + len(payload)
+        if payload and topic.startswith((f"{ROOT}/", f"{COMMAND_ROOT}/")) and "/found/" not in topic and (
+                len(self.kept) < KEPT_LIMIT and self._kept_size + size <= KEPT_SIZE):
+            self.kept[topic] = payload
+            self._kept_size += size
 
     def _deliver(self, topic: str, payload: str) -> None:
         own = f"{ROOT}/{self.agent_id}/"
@@ -257,7 +283,7 @@ class DirectLink:
         self.listener.forget(named)
         for mac in named:
             for leaf in ("state", "attributes"):
-                self.kept.pop(f"{base}/client/{mac.replace(':', '')}/{leaf}", None)
+                self.keep(f"{base}/client/{mac.replace(':', '')}/{leaf}", "")
         try:
             for start in range(0, len(named), SLOT_SIZE):
                 await self.tell(f"{base}/forget/set", " ".join(mac.replace(":", "") for mac in named[start:start + SLOT_SIZE]))
@@ -269,6 +295,7 @@ class DirectLink:
         """Forget the agent: nothing of it lies anywhere else than here."""
         await self.close()
         self.kept.clear()
+        self._kept_size = 0
         self.hub.take(self, agent_id, "status", b"")
 
 

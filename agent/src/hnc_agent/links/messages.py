@@ -148,9 +148,9 @@ def read_listener(info: bytes) -> set[str]:
     return {named} if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{12}", named) else set()
 
 
-def info_message(name: str, encrypted: bool, networks: Iterable[Network], functions: Mapping[str, Mapping[str, object]]) -> str:
+def info_message(name: str, encrypted: bool, networks: Iterable[Network], functions: Mapping[str, Mapping[str, object]]) -> dict[str, Any]:
     """Who the agent is, the networks it is attached to, and where each function stands."""
-    return dump({
+    return {
         "contract": AGENT_CONTRACT_VERSION,
         "version": __version__,
         "name": name,
@@ -164,7 +164,7 @@ def info_message(name: str, encrypted: bool, networks: Iterable[Network], functi
             "router_mac": network.router_mac,
         } for network in networks],
         "functions": {key: dict(functions[key]) for key in sorted(functions)},
-    })
+    }
 
 
 def dump(payload: Any) -> str:

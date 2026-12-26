@@ -23,6 +23,8 @@ class HubCase(IsolatedAsyncioTestCase):
         hass.async_create_task.side_effect = lambda work, _name: self.tasks.append(work)
         self.stopped = MagicMock()
         self.enterContext(patch.object(hub_module, "async_track_time_interval", return_value=self.stopped))
+        # What a test leaves to run is never run.
+        self.addCleanup(lambda: [task.close() for task in self.tasks])
         self.hub = AgentHub(hass, self.changed, self.arrived, lambda agent: self.wanted.get(agent.agent_id), lambda: self.now)
 
     async def asyncSetUp(self):
@@ -91,6 +93,18 @@ class Heard(HubCase):
             for index in range(AGENTS_LIMIT + 5):
                 self.hub.take(self.link, f"{index:012x}", "status", b"online")
         self.assertEqual((len(self.hub.agents), len(logs.output)), (AGENTS_LIMIT, 1))
+        await self.settle()
+
+    async def test_an_agent_that_is_back_is_told_its_settings_at_once(self):
+        introduce(self.hub, self.link)
+        await self.settle()
+        self.hub.take(self.link, OFFICE, "status", b"offline")
+        self.wanted[OFFICE] = Asked(frozenset({"sweep"}))
+        await self.settle()
+        self.assertEqual(self.orders(), [], "an agent that is away is told nothing")
+        self.hub.take(self.link, OFFICE, "status", b"online")
+        await self.settle()
+        self.assertEqual(self.orders(), [{"functions": ["sweep"], "followed": []}], "it says that it is there last")
 
     async def test_a_new_device_is_told_once(self):
         introduce(self.hub, self.link)
@@ -177,6 +191,33 @@ class Asking(HubCase):
         await self.settle()
 
 
+class OnTime(HubCase):
+    async def test_an_agent_whose_clock_is_not_on_time_is_read_all_the_same(self):
+        late, seen = 7200.0, lambda: [(item.at, item.ip) for item in self.hub.agents[OFFICE].found["sweep"]]
+        introduce(self.hub, self.link, on=("sweep",), at=NOW - late - 30)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10, at=NOW - late - 60)), live=False)
+        self.assertEqual(seen(), [(NOW - late - 60, "192.168.7.10")], "it did not say what time it is")
+        with self.assertLogs(hub_module.__name__, "WARNING") as logs:
+            for _again in range(2):
+                self.hub.take(self.link, OFFICE, "info", info(on=("sweep",), at=NOW - late - 30, clock=NOW - late))
+        self.assertEqual(len(logs.output), 1, "told once")
+        self.assertEqual(self.hub.agents[OFFICE].info.functions["sweep"].figures["at"], NOW - 30)
+        self.hub.take(self.link, OFFICE, "found/sweep", found(device(10, at=NOW - late - 60), device(11, at=NOW - late + 50)))
+        self.assertEqual(seen(), [(NOW - 60, "192.168.7.10"), (NOW, "192.168.7.11")], "never ahead of the clock of here")
+        # What the broker kept was written some time ago: its clock says nothing of now.
+        self.hub.take(self.link, OFFICE, "info", info(clock=NOW - 90000), live=False)
+        self.assertEqual(self.hub.agents[OFFICE].skew, late)
+        for ahead in (400000.0, 5.0):
+            self.hub.take(self.link, OFFICE, "info", info(clock=NOW + ahead))
+            self.hub.take(self.link, OFFICE, "found/sweep", found(device(10, at=NOW + ahead - 60)))
+            self.assertAlmostEqual(seen()[0][0], NOW - 60, delta=6)
+        self.assertEqual(self.hub.agents[OFFICE].skew, 0.0, "a few seconds are the time a message takes")
+        for clock in ("x", None, True, -5, 1e300):
+            self.hub.take(self.link, OFFICE, "info", info(clock=clock))
+        self.assertEqual(self.hub.agents[OFFICE].skew, 0.0)
+        await self.settle()
+
+
 class Leaving(HubCase):
     async def test_removed_devices_are_erased_where_they_were_found(self):
         introduce(self.hub, self.link)
@@ -194,8 +235,17 @@ class Leaving(HubCase):
         self.hub.take(self.link, OFFICE, "found/sweep", found(device(10)))
         self.hub.take(self.link, OFFICE, "status", b"offline")
         self.assertFalse(await self.hub.forget({PRINTER}))
+        await self.hub.enforce()
+        self.assertEqual(self.link.sent, [], "nothing is sent to an agent that is away")
         self.hub.take(self.link, OFFICE, "status", b"online")
-        self.assertTrue(await self.hub.forget({PRINTER}))
+        self.link.error = ConnectionError("synthetic")
+        with self.assertLogs(hub_module.__name__, "WARNING"):
+            await self.hub.enforce()
+        self.link.error = None
+        for _look in range(2):
+            await self.hub.enforce()
+        self.assertEqual(self.link.sent, [(OFFICE, "forget", json.dumps([PRINTER]))], "told once it is back, and once")
+        self.assertEqual(self.hub.agents[OFFICE].found["sweep"], ())
         await self.settle()
 
     async def test_an_agent_removed_leaves_nothing(self):

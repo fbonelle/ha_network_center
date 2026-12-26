@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import socket
+import time
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from typing import Any
 
@@ -31,10 +32,12 @@ SPACED = 3.0
 class Agent:
     """One agent: its functions, and what it says of them."""
 
-    def __init__(self, config: Config, link: Link, functions: Callable[[Callable[[], None]], Iterable[Function]], read_host: Callable[[], Awaitable[Host]]) -> None:
+    def __init__(self, config: Config, link: Link, functions: Callable[[Callable[[], None]], Iterable[Function]], read_host: Callable[[], Awaitable[Host]],
+                 clock: Callable[[], float] = time.time) -> None:
         self._config = config
         self._link = link
         self._read_host = read_host
+        self._clock = clock
         self._changed = asyncio.Event()
         self.runners = {function.key: Runner(function, self._changed.set) for function in functions(self._changed.set)}
         self.asked = Asked()
@@ -159,18 +162,21 @@ class Agent:
         topics = self._require_topics()
         functions = {key: {"state": runner.state, **({"reason": runner.reason} if runner.reason else {}), **runner.function.report()}
                      for key, runner in self.runners.items()}
-        await self._tell(topics.info, info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions))
+        info = info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions)
+        # The time goes with what is new, and is no news by itself.
+        await self._tell(topics.info, dump({**info, "clock": round(self._clock())}), dump(info))
         for key, runner in self.runners.items():
             found = runner.function.found() if runner.on else None
             # A function that is off leaves nothing behind it on the broker.
             await self._tell(topics.found(key), "" if found is None else dump(found))
 
-    async def _tell(self, topic: str, payload: str, always: bool = False) -> None:
-        """Publish a message that says something new; an empty one clears what the broker kept."""
-        if not always and self._told.get(topic) == payload:
+    async def _tell(self, topic: str, payload: str, news: str | None = None, *, always: bool = False) -> None:
+        """Publish a message that says something new (``news``, all of it by default); an empty one clears what the broker kept."""
+        news = payload if news is None else news
+        if not always and self._told.get(topic) == news:
             return
         if await self._link.publish(topic, payload):
-            self._told[topic] = payload
+            self._told[topic] = news
 
 
 def _names(functions: Iterable[str]) -> str:

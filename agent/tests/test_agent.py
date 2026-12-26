@@ -107,9 +107,13 @@ class Itself(Bench):
 
     async def test_nothing_is_said_twice(self) -> None:
         with mock.patch("hnc_agent.agent.HOST_EVERY", 0.005):
-            await self.start()
+            found = await self.start()
             await self.becomes("unavailable", "no_card")
+            self.assertAlmostEqual(self.info()["clock"], time.time(), delta=5)
             said = len(self.own.published)
+            # The time that passes goes with what is new, and is no news by itself.
+            found.agent._clock = lambda: time.time() + 60
+            found.agent._changed.set()
             await asyncio.sleep(0.1)
         self.assertEqual(len(self.own.published), said)
 
