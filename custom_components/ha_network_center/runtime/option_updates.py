@@ -84,7 +84,7 @@ class OptionUpdates:
     network_sources: NetworkSources
     offline_since: dict[str, float]
     paused_since: float | None
-    quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
+    quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]]
     assembled_generation: int
     resumed_at: float
     snapshot: dict[str, Any]

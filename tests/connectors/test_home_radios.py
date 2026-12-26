@@ -3,7 +3,7 @@
 import ast
 import json
 import sys
-from asyncio import get_running_loop
+from asyncio import Lock, gather, get_running_loop, sleep
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -88,7 +88,7 @@ class ReaderTests(IsolatedAsyncioTestCase):
 
 class GatherTests(IsolatedAsyncioTestCase):
     def setUp(self):
-        self.entry = SimpleNamespace(options={}, runtime_data=SimpleNamespace(home_networks=None))
+        self.entry = SimpleNamespace(options={}, runtime_data=SimpleNamespace(home_networks=None, home_networks_lock=Lock()))
         self.hass = SimpleNamespace(config=SimpleNamespace(components={"zha", "thread", "mqtt"}))
         self.read = {"zha": AsyncMock(return_value=[20]), "thread": AsyncMock(return_value=[20, None, 99, True]), "zigbee2mqtt": AsyncMock(return_value=[25, 25])}
         fakes = {domain: Connector(domain=domain, name=domain, radio=HomeRadio(domain.upper(), read, through="mqtt" if domain == "zigbee2mqtt" else None))
@@ -128,6 +128,15 @@ class GatherTests(IsolatedAsyncioTestCase):
         with patch.object(home_radios, "monotonic", return_value=1000 + 2 * home_radios.KEPT_SECONDS):
             await self.names()
         self.assertEqual(self.read["zha"].await_count, 2)
+
+    async def test_two_panels_that_ask_together_share_one_reading(self):
+        async def slow(hass):
+            await sleep(0)
+            return [25]
+        self.read["zigbee2mqtt"].side_effect = slow
+        first, second = await gather(self.names(), self.names())
+        self.assertEqual(first, second)
+        self.assertEqual([read.await_count for read in self.read.values()], [1, 1, 1])
 
     def test_the_connectors_of_the_home_radios(self):
         self.assertEqual({domain: (item.radio.label, item.radio.through) for domain, item in CONNECTORS.items() if item.radio},

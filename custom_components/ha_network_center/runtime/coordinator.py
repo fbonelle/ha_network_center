@@ -148,12 +148,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # change, so that a read started before never answers or fills a cache after.
         self.assembled_generation = 0
         # Quality reports being read, shared by identical requests of one generation.
-        self.quality_reads: dict[tuple[int, int, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
+        self.quality_reads: dict[tuple[int, int, float | None, tuple[tuple[str, str], ...]], Future[dict[str, Any]]] = {}
         # Recent quality reports and Journal views of the present, with when they were read.
-        self.quality_cache: dict[tuple[int, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
+        self.quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
         # The Zigbee and Thread networks last read, with the sources turned off then and when.
         self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...]] | None = None
+        self.home_networks_lock = Lock()
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.
         self.journal_reads: dict[tuple[int, str, str | None], Future[Any]] = {}

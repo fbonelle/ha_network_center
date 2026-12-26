@@ -1512,6 +1512,15 @@ if (cardViews[view]) {
     mode("clients").click();
     await settle(200);
     if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
+    // Without any client to list, the way to the advice stays: the radios need none.
+    const search = host.querySelector('.device-controls input[type="search"]');
+    search.value = "nobody answers to this";
+    search.dispatchEvent(new Event("input", {bubbles: true}));
+    await settle(300);
+    if (host.querySelector(".wifi-tile") || !mode("advice")) throw new Error("A list without a client loses the way to the advice");
+    mode("advice").click();
+    await settle(300);
+    if (kinds() !== "wide,weak,shared,idle") throw new Error("The advice does not open from an empty list");
   }
   if (params.get("check") === "updates") {
     // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.

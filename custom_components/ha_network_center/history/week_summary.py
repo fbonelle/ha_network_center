@@ -46,13 +46,12 @@ def _lines(days: Sequence[Mapping[str, Any]]) -> list[tuple[str, Entry]]:
     return [(str(day["date"]), line) for day in days for line in sorted(day["entries"], key=lambda item: item["at"])]
 
 
-def _internet(report: Mapping[str, Any], start: float) -> dict[str, Any]:
+def _internet(report: Mapping[str, Any]) -> dict[str, Any]:
     """The outages of the week as the quality report counts them, one that spans midnight once."""
     network = report.get("networks", {}).get("wan")
     if not network:
         return {"outages": 0, "seconds": 0, "measured": False}
-    found = [(max(first, start), last) for first, last in network["outages"] if last > start]
-    return {"outages": len(found), "seconds": round(sum(last - first for first, last in found)),
+    return {"outages": len(network["outages"]), "seconds": round(sum(last - first for first, last in network["outages"])),
             "measured": bool(network.get("available") or network.get("down"))}
 
 
@@ -155,7 +154,7 @@ def summarize_week(days: Sequence[Mapping[str, Any]], report: Mapping[str, Any],
         "start": start, "end": end, "first": days[0]["date"], "last": days[-1]["date"],
         # Recorder keeps less than a week, or did not run for a part of it.
         "partial": any(day.get("partial") for day in days), "unmeasured": round(network.get("unknown") or 0),
-        "internet": _internet(report, start),
+        "internet": _internet(report),
         "faults": {"count": len(faults), "items": faults[-MOST_LINES:]},
         "absences": _absences(lines),
         "discovered": sum(int(line["detail"].get("count") or 1) for _, line in lines if line["kind"] in ("device_discovered", "devices_discovered")),
@@ -178,7 +177,8 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     today = dt_util.now().date()
     # One day after the other: the past ones are kept once read, and the memory of one read stays bounded.
     days = [await journal_view(hass, entry, (today - timedelta(days=before)).isoformat()) for before in range(DAYS - 1, -1, -1)]
-    report = await quality_report(hass, entry, DAYS)
+    # The same days as the Journal, from the midnight the first one starts at.
+    report = await quality_report(hass, entry, DAYS, since=dt_util.utc_from_timestamp(float(days[0]["start"])))
     waiting = await _waiting(hass, entry)
     home = await read_home_networks(hass, entry)
     snapshot = entry.runtime_data.get_snapshot()

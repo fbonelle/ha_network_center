@@ -17,6 +17,7 @@ from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_ST
 from homeassistant.const import __version__ as CORE_VERSION
 from homeassistant.core import Event, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
@@ -51,6 +52,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 
+# Set up from the interface alone: Home Assistant says so when configuration.yaml names it.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = (Platform.EVENT, Platform.DEVICE_TRACKER, Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)
 
 _LOGGER = logging.getLogger(__name__)
@@ -172,7 +175,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     addresses.configure()
     entry.async_on_unload(schedule_quality(hass, entry))
     entry.async_on_unload(schedule_week_report(hass, entry))
-    entry.async_on_unload(entry.runtime_data.channel_watch.schedule())
+    entry.async_on_unload(entry.runtime_data.channel_watch.schedule(entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)

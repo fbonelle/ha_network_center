@@ -1,5 +1,6 @@
 """The analyses of the channels: read from a listener, asked on its topic, kept for a day and published."""
 
+import asyncio
 import json
 import random
 import sys
@@ -117,6 +118,12 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.store = SimpleNamespace(async_load=AsyncMock(side_effect=lambda: self.stored), async_delay_save=MagicMock())
         with patch.object(channel_watch, "analysis_store", return_value=self.store):
             self.watch = ChannelWatch(self.world.hass, "entry", self.world.index)
+        # The entry of Home Assistant keeps its background tasks, to cancel them at an unload.
+        self.tasks = []
+
+        def keep(hass, work, name):
+            self.tasks.append(asyncio.create_task(work, name=name))
+        self.entry = SimpleNamespace(async_create_background_task=keep)
 
     async def test_an_analysis_is_kept_once_and_told(self):
         await self.watch.load()
@@ -213,10 +220,33 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.watch.ask(), 1)
         self.world.hass.services.async_call.assert_awaited_once_with("mqtt", "publish", analysis_command(FIRST), blocking=True)
 
+    async def test_an_unload_ends_the_question_of_the_hour_before_the_next_listener(self):
+        async def broker_that_waits(*args, **kwargs):
+            await asyncio.sleep(3600)
+        self.world.hass.services.async_call.side_effect = broker_that_waits
+        with patch.object(channel_watch, "async_track_time_change") as track:
+            self.watch.schedule(self.entry)
+        self.watch.hourly = True
+        with patch.object(channel_watch.time, "time", return_value=NOW):
+            for listener in (FIRST, SECOND):
+                self.world.analysis(listener)
+            track.call_args.args[1](None)
+            await asyncio.sleep(0)
+        self.assertEqual((len(self.tasks), self.world.hass.services.async_call.call_count), (1, 1))
+        self.tasks[0].cancel()
+        await asyncio.wait(self.tasks)
+        self.assertTrue(self.tasks[0].cancelled())
+        self.assertEqual(self.world.hass.services.async_call.call_count, 1)
+
     async def test_the_hour_asks_only_when_it_is_turned_on(self):
         with patch.object(channel_watch, "async_track_time_change", return_value="end") as track:
-            self.assertEqual(self.watch.schedule(), "end")
-        hour = track.call_args.args[1]
+            self.assertEqual(self.watch.schedule(self.entry), "end")
+
+        async def hour(now):
+            """The hour, then what it left running, as the entry does it."""
+            track.call_args.args[1](now)
+            await asyncio.gather(*self.tasks)
+            self.tasks.clear()
         self.watch.ask = AsyncMock(return_value=1)
         await hour(None)
         self.watch.ask.assert_not_awaited()

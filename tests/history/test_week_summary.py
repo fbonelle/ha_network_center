@@ -1,5 +1,6 @@
 """The summary of a week: what it counts, what it says to look at, what it sends and when."""
 
+import asyncio
 import inspect
 import unittest
 from datetime import datetime, timedelta
@@ -11,7 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center.alerts.alert_messages import Writer
 from custom_components.ha_network_center.alerts.alert_settings import AlertSettings
-from custom_components.ha_network_center.history import week_report, week_summary
+from custom_components.ha_network_center.history import readings, week_report, week_summary
 from custom_components.ha_network_center.history.readings import HistoryUnavailable
 from custom_components.ha_network_center.history.week_summary import summarize_week
 from custom_components.ha_network_center.panel import report_commands
@@ -51,9 +52,9 @@ class SummaryTests(unittest.TestCase):
 
     def test_faults_and_outages_are_counted_once(self):
         found = week(line("fault", "faults", 100, "nas", "Nas", duration=300, severity="critical"), line("fault_resolved", "faults", 90, "hall", "Hall"),
-                     report=quality([(-500, -100), (-50, 70), (DAY - 30, DAY + 30)]))
+                     report=quality([(0, 70), (DAY - 30, DAY + 30)]))
         self.assertEqual(found["faults"], {"count": 1, "items": [{"node_id": "nas", "name": "Nas", "at": START + 100, "severity": "critical", "duration": 300}]})
-        self.assertEqual((found["internet"]["outages"], found["internet"]["seconds"]), (2, 130), "what came before the week is left out")
+        self.assertEqual((found["internet"]["outages"], found["internet"]["seconds"]), (2, 130), "one that spans midnight is one")
         self.assertFalse(week()["internet"]["measured"], "without a sensor nothing is said of the Internet access")
 
     def test_short_absences_are_gathered_by_equipment(self):
@@ -148,7 +149,10 @@ class ScheduleTests(unittest.IsolatedAsyncioTestCase):
         self.store = SimpleNamespace(async_load=AsyncMock(side_effect=lambda: self.stored), async_save=AsyncMock(side_effect=save), async_remove=AsyncMock(side_effect=remove))
         self.queue = MagicMock()
         self.entry = SimpleNamespace(entry_id="demo", state=ConfigEntryState.LOADED, options={"week_report": True}, runtime_data=SimpleNamespace(
-            alert_writer=Writer({}), queue_notification=self.queue), add_update_listener=MagicMock(return_value=MagicMock()))
+            alert_writer=Writer({}), queue_notification=self.queue), add_update_listener=MagicMock(return_value=MagicMock()),
+            async_create_background_task=lambda hass, work, name: self.tasks.append(asyncio.create_task(work, name=name)))
+        # The entry of Home Assistant keeps its background tasks, to cancel them at an unload.
+        self.tasks = []
         self.read = AsyncMock(return_value=week(waiting=1))
         self.track, self.started = MagicMock(), MagicMock()
         for target, value in (("week_store", MagicMock(return_value=self.store)), ("read_week", self.read), ("async_track_time_change", self.track),
@@ -160,7 +164,12 @@ class ScheduleTests(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.stop = week_report.schedule_week_report(SimpleNamespace(config=SimpleNamespace(language="en")), self.entry)
-        self.look = self.track.call_args.args[1]
+
+    async def look(self):
+        """The hour, then what it left running."""
+        self.track.call_args.args[1](None)
+        await asyncio.gather(*self.tasks)
+        self.tasks.clear()
 
     async def at(self, *when):
         self.now = datetime(*when, tzinfo=PARIS)
@@ -234,9 +243,20 @@ class ScheduleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.stored)
         self.entry.options = {"week_report": True}
         await self.look()
+        # Unloaded while it reads the week: the entry cancels the look, and nothing leaves nor is written.
+        kept, self.now = self.stored, datetime(2026, 12, 20, 18, 0, 20, tzinfo=PARIS)
+
+        async def long_read(*args):
+            await asyncio.sleep(3600)
+        self.read.side_effect = long_read
+        self.track.call_args.args[1](None)
+        await asyncio.sleep(0)
+        self.read.assert_called_once()
         self.stop()
-        await self.at(2026, 12, 20, 18, 0, 20)
+        self.tasks[0].cancel()
+        await asyncio.wait(self.tasks)
         self.queue.assert_not_called()
+        self.assertEqual(self.stored, kept)
         for end in (self.track, self.started, self.entry.add_update_listener):
             end.return_value.assert_called_once()
 
@@ -257,16 +277,34 @@ class SettingsTests(unittest.TestCase):
 class ReadTests(unittest.IsolatedAsyncioTestCase):
     async def test_seven_days_are_read_today_included(self):
         now = datetime(2026, 12, 25, 20, 0, tzinfo=PARIS)
-        view = AsyncMock(side_effect=lambda hass, entry, date: {"date": date, "start": 0, "end": 1, "entries": []})
+        midnight = lambda date: datetime.fromisoformat(date).replace(tzinfo=PARIS)  # noqa: E731 - one short rule, used once
+        view = AsyncMock(side_effect=lambda hass, entry, date: {"date": date, "start": midnight(date).timestamp(), "end": now.timestamp(), "entries": []})
+        quality_read = AsyncMock(return_value={})
         entry = SimpleNamespace(options={"disabled_network_sources": ["arp"]}, runtime_data=SimpleNamespace(
-            home_networks=None, channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
+            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
         rows = [{"key": "a", "policy": "review", "node": None}, {"key": "b", "policy": "ignore", "node": None}, {"key": "c", "policy": "review", "node": {}}]
-        with patch.object(week_summary, "journal_view", view), patch.object(week_summary, "quality_report", AsyncMock(return_value={})), \
+        with patch.object(week_summary, "journal_view", view), patch.object(week_summary, "quality_report", quality_read), \
                 patch.object(week_summary, "inventory_preview", MagicMock()), patch.object(week_summary, "presentation", return_value={"rows": rows}), \
                 patch.object(week_summary.dt_util, "now", return_value=now):
             found = await week_summary.read_week(SimpleNamespace(config=SimpleNamespace(components=set())), entry)
         self.assertEqual([call.args[2] for call in view.await_args_list], [(now.date() - timedelta(days=before)).isoformat() for before in range(6, -1, -1)])
         self.assertEqual(found["look"], [{"kind": "waiting", "count": 2}])
+        self.assertEqual(quality_read.await_args.kwargs, {"since": datetime(2026, 12, 19, tzinfo=PARIS)}, "measured over the days the summary names, not over seven times 24 hours")
+
+    async def test_the_quality_is_read_from_the_moment_asked_and_kept_apart_from_the_rolling_days(self):
+        since = datetime(2026, 12, 19, tzinfo=PARIS)
+        read, runtime = [], SimpleNamespace(wan_settings={}, quality_cache={}, quality_reads={}, assembled_generation=0, thresholds={}, source_states={})
+
+        def executor(call, hass, sources, start, end, *rest):
+            read.append((start, end))
+            found = asyncio.get_running_loop().create_future()
+            found.set_result({"read": len(read)})
+            return found
+        hass, entry = SimpleNamespace(config=SimpleNamespace(components={"recorder"})), SimpleNamespace(entry_id="demo", runtime_data=runtime)
+        with patch("homeassistant.components.recorder.get_instance", return_value=SimpleNamespace(async_add_executor_job=executor)), patch.object(readings.er, "async_get"):
+            answers = [await readings.quality_report(hass, entry, 7, since=since), await readings.quality_report(hass, entry, 7), await readings.quality_report(hass, entry, 7, since=since)]
+        self.assertEqual(answers, [{"read": 1}, {"read": 2}, {"read": 1}])
+        self.assertEqual((read[0][0], read[1][1] - read[1][0]), (since, timedelta(days=7)))
 
     async def test_the_command_answers_with_the_week_or_says_that_history_cannot_be_read(self):
         entry, hass = SimpleNamespace(runtime_data=SimpleNamespace()), SimpleNamespace()

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from asyncio import shield
-from datetime import timedelta
+from datetime import datetime, timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -40,11 +40,13 @@ class HistoryUnavailable(Exception):
     """Recorder is not there, or could not be read."""
 
 
-async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, node_id: str | None = None, *, alone: bool = False) -> dict[str, Any]:
+async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, node_id: str | None = None, *, alone: bool = False,
+                         since: datetime | None = None) -> dict[str, Any]:
     """The network quality over the last days, beside one equipment when it is named.
 
     ``alone`` reads that equipment without the Internet access nor the measurements: the status
     of the local network stays, which dates the last moments of a run Home Assistant did not close.
+    ``since`` starts the period at that moment, for one counted in calendar days.
     """
     from homeassistant.components.recorder import get_instance
 
@@ -68,7 +70,7 @@ async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, nod
             sources[role] = entity
             units[role] = current.attributes.get("unit_of_measurement")
     end = dt_util.utcnow()
-    key = (days, tuple(sorted(sources.items())))
+    key = (days, since.timestamp() if since else None, tuple(sorted(sources.items())))
     # A report read in the last few minutes is answered again: the past it describes is
     # fixed, and the period still running moves by minutes only.
     if (cached := runtime.quality_cache.get(key)) and monotonic() - cached[0] < QUALITY_CACHE_SECONDS:
@@ -79,7 +81,7 @@ async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, nod
     job = (generation, *key)
     if job not in runtime.quality_reads:
         future = get_instance(hass).async_add_executor_job(
-            read_quality, hass, sources, end - timedelta(days=days), end, days, units, dict(runtime.thresholds))
+            read_quality, hass, sources, since or end - timedelta(days=days), end, days, units, dict(runtime.thresholds))
         runtime.quality_reads[job] = future
         future.add_done_callback(lambda _: runtime.quality_reads.pop(job, None))
     started = monotonic()

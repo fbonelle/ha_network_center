@@ -331,6 +331,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     }
     this.list.append(heading, explanation, tiles);
   }
-  if (!stations.size) this.list.textContent = this.messages.no_wi_fi_devices_to_display;
+  // The tools stay above that sentence: the advice about the radios needs no client.
+  if (!stations.size) this.list.append(this.messages.no_wi_fi_devices_to_display);
   return;
 }

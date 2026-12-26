@@ -27,11 +27,18 @@ async def read_home_networks(hass: HomeAssistant, entry: ConfigEntry) -> list[Ho
     """The Zigbee and Thread networks Home Assistant knows the channel of, by name then channel.
 
     One that cannot be read says nothing and never withholds the others. A source turned off is
-    read by nobody.
+    read by nobody. Two panels that ask together share one reading: the second waits for the first.
     """
-    runtime, off = entry.runtime_data, frozenset(entry.options.get(DISABLED_SOURCES, ()))
-    if (kept := runtime.home_networks) is not None and kept[0] == off and monotonic() - kept[1] < KEPT_SECONDS:
+    runtime = entry.runtime_data
+    async with runtime.home_networks_lock:
+        off = frozenset(entry.options.get(DISABLED_SOURCES, ()))
+        if (kept := runtime.home_networks) is None or kept[0] != off or monotonic() - kept[1] >= KEPT_SECONDS:
+            kept = runtime.home_networks = (off, monotonic(), await _read_networks(hass, off))
         return list(kept[2])
+
+
+async def _read_networks(hass: HomeAssistant, off: frozenset[str]) -> tuple[HomeNetwork, ...]:
+    """Every network a connector gives now."""
     found: set[HomeNetwork] = set()
     failed = 0
     for connector in CONNECTORS.values():
@@ -49,6 +56,5 @@ async def read_home_networks(hass: HomeAssistant, entry: ConfigEntry) -> list[Ho
         found |= {HomeNetwork(radio.label, channel) for channel in channels
                   if isinstance(channel, int) and not isinstance(channel, bool) and channel in HOME_CHANNELS}
     networks = sorted(found, key=lambda item: (item.name.casefold(), item.channel))
-    runtime.home_networks = (off, monotonic(), tuple(networks))
     _LOGGER.debug("Home radios read: networks=%d, failed=%d", len(networks), failed)
-    return networks
+    return tuple(networks)

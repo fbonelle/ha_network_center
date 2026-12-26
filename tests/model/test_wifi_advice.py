@@ -1,5 +1,6 @@
 """What the radios heard and the signals read suggest changing in the Wi-Fi."""
 
+import asyncio
 import inspect
 import unittest
 from types import SimpleNamespace
@@ -381,7 +382,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         rows = [gateway((2.4, 1, 40, "Demo")), access_point("hall", (2.4, 6, 20, "One"))]
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, options={}, runtime_data=SimpleNamespace(
-            home_networks=None, channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": rows, "thresholds": LIMITS, "wifi_security": []}))
+            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), get_snapshot=lambda: {"nodes": rows, "thresholds": LIMITS, "wifi_security": []}))
 
         def update(entry, options):
             entry.options = options

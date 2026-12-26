@@ -15,6 +15,7 @@ from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
@@ -96,18 +97,20 @@ def week_message(words: Mapping[str, str], week: Mapping[str, Any], duration: Ca
 
 
 def schedule_week_report(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[], None]:
-    """Look at the hour every hour, and at once when the settings change; the answer ends it all."""
+    """Look at the hour every hour, and at once when the settings change; the answer ends it all.
+
+    Each look is a task of the entry: an unload cancels it and waits for its end.
+    """
     store, lock = week_store(hass, entry.entry_id), Lock()
-    closed = False
 
     async def words() -> dict[str, str]:
         messages = await async_get_translations(hass, hass.config.language, "exceptions", [DOMAIN])
         return {key: messages.get(f"component.{DOMAIN}.exceptions.week_{key}.message", text) for key, text in WEEK_WORDS.items()}
 
-    async def look(_now: Any = None) -> None:
+    async def look() -> None:
         async with lock:
             settings = AlertSettings.read(entry.options)
-            if closed or entry.state is not ConfigEntryState.LOADED:
+            if entry.state is not ConfigEntryState.LOADED:
                 return
             stored = await store.async_load()
             known = stored if isinstance(stored, dict) else {}
@@ -133,22 +136,24 @@ def schedule_week_report(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[]
                 except HistoryUnavailable as err:
                     _LOGGER.info("Weekly summary waits for the next hour: %s", err)
                     return
-                if closed or entry.state is not ConfigEntryState.LOADED:
+                if entry.state is not ConfigEntryState.LOADED:
                     return
                 if message:
                     entry.runtime_data.queue_notification(f"ha_network_center_{entry.entry_id}_week", *message, purpose="week")
                 _LOGGER.info("Weekly summary dealt with: sent=%s", message is not None)
             await store.async_save({"schedule": schedule, "told": moment.timestamp()})
 
+    @callback
+    def start(_now: Any = None) -> None:
+        entry.async_create_background_task(hass, look(), "ha_network_center weekly summary")
+
     async def changed(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
-        await look()
+        start()
 
     # A few seconds after the hour, once the states of the hour are written.
-    ends = [async_track_time_change(hass, look, minute=0, second=20), async_at_started(hass, look), entry.add_update_listener(changed)]
+    ends = [async_track_time_change(hass, start, minute=0, second=20), async_at_started(hass, start), entry.add_update_listener(changed)]
 
     def stop() -> None:
-        nonlocal closed
-        closed = True
         for end in ends:
             end()
 

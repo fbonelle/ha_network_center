@@ -23,6 +23,7 @@ from ..model.radios import BAND_CHANNELS
 from ..sources.channel_analysis import WRITE_TIMEOUT_SECONDS, Analysis, analysis_command, read_analysis
 
 if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
     from ..sources.listeners import ListenerIndex
@@ -87,14 +88,22 @@ class ChannelWatch:
         self._loaded = True
 
     @callback
-    def schedule(self) -> Callable[[], None]:
-        """Ask every hour while the option is on; the answer ends it."""
-        async def hour(_now: Any) -> None:
+    def schedule(self, entry: ConfigEntry) -> Callable[[], None]:
+        """Ask every hour while the option is on; the answer ends it.
+
+        The question is a task of the entry: an unload cancels it and waits for its end, so that
+        no listener is asked by a runtime that no longer exists.
+        """
+        async def ask() -> None:
+            try:
+                await self.ask()
+            except Exception as err:  # noqa: BLE001 - whatever the broker answers, the next hour asks again
+                _LOGGER.warning("Hourly channel analysis could not be asked: error=%s", type(err).__name__)
+
+        @callback
+        def hour(_now: Any) -> None:
             if self.hourly and self.enabled() and not self.paused():
-                try:
-                    await self.ask()
-                except Exception as err:  # noqa: BLE001 - whatever the broker answers, the next hour asks again
-                    _LOGGER.warning("Hourly channel analysis could not be asked: error=%s", type(err).__name__)
+                entry.async_create_background_task(self.hass, ask(), "ha_network_center hourly channel analysis")
         return async_track_time_change(self.hass, hour, minute=_MINUTE, second=0)
 
     async def ask(self) -> int:
