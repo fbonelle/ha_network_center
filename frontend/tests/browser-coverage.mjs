@@ -126,10 +126,13 @@ try {
     visualIssues.push(...verdict.issues);
     if (verdict.unreferenced) unreferenced.push(fixture);
   }
-  for (const [language, width, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
-    await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
+  for (const [language, size, scheme] of [["en", 1050, "light"], ["fr", 390, "dark"]]) {
     await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     for (const view of ["interactions", "filters", "diagram", "incidents", "sources"]) {
+      // At 1050 px the record of a device is as wide as its labels and its tabs: one font holds
+      // them on one line and another wraps them. Its reference is drawn with room for every font.
+      const width = view === "sources" && size > 1000 ? 1150 : size;
+      await command("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 1, mobile: false });
       const url = new URL("topology-browser.html", import.meta.url);
       url.searchParams.set("language", language);
       if (view !== "interactions") url.searchParams.set("screenshot", view);
