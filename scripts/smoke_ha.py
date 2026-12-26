@@ -10,8 +10,9 @@ import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
+from ipaddress import IPv4Network
 from unittest import TestCase
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 from zipfile import ZipFile
 
@@ -841,7 +842,11 @@ async def verify_agents(request, hass, entry):
         assert (found["policy"], found["sources"], found["ips"]) == ("review", ["agent"], ["192.168.7.77"]), found
         assert (await request("check_agent_function", agent_id=agent, function="wifi"))["success"] and said[-1] == ("check/set", "wifi", False)
         assert (await request("remove_agent", agent_id=agent))["error"]["code"] == "in_use"
-        await verify_agent_network(request, hass, entry, agent, tell, info("on"))
+        # The networks of the host, whatever the machine this runs on: a container may have none.
+        monitor, adapter = runtime.address_monitor, {"name": "eth0", "enabled": True, "ipv4": [{"address": "192.0.2.5", "network_prefix": 24}], "ipv6": []}
+        with (patch("homeassistant.components.network.async_get_adapters", AsyncMock(return_value=[adapter])),
+              patch.object(monitor, "networks", (IPv4Network("192.0.2.0/24"),))):
+            await verify_agent_network(request, hass, entry, agent, tell, info("on"))
         tell("status", "offline")
         assert not runtime.get_snapshot()["agents"][0]["online"]
         assert (await request("remove_agent", agent_id=agent))["success"]
@@ -861,8 +866,6 @@ async def verify_agent_network(request, hass, entry, agent, tell, said):
     """The network of an agent behind a router nobody declared: asked once, declared, its devices on it, then followed by ping."""
     from custom_components.ha_network_center.model.topology import parse_nodes
     runtime, before, box, camera = entry.runtime_data, dict(entry.data), "02:00:5e:00:bb:07", "02:00:5e:00:00:78"
-    home = runtime.address_monitor.networks
-    assert home, "the networks of this host are read by the address monitor"
     said["networks"] = [{"interface": "eth0", "network": "10.77.7.0/24", "address": "10.77.7.5", "router": "10.77.7.1", "router_mac": box}]
     said["functions"]["ping"] = {"state": "on", "every": 30}
     tell("info", said)
@@ -905,6 +908,7 @@ async def verify_direct_agent(request, hass, entry):
     import ssl
 
     from aiohttp import web
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.ha_network_center.agents.direct_link import read_key
     from custom_components.ha_network_center.const import VERSION
@@ -951,6 +955,9 @@ async def verify_direct_agent(request, hass, entry):
                 await asyncio.sleep(0.05)
 
     where = {"address": "127.0.0.1", "port": port}
+    with patch("homeassistant.components.zeroconf.async_get_async_zeroconf", MagicMock()):
+        # Home Assistant opens a multicast socket with its HTTP client: a container without a network refuses it.
+        async_get_clientsession(hass)
     try:
         assert (await request("connect_agent", address="8.8.8.8", port=port, key=key))["error"]["code"] == "invalid_address"
         assert (await request("connect_agent", **where, key=(await request("new_agent_key"))["result"]["key"]))["error"]["code"] == "refused"

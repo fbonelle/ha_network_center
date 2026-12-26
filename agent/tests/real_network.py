@@ -46,6 +46,8 @@ from zeroconf import ServiceInfo, Zeroconf
 
 # The largest network a sweep covers.
 NETWORK = IPv4Network("192.168.50.0/23")
+# The one its machine joins while the agent runs.
+JOINED = IPv4Network("192.168.60.0/24")
 AGENT_ID, PORT = "02005e00aa01", 28473
 FUNCTIONS = ["dhcp", "mdns", "names", "ping", "sweep", "upnp"]
 # Every machine of the network, by the last number of its addresses; the phone has none until it arrives.
@@ -60,9 +62,9 @@ def space(machine: str) -> str:
     return f"hnc-{machine}"
 
 
-def ip(machine: str) -> str:
+def ip(machine: str, network: IPv4Network = NETWORK) -> str:
     """The IP address of a machine."""
-    return str(NETWORK[MACHINES[machine]])
+    return str(network[MACHINES[machine]])
 
 
 def mac(machine: str) -> str:
@@ -136,6 +138,23 @@ def printer() -> None:
     announced = Zeroconf(interfaces=[ip("printer")])
     announced.register_service(ServiceInfo(kind, f"Demo printer.{kind}", port=631, addresses=[socket.inet_aton(ip("printer"))],
                                            server="printer.local.", properties={"ty": "Demo 3000", "usb_MFG": "Acme"}))
+    signal.pause()
+
+
+def join(machine: str) -> None:
+    """Give a machine an address of the second network."""
+    with NetNS(space(machine)) as own:
+        own.addr("add", index=own.link_lookup(ifname="eth0")[0], address=ip(machine, JOINED), prefixlen=JOINED.prefixlen)
+
+
+def player() -> None:
+    """The machine of the agent and the phone join a second network, where a player announces itself over mDNS."""
+    for machine in ("agent", "phone"):
+        join(machine)
+    kind = "_airplay._tcp.local."
+    announced = Zeroconf(interfaces=[ip("phone", JOINED)])
+    announced.register_service(ServiceInfo(kind, f"Demo player.{kind}", port=7000, addresses=[socket.inet_aton(ip("phone", JOINED))],
+                                           server="player.local.", properties={"model": "Player 2"}))
     signal.pause()
 
 
@@ -305,7 +324,7 @@ async def expect(what: str, within: float, read: Callable[[], object], wanted: o
     print(f"{what}: {time.monotonic() - started:.1f} s", flush=True)
 
 
-async def check(key: str, arrive: Callable[[], None], watched: Watched) -> None:
+async def check(key: str, arrive: Callable[[str], None], watched: Watched) -> None:
     """Ask the agent for everything, and compare what it says with who is there."""
     center = Center(key)
     async with aiohttp.ClientSession() as session:
@@ -326,11 +345,20 @@ async def check(key: str, arrive: Callable[[], None], watched: Watched) -> None:
             mac("switch"): {"ip": ip("switch"), "snmp": "demo-switch", "description": "Demo switch, firmware 1.2", "manufacturer": "Acme", "model": "SW-24"}})
         await expect("The ping tells who answers", 15, lambda: center.found("ping"), {
             ip("printer"): {"ip": ip("printer"), "alive": True}, ip("silent"): {"ip": ip("silent"), "alive": False}})
-        arrive()
+        arrive("phone")
         await expect("A phone that arrives is seen, at the address it takes", 5, lambda: center.found("dhcp"), {
             mac("phone"): {"ip": ip("phone"), "hostname": "Demo-phone"}})
+        compare(watched)
+        arrive("player")
+        # Its machine reads its networks again every minute.
+        await expect("A network its machine joins is listened to", 90, lambda: center.found("mdns").get(mac("phone")), {
+            "ip": ip("phone", JOINED), "name": "player", "model": "Player 2", "services": ["_airplay._tcp · 7000"]})
         listening.cancel()
         await opened.close()
+
+
+def compare(watched: Watched) -> None:
+    """Compare what the agent sent with what its guide says it sends."""
     watched.read()
     if watched.resolved != {str(address) for address in NETWORK.hosts()} - {ip("agent")}:
         raise AssertionError(f"The sweep asks for every address of its network but its own, and for no other: {len(watched.resolved)} asked for")
@@ -362,7 +390,7 @@ def main() -> int:
         agent = run("agent", ["-m", "hnc_agent"], AGENT_KEY=key, AGENT_ID=AGENT_ID, AGENT_NAME="Demo agent", AGENT_PORT=str(PORT))
         started.append(agent)
         netns.setns(space("center"))
-        asyncio.run(check(key, lambda: started.append(run("phone", [own, "phone"])), watched))
+        asyncio.run(check(key, lambda machine: started.append(run("phone", [own, machine])), watched))
         agent.terminate()
         if (code := agent.wait(20)) != 0:
             raise AssertionError(f"The agent stops with {code}")
@@ -380,6 +408,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        {device.__name__: device for device in (router, printer, television, computer, switch, phone)}[sys.argv[1]]()
+        {device.__name__: device for device in (router, printer, television, computer, switch, phone, player)}[sys.argv[1]]()
         sys.exit(0)
     sys.exit(main())

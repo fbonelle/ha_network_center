@@ -63,6 +63,7 @@ class Bonjour(Function):
     """What devices announce over mDNS."""
 
     key = "mdns"
+    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:

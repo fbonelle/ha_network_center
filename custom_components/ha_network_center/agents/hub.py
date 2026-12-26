@@ -8,12 +8,13 @@ the readings of the network take what they need of the findings (``findings.py``
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
 from homeassistant.core import callback
@@ -102,6 +103,8 @@ class AgentHub:
         # The agents that one link alone speaks for: those called with a key. What another link still says of them is old.
         self.owners: dict[str, Link] = {}
         self._stop: Callable[[], None] | None = None
+        # What is under way for the agents, ended with the hub; None before it starts and once it is closed.
+        self._tasks: set[asyncio.Task[None]] | None = None
         self._refused = 0
         self._failed: set[str] = set()
 
@@ -110,7 +113,8 @@ class AgentHub:
     async def start(self, links: Collection[Link]) -> None:
         """Open the links, and look after them from now on."""
         self.links = list(links)
-        self._stop = async_track_time_interval(self.hass, self.look_after, LOOK_EVERY)
+        self._tasks = set()
+        self._stop = async_track_time_interval(self.hass, self._look, LOOK_EVERY)
         await self.look_after()
 
     async def close(self) -> None:
@@ -118,6 +122,10 @@ class AgentHub:
         if self._stop is not None:
             self._stop()
             self._stop = None
+        tasks, self._tasks = self._tasks or set(), None
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         links, self.links = self.links, []
         for link in links:
             await link.close()
@@ -130,7 +138,20 @@ class AgentHub:
         self.links.append(link)
         return former
 
-    async def look_after(self, _now: Any = None) -> None:
+    @callback
+    def _look(self, _now: datetime) -> None:
+        self._soon(self.look_after(), "ha_network_center agents")
+
+    def _soon(self, work: Coroutine[Any, Any, None], name: str) -> None:
+        """Do something for the agents beside what is under way, unless the hub is closed."""
+        if self._tasks is None:
+            work.close()
+            return
+        task = self.hass.async_create_task(work, name)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def look_after(self) -> None:
         """Open what is not open, and ask again what is not applied."""
         for link in list(self.links):
             try:
@@ -215,7 +236,7 @@ class AgentHub:
             self._enforce_soon()
 
     def _enforce_soon(self) -> None:
-        self.hass.async_create_task(self.enforce(), "ha_network_center agent settings")
+        self._soon(self.enforce(), "ha_network_center agent settings")
 
     def _found(self, agent: Agent, function: str, payload: bytes, now: float) -> None:
         """What a function found, whole: it replaces what it had found before."""

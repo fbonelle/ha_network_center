@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import MagicMock, patch
@@ -10,7 +11,7 @@ from custom_components.ha_network_center.agents import hub as hub_module
 from custom_components.ha_network_center.agents.hub import AgentHub
 from custom_components.ha_network_center.agents.messages import Asked
 from custom_components.ha_network_center.agents.settings import AGENTS_LIMIT
-from tests.agents.bench import CARD, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, info, introduce
+from .bench import CARD, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, info, introduce
 
 
 class HubCase(IsolatedAsyncioTestCase):
@@ -18,17 +19,15 @@ class HubCase(IsolatedAsyncioTestCase):
         self.now, self.changes, self.arrivals = NOW, 0, 0
         self.wanted: dict[str, Asked] = {}
         self.link = FakeLink()
-        self.tasks = []
         hass = MagicMock()
-        hass.async_create_task.side_effect = lambda work, _name: self.tasks.append(work)
+        hass.async_create_task.side_effect = lambda work, _name: asyncio.get_running_loop().create_task(work)
         self.stopped = MagicMock()
         self.enterContext(patch.object(hub_module, "async_track_time_interval", return_value=self.stopped))
-        # What a test leaves to run is never run.
-        self.addCleanup(lambda: [task.close() for task in self.tasks])
         self.hub = AgentHub(hass, self.changed, self.arrived, lambda agent: self.wanted.get(agent.agent_id), lambda: self.now)
 
     async def asyncSetUp(self):
         await self.hub.start([self.link])
+        self.addAsyncCleanup(self.hub.close)
 
     def changed(self):
         self.changes += 1
@@ -38,8 +37,8 @@ class HubCase(IsolatedAsyncioTestCase):
 
     async def settle(self):
         """Run what the hub left to run."""
-        while self.tasks:
-            await self.tasks.pop(0)
+        while self.hub._tasks:
+            await asyncio.gather(*self.hub._tasks)
 
     def orders(self, kind="config"):
         return [json.loads(payload) if kind != "check" else payload for _agent, order, payload in self.link.sent if order == kind]
@@ -262,3 +261,18 @@ class Leaving(HubCase):
         self.stopped.assert_called_once()
         self.assertTrue(self.link.closed)
         self.assertEqual(self.hub.links, [])
+
+    async def test_the_end_leaves_no_order_nor_look_under_way(self):
+        self.wanted[OFFICE] = Asked(frozenset({"sweep"}))
+        never = asyncio.Event()
+        with patch.object(self.link, "send", lambda *_args: never.wait()), patch.object(self.link, "look_after", never.wait):
+            introduce(self.hub, self.link)
+            self.hub._look(None)
+            await asyncio.sleep(0.01)
+            under_way = {task for task in self.hub._tasks if not task.done()}
+            self.assertGreaterEqual(len(under_way), 2, "an order waits for the broker, and a look for a link")
+            await self.hub.close()
+            self.assertTrue(all(task.done() for task in under_way))
+            introduce(self.hub, self.link)
+            self.hub._look(None)
+        self.assertIsNone(self.hub._tasks, "what an agent says after the end starts nothing")

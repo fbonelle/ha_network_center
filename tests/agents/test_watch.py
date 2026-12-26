@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from ipaddress import ip_address, ip_network
 from types import SimpleNamespace as Obj
@@ -19,7 +20,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.panel import agent_commands
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
-from tests.agents.bench import BOX, CARD, GARAGE, NOW, OFFICE, PHONE, FakeLink, device, found, info, introduce
+from .bench import BOX, CARD, GARAGE, NOW, OFFICE, PHONE, FakeLink, device, found, info, introduce
 
 ROUTER, SERVER = UUID(int=1), UUID(int=2)
 
@@ -47,8 +48,7 @@ class WatchCase(IsolatedAsyncioTestCase):
         self.topology = Obj(nodes={node.node_id: node for node in nodes})
         self.published, self.arrived = [], MagicMock()
         hass = MagicMock()
-        self.tasks = []
-        hass.async_create_task.side_effect = lambda work, _name: self.tasks.append(work)
+        hass.async_create_task.side_effect = lambda work, _name: asyncio.get_running_loop().create_task(work)
         self.link = FakeLink()
         self.enterContext(patch.object(agent_watch, "MqttLink", return_value=self.link))
         self.enterContext(patch.object(hub_module, "async_track_time_interval"))
@@ -61,8 +61,8 @@ class WatchCase(IsolatedAsyncioTestCase):
         await self.watch.start({})
 
     async def settle(self):
-        while self.tasks:
-            await self.tasks.pop(0)
+        while self.watch.hub._tasks:
+            await asyncio.gather(*self.watch.hub._tasks)
 
 
 class Watch(WatchCase):

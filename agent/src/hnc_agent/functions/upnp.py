@@ -40,6 +40,7 @@ class Upnp(Function):
     """What devices announce over UPnP."""
 
     key = "upnp"
+    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:

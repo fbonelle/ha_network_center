@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 from custom_components.ha_network_center.agents.findings import THERE_SECONDS, Findings, newest
 from custom_components.ha_network_center.agents.hub import AgentHub
 from custom_components.ha_network_center.agents.places import Place
-from tests.agents.bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
+from .bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
 
 HOST = "02:00:5e:00:aa:01"
 

@@ -22,7 +22,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import inventory_monitor
 from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
 from custom_components.ha_network_center.sources.presence import read_agent_ping, read_trackers, silence, tracker_silence
-from tests.agents.bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
+from .bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
 
 NODE, ROUTER = UUID(int=1), UUID(int=2)
 
@@ -84,6 +84,20 @@ class Inventory(ReadingCase):
         site = Place(router_id or BOX, router_id, router_id is None)
         self.watch.findings = lambda: Findings(self.hub.agents.values(), self.now, lambda _agent, _network: site)
         introduce(self.hub, self.link, on=("sweep",), at=self.now)
+
+    def test_a_device_that_went_from_one_network_to_another_is_where_it_was_seen_last(self):
+        """Two networks of the same addresses, where the device took the same one: each agent still names it."""
+        former, latest = Place("former", str(NODE)), Place("latest", str(ROUTER))
+        self.watch.findings = lambda: Findings(self.hub.agents.values(), self.now, lambda agent, _network: latest if agent == OFFICE else former)
+        for agent, last in ((OFFICE, 10), (GARAGE, 300)):
+            introduce(self.hub, self.link, agent, on=("sweep",), at=self.now)
+            self.says(agent, sweep=[device(10, PHONE, self.now - last)])
+        for gone in (False, True):
+            with self.subTest("the agent it left is away" if gone else "both agents are there"):
+                if gone:
+                    self.hub.take(self.link, GARAGE, "status", b"offline")
+                phone = inventory_rows(self.hass, self.entry)["mac:" + PHONE]
+                self.assertEqual((phone["ip_sites"], phone["network_router"], phone["ips"]), ({"192.168.7.10": "latest"}, str(ROUTER), ["192.168.7.10"]))
 
     def test_two_devices_at_one_address_of_two_networks_are_no_conflict(self):
         self.elsewhere(str(ROUTER))

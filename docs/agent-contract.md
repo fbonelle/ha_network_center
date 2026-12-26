@@ -105,7 +105,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 | `name` | The name an administrator gave the agent, else that of its host. |
 | `clock` | The time of the agent when it writes this message, in seconds since the epoch. Network Center reads by it the times of an agent whose machine is not on time; it is no news by itself. |
 | `encrypted` | Whether what the agent sends is encrypted up to the broker, or up to Network Center. |
-| `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. |
+| `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. They are read again every minute: a function that listens on them starts again when an address or an interface changes. |
 | `functions` | Where each function stands. |
 
 A function says its `state` (`off`, `starting`, `on`, or `unavailable` when this host does not
@@ -196,7 +196,8 @@ from Home Assistant's by a minute or more, its times are read with that differen
 
 What an agent finds joins the inventory like any other reading, without an entity per device. A
 device an agent finds on a network that is not Home Assistant's is on that network: its addresses
-are never confused with the same ones here. `ping` is the host reachability of the equipment chosen
+are never confused with the same ones here. Named on several networks, a device is on the one where
+it was seen last. `ping` is the host reachability of the equipment chosen
 for it.
 
 ## Through a broker

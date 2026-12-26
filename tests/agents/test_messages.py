@@ -18,7 +18,7 @@ from custom_components.ha_network_center.agents.messages import (
     read_found,
     read_info,
 )
-from tests.agents.bench import BOX, CARD, NOW, PHONE, PRINTER, device, found, info
+from .bench import BOX, CARD, NOW, PHONE, PRINTER, device, found, info
 
 
 class Info(TestCase):

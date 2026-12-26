@@ -256,9 +256,20 @@ class QuestionTests(unittest.IsolatedAsyncioTestCase):
 _AUDIT: dict = {"on": False, "events": []}
 
 
+def _read_by_coverage():
+    """Whether the file is read by what measures the coverage: the source of a function, the first time it runs."""
+    frame = sys._getframe(2)
+    while frame is not None:
+        if frame.f_globals.get("__name__") == "coverage.python":
+            return True
+        frame = frame.f_back
+    return False
+
+
 def _audit(event, args):
     if _AUDIT["on"] and event in ("open", "os.listdir", "os.scandir") and threading.current_thread() is threading.main_thread():
-        _AUDIT["events"].append(event)
+        if not _read_by_coverage():
+            _AUDIT["events"].append(event)
 
 
 sys.addaudithook(_audit)

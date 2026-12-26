@@ -6,6 +6,7 @@ import unittest
 from custom_components.ha_network_center.model.channel_arrangement import free_rooms
 from custom_components.ha_network_center.model.channel_plan import possible_spans
 from custom_components.ha_network_center.model.channel_usage import Usage
+from custom_components.ha_network_center.model.wifi_advice_former import told_before
 
 from .test_wifi_advice import access_point, gateway, names, read, told
 
@@ -227,6 +228,41 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(answer["rooms"], [], "the arrangement puts one of the two on the other half of the band")
 
 
+class FormerPageTests(unittest.TestCase):
+    """What a page opened before the update is given in the place of an arrangement: a card it knows, for its main reason."""
+
+    def card(self, *rows, **given):
+        answer = read(*rows, **given)
+        [plan] = told(answer, "plan")
+        [card] = [item for item in told_before(answer)["advice"] if item["token"] == plan["token"]]
+        return plan["why"], card["kind"], names(card["radios"]), names(card.get("others", ())), [(names(move["radios"]), move["channel"], move["width"]) for move in card.get("to", ())], card
+
+    def test_a_wide_channel(self):
+        why, kind, radios, _others, moves, card = self.card(gateway((2.4, 1, 40, "Demo")), access_point("box", (2.4, 5, 20, "Box")), home=[("Thread", 15)])
+        self.assertEqual((why, kind, radios, card["band_ghz"]), ("wide", "wide", ["router"], 2.4))
+        self.assertIn((["router"], 1, 20), moves)
+
+    def test_a_channel_astride_another_one_and_a_channel_two_networks_share(self):
+        why, kind, radios, others, moves, _card = self.card(gateway((2.4, 3, 20, "Demo")), access_point("box", (2.4, 1, 20, "Box")))
+        self.assertEqual((why, kind, sorted([*radios, *others]), len(moves)), ("overlap", "between", ["box", "router"], 1))
+        why, kind, radios, others, moves, card = self.card(gateway((2.4, 6, 20, "Demo", {"stations": 9})), access_point("box", (2.4, 6, 20, "Box", {"stations": 1})))
+        self.assertEqual((why, kind, radios, others, card["channel"]), ("crowded", "crowded", ["box"], ["router"], 6))
+        self.assertEqual(moves[0][0], ["box"])
+
+    def test_one_place_of_5_ghz_that_can_be_parted_or_not(self):
+        why, kind, radios, _others, moves, _card = self.card(gateway((5, 36, 80, "Demo")), access_point("box", (5, 44, 80, "Box")))
+        self.assertEqual((why, kind, sorted(radios), len(moves)), ("shared", "shared", ["box", "router"], 1))
+
+    def test_a_zigbee_network_the_wifi_leaves_or_that_moves(self):
+        why, kind, radios, _others, moves, card = self.card(gateway((2.4, 6, 20, "Demo")), home=[("Zigbee", 18)])
+        self.assertEqual((why, kind, radios, card["channel"], card["home"]), ("near", "near", ["router"], 6, [{"name": "Zigbee", "channel": 18}]))
+        self.assertTrue(moves or card["home_channel"])
+
+    def test_a_channel_the_neighbours_keep_busy(self):
+        why, kind, radios, _others, moves, card = self.card(gateway((2.4, 1, 20, "Demo")), usage=every_24(c1=80, own={1: 5}))
+        self.assertEqual((why, kind, radios, card["channel"], card["utilization"], len(moves)), ("load", "loaded", ["router"], 1, [80, 80], 1))
+
+
 class RandomTests(unittest.TestCase):
     """Whatever the networks heard, an arrangement never makes a band worse, and one band gives one piece of advice at most."""
 
@@ -241,6 +277,9 @@ class RandomTests(unittest.TestCase):
             heard = every_24({channel: chance.randint(0, 4) for channel in range(1, 14)}, **{f"c{channel}": chance.randint(0, 90) for channel in range(1, 14)}) if case % 2 else {}
             answer = read(*rows, usage=heard, home=[("Thread", chance.randint(11, 26)), ("Zigbee", chance.randint(11, 26))])
             plans = told(answer, "plan")
+            former = {item["token"]: item for item in told_before(answer)["advice"]}
+            self.assertEqual(list(former), [item["token"] for item in answer["advice"]], f"case {case}: a page of the version before is given a card for each")
+            self.assertNotIn("plan", {item["kind"] for item in former.values()})
             self.assertEqual(len({item["band_ghz"] for item in plans}), len(plans), f"case {case}: two arrangements of one band")
             for item in plans:
                 before, after = ([[possible_spans(item["band_ghz"], stand["channel"], stand["width"]) for place in item["places"] for stand in (choose(place),)]

@@ -683,7 +683,8 @@ const dialogShellStyles = `
   .agent-window .nc-stale-list small {padding:0;margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
   .agent-window .nc-assign-choices :is(label,select) + label {border-block-start:1px solid var(--divider-color)}
   .agent-window-facts {display:grid;gap:2px;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--primary-text-color,#212121) 6%,transparent);overflow-wrap:anywhere}
-  .agent-window-facts small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .agent-window-facts :is(small,span) {font-size:var(--nc-font-s)}
+  .agent-window-facts small {color:var(--secondary-text-color)}
   .agent-window-list {margin:0 0 8px 30px;min-height:40px;min-width:0;max-width:calc(100% - 30px);padding:4px 8px;font:inherit;color:var(--primary-text-color);
     background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}
   :is(.agent-window-list,.agent-link-form)[hidden] {display:none}

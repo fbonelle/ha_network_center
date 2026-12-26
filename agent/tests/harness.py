@@ -6,6 +6,7 @@ that need a network or a card are not. ``quicken`` shortens its waits, which cou
 
 from __future__ import annotations
 
+import base64
 import asyncio
 import contextlib
 import ctypes
@@ -230,6 +231,9 @@ async def until(condition: Callable[[], Any], what: str) -> None:
 # The host of a run in a test: one private network, whose router is known.
 HOST = Host("eth0", "02:00:5e:00:aa:01",
             (Network("eth0", "02:00:5e:00:aa:01", IPv4Interface("192.168.1.5/24"), "192.168.1.1", "02:00:5e:00:bb:01"),), frozenset({"eth0"}))
+# The key of the direct connection in the tests, and as its file holds it.
+DIRECT_KEY = bytes(range(32))
+WRITTEN_KEY = base64.urlsafe_b64encode(DIRECT_KEY).decode().rstrip("=")
 AGENT = "02005e00aa01"
 AGENT_BASE = f"ha_network_center/agent/{AGENT}"
 

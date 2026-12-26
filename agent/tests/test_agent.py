@@ -10,17 +10,22 @@ import ssl
 import time
 import unittest
 from collections.abc import AsyncIterator
+from dataclasses import replace
+from ipaddress import IPv4Interface
 from typing import Any
 from unittest import mock
 
 import aiohttp
 import aiomqtt
-from harness import AGENT, AGENT_BASE, HOST, Broker, FakeCapture, FakeCard, KeepingBroker, connect, in_session, quicken, until
+from harness import AGENT, AGENT_BASE, DIRECT_KEY, HOST, WRITTEN_KEY, Broker, FakeCapture, FakeCard, KeepingBroker, connect, in_session, quicken, until
 from hnc_agent import __version__
 from hnc_agent.core import host as host_module
 from hnc_agent.core.config import load
 from hnc_agent.core.host import Host, Neighbour
-from hnc_agent.functions import presence, sweep
+from hnc_agent.functions import arrivals, presence, sweep
+from hnc_agent.functions.arrivals import Arrivals
+from hnc_agent.functions.bonjour import Bonjour
+from hnc_agent.functions.upnp import Upnp
 from hnc_agent.service import Service
 from hnc_agent.wifi import check, listener
 from hnc_agent.wifi.capture import CaptureError
@@ -104,6 +109,34 @@ class Itself(Bench):
             await self.start()
             with mock.patch.object(host_module, "_read", lambda: Host("eth0", HOST.uplink_mac, (), frozenset({"eth0"}))):
                 await until(lambda: self.info()["networks"] == [], "the network that left")
+
+    async def test_what_listens_on_the_networks_of_the_host_follows_them(self) -> None:
+        """An address that changes: Bonjour, UPnP and the arrivals listen on the new one, and nothing else starts again."""
+        started: dict[str, list[tuple[str, ...]]] = {"mdns": [], "upnp": [], "dhcp": [], "ping": []}
+        moved = replace(HOST, networks=tuple(replace(network, address=IPv4Interface("192.168.9.5/24")) for network in HOST.networks[:1]))
+        named = replace(HOST, networks=tuple(replace(network, router_mac="02:00:5e:00:00:99") for network in HOST.networks))
+
+        def listen(key: str) -> Any:
+            async def run(function: Any, working: Any) -> None:
+                started[key].append(tuple(str(network.address) for network in getattr(function, "_host", HOST).networks))
+                working()
+                await asyncio.Event().wait()
+            return run
+
+        with mock.patch("hnc_agent.agent.HOST_EVERY", 0.01), mock.patch.object(Bonjour, "run", listen("mdns")), mock.patch.object(Upnp, "run", listen("upnp")), \
+                mock.patch.object(Arrivals, "run", listen("dhcp")), mock.patch.object(arrivals, "holds", lambda _right: True), \
+                mock.patch.object(presence.Presence, "run", listen("ping")), mock.patch.object(presence, "_may_ping", lambda: True):
+            self.own.kept[f"{AGENT_BASE}/config"] = json.dumps({"functions": list(started), "followed": []})
+            await self.start()
+            await until(lambda: all(started.values()), "every function at work")
+            with mock.patch.object(host_module, "_read", lambda: named):
+                await until(lambda: self.info()["networks"][0].get("router_mac") == "02:00:5e:00:00:99", "a router heard at last")
+                await asyncio.sleep(0.05)
+                self.assertEqual({key: len(times) for key, times in started.items()}, dict.fromkeys(started, 1), "nothing starts again for it")
+            with mock.patch.object(host_module, "_read", lambda: moved):
+                await until(lambda: all(started[key][-1] == ("192.168.9.5/24",) for key in ("mdns", "upnp", "dhcp")), "the new address")
+                await asyncio.sleep(0.05)
+        self.assertEqual({key: len(times) for key, times in started.items()}, {"mdns": 2, "upnp": 2, "dhcp": 2, "ping": 1})
 
     async def test_nothing_is_said_twice(self) -> None:
         with mock.patch("hnc_agent.agent.HOST_EVERY", 0.005):
@@ -315,12 +348,12 @@ class Found(Bench):
         """An agent that runs with a key, the session of Network Center with it, and what it said last on each topic."""
         with socket.create_server(("127.0.0.1", 0)) as free:
             port = free.getsockname()[1]
-        config = load({"AGENT_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "AGENT_PORT": str(port), "HEALTH_FILE": "/nonexistent/health", **given})
+        config = load({"AGENT_KEY": WRITTEN_KEY, "AGENT_PORT": str(port), "HEALTH_FILE": "/nonexistent/health", **given})
         found, stop = Service(config, card=card), asyncio.Event()
         run = asyncio.create_task(found.run(stop))
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
-        context.set_psk_client_callback(lambda _hint: ("network-center", bytes(range(32))))
+        context.set_psk_client_callback(lambda _hint: ("network-center", DIRECT_KEY))
         said: dict[str, str] = {}
 
         async def listen(opened: aiohttp.ClientWebSocketResponse) -> None:

@@ -114,6 +114,13 @@ export function nestedScrollers(scope = deepAll(document).filter(shown)) {
   });
 }
 
+/** Bring to its end what plays once, a view that comes in for instance: a busy machine may still be at its first image. */
+function finishEntrances(all) {
+  for (const root of [document, ...all.map(element => element.shadowRoot).filter(Boolean)]) {
+    for (const animation of root.getAnimations()) if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+}
+
 /**
  * The problems of the screen in view, each as a short sentence; empty when the layout holds.
  * `contrastOnly` keeps the contrast of text alone, for a drawing made to scroll in its stage
@@ -121,6 +128,7 @@ export function nestedScrollers(scope = deepAll(document).filter(shown)) {
  */
 export function layoutProblems({contrastOnly = false} = {}) {
   const all = deepAll(document);
+  finishEntrances(all);
   const dialog = all.filter(element => element.tagName === "DIALOG" && element.open).at(-1);
   const scope = (dialog ? deepAll(dialog) : all).filter(shown);
   const problems = new Set();

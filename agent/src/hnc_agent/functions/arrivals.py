@@ -31,6 +31,7 @@ class Arrivals(Function):
     """The devices that asked for an address."""
 
     key = "dhcp"
+    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  open_socket: Callable[[str], Any] = lambda interface: AsyncDHCP4Socket(interface, port=SERVER_PORT)) -> None:

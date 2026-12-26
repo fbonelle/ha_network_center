@@ -24,6 +24,7 @@ from ..model.document import _uuid
 from ..model.impact import node_impact, weak_points
 from ..model.wifi_advice import MAX_ASIDE
 from ..model.wifi_advice import wifi_advice as read_advice
+from ..model.wifi_advice_former import told_before
 from ..runtime.radio_changes import seen_tokens_in_order
 from ..sources.equipment_updates import equipment_updates as read_updates
 from ..sources.home_radios import read_home_networks
@@ -87,8 +88,7 @@ async def _advice(hass: HomeAssistant, entry: ConfigEntry, arranged: bool) -> di
     found = await hass.async_add_executor_job(partial(
         read_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now)))
-    # A browser that still runs the bundle of an earlier version does not know the arrangement of a band.
-    return found if arranged else {**found, "advice": [item for item in found["advice"] if item["kind"] != "plan"]}
+    return found if arranged else told_before(found)
 
 
 @websocket_api.websocket_command({

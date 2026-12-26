@@ -92,7 +92,6 @@ def _plan(found: Arrangement, loaded: float, narrowed: Sequence[Unit] = ()) -> A
     changing, before, after = found.changes, found.meetings(found.now), found.meetings(found.then)
     solved = [meeting for meeting in before if meeting not in after]
     home = found.home_places()
-    freed = [item for item in home if "to" in item or item.get("state") == "freed"]
     if not changing and not found.home_to and not (before and found.band != 2.4):
         return None
     radios = [item for unit in changing for item in unit.radios]
@@ -106,7 +105,7 @@ def _plan(found: Arrangement, loaded: float, narrowed: Sequence[Unit] = ()) -> A
     elif solved:
         why = "crowded"
     else:
-        why = "near" if freed else "load"
+        why = "near" if found.relieved() else "load"
     load = _load(meeting or radios or [item for unit in found.units for item in unit.radios])
     busy = load.get("utilization", (0, 0))[1]
     act = why in ("wide", "overlap") or (bool(changing or found.home_to) and busy >= (loaded if found.band != 2.4 else BUSY_WITHOUT_CLIENT))

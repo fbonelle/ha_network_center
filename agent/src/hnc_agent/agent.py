@@ -144,9 +144,15 @@ class Agent:
         while True:
             await asyncio.sleep(HOST_EVERY)
             found = await self._read_host()
-            if found != self.host:
-                self.host = found
-                self._changed.set()
+            if found == self.host:
+                continue
+            before, self.host = self.host, found
+            self._changed.set()
+            # A router heard for the first time changes nothing for who listens.
+            if _held(found) != _held(before):
+                _LOGGER.info("The networks of this host changed: networks=%d", len(found.networks))
+                for runner in self.runners.values():
+                    runner.networks_changed()
 
     async def _follow_changes(self) -> None:
         """Say what changed, a moment after it did, so that changes that come together are one message."""
@@ -177,6 +183,11 @@ class Agent:
             return
         if await self._link.publish(topic, payload):
             self._told[topic] = news
+
+
+def _held(host: Host) -> set[tuple[str, str]]:
+    """The interfaces of a host with the address each one holds."""
+    return {(network.interface, str(network.address)) for network in host.networks}
 
 
 def _names(functions: Iterable[str]) -> str:

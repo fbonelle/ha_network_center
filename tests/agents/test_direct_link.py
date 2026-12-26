@@ -24,7 +24,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
 from custom_components.ha_network_center.sources.listeners import COMMAND_ROOT
-from tests.agents.bench import CARD, GARAGE, OFFICE, PHONE, FakeLink, info
+from .bench import CARD, GARAGE, OFFICE, PHONE, FakeLink, info
 
 KEY = new_key()
 

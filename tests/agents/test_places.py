@@ -9,7 +9,7 @@ from uuid import UUID
 from custom_components.ha_network_center.agents.messages import AgentNetwork
 from custom_components.ha_network_center.agents.places import MAX_NETWORKS_LEFT, Place, network_key, networks_left, place, with_network_left, without_networks_of
 from custom_components.ha_network_center.model.models import Node
-from tests.agents.bench import BOX, OFFICE, PHONE, PRINTER
+from .bench import BOX, OFFICE, PHONE, PRINTER
 
 HOME, OTHER = UUID(int=1), UUID(int=2)
 LAN = ip_network("192.168.7.0/24")

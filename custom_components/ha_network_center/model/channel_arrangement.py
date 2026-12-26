@@ -101,6 +101,10 @@ class Arrangement:
             found.append(place)
         return found
 
+    def relieved(self) -> bool:
+        """Whether a Zigbee or Thread network the Wi-Fi may cover now is out of it once the changes are made."""
+        return any(_reaches(self.now, item) and (item in self.home_to or not _reaches(self.then, item)) for item in self.home)
+
     def home_places(self) -> list[dict[str, Any]]:
         """Each Zigbee and Thread network, with the channel it should take or what the Wi-Fi leaves it once the changes are made.
 

@@ -235,9 +235,12 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         await self.ask("set_aside_wifi_advice", token=token, aside=True)
         self.assertEqual(self.entry.options[WIFI_ADVICE_ASIDE], [*kept[1:], token])
 
-    async def test_a_browser_of_an_earlier_version_is_not_given_what_it_cannot_say(self):
-        self.assertEqual([item["kind"] for item in (await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"]], ["plan"])
-        self.assertEqual((await self.ask("wifi_advice", arranged=False)).send_result.call_args.args[1]["advice"], [])
+    async def test_a_browser_of_an_earlier_version_is_given_the_card_it_knows(self):
+        [plan] = (await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"]
+        [card] = (await self.ask("wifi_advice", arranged=False)).send_result.call_args.args[1]["advice"]
+        self.assertEqual((plan["kind"], card["kind"] == "plan", card["token"], card["level"]), ("plan", False, plan["token"], plan["level"]))
+        [card] = (await self.ask("set_aside_wifi_advice", token=card["token"], aside=True, arranged=False)).send_result.call_args.args[1]["advice"]
+        self.assertTrue(card["aside"], "set aside on one page, it is on the other")
 
     async def test_the_load_of_the_last_minutes_is_what_the_advice_rests_on(self):
         row = gateway((2.4, 1, 20, "Demo", {"utilization": 95, "stations": 4}))

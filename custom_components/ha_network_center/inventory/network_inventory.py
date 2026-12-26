@@ -394,12 +394,15 @@ def _join_agent_findings(watch: Any, rows: Mapping[str, dict[str, Any]], owners:
                 if finding.home and finding.online:
                     item["located_at"] = max(float(item.get("located_at") or 0.0), finding.at)
                     _note_seen(item, AGENT, mac)
-    for item, finding, address in apart:
-        if any(ip not in item["ip_sites"] for ip in network_addresses(item)):
+    placed: set[int] = set()
+    # A device that went from one network to another is where it was seen last, even at the same address.
+    for item, finding, address in sorted(apart, key=lambda met: -met[2].at):
+        if address.ip in item["ip_sites"] or any(ip not in item["ip_sites"] for ip in network_addresses(item)):
             continue
         item["ip_sites"][address.ip] = address.place.site
-        if address.place.router_id:
+        if id(item) not in placed and address.place.router_id:
             item["network_router"] = address.place.router_id
+        placed.add(id(item))
         if finding.online and found.now - address.at <= ADDRESS_SECONDS:
             _note_address(item, address.ip, AGENT)
         else:

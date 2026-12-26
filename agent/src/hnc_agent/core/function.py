@@ -35,6 +35,8 @@ class Function(ABC):
     """One thing the agent can do. A function says only what is its own: the rest has an answer here."""
 
     key: str
+    # Whether it listens on the networks the host had when it started: it starts again when they change.
+    bound = False
 
     async def check(self) -> None:  # noqa: B027 - most functions need nothing of the host
         """Look whether this host allows the function, without starting it; Unavailable when it does not."""
@@ -92,6 +94,11 @@ class Runner:
     def check_again(self) -> None:
         """Look at once whether the function is possible now, instead of waiting for the next time."""
         if self.state == UNAVAILABLE:
+            self._told.set()
+
+    def networks_changed(self) -> None:
+        """The host has other networks: a function that listens on those it found starts again, an impossible one looks again."""
+        if self.function.bound or self.state == UNAVAILABLE:
             self._told.set()
 
     async def run(self) -> None:

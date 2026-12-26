@@ -632,7 +632,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
         publishDelta({agents: snapshot.agents.filter(agent => agent.id !== message.agent_id)});
         return {};
-      case "ha_network_center/new_agent_key": return {key: "c3ludGhldGljLWtleS1vZi1hLWRlbW8tYWdlbnQtMDAwMDA="};
+      case "ha_network_center/new_agent_key": return {key: "demo-".repeat(9).slice(0, 43)};
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
