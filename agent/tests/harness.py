@@ -10,13 +10,16 @@ import asyncio
 import contextlib
 import ctypes
 import dataclasses
+import json
 import unittest
 from collections.abc import AsyncIterator, Callable, Iterator
 from ipaddress import IPv4Interface
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import aiomqtt
+import jsonschema
 from hnc_agent.core.config import Config, load
 from hnc_agent import agent
 from hnc_agent import service as service_module
@@ -34,6 +37,15 @@ from hnc_agent.wifi.radio import RadioError
 LISTENER = "02005e00ff01"
 BASE = f"ha_network_center/listener/{LISTENER}"
 PREFIX = f"homeassistant/text/hnc_listener_{LISTENER}"
+
+
+_CONTRACT = json.loads((Path(__file__).resolve().parents[1] / "agent.schema.json").read_text(encoding="utf-8"))["$defs"]
+
+
+def follows_contract(message: str, payload: Any) -> None:
+    """Raise unless what the agent says follows its contract (docs/agent-contract.md), ``message`` being the end of its topic."""
+    jsonschema.Draft202012Validator({"$defs": _CONTRACT, "$ref": "#/$defs/" + message.replace("/", "~1")},
+                                    format_checker=jsonschema.FormatChecker()).validate(payload)
 
 
 class Message:
@@ -62,6 +74,10 @@ class Broker:
         return None
 
     async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+        # Whatever a test makes the agent say, it says it as its contract writes it.
+        said = topic.removeprefix(f"{AGENT_BASE}/")
+        if payload and said in _CONTRACT:
+            follows_contract(said, json.loads(payload))
         self.published.append((topic, payload))
 
     async def subscribe(self, topic: str, qos: int = 0) -> None:

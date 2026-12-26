@@ -8,6 +8,11 @@ device for instance, is read by Network Center the same way; this repository hol
 firmware. The payloads of the attributes are described by
 [contract.schema.json](../agent/contract.schema.json).
 
+The listener of this repository runs in an [agent](agent-contract.md), which may speak
+[straight to Network Center](agent-contract.md#straight-to-network-center) instead of through a
+broker. Its topics and payloads are then the same, without the discovery messages and the
+entities they make: Network Center reads the listener directly.
+
 Contract version: **1** (the `contract` field of every attributes payload). A later version
 adds fields; a field never changes meaning within a version.
 

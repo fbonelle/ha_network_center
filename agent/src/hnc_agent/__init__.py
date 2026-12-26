@@ -1,8 +1,9 @@
 """The agent of Network Center: what a small service placed on a network sees for it.
 
-The agent runs the functions Network Center turns on: today, listening to the Wi-Fi with an
-unused card in monitor mode, which transmits nothing. It says what it finds through the MQTT
-broker of Home Assistant, and answers a few orders; it never changes any equipment.
+The agent runs the functions Network Center turns on: who is there, who arrives, the names
+devices announce or answer, whether an equipment is there, and what the Wi-Fi carries. It says
+what it finds through the MQTT broker of Home Assistant, or straight to Network Center, and
+answers a few orders. It never changes any equipment.
 """
 
 # The agent is versioned with the integration it serves; the image build checks that this

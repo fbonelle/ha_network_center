@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fbonelle/ha_network_center/agent/agent.schema.json",
+  "title": "Network Center agent messages, contract 1",
+  "$defs": {
+    "mac": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
+    },
+    "ip": {
+      "type": "string",
+      "format": "ipv4"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z_]{1,24}$"
+    },
+    "config": {
+      "type": "object",
+      "required": ["functions", "followed"],
+      "properties": {"functions": {"type": "array", "items": {"$ref": "#/$defs/key"}, "uniqueItems": true}, "followed": {"type": "array", "items": {"$ref": "#/$defs/ip"}, "maxItems": 64, "uniqueItems": true}}
+    },
+    "forget": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/mac"},
+      "minItems": 1,
+      "maxItems": 256
+    },
+    "function": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {"state": {"enum": ["off", "starting", "on", "unavailable"]}, "reason": {"enum": ["no_network", "too_large", "no_rights", "no_card", "missing", "not_wifi", "in_use", "blocked_hard", "blocked_soft", "no_monitor", "refused", "failed"]}, "every": {"type": "integer", "minimum": 1}, "at": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 0}, "answering": {"type": "integer", "minimum": 0}, "outside": {"type": "integer", "minimum": 1}, "interface": {"type": "string", "minLength": 1, "maxLength": 15}, "listener": {"type": "string", "pattern": "^[0-9a-f]{12}$"}},
+      "if": {"properties": {"state": {"const": "unavailable"}}},
+      "then": {"required": ["reason"]},
+      "else": {"not": {"required": ["reason"]}}
+    },
+    "network": {
+      "type": "object",
+      "required": ["interface", "mac", "network", "address", "router", "router_mac"],
+      "properties": {"interface": {"type": "string", "minLength": 1, "maxLength": 15}, "mac": {"oneOf": [{"$ref": "#/$defs/mac"}, {"type": "null"}]}, "network": {"type": "string", "pattern": "^[0-9.]+/[0-9]{1,2}$"}, "address": {"$ref": "#/$defs/ip"}, "router": {"oneOf": [{"$ref": "#/$defs/ip"}, {"type": "null"}]}, "router_mac": {"oneOf": [{"$ref": "#/$defs/mac"}, {"type": "null"}]}}
+    },
+    "info": {
+      "type": "object",
+      "required": ["contract", "version", "name", "encrypted", "networks", "functions"],
+      "properties": {"contract": {"const": 1}, "version": {"type": "string", "pattern": "^[0-9A-Za-z.+-]{1,40}$"}, "name": {"type": "string", "minLength": 1}, "encrypted": {"type": "boolean"}, "networks": {"type": "array", "items": {"$ref": "#/$defs/network"}}, "functions": {"type": "object", "propertyNames": {"$ref": "#/$defs/key"}, "additionalProperties": {"$ref": "#/$defs/function"}}}
+    },
+    "found/sweep": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}}}}}
+    },
+    "found/dhcp": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}, "hostname": {"$ref": "#/$defs/text"}, "vendor": {"$ref": "#/$defs/text"}}}}}
+    },
+    "found/mdns": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}, "name": {"$ref": "#/$defs/text"}, "model": {"$ref": "#/$defs/text"}, "manufacturer": {"$ref": "#/$defs/text"}, "services": {"type": "array", "maxItems": 24, "items": {"type": "string", "pattern": "^_[a-z0-9-]{1,63}\\._(tcp|udp) · [0-9]{1,5}$"}}}}}}
+    },
+    "found/upnp": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}, "type": {"$ref": "#/$defs/text"}, "name": {"$ref": "#/$defs/text"}, "manufacturer": {"$ref": "#/$defs/text"}, "model": {"$ref": "#/$defs/text"}}}}}
+    },
+    "found/names": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}, "netbios": {"$ref": "#/$defs/text"}, "dns": {"$ref": "#/$defs/text"}, "snmp": {"$ref": "#/$defs/text"}, "description": {"$ref": "#/$defs/text"}, "manufacturer": {"$ref": "#/$defs/text"}, "model": {"$ref": "#/$defs/text"}}}}}
+    },
+    "found/ping": {
+      "type": "object",
+      "required": ["devices"],
+      "properties": {"devices": {"type": "array", "maxItems": 512, "items": {"type": "object", "required": ["ip", "alive", "at"], "anyOf": [{"required": ["ip"]}, {"required": ["mac"]}], "properties": {"ip": {"$ref": "#/$defs/ip"}, "mac": {"$ref": "#/$defs/mac"}, "at": {"type": "integer", "minimum": 0}, "alive": {"type": "boolean"}, "ms": {"type": "number", "minimum": 0}}}}}
+    },
+    "kept": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    }
+  }
+}

@@ -8,7 +8,7 @@ from collections.abc import Callable
 from ipaddress import IPv4Interface
 from typing import Any
 
-from harness import HOST, until
+from harness import HOST, follows_contract, until
 from hnc_agent.core.clock import Clock
 from hnc_agent.core.function import Function, Unavailable
 from hnc_agent.core.host import Host, Neighbour, Network
@@ -62,6 +62,7 @@ class Bench(unittest.IsolatedAsyncioTestCase):
     def devices(self, function: Function) -> list[dict[str, Any]]:
         found = function.found()
         assert found is not None
+        follows_contract(f"found/{function.key}", found)
         devices = found["devices"]
         assert isinstance(devices, list)
         return devices

@@ -874,8 +874,8 @@ async def verify_direct_agent(request, hass, entry):
         await session.prepare(http)
         assert (await session.receive_str()).startswith("kept\n{")
         for what, payload in (("config", '{"functions":[],"followed":[]}'), ("info", json.dumps({
-                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [], "listener": card,
-                "functions": {"mdns": {"state": "off"}, "wifi": {"state": "ok"}}})), ("status", "online")):
+                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [],
+                "functions": {"mdns": {"state": "off"}, "wifi": {"state": "on", "listener": card}}})), ("status", "online")):
             await session.send_str(f"ha_network_center/agent/{agent}/{what}\n{payload}")
         said = json.dumps({"mac": phone, "bssid": radio, "band": "5", "last_seen_ts": time()})
         for what, payload in (("info", '{"state":"listening","supported_bands":["2.4","5"]}'), *((f"bssids/{n}", "") for n in range(1, 5)), ("follow", ""),
