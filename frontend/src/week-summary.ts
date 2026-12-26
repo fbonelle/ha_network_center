@@ -35,14 +35,14 @@ type WeekLink = (subject: JournalSubject, label: string) => HTMLElement;
 
 /** A counted word without its count, which stands beside it. */
 function weekWord(forms: PluralForms, language: string, count: number) {
-  return pluralText(forms, language, count).replace("{count}", "").trim();
+  return fillText(pluralText(forms, language, count), {count: ""}).trim();
 }
 
 /** The sentence of the week: calm or not, then how many things ask for a look. */
 function weekHeadline(m: TopologyMessages, language: string, week: WeekSummary) {
   const w = m.week, count = week.look.length;
   return [week.faults.count || week.internet.outages ? w.busy : w.calm,
-    count ? pluralText(pluralForms(w, "to_look"), language, count).replace("{count}", count.toLocaleString(language)) : w.nothing].join(" · ");
+    count ? fillText(pluralText(pluralForms(w, "to_look"), language, count), {count: count.toLocaleString(language)}) : w.nothing].join(" · ");
 }
 
 /** The five figures of the week: a value, its words, and whether it is good or asks for a look. */
@@ -77,28 +77,28 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   const w = m.week, number = (value: number) => value.toLocaleString(language);
   if (point.kind === "fault_open")
     return {parts: [{node: point.node_id, name: point.name}, " · " + (m.journal.lines as Record<string, string>).fault],
-      detail: m.journal.details.since.replace("{when}", new Date(point.since * 1000).toLocaleString(language,
-        timeOptions({timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})))};
-  if (point.kind === "sources") return {parts: [w.sources.replace("{names}", listText(language, point.names))], detail: ""};
+      detail: fillText(m.journal.details.since, {when: new Date(point.since * 1000).toLocaleString(language,
+        timeOptions({timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}))})};
+  if (point.kind === "sources") return {parts: [fillText(w.sources, {names: listText(language, point.names)})], detail: ""};
   if (point.kind === "recurring") {
     const clock = (hour: number) => clockText(language, String(hour % 24).padStart(2, "0") + ":00");
     const text = point.what === "latency" ? w.high_latency : point.what === "wan" ? w.wan : w.lan;
     const facts = point.median !== undefined && point.baseline !== undefined
-      ? w.against.replace("{median}", number(point.median)).replace("{baseline}", number(point.baseline)) : "";
-    return {parts: [text.replace("{start}", clock(point.hour)).replace("{end}", clock(point.hour + 4))],
+      ? fillText(w.against, {median: number(point.median), baseline: number(point.baseline)}) : "";
+    return {parts: [fillText(text, {start: clock(point.hour), end: clock(point.hour + 4)})],
       detail: [facts, weekDates(language, point.dates)].filter(Boolean).join(" · ")};
   }
   if (point.kind === "unstable")
     return {parts: [{node: point.node_id, name: point.name}, " · " + w.unstable],
-      detail: pluralText(pluralForms(w, "times"), language, point.count).replace("{count}", number(point.count))};
+      detail: fillText(pluralText(pluralForms(w, "times"), language, point.count), {count: number(point.count)})};
   if (point.kind === "weak") {
     const [before, after] = w.weak.split("{names}");
     return {parts: [before, ...point.clients.flatMap((node, place) => [...(place ? [", "] : []), {node, name: point.names[place] ?? ""}]), after],
       detail: number(point.signal_dbm) + " dBm"};
   }
   // The tab that answers is named, never opened: a click inside the Journal stays in it.
-  return point.kind === "wifi" ? {parts: [w.wifi.replace("{count}", number(point.count))], detail: m.wifi + " › " + m.wifi_advice.mode}
-    : {parts: [w.waiting.replace("{count}", number(point.count))], detail: m.workshop.inventory_title};
+  return point.kind === "wifi" ? {parts: [fillText(w.wifi, {count: number(point.count)})], detail: m.wifi + " › " + m.wifi_advice.mode}
+    : {parts: [fillText(w.waiting, {count: number(point.count)})], detail: m.workshop.inventory_title};
 }
 
 /** The words of what changed. */
@@ -106,20 +106,20 @@ function weekChangeLine(m: TopologyMessages, language: string, change: WeekChang
   const w = m.week, number = (value: number) => value.toLocaleString(language);
   if (change.kind === "equipment") {
     const counts = (["added", "removed", "moved", "merged"] as const).filter(key => change[key])
-      .map(key => w[key].replace("{count}", number(change[key]!)));
+      .map(key => fillText(w[key], {count: number(change[key]!)}));
     return {parts: [w.equipment + " · " + counts.join(" · ")], detail: ""};
   }
-  if (change.kind === "addresses" || change.kind === "settings") return {parts: [w[change.kind].replace("{count}", number(change.count))], detail: ""};
+  if (change.kind === "addresses" || change.kind === "settings") return {parts: [fillText(w[change.kind], {count: number(change.count)})], detail: ""};
   const subject = {node: change.node_id, name: change.name}, detail = weekDates(language, change.dates);
   if (change.kind === "channel") {
     const band = change.band_ghz ? radioBandName(language, change.band_ghz, change.index) + " · " : "";
-    return {parts: [subject, " · " + band + w.channel.replace("{path}", change.path.map(number).join(" → "))], detail};
+    return {parts: [subject, " · " + band + fillText(w.channel, {path: change.path.map(number).join(" → ")})], detail};
   }
   if (change.kind === "security") {
     const ways = m.radios.securities as Record<string, string>;
     const protection = (raw?: string | null) => raw ? raw.split("+").map(way => ways[way] ?? way).join(" / ") : "—";
-    return {parts: [subject, " · " + m.journal.lines.network_security.replace("{ssid}", change.ssid ?? "")
-      .replace("{before}", protection(change.before)).replace("{after}", protection(change.after))], detail};
+    return {parts: [subject, " · " + fillText(m.journal.lines.network_security, {ssid: change.ssid ?? "",
+      before: protection(change.before), after: protection(change.after)})], detail};
   }
   const kind = (m.changes.kinds as Record<string, string>)[change.kind === "address" ? "ip_changed" : change.kind];
   return {parts: [subject, " · " + kind + " · " + (change.before || "—") + " → " + (change.after || "—")], detail};
@@ -220,7 +220,7 @@ class WeekSummaryView {
     this.sent = shown;
     const root = this.element.getRootNode() as Document | ShadowRoot, focused = root.activeElement as HTMLElement | null;
     const kept = focused && this.send.contains(focused) ? focused.dataset.control : undefined;
-    const row = weekReportRow(m.week.send, m.week.send_hint.replace("{names}", names), m, hass.language, alerts, change => {
+    const row = weekReportRow(m.week.send, fillText(m.week.send_hint, {names}), m, hass.language, alerts, change => {
       // Drawn again whatever the answer: a refusal shows the values in force.
       void this.host.save(change).finally(() => { this.sent = ""; this.drawSend(); });
     });
@@ -262,7 +262,7 @@ class WeekSummaryView {
     head.append(qualityElement("h4", "", weekHeadline(m, language, week)), qualityElement("p", "", calm && week.internet.measured ? range + " · " + w.calm_text : range));
     if (week.partial) head.append(qualityElement("p", "week-notice", w.partial));
     // Under an hour, a restart of Home Assistant leaves nothing worth a sentence.
-    if (week.unmeasured >= 3600) head.append(qualityElement("p", "week-notice", w.unmeasured.replace("{duration}", journalDuration(week.unmeasured, language))));
+    if (week.unmeasured >= 3600) head.append(qualityElement("p", "week-notice", fillText(w.unmeasured, {duration: journalDuration(week.unmeasured, language)})));
     const figures = qualityElement("div", "week-figures");
     for (const {key, value, text, tone} of weekFigures(m, language, week)) {
       const figure = qualityElement("div", "week-figure");

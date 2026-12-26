@@ -5,6 +5,8 @@
     "moduleDetection": "legacy",
     "rootDir": "src",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmitOnError": true
   },
   "files": [

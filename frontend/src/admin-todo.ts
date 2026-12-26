@@ -256,8 +256,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   // The alerts first: whether an outage would be told at all, and whether the last ones were received.
   for (const missed of snapshot.alerts_unreached ?? []) {
     const name = recipientName(this.host.hass(), missed.target);
-    cards.push(this.card("critical", this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count).replace("{name}", name),
-      m.alerts.todo_unreached.replace("{when}", formatTopologyNearMoment(language, missed.since * 1000, m.addresses.moment_at, this.host.timeZone())), [
+    cards.push(this.card("critical", fillText(this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count), {name}),
+      fillText(m.alerts.todo_unreached, {when: formatTopologyNearMoment(language, missed.since * 1000, m.addresses.moment_at, this.host.timeZone())}), [
         this.button(m.alerts.todo_unreached_show, "secondary", () => this.host.openNotifications()),
         this.button(m.alerts.todo_settings, "quiet", () => this.host.openAlerts()),
       ]));
@@ -292,7 +292,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       list.append(item);
     }
     cards.push(this.card("critical", this.host.plural(pluralForms(w, "stale_title"), days),
-      this.host.plural(pluralForms(w, "stale"), stale.length).replace("{date}", date) + " " + w.stale_hint, [
+      fillText(this.host.plural(pluralForms(w, "stale"), stale.length), {date}) + " " + w.stale_hint, [
         this.button(this.expandedStale ? w.hide_list : this.host.plural(pluralForms(w, "show_list"), stale.length),
           "secondary", () => { this.expandedStale = !this.expandedStale; this.renderTodo(); }),
         this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
@@ -321,15 +321,15 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const parts = [
       waiting.length - wired ? this.host.plural(pluralForms(w2, "todo_ap"), waiting.length - wired) : "",
       wired ? this.host.plural(pluralForms(w2, "todo_wired"), wired) : "",
-      unlinked.length ? this.host.plural(pluralForms(w2, "todo_link"), unlinked.length).replace("{days}", days) : "",
+      unlinked.length ? fillText(this.host.plural(pluralForms(w2, "todo_link"), unlinked.length), {days}) : "",
     ].filter(Boolean);
     // An absent client is never asked: counted apart, so the card says why it is not in the window.
     const counts = countUnplaced(snapshot.nodes.map(displayNode));
     const absent = counts.offline + counts.resting;
     const total = waiting.length + unlinked.length;
-    cards.push(this.card("warning", w2.todo_title.replace("{count}", total.toLocaleString(language)),
-      w2.todo_lead.replace("{parts}", parts.join(", "))
-        + (absent ? " " + w2.todo_absent.replace("{count}", absent.toLocaleString(language)) : ""),
+    cards.push(this.card("warning", fillText(w2.todo_title, {count: total.toLocaleString(language)}),
+      fillText(w2.todo_lead, {parts: parts.join(", ")})
+        + (absent ? " " + fillText(w2.todo_absent, {count: absent.toLocaleString(language)}) : ""),
       [this.button(w2.todo_place, "secondary", () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)]))]));
   }
   const contradictions = this.contradictions(snapshot);
@@ -409,10 +409,10 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const lost = gaps.reduce((count, gap) => count + gap.lost, 0);
     const sources = [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", ");
     cards.push(this.card("warning", a.todo_gap_title,
-      [this.host.plural(pluralForms(a, "todo_gap"), silent.length).replace("{source}", sources)
+      [fillText(this.host.plural(pluralForms(a, "todo_gap"), silent.length), {source: sources,
           // "24 hours" reads better than "1 day" after "more than"; whole days are named from two days on.
-          .replace("{period}", limits.address_gap_hours % 24 || limits.address_gap_hours < 48
-            ? periodText(language, limits.address_gap_hours, "hour") : periodText(language, limits.address_gap_hours / 24, "day")),
+          period: limits.address_gap_hours % 24 || limits.address_gap_hours < 48
+            ? periodText(language, limits.address_gap_hours, "hour") : periodText(language, limits.address_gap_hours / 24, "day")}),
         lost ? this.host.plural(pluralForms(a, "todo_gap_lost"), lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
       [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
   }
@@ -425,8 +425,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
     });
     cards.push(this.card("warning", a.todo_backbone_title,
-      this.host.plural(pluralForms(a, "todo_backbone"), moved.length)
-        .replace("{period}", periodText(language, limits.backbone_review_days, "day")) + " " + a.todo_backbone_hint,
+      fillText(this.host.plural(pluralForms(a, "todo_backbone"), moved.length),
+        {period: periodText(language, limits.backbone_review_days, "day")}) + " " + a.todo_backbone_hint,
       [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
   }
   // What the address plans contradict: the findings open over Administration, where each has its action.
@@ -478,8 +478,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   // Ignored records no source has seen for the time set in the thresholds (thirty days by default).
   const unseen = snapshot.address_findings?.stale_ignored ?? [];
   if (unseen.length) {
-    cards.push(this.card("info", a.todo_stale_title, this.host.plural(pluralForms(a, "todo_stale"), unseen.length)
-        .replace("{period}", periodText(language, limits.stale_ignored_days, "day")),
+    cards.push(this.card("info", a.todo_stale_title, fillText(this.host.plural(pluralForms(a, "todo_stale"), unseen.length),
+        {period: periodText(language, limits.stale_ignored_days, "day")}),
       [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
   }
   const unnamed = snapshot.nodes.filter(node => node.suggested_name);
@@ -607,7 +607,7 @@ function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id:
   const a = this.host.messages().addresses;
   const day = new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()});
   this.host.removeEquipment({nodeIds: stale.map(record => record.node_id), choice: new Map(stale.map(record => [record.node_id,
-    record.seen_at ? a.stale_seen.replace("{when}", day.format(new Date(record.seen_at * 1000))) : a.stale_never]))});
+    record.seen_at ? fillText(a.stale_seen, {when: day.format(new Date(record.seen_at * 1000))}) : a.stale_never]))});
 }
 
 async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {

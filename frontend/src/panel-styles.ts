@@ -97,8 +97,6 @@ const panelStyleSheet = `
       .card-signal::after {content:"";position:absolute;right:0;bottom:0;width:8px;height:8px;
         border-radius:50%;border:2px solid var(--topology-surface);
         background:var(--status-tone,var(--topology-wire))}
-      .device-dot {display:inline-block;background:var(--status-tone,var(--secondary-text-color));
-        width:8px;height:8px;border-radius:50%;margin-inline-end:8px}
       @container (max-width:340px) {.card-header > p {max-width:100%;padding-block-end:4px}}
       [data-health="ok"],[data-health="online"] {--status-tone:var(--topology-positive)}
       [data-health="offline"],[data-health="down"],[data-health="unreachable"] {--status-tone:var(--topology-critical)}
@@ -110,7 +108,6 @@ const panelStyleSheet = `
       .device-row button.device-label {border:0;background:transparent;text-align:start;padding:3px;min-width:0;flex:1}
       .device-label-text {display:inline-block;max-width:calc(100% - 22px);overflow:hidden;
         text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-      .device-meta {flex-shrink:0;font-size:var(--nc-font-s)}
       .wifi-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:8px;padding:0;border:0}
       .wifi-tile {display:grid;text-align:start;gap:5px;width:100%;min-height:76px;overflow-wrap:anywhere}
       .wifi-tile strong {display:flex;align-items:center;gap:8px}
@@ -131,7 +128,7 @@ const panelStyleSheet = `
       .diagram-node.labels-hidden .radio-band {left:52%}
       .wifi-tile strong {flex-wrap:wrap}
       .detached-group button {display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-      @container (max-width: 340px) {.device-meta {display:none} .card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
+      @container (max-width: 340px) {.card-tree ul {margin-inline-start:5px;padding-inline-start:5px}}
       :host {container-type:inline-size}
       :host([data-embedded]) {height:auto;padding:0}
       /* The view that shows a record as a window takes no room: its record is a dialog. */
@@ -229,10 +226,9 @@ const panelStyleSheet = `
       .diagram-dot {position:absolute; right:0; bottom:0; width:9px; height:9px; border-radius:50%;
         border:2px solid var(--topology-surface);background:var(--topology-wire)}
       .diagram-node[data-state="online"] .diagram-dot {background:var(--topology-positive)}
-      :host([data-no-animation]) .device-dot, :host([data-no-animation]) .diagram-dot,
-      :host([data-no-animation]) .diagram-edge {animation:none!important}
+      :host([data-no-animation]) .diagram-dot, :host([data-no-animation]) .diagram-edge {animation:none!important}
       @media (prefers-reduced-motion:reduce) {
-        .device-dot, .diagram-dot, .diagram-edge {animation:none!important}
+        .diagram-dot, .diagram-edge {animation:none!important}
       }
       .diagram-node[data-state="offline"] .diagram-dot,
       .diagram-node[data-state="unreachable"] .diagram-dot {background:var(--topology-critical)}
@@ -698,7 +694,7 @@ const panelStyleSheet = `
       @keyframes port-activity {50%{box-shadow:inset 0 -3px var(--topology-accent),0 0 0 3px color-mix(in srgb,var(--topology-accent) 15%,transparent)}}
       @keyframes branch-in {from{opacity:.65;translate:0 4px}}
       @keyframes wire-glow {50%{stroke:var(--topology-accent);stroke-width:3}}
-      :host([data-no-status]) :is(.device-dot,.diagram-dot),:host([data-no-traffic]) .diagram-edge {animation:none!important}
+      :host([data-no-status]) .diagram-dot,:host([data-no-traffic]) .diagram-edge {animation:none!important}
       button[data-tree-control^="branch:"] {padding-inline:7px; min-width:2em}
       ${scrollbarStyles}
       ${designStyles}

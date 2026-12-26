@@ -11,7 +11,6 @@ lowercase, colon-separated string such as ``02:00:5e:00:00:01``.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 
 # Number of "BSSIDs to listen to" text entities, and the BSSIDs one of them holds.
 SLOTS = 4
@@ -65,14 +64,3 @@ def parse_slot(value: str) -> frozenset[str] | None:
     if any(not is_unicast(mac) or mac == NULL for mac in found):
         return None
     return found
-
-
-def slot_values(bssids: Iterable[str]) -> list[str]:
-    """``bssids`` spread over the slots in sorted order, as Network Center writes them.
-
-    Raises ValueError when they do not fit in the slots.
-    """
-    ordered = sorted({compact(mac) for mac in bssids})
-    if len(ordered) > SLOTS * PER_SLOT:
-        raise ValueError(f"at most {SLOTS * PER_SLOT} BSSIDs fit in the slots")
-    return [" ".join(ordered[i * PER_SLOT:(i + 1) * PER_SLOT]) for i in range(SLOTS)]

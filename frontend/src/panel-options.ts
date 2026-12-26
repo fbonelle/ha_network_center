@@ -127,10 +127,8 @@ class PanelOptions {
       description.className = "nc-field-help nc-step-description";
       // The step's own description, with its placeholders, above the fields: what a refusal names is said there.
       const describe = () => {
-        let text = localize(prefix() + ".description") || "";
-        for (const [key, value] of Object.entries(flow.description_placeholders ?? {})) text = text.replaceAll("{" + key + "}", value);
-        description.textContent = text;
-        description.hidden = !text;
+        description.textContent = fillText(localize(prefix() + ".description") || "", flow.description_placeholders ?? {});
+        description.hidden = !description.textContent;
       };
       const save: ShellAction = {label:m.supervision_save,kind:"primary",onClick:()=>void submit()};
       const renderForm = () => {

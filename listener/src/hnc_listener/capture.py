@@ -72,7 +72,6 @@ class Capture:
         self._stop = threading.Event()
         self._declared: frozenset[str] = frozenset()
         self.frames = 0
-        self.decoded = 0
         self.failed = 0
         self._kernel_dropped = 0
         # The analysis in progress; the reader gives it every frame.
@@ -230,7 +229,6 @@ class Capture:
             if meter is not None and heard:
                 # The frames of the others, heard for an analysis alone, are none of those the listener follows.
                 self.frames += 1
-            self.decoded += len(heard)
             events.extend(heard)
         return True
 

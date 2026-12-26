@@ -111,15 +111,16 @@ class ChannelWatch:
         self._last = read_analysis(self.hass, self._index(), now) if self.enabled() else []
         if not self._loaded:
             return
-        known = {item["listener"]: item["finished"] for item in self._passes}
-        new: list[dict[str, Any]] = [
+        kept = {(item["listener"], item["finished"]) for item in self._passes}
+        found: list[dict[str, Any]] = [
             {"listener": item.listener_id, "at": min(item.finished, now), "finished": item.finished, "channels": [list(channel) for channel in item.channels]}
-            for item in self._last if item.finished is not None and item.channels and item.finished > known.get(item.listener_id, 0.0)]
+            for item in self._last if item.finished is not None and item.channels and (item.listener_id, item.finished) not in kept]
+        # A listener tells its last analysis for as long as it has no other: one out of the last day is not taken again.
+        latest = max((item["at"] for item in (*self._passes, *found)), default=now)
+        new = [item for item in found if item["at"] > latest - WINDOW_SECONDS]
         if not new:
             return
-        kept = sorted([*self._passes, *new], key=lambda item: item["at"])
-        latest = kept[-1]["at"]
-        self._passes = [item for item in kept if item["at"] > latest - WINDOW_SECONDS][-_MAX_PASSES:]
+        self._passes = sorted((item for item in (*self._passes, *new) if item["at"] > latest - WINDOW_SECONDS), key=lambda item: item["at"])[-_MAX_PASSES:]
         self.waiting = True
         self.store.async_delay_save(self._written, 1.0)
         _LOGGER.info("Channel analysis kept: channels=%d, kept=%d", sum(len(item["channels"]) for item in new), len(self._passes))

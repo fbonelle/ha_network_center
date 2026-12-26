@@ -216,13 +216,13 @@ class NetworkChanges {
       if (!last) return;
       const day = new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(last));
       const label = new Date(last).toLocaleDateString(hass.language,{timeZone:this.zone,weekday:"long",day:"numeric",month:"long"});
-      const go = inventoryButton(m.changes.go_to_day.replace("{date}", label), () => {
+      const go = inventoryButton(fillText(m.changes.go_to_day, {date: label}), () => {
         console.debug("[ha_network_center] Moved the journal to the last day with changes");
         this.day = day;
         void this.load();
       });
       go.className = "primary-action";
-      this.status.append(" ", m.changes.last_day.replace("{date}", label), " ", go);
+      this.status.append(" ", fillText(m.changes.last_day, {date: label}), " ", go);
     } catch {
       console.debug("[ha_network_center] Last journal day unavailable");
     }

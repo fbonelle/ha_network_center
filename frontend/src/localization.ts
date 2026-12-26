@@ -147,11 +147,18 @@ function errorClass(error: unknown): string {
   return typeof name === "string" && KNOWN_ERROR_CLASSES.has(name) ? name : "Error";
 }
 
+/**
+ * A sentence with its `{placeholders}` filled in, in one pass: what comes from the network or from
+ * a reader (an equipment's name, a Wi-Fi network's name) is written as it is, whatever it holds.
+ */
+function fillText(message: string, values: Record<string, string>) {
+  return message.replace(/\{([a-z_]+)\}/g, (placeholder, key: string) => Object.hasOwn(values, key) ? values[key] ?? placeholder : placeholder);
+}
+
+/** The same with numbers, written as the reader's language writes them. */
 function formatTopologyMessage(message: string, language: string, values: Record<string, string | number>) {
-  return message.replace(/\{([a-z_]+)\}/g, (placeholder, key: string) => {
-    const value = Object.hasOwn(values, key) ? values[key] : undefined;
-    return typeof value === "number" ? value.toLocaleString(language) : value ?? placeholder;
-  });
+  return fillText(message, Object.fromEntries(Object.entries(values).map(([key, value]) =>
+    [key, typeof value === "number" ? value.toLocaleString(language) : value])));
 }
 
 // Whether times read in 12 or 24 hours, as the reader's Home Assistant profile says
@@ -210,7 +217,7 @@ function formatTopologyNearMoment(language: string, milliseconds: number, joiner
   if (Math.abs(days) > 1) return formatTopologyMoment(language, milliseconds, timeZone);
   const day = new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(days, "day");
   const time = new Date(milliseconds).toLocaleTimeString(language, timeOptions({timeStyle: "short", timeZone}));
-  return joiner.replace("{day}", day).replace("{time}", time);
+  return fillText(joiner, {day, time});
 }
 
 function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {

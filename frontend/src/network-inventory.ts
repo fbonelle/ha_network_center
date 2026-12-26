@@ -62,7 +62,7 @@ function inventoryAddress(item: {name: string; ips: string[]; macs: string[]}) {
 function inventoryProbeLine(item: {name: string; probe_name?: {value: string; source: string}}, template: string,
                             probeName: (key: string) => string) {
   if (!item.probe_name || !macLike(item.name)) return "";
-  return template.replace("{name}", item.probe_name.value).replace("{source}", probeName(item.probe_name.source));
+  return fillText(template, {name: item.probe_name.value, source: probeName(item.probe_name.source)});
 }
 
 // A locally administered MAC address (second bit of its first byte set) is one a phone or a
@@ -243,7 +243,6 @@ class NetworkInventory {
   rowOf(nodeId: string) {
     return this.data?.rows.find(row => row.node === nodeId);
   }
-  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
   /** Answers whether a new device is the equipment proposed, then reads the inventory again. */
   private async answerKnown(row: InventoryRow, same: boolean) {
     const hass = this.hass();
@@ -259,6 +258,7 @@ class NetworkInventory {
     console.info("[ha_network_center] Known device answered: same=%s", same);
     return await this.load() ? undefined : this.lastError || "failed";
   }
+  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
   async decide(decision: Record<string, unknown>) {
     const result = await this.load({...decision, token: this.data?.token ?? ""});
     return result ? undefined : this.lastError || "failed";
@@ -292,10 +292,6 @@ class NetworkInventory {
   }
   private closeDialog() {
     this.record.close();
-  }
-  // Administration's equipment management opens the configured equipment here.
-  showConfigured() {
-    this.showCategory("known");
   }
   // Administration › To do opens the category its card counts.
   showCategory(category: InventoryCategory) {
@@ -411,9 +407,6 @@ class NetworkInventory {
       if (generation === this.generation) { this.body.inert = false; this.draw(); }
     }
   }
-  private review(action:string, report:InventoryRow, owner:InventoryRow) {
-    if (this.data) void this.load({report_action:action,key:report.key,owner:owner.key,token:this.data.token});
-  }
   // "Last discovery 2 min ago · next in 3 min · no change", in the reader's language.
   private scanSentence(labels: TopologyMessages) {
     const m = labels.inventory;
@@ -430,9 +423,9 @@ class NetworkInventory {
     };
     return [
       scan.error ? m.scan_error : "",
-      scan.last ? m.last_scan.replace("{when}", ago(scan.last)) : m.never_scanned,
-      scan.next ? m.next_scan.replace("{when}", ago(scan.next)) : "",
-      scan.last ? (scan.changes ? pluralText(pluralForms(m, "changes"), language, scan.changes).replace("{count}", scan.changes.toLocaleString(language)) : m.no_changes) : "",
+      scan.last ? fillText(m.last_scan, {when: ago(scan.last)}) : m.never_scanned,
+      scan.next ? fillText(m.next_scan, {when: ago(scan.next)}) : "",
+      scan.last ? (scan.changes ? fillText(pluralText(pluralForms(m, "changes"), language, scan.changes), {count: scan.changes.toLocaleString(language)}) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
   }
   /** What a category shows in the place of the list: it scrolls as the list does, under what stands above it. */

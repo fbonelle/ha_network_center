@@ -72,7 +72,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
   const g=m.merge_dialog;
   const language=hass.language;
   const plural=(count:number, forms:PluralForms)=>
-    pluralText(forms, language, count).replace("{count}",count.toLocaleString(language));
+    fillText(pluralText(forms, language, count), {count: count.toLocaleString(language)});
   const shell=new DialogShell("inventory-compare",m.record.close);
   shell.dialog.setAttribute("aria-label",m.workflow.compare);
   let selection=0;
@@ -93,7 +93,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
   function search() {
     selection++;
     shell.clearBanner();
-    shell.setHeader({icon:"mdi:call-merge",title:g.title,subtitle:g.choose.replace("{kept}",kept.name)});
+    shell.setHeader({icon:"mdi:call-merge",title:g.title,subtitle:fillText(g.choose, {kept: kept.name})});
     const input=document.createElement("input");
     input.type="search";
     input.placeholder=m.find_a_device;
@@ -130,7 +130,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     // A device that is not configured joins the record as a report: nothing is merged.
     if (!candidate.node) {
       shell.setHeader({icon:"mdi:link-variant",title:g.attach_title,
-        subtitle:g.attach_text.replace("{name}",candidate.name).replace("{kept}",kept.name)});
+        subtitle:fillText(g.attach_text, {name: candidate.name, kept: kept.name})});
       const sides=document.createElement("div");
       sides.className="nc-merge-sides";
       sides.append(side(g.kept,kept,true),side(g.reported,candidate,false));
@@ -155,7 +155,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     let seq=0;
     const command=()=>({type:"ha_network_center/merge_equipment",keep:kept.key,remove:candidate.key,choices:{...choices}});
     shell.setHeader({icon:"mdi:call-merge",title:g.title,
-      subtitle:g.subtitle.replace("{removed}",candidate.name).replace("{kept}",kept.name)});
+      subtitle:fillText(g.subtitle, {removed: candidate.name, kept: kept.name})});
     async function preview() {
       const current=++seq;
       shell.setBusy(true);

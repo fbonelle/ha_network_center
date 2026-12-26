@@ -156,10 +156,10 @@ function lanTopologyRenderNotices(this: LanTopologyView) {
   };
   const notices: HTMLElement[] = [];
   if (failed) {
-    notices.push(notice("warning", a.disk_title, a.disk_text.replace("{when}", this.nearMoment(failed))));
+    notices.push(notice("warning", a.disk_title, fillText(a.disk_text, {when: this.nearMoment(failed)})));
   }
   if (older) {
-    const element = notice("info", a.update_title, a.update_text.replace("{old}", own).replace("{new}", version));
+    const element = notice("info", a.update_title, fillText(a.update_text, {old: own, new: version}));
     const reload = document.createElement("button");
     reload.type = "button";
     reload.className = "nc-button";

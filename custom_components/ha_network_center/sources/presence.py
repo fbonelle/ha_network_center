@@ -374,9 +374,3 @@ def tracker_silence(listed: Collection[Mapping[str, Any]], started_at: float | N
         if started_at is not None and reported > started_at:
             found["reported_at"] = reported
     return found
-
-
-def inventory_observation(node: Node, states: SourceStates, entities: Any, now: float,
-                          attached: Collection[str] = ()) -> Observation | None:
-    """The presence the trackers of the record decide, as ``read_trackers`` reads it."""
-    return read_trackers(node, states, entities, now, attached)[0]

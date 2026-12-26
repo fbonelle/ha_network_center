@@ -309,7 +309,7 @@ class NetworkMap {
     const band = Array.from({length:deepest + 1}, (_,depth) =>
       Math.max(...all.filter(hub => hub.depth === depth).map(hub => hub.extent)));
     const bandStart: number[] = [];
-    band.forEach((size,depth) => { bandStart[depth] = depth ? bandStart[depth - 1] + band[depth - 1] * 2 + constellationHubGap : constellationPadding; });
+    band.forEach((_,depth) => { bandStart[depth] = depth ? bandStart[depth - 1] + band[depth - 1] * 2 + constellationHubGap : constellationPadding; });
     const shift = (hub: ConstellationHub, delta: number) => { hub.across += delta; hub.children.forEach(child => shift(child, delta)); };
     const place = (hub: ConstellationHub, start: number): number => {
       hub.along = bandStart[hub.depth] + band[hub.depth];
@@ -747,7 +747,7 @@ class NetworkMap {
       dock.prepend(equipmentIcon(parent.node_type,parent.icon));
       dock.hidden = true;
       frame.append(dock);
-      this.parentVisibility = new IntersectionObserver(([entry]) => { dock.hidden = entry.isIntersecting; },{root:view});
+      this.parentVisibility = new IntersectionObserver(entries => { dock.hidden = entries.at(-1)!.isIntersecting; },{root:view});
       this.parentVisibility.observe(plane.querySelector('[data-map-key="up"]')!);
     }
     parts.push(frame);
@@ -763,7 +763,8 @@ class NetworkMap {
         item.append(sample,text);
         legend.append(item);
       };
-      const shown = nodes.filter(node => plane.querySelector(`[data-map-key="${CSS.escape(node.node_id)}"]`));
+      const drawnKeys = new Set([...plane.children].map(element => (element as HTMLElement).dataset.mapKey));
+      const shown = nodes.filter(node => drawnKeys.has(node.node_id));
       if (all.some(hub => hub.rings.some(item => item.medium === "wired"))) entry(o.legend_wired,"line");
       if (all.some(hub => hub.rings.some(item => item.medium === "wifi"))) entry(o.legend_wifi,"line wireless");
       if (all.some(hub => hub.rings.some(item => item.medium === "unknown"))) entry(m.link_options.unknown,"line unknown");

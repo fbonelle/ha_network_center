@@ -673,14 +673,25 @@ try {
       await touch("touchEnd");
       const open = await read();
       assert.ok(open.opened && open.selected === one,"A tap on an equipment did not open its record");
-      // The keyboard reaches the next equipment, and zooms.
-      const typed = await run(`card.querySelector(".inspector-close").click(); await settle();
-        const first = card.querySelector('.graph-node[data-map-key="${one}"]'); first.focus();
-        for (const key of ["ArrowRight","ArrowLeft","ArrowDown","ArrowUp"]) first.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true}));
-        const reached = card.activeElement !== first && card.activeElement.matches(".graph-node"), was = read();
-        card.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"+",bubbles:true,cancelable:true})); await settle();
-        const now = read(); return {reached,larger:Math.hypot(now.at["${one}"].x - now.at["${other}"].x,now.at["${one}"].y - now.at["${other}"].y) / Math.hypot(was.at["${one}"].x - was.at["${other}"].x,was.at["${one}"].y - was.at["${other}"].y)};`);
-      assert.ok(typed.reached && typed.larger > 1.3,`The keyboard does not lead the map: ${JSON.stringify(typed)}`);
+      // The keyboard, with real keys, reaches the next equipment, lights its links, and zooms.
+      const was = await run(`card.querySelector(".inspector-close").click(); await settle();
+        card.querySelector('.graph-node[data-map-key="${one}"]').focus(); return read();`);
+      const press = async (key) => { for (const type of ["keyDown","keyUp"]) await page("Input.dispatchKeyEvent",{type,key,...(key === "+" && type === "keyDown" ? {text:key} : {})}); };
+      const focus = () => run(`const at = card.activeElement?.dataset.mapKey, wires = [...card.querySelectorAll(".graph-wire")];
+        return {at,lit:wires.filter(line => line.hasAttribute("data-lit")).map(line => line.dataset.linkNode),own:wires.some(line => line.dataset.linkNode === at),links:wires.length};`);
+      let reached;
+      for (const key of ["ArrowRight","ArrowLeft","ArrowDown","ArrowUp"]) {
+        await press(key);
+        reached = await focus();
+        if (reached.at !== one) break;
+      }
+      assert.ok(reached.at && reached.at !== one,"The arrows do not reach the next equipment of the map");
+      assert.ok(reached.lit.length && reached.lit.length < reached.links && reached.lit.includes(reached.at) === reached.own,`The keyboard does not light the links it reaches: ${JSON.stringify(reached)}`);
+      await press("+");
+      const closer = await run(`await settle(); return read();`), length = (map) => Math.hypot(map.at[one].x - map.at[other].x,map.at[one].y - map.at[other].y);
+      assert.ok(length(closer) / length(was) > 1.3,"Plus does not zoom the map");
+      await run(`card.activeElement.blur();`);
+      assert.deepEqual((await focus()).lit,[],"The links stay lit once the keyboard has left the map");
       await command("Target.closeTarget",{targetId:touched},null);
       console.log(`Touch on the network map: ${Object.keys(start.at).length} equipment, ${start.names.length} names at first, ${larger.names.length} once enlarged`);
     }

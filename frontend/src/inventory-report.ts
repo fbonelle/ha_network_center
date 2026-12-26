@@ -75,7 +75,7 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
         const host=report.live_host ?? report.infrastructure?.observed;
         for (const key of ["gateway","dhcp_server"] as const) paragraph(section,m.patterns[key]+" · "+(host?.[key] ?? m.on_demand.unavailable));
         for (const [ssid,radios] of Object.entries(report.infrastructure?.radios ?? {}))
-          paragraph(section,m.patterns.radios.replace("{ssid}",ssid).replace("{count}",radios.length.toLocaleString(hass.language)));
+          paragraph(section,fillText(m.patterns.radios, {ssid, count: radios.length.toLocaleString(hass.language)}));
       }
       if (!report.to_at) return;
       const scope=subsection(m.insights.coverage);

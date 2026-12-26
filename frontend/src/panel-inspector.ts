@@ -302,7 +302,7 @@ function lanTopologyRecordReadingFacts(this: LanTopologyView, node: TopologyNode
 /** A former MAC address: since when nothing has seen it, and the action that takes it out of the record. */
 function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNode, item: {mac: string; seen_at: number}, facts: RecordFacts, editable: boolean) {
   const k = this.messages.known, days = Math.floor((Date.now() / 1000 - item.seen_at) / 86400);
-  facts.add(k.former, item.mac.toUpperCase(), k.former_note.replace("{period}", periodText(this.locale.language, days, "day")));
+  facts.add(k.former, item.mac.toUpperCase(), fillText(k.former_note, {period: periodText(this.locale.language, days, "day")}));
   const note = facts.last()?.querySelector(".fact-note");
   if (!editable || !note) return;
   const drop = document.createElement("button");
@@ -602,9 +602,9 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
   const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule, sleeps: ""}[alert.reason]
     : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
     : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
-  facts.add(a.record_label, told ? a.record_after
-    .replace("{duration}", alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}))
-    .replace("{names}", recipientNames(this.current, language, alert.targets)) : a.record_none, reason);
+  facts.add(a.record_label, told ? fillText(a.record_after,
+    {duration: alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}),
+    names: recipientNames(this.current, language, alert.targets)}) : a.record_none, reason);
   const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
   if (!open || !note) return;
   // Nothing alerts for an ordinary equipment: a rule of its own is offered; else what decides opens.

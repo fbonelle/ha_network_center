@@ -45,14 +45,14 @@ function lifeFigures(m: TopologyMessages, language: string, life: EquipmentLifeA
     {key: "online", text: l.online, tone: share === undefined ? "" : told.down ? "warn" : "good",
       value: share === undefined ? "—" : share.toLocaleString(language, {style: "percent", maximumFractionDigits: 2})},
     {key: "outages", value: told.outages.toLocaleString(language), tone: told.outages ? "warn" : "good",
-      text: pluralText(pluralForms(l, "outages"), language, told.outages).replace("{period}", period)},
+      text: fillText(pluralText(pluralForms(l, "outages"), language, told.outages), {period})},
   ];
 }
 
 /** The sentence under the access points: how many times the equipment moved, and whether that is little. */
 function lifeMoves(m: TopologyMessages, language: string, moves: number, days: number) {
   if (!moves) return m.life.same;
-  const count = pluralText(pluralForms(m.life, "moves"), language, moves).replace("{count}", moves.toLocaleString(language));
+  const count = fillText(pluralText(pluralForms(m.life, "moves"), language, moves), {count: moves.toLocaleString(language)});
   // Less than one move every three days: such a device does not hesitate between two access points.
   return moves * 3 <= days ? count + " · " + m.life.steady : count;
 }
@@ -185,7 +185,7 @@ class EquipmentLife {
     if (life.access_points?.shares.length) blocks.push(this.drawPlaces(m, life.access_points, life.kept_days ?? life.days));
     if (life.signal) blocks.push(this.drawSignal(m, life.signal));
     blocks.push(this.drawLines(m, hass, life));
-    if (life.kept_days) blocks.push(qualityElement("p", "life-note", l.kept.replace("{period}", lifePeriod(language, life.kept_days))));
+    if (life.kept_days) blocks.push(qualityElement("p", "life-note", fillText(l.kept, {period: lifePeriod(language, life.kept_days)})));
     this.body.replaceChildren(...blocks);
     this.drawNow();
   }
@@ -195,14 +195,14 @@ class EquipmentLife {
     const lasted = (seconds: number) => journalDuration(seconds, language);
     const days = told.days.map(day => {
       const state = lifeDayState(day);
-      const outages = pluralText(pluralForms(q, "bucket_outages"), language, day.outages).replace("{count}", day.outages.toLocaleString(language));
+      const outages = fillText(pluralText(pluralForms(q, "bucket_outages"), language, day.outages), {count: day.outages.toLocaleString(language)});
       return {at: day.at, state, text: [state === "down" ? (day.outages ? outages + " · " : "") + m.statuses.offline + " " + lasted(day.down) : state === "unknown" ? q.unmeasured : q.state_available,
         state !== "unknown" && day.unknown >= LIFE_UNMEASURED ? q.unmeasured + " " + lasted(day.unknown) : ""].filter(Boolean).join(" · ")};
     });
     const figures = lifeFigures(m, language, this.answer!).map(({value, text}) => value + " " + text).join(" · ");
     card.append(...this.strip(l.days + " · " + figures, days));
     if (days.some(day => day.state === "partial" || day.state === "unknown"))
-      card.append(qualityElement("p", "life-note", l.unmeasured.replace("{duration}", lasted(told.unknown))));
+      card.append(qualityElement("p", "life-note", fillText(l.unmeasured, {duration: lasted(told.unknown)})));
     return card;
   }
 
@@ -225,7 +225,7 @@ class EquipmentLife {
 
   private drawSignal(m: TopologyMessages, signal: NonNullable<EquipmentLifeAnswer["signal"]>) {
     const card = this.card("signal", m.link.signal), language = this.language;
-    const text = (mean: number, low: number) => m.life.signal.replace("{mean}", lifeDbm(language, mean)).replace("{low}", lifeDbm(language, low));
+    const text = (mean: number, low: number) => fillText(m.life.signal, {mean: lifeDbm(language, mean), low: lifeDbm(language, low)});
     const summary = text(signal.mean, signal.low) + " (" + m.link.levels[signal.level] + ")";
     if (signal.days.length > 1) card.append(...this.strip(summary, signal.days.map(day =>
       ({at: day.at, state: day.level, text: m.link.levels[day.level] + " · " + text(day.mean, day.low)}))));
@@ -244,8 +244,8 @@ class EquipmentLife {
       item.append(qualityElement("time", "", date.format(entry.at * 1000)), text);
       list.append(item);
     }
-    if (life.more) list.append(qualityElement("li", "life-more", pluralText(pluralForms(m.life, "more"), this.language, life.more)
-      .replace("{count}", life.more.toLocaleString(this.language))));
+    if (life.more) list.append(qualityElement("li", "life-more", fillText(pluralText(pluralForms(m.life, "more"), this.language, life.more),
+      {count: life.more.toLocaleString(this.language)})));
     card.append(list, qualityElement("p", "life-note life-nothing", m.life.nothing));
     return card;
   }
@@ -258,7 +258,7 @@ class EquipmentLife {
     if (link?.signal_level === "weak" && link.signal_dbm != null && !link.signal_stale) {
       const item = qualityElement("li");
       item.dataset.now = "";
-      item.append(qualityElement("time", "", m.life.now), qualityElement("span", "", m.life.weak.replace("{value}", lifeDbm(this.language, link.signal_dbm))));
+      item.append(qualityElement("time", "", m.life.now), qualityElement("span", "", fillText(m.life.weak, {value: lifeDbm(this.language, link.signal_dbm)})));
       list.prepend(item);
     }
     this.body.querySelector<HTMLElement>(".life-nothing")!.hidden = !!list.childElementCount;

@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes.util
 import unittest
 
-from hnc_listener.addresses import PER_SLOT, SLOTS, colon, compact, is_unicast, normalize, parse_slot, slot_values
+from hnc_listener.addresses import PER_SLOT, SLOTS, colon, compact, is_unicast, normalize, parse_slot
 from hnc_listener.capture_filter import NOTHING, FilterError, capture_filter, compile_filter
 from hnc_listener.channels import band_of, channel_of, enabled_frequencies, frequency_of
 from hnc_listener.hopper import FOLLOW_LOST_AFTER, FULL_SWEEP_EVERY, RETRY_UNHEARD_AFTER, STALE_AFTER, HopPlan
@@ -33,15 +33,12 @@ IW_INFO = """Wiphy phy0
 class Addresses(unittest.TestCase):
     def test_slot_round_trip(self) -> None:
         bssids = {f"02:00:5e:00:00:{i:02x}" for i in range(SLOTS * PER_SLOT)}
-        values = slot_values(bssids)
-        self.assertEqual(len(values), SLOTS)
+        ordered = sorted(compact(mac) for mac in bssids)
+        # As Network Center writes them: sorted, so many per slot.
+        values = [" ".join(ordered[n * PER_SLOT:(n + 1) * PER_SLOT]) for n in range(SLOTS)]
         self.assertTrue(all(len(v) <= 255 for v in values))
         parsed = frozenset().union(*(parse_slot(v) or frozenset() for v in values))
         self.assertEqual(parsed, bssids)
-
-    def test_too_many_bssids(self) -> None:
-        with self.assertRaises(ValueError):
-            slot_values({f"02:00:5e:00:01:{i:02x}" for i in range(SLOTS * PER_SLOT + 1)})
 
     def test_slot_form(self) -> None:
         self.assertEqual(parse_slot(""), frozenset())

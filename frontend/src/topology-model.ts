@@ -380,7 +380,6 @@ interface TopologyHass {
   locale?: {time_zone?:string; time_format?:string};
   callWS<T>(message: object): Promise<T>;
   callApi?<T>(method: string, path: string, data?: object): Promise<T>;
-  loadBackendTranslation?(category: string, domain: string): Promise<unknown>;
   localize?(key: string): string;
   language: string;
   states?: Record<string, {state: string; last_updated?:string; attributes?: Record<string, unknown>}>;
@@ -518,7 +517,7 @@ function percentText(language: string, percent: number): string {
 function deviceWifiText(messages: TopologyMessages, language: string, said: {standard?: WifiStandard; bands: number[]} | undefined): string {
   if (!said) return "";
   const bands = [...said.bands].sort((a, b) => a - b);
-  const listed = bands.length === 1 ? messages.radios.only_band.replace("{band}", bandText(language, bands[0]))
+  const listed = bands.length === 1 ? fillText(messages.radios.only_band, {band: bandText(language, bands[0])})
     : bands.length ? bands.map(band => band.toLocaleString(language)).join(" / ") + " GHz" : "";
   return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
 }

@@ -67,9 +67,21 @@ class ReadTests(unittest.TestCase):
         world = World()
         world.analysis(state="running", finished=None, channels=())
         [found] = world.read()
-        self.assertEqual((found.state, found.ready, found.ends), ("running", False, NOW - 60))
+        self.assertEqual((found.state, found.ready, found.ends), ("running", False, NOW + 120), "a beginning further back than an analysis lasts is a clock that is not on time")
         [found] = world.read(NOW + 3600)
         self.assertEqual((found.state, found.ready), ("failed", True))
+
+    def test_a_listener_whose_clock_is_not_on_time_is_read_all_the_same(self):
+        world = World()
+        for off in (-7200, -90, 45, 7200):
+            world.analysis(state="running", finished=None, channels=(), started=NOW + off)
+            [found] = world.read(NOW + 30)
+            self.assertEqual((found.state, found.ends), ("running", NOW + 120 + (off if off == -90 else 0)), off)
+            world.analysis(finished=NOW + off)
+            [found] = world.read(NOW + 30)
+            self.assertEqual((found.state, found.finished), ("done", NOW + off), off)
+        world.analysis(finished=NOW + 2 * 86400)
+        self.assertEqual(world.read()[0].state, "idle", "further than a day ahead, it is no time")
 
     def test_a_listener_that_cannot_analyse_is_not_read_and_one_offline_is_not_ready(self):
         world = World(FIRST, SECOND)
@@ -133,6 +145,27 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.watch.published(NOW)["passes"], 2, "the one of the day before is gone")
         self.assertEqual(self.watch.usage(NOW), {(2.4, 1): Usage(40, 5, 2, 50)})
         self.assertEqual(self.watch.usage(NOW + 31 * 86400), {}, "after a month nothing is said of it")
+
+    async def test_a_listener_whose_clock_was_put_right_is_still_read(self):
+        await self.watch.load()
+        self.world.analysis(finished=NOW + 3600)
+        self.watch.follow(NOW)
+        self.world.analysis(finished=NOW + 1200)
+        for later in (1260, 1265):
+            self.watch.follow(NOW + later)
+        self.assertEqual(self.watch.published(NOW + 1300), {"hourly": False, "ready": True, "at": NOW + 1200, "passes": 2},
+                         "an analysis dated before the last one, whose clock ran an hour ahead, is another one")
+        self.assertEqual(self.store.async_delay_save.call_count, 2)
+
+    async def test_the_old_analysis_a_listener_still_tells_writes_nothing(self):
+        await self.watch.load()
+        self.world.analysis(SECOND, finished=NOW - 30 * 3600)
+        self.watch.follow(NOW - 30 * 3600)
+        self.world.analysis(FIRST)
+        for later in (0, 5, 10):
+            self.watch.follow(NOW + later)
+        self.assertEqual(self.watch.published(NOW)["passes"], 1)
+        self.assertEqual(self.store.async_delay_save.call_count, 2, "out of the last day, it is not kept again at each refresh")
 
     async def test_one_that_runs_or_fails_is_told(self):
         await self.watch.load()

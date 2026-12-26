@@ -27,7 +27,6 @@ MAX_PORTS = 256
 MAX_SPEED_MBPS = 10_000_000
 # What a switch declares about itself; `parent_port` is declared by the equipment plugged in.
 SWITCH_PORT_FIELDS = ("port_count", "port_speed_mbps", "fast_port_count", "fast_port_speed_mbps", "uplink_port")
-PORT_FIELDS = (*SWITCH_PORT_FIELDS, "parent_port")
 _WIRELESS = frozenset({"wifi", "mesh"})
 
 

@@ -208,8 +208,8 @@ class InventoryRecordDialog {
 
   private plural(count: number, forms: PluralForms) {
     const language = this.host.hass()?.language;
-    return pluralText(forms, language, count)
-      .replace("{count}", count.toLocaleString(language));
+    return fillText(pluralText(forms, language, count),
+      {count: count.toLocaleString(language)});
   }
 
   /** The keys of the queue that still exist, so a removed row is skipped. */
@@ -264,7 +264,7 @@ class InventoryRecordDialog {
       title: macLike(row.name) ? r.unidentified : row.name,
       // The addresses first, MAC then IP, then what the equipment probably is.
       subtitle: [(row.macs[0] ?? "").replaceAll("-", ":").toUpperCase(), row.ips[0] ?? "",
-        type ? r.probable.replace("{type}", type) : "", maker ?? "",
+        type ? fillText(r.probable, {type}) : "", maker ?? "",
         // A name an identification probe obtained, proposed and never applied.
         inventoryProbeLine(row, m.panel_tasks.name_line, key => this.host.providerName(key))].filter(Boolean).join(" · "),
       chips: [chip],
@@ -284,8 +284,8 @@ class InventoryRecordDialog {
     const index = live.indexOf(this.key);
     const language = this.host.hass()?.language;
     return {
-      position: m.record.position.replace("{position}", (index + 1).toLocaleString(language))
-        .replace("{total}", live.length.toLocaleString(language)),
+      position: fillText(m.record.position, {position: (index + 1).toLocaleString(language),
+        total: live.length.toLocaleString(language)}),
       detail: this.handled.size ? this.plural(this.handled.size, pluralForms(m.record, "handled")) : "",
       previousLabel: m.record.previous, nextLabel: m.record.next,
       onPrevious: index > 0 ? () => this.move(-1) : undefined,
@@ -406,13 +406,13 @@ class InventoryRecordDialog {
     about.className = "nc-effect";
     const title = document.createElement("strong"), text = document.createElement("p");
     title.textContent = k.title;
-    text.textContent = [k.text.replace("{name}", known.name),
-      row.known_seen_at ? k.last_seen.replace("{when}", formatTopologyMoment(language, row.known_seen_at * 1000)) : "", k.why].filter(Boolean).join(" ");
+    text.textContent = [fillText(k.text, {name: known.name}),
+      row.known_seen_at ? fillText(k.last_seen, {when: formatTopologyMoment(language, row.known_seen_at * 1000)}) : "", k.why].filter(Boolean).join(" ");
     about.append(title, text);
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
     const legend = document.createElement("legend");
-    legend.textContent = k.question.replace("{name}", known.name);
+    legend.textContent = fillText(k.question, {name: known.name});
     choices.append(legend);
     for (const [answer, name, hint] of [["same", k.same, k.same_hint], ["other", k.other, k.other_hint]] as const) {
       const box = document.createElement("div"), label = document.createElement("label"), input = document.createElement("input");
@@ -441,7 +441,7 @@ class InventoryRecordDialog {
         () => this.host.answerKnown(row, staged.known === "same"), () => {
           if (staged.known === "other") { staged.known = undefined; this.render(); shell.focusTitle(); return; }
           this.staged.delete(row.key);
-          this.advance(row.key, k.done.replace("{name}", known.name));
+          this.advance(row.key, fillText(k.done, {name: known.name}));
         })},
     ], staged.known ? "" : k.nothing_chosen);
   }
@@ -460,10 +460,10 @@ class InventoryRecordDialog {
     // another interface of it, offered as one press.
     const near = row.suggested_owner ? this.host.rows().find(other => other.key === row.suggested_owner) : undefined;
     if (near) {
-      shell.showBanner("info", r.interface_title.replace("{name}", near.name), r.interface_text,
+      shell.showBanner("info", fillText(r.interface_title, {name: near.name}), r.interface_text,
         {label: r.interface_action, onClick: () => void this.send(
           {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key,
-            r.associated.replace("{name}", macLike(row.name) ? r.unidentified : row.name).replace("{target}", near.name)))});
+            fillText(r.associated, {name: macLike(row.name) ? r.unidentified : row.name, target: near.name})))});
     } else shell.clearBanner();
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
@@ -549,9 +549,9 @@ class InventoryRecordDialog {
         } else decision.policy = staged.policy;
         const display = macLike(row.name) ? r.unidentified : row.name;
         void this.send(decision, () => {
-          const text = staged.fate === "ignore" ? r.ignored_done.replace("{name}", display)
-            : staged.fate === "associate" ? r.associated.replace("{name}", display).replace("{target}", target!.name)
-            : r.added.replace("{name}", display);
+          const text = staged.fate === "ignore" ? fillText(r.ignored_done, {name: display})
+            : staged.fate === "associate" ? fillText(r.associated, {name: display, target: target!.name})
+            : fillText(r.added, {name: display});
           console.info("[ha_network_center] Triaged an inventory device: fate=%s", staged.fate);
           this.staged.delete(row.key);
           this.advance(row.key, text);
@@ -597,7 +597,7 @@ class InventoryRecordDialog {
     };
     const providers = (report.providers ?? []).map(key => this.host.providerName(key));
     sides.append(side(r.review_configured, row.name, this.host.sourceNames(row).join(", ")),
-      side(r.review_reported.replace("{source}", providers.join(", ") || this.host.sourceNames(report).join(", ")),
+      side(fillText(r.review_reported, {source: providers.join(", ") || this.host.sourceNames(report).join(", ")}),
         report.name, this.host.sourceNames({...report, providers: []}).join(", ")));
     evidence.append(sides);
     const fact = (match: boolean, text: string, value: string) => {
@@ -623,7 +623,7 @@ class InventoryRecordDialog {
       const p = document.createElement("p");
       p.style.margin = "0";
       // The answer leads in bold; the punctuation around it follows the reader's language.
-      const [before, after] = r.consequence.replace("{effect}", text).split("{answer}");
+      const [before, after] = fillText(r.consequence, {effect: text}).split("{answer}");
       const strong = document.createElement("strong");
       strong.textContent = word;
       p.append(before, strong, after ?? "");
@@ -643,7 +643,7 @@ class InventoryRecordDialog {
     const answer = (action: "confirm" | "reject") => {
       void this.send({report_action: action, key: report.key, owner: row.key}, () => {
         console.info("[ha_network_center] Answered an inventory report: action=%s", action);
-        const text = (action === "confirm" ? r.confirmed_done : r.rejected_done).replace("{name}", row.name);
+        const text = fillText(action === "confirm" ? r.confirmed_done : r.rejected_done, {name: row.name});
         const undo = () => void this.send({report_action: "clear", key: report.key, owner: row.key}, () => {
           this.handled.delete(row.key);
           this.key = row.key;
@@ -689,7 +689,7 @@ class InventoryRecordDialog {
     box.style.padding = "14px 16px";
     const title = document.createElement("p");
     title.style.margin = "0";
-    title.textContent = r.rejected_from.replace("{name}", owner?.name ?? m.unknown);
+    title.textContent = fillText(r.rejected_from, {name: owner?.name ?? m.unknown});
     const hint = document.createElement("p");
     hint.className = "nc-field-help";
     hint.style.margin = "4px 0 0";
@@ -762,8 +762,8 @@ class InventoryRecordDialog {
           element.textContent = label;
           element.onclick = () => void this.send({report_action: action, key: report.key, owner: row.key}, () => {
             this.render();
-            this.shell?.showResult(action === "reject" ? r.rejected_done.replace("{name}", row.name)
-              : r.confirmed_done.replace("{name}", row.name), {label: r.undo, onClick: () =>
+            this.shell?.showResult(action === "reject" ? fillText(r.rejected_done, {name: row.name})
+              : fillText(r.confirmed_done, {name: row.name}), {label: r.undo, onClick: () =>
               void this.send({report_action: "clear", key: report.key, owner: row.key}, () => this.render())});
           });
           return element;

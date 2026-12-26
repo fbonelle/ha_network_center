@@ -359,16 +359,13 @@ const designStyles = `
   .explorer-columns {display:flex;gap:8px;align-items:flex-start;min-width:0;overflow-x:clip}
   .explorer-column {flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 6px;box-sizing:border-box;
     border-radius:var(--lt-radius);background:var(--lt-raised)}
-  .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;
+  .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px 6px;
     padding:2px 6px 8px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--topology-wire) 16%,transparent);outline:none}
-  .explorer-column-head > :not(.explorer-detail) {grid-column:1;min-width:0}
+  .explorer-column-head > * {min-width:0}
   .explorer-owner {border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
   .explorer-owner:hover {text-decoration:underline}
   .explorer-column-head :is(strong,.explorer-owner) {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .explorer-column-head .radio-band {justify-self:start}
-  .explorer-detail {grid-column:2;grid-row:1 / 4;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;
-    border-radius:18px;background:transparent;color:var(--topology-accent);cursor:pointer;--mdc-icon-size:20px}
-  .explorer-detail:hover {background:color-mix(in srgb,var(--topology-accent) 12%,transparent)}
   .explorer-group {margin:10px 8px 2px;font-size:var(--nc-font-s);font-weight:500;letter-spacing:.04em;text-transform:uppercase;
     color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .explorer-row {display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;box-sizing:border-box;border:0;

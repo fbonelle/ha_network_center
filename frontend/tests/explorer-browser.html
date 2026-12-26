@@ -192,7 +192,6 @@ try {
     root.querySelector("#lan-node-details").textContent===names[3],"path step should select and return to the parent");
   tile("ap").click();await settle();
   check(lastColumn().dataset.explorerOwner==="ap" && list.querySelector(".explorer-columns").dataset.travel==="forward","branch should reopen");
-  check(!list.querySelector(".explorer-detail"),"details button removed: every row selects");
   root.querySelector(".inspector-close").click();await settle();
   const last=()=>tile(lastId);
   check([...lastColumn().querySelectorAll(".explorer-row")].at(-1).dataset.explorerNode===lastId,"natural client order");

@@ -59,7 +59,18 @@
     resolution: index === 3 ? "correlated_upstream" : "reachable",
   }));
   const assert = (value, message) => { if (!value) throw new Error(message); };
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+  // The count of Administration › To do is the count of its cards, whatever the network says.
+  let todoChecks = 0;
+  const checkTodoCount = () => {
+    for (const {shadowRoot} of document.querySelectorAll("*")) {
+      const grid = shadowRoot?.querySelector(".nc-todo-grid");
+      if (!grid?.getClientRects().length) continue;
+      const cards = grid.querySelectorAll(".nc-todo-card").length, told = Number(shadowRoot.querySelector(".nc-workshop-count[data-alert]")?.textContent ?? 0);
+      if (cards !== told) throw new Error(`To do counts ${told} and shows ${cards}: ` + [...grid.querySelectorAll("h3")].map(title => title.textContent).join(" | "));
+      todoChecks++;
+    }
+  };
+  const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 25)); checkTodoCount(); };
   try {
     await customElements.whenDefined("network-center-overview-card");
     card.setConfig({});
@@ -2210,7 +2221,7 @@
         // Adding starts from the inventory or from a blank record; removal has one entry, on the selection.
         [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
         const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2 && !addDialog.querySelector(".nc-menu-more"),
+        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2,
           "Adding must offer the inventory and a blank record only");
         addDialog.close();
         assert(![...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
@@ -4789,6 +4800,7 @@
         plainPanel.remove();
         dedicatedCards.forEach((dedicated) => dedicated.remove());
       }
+      assert(todoChecks > 20, "To do was drawn too rarely to compare its count with its cards: " + todoChecks);
       document.body.dataset.result = "passed";
     }
   } catch (error) {

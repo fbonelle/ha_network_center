@@ -216,11 +216,6 @@ def parse_import_yaml(content: str, existing: Collection[Any] = (), default_obse
         raise ValueError("Invalid topology YAML or unsupported fields") from err
 
 
-def parse_yaml(content: str) -> dict[str, Any]:
-    """Read a native export."""
-    return parse_import_yaml(content)
-
-
 def prepare_import(current: Mapping[str, Any], incoming: Mapping[str, Any], mode: str) -> tuple[dict[str, Any], Topology, UUID | None, dict[str, Any]]:
     before = {node["node_id"]: node for node in current["nodes"]}
     supplied = {node["node_id"]: node for node in incoming["nodes"]}

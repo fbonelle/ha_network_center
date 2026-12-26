@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { bundle, bundleAlone, catalogs, languages } from "./bundle-source.mjs";
 
 const component = new URL("../../custom_components/ha_network_center/", import.meta.url);
 
-const { locale, format, bundles, text } = runInNewContext(
-  bundle + "\n({ locale: topologyLocale, format: formatTopologyMessage, bundles: topologyLanguages, text: pluralText });",
+const { locale, format, fill, bundles, text } = runInNewContext(
+  bundle + "\n({ locale: topologyLocale, format: formatTopologyMessage, fill: fillText, bundles: topologyLanguages, text: pluralText });",
   { HTMLElement: class {}, customElements: { get() {}, define() {} } },
 );
 const translations = (file) => JSON.parse(readFileSync(new URL(file, component), "utf8"));
@@ -227,4 +227,17 @@ test("follows the 12 or 24 hours of the Home Assistant profile and tells moments
   assert.equal(time.near("en", tomorrow.getTime(), "{day} at {time}"), "tomorrow at 9:05 PM");
   const far = new Date(evening.getTime() - 5 * 86400000);
   assert.equal(time.near("fr", far.getTime(), "{day} à {time}"), time.moment("fr", far.getTime()), "further away, the usual moment");
+});
+
+test("a name is written in its sentence as it is, whatever it holds", () => {
+  for (const name of ["Cash$$", "$& & co", "$'Lab", "{time}", "$1"]) {
+    assert.equal(fill("{name} until {time}", {name, time: "21:05"}), name + " until 21:05");
+    assert.equal(format("{name}: {count}", "fr", {name, count: 1200}).replace(/\s/g, " "), name + ": 1 200");
+  }
+  assert.equal(fill("{name} · {other}", {name: "Lab"}), "Lab · {other}", "a placeholder nobody fills stays as written");
+  // String.prototype.replace reads "$$" and "$&" of a name as orders: only fillText fills a sentence.
+  const sources = new URL("../src/", import.meta.url);
+  for (const name of readdirSync(sources).filter(file => file.endsWith(".ts"))) {
+    assert.doesNotMatch(readFileSync(new URL(name, sources), "utf8"), /\.replace(All)?\(\s*["'`]\{/, name + " must fill its sentences with fillText");
+  }
 });

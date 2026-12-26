@@ -64,8 +64,8 @@ class AlertSettingsSection {
     const m = this.host.messages(), alerts = this.host.snapshot()?.alert_settings;
     if (!alerts) return "";
     const quiet = alerts.quiet_start && alerts.quiet_end
-      ? m.alert_rules.quiet.replace("{start}", clockText(this.host.language(), alerts.quiet_start))
-        .replace("{end}", clockText(this.host.language(), alerts.quiet_end)) : "";
+      ? fillText(m.alert_rules.quiet, {start: clockText(this.host.language(), alerts.quiet_start),
+        end: clockText(this.host.language(), alerts.quiet_end)}) : "";
     return [alerts.targets.length ? recipientNames(this.host.hass(), this.host.language(), alerts.targets) : m.alerts.summary_none,
       quiet].filter(Boolean).join(" · ");
   }
@@ -168,7 +168,7 @@ class AlertSettingsSection {
       remove.type = "button";
       remove.textContent = "×";
       const name = recipientName(this.host.hass(), id);
-      remove.setAttribute("aria-label", m.discovery.remove_target.replace("{name}", name));
+      remove.setAttribute("aria-label", fillText(m.discovery.remove_target, {name}));
       remove.onclick = () => void this.save({targets: alerts.targets.filter(other => other !== id)});
       chip.append(name, remove);
       chosen.append(chip);
@@ -239,7 +239,7 @@ class AlertSettingsSection {
       const when = formatTopologyNearMoment(this.host.language(), this.last.at * 1000, m.addresses.moment_at, this.host.timeZone());
       const outcomes: Record<string, string> = {delivered: s.outcome_delivered, failed: s.outcome_failed, timeout: s.outcome_timeout,
         unavailable: m.alerts.outcome_unavailable};
-      last.textContent = s.last_delivery.replace("{outcome}", outcomes[this.last.outcome] ?? s.outcome_failed).replace("{when}", when);
+      last.textContent = fillText(s.last_delivery, {outcome: outcomes[this.last.outcome] ?? s.outcome_failed, when});
     } else last.textContent = s.no_delivery;
     row.append(last);
     if (alerts.targets.length) {
@@ -266,7 +266,7 @@ class AlertSettingsSection {
       }
     }
     console.info("[ha_network_center] Test notifications answered: sent=%d, missed=%d", targets.length, missed.length);
-    this.host.showToast(missed.length ? m.alerts.test_missed.replace("{names}", recipientNames(hass, this.host.language(), missed))
+    this.host.showToast(missed.length ? fillText(m.alerts.test_missed, {names: recipientNames(hass, this.host.language(), missed)})
       : m.settings.test_delivered);
     button.disabled = false;
     this.redraw();
@@ -275,16 +275,16 @@ class AlertSettingsSection {
   private drawWhat(alerts: AlertValues) {
     const m = this.host.messages(), a = m.alerts, language = this.host.language();
     const count = alerts.important.length;
-    const outage = this.alertRow(a.outage, count ? pluralText(pluralForms(a, "outage_hint"), language, count)
-      .replace("{count}", count.toLocaleString(language)) : a.outage_none, "outage", alerts.outage, alerts.outage_minutes);
+    const outage = this.alertRow(a.outage, count ? fillText(pluralText(pluralForms(a, "outage_hint"), language, count),
+      {count: count.toLocaleString(language)}) : a.outage_none, "outage", alerts.outage, alerts.outage_minutes);
     this.what.replaceChildren(this.title(a.what_title), outage.row);
     if (count) this.listImportant(alerts.important, outage.text);
     // Without a sensor of the Internet access the switch is on and nothing can come of it: the line says so.
     this.what.append(this.alertRow(a.internet, internetWatched(this.host.snapshot()) ? a.internet_hint
-      : a.internet_none.replace("{section}", m.settings.sections.sources), "internet", alerts.internet, alerts.internet_minutes).row);
+      : fillText(a.internet_none, {section: m.settings.sections.sources}), "internet", alerts.internet, alerts.internet_minutes).row);
     this.what.append(this.addressRow());
     // The same setting as under the summary itself, in the Journal.
-    this.what.append(weekReportRow(m.journal.system.names.week_report, m.week.send_hint.replace("{names}", recipientNames(this.host.hass(), language, alerts.targets)),
+    this.what.append(weekReportRow(m.journal.system.names.week_report, fillText(m.week.send_hint, {names: recipientNames(this.host.hass(), language, alerts.targets)}),
       m, language, alerts, change => void this.save(change)));
   }
 
@@ -297,7 +297,7 @@ class AlertSettingsSection {
     toggle.dataset.control = "important";
     toggle.setAttribute("aria-expanded", String(this.listed));
     toggle.textContent = this.listed ? m.workshop.hide_list
-      : pluralText(pluralForms(m.workshop, "show_list"), language, ids.length).replace("{count}", ids.length.toLocaleString(language));
+      : fillText(pluralText(pluralForms(m.workshop, "show_list"), language, ids.length), {count: ids.length.toLocaleString(language)});
     toggle.onclick = () => { this.listed = !this.listed; this.update(); };
     text.append(toggle);
     if (!this.listed) return;
@@ -341,7 +341,7 @@ class AlertSettingsSection {
       const value = Number(input.value);
       if (!input.value.trim() || !Number.isInteger(value) || value < 1 || value > 1440) {
         const range = (amount: number) => amount.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"});
-        this.host.showToast(m.settings.invalid.replace("{low}", range(1)).replace("{high}", range(1440)));
+        this.host.showToast(fillText(m.settings.invalid, {low: range(1), high: range(1440)}));
         input.value = String(minutes);
         return;
       }
@@ -358,7 +358,7 @@ class AlertSettingsSection {
   private addressRow() {
     const m = this.host.messages(), a = m.alerts;
     const alert = this.host.snapshot()?.address_alert ?? {enabled: false, target: null};
-    const own = alert.target ? " " + a.address_own.replace("{name}", recipientName(this.host.hass(), alert.target)) : "";
+    const own = alert.target ? " " + fillText(a.address_own, {name: recipientName(this.host.hass(), alert.target)}) : "";
     const row = shellSwitchRow(a.address, a.address_hint + own, alert.enabled,
       enabled => void this.save({enabled} as Record<string, unknown>, "set_address_alert"));
     row.querySelector<HTMLElement>(".nc-switch")!.dataset.control = "address";

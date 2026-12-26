@@ -289,11 +289,9 @@ class AdminWorkshop {
     const setup = node.setup;
     const chips: string[] = [];
     if (setup?.critical) chips.push(w.chip_critical);
-    if (setup?.absence_alert_minutes) chips.push(w.chip_absence.replace("{minutes}",
-      setup.absence_alert_minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"})));
+    if (setup?.absence_alert_minutes) chips.push(fillText(w.chip_absence, {minutes: setup.absence_alert_minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"})}));
     if (setup?.intermittent) chips.push(w.chip_intermittent);
-    if (setup?.grace_period != null) chips.push(w.chip_grace.replace("{seconds}",
-      setup.grace_period.toLocaleString(language, {style: "unit", unit: "second", unitDisplay: "short"})));
+    if (setup?.grace_period != null) chips.push(fillText(w.chip_grace, {seconds: setup.grace_period.toLocaleString(language, {style: "unit", unit: "second", unitDisplay: "short"})}));
     return chips;
   }
 
@@ -313,7 +311,7 @@ class AdminWorkshop {
         [node.last_wifi_parent_id, origins.origin_last_known]];
       for (const [id, origin] of seen) if (id && names.has(id)) return {text: names.get(id) + " · " + origin, warning: false};
       if (node.network_router_id && names.has(node.network_router_id)) {
-        return {text: (seenWired(node) ? w.parent_network_wired : w.parent_network).replace("{name}", names.get(node.network_router_id)!),
+        return {text: fillText(seenWired(node) ? w.parent_network_wired : w.parent_network, {name: names.get(node.network_router_id)!}),
           warning: !node.access_point_unknown};
       }
       return {text: w.unplaced, warning: true};
@@ -429,7 +427,7 @@ class AdminWorkshop {
       const check = document.createElement("input");
       check.type = "checkbox";
       check.checked = this.selected.has(node.node_id);
-      check.setAttribute("aria-label", w.select_row.replace("{name}", node.name));
+      check.setAttribute("aria-label", fillText(w.select_row, {name: node.name}));
       check.onchange = () => {
         if (check.checked) this.selected.add(node.node_id); else this.selected.delete(node.node_id);
         this.renderEquipment();
@@ -465,8 +463,8 @@ class AdminWorkshop {
     const footer = document.createElement("p");
     footer.className = "nc-table-footer";
     footer.textContent = shown.length || !term
-      ? w.table_footer.replace("{shown}", shown.length.toLocaleString(language)).replace("{total}", ordered.length.toLocaleString(language))
-      : w.empty_search.replace("{query}", this.query.trim());
+      ? fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: ordered.length.toLocaleString(language)})
+      : fillText(w.empty_search, {query: this.query.trim()});
     const box = document.createElement("div");
     box.className = "nc-table-box";
     box.append(header, table, bar, footer);
@@ -691,7 +689,7 @@ class AdminWorkshop {
     const waiting = this.host.waitingNodeIds();
     const actions = document.createElement("div");
     actions.className = "nc-todo-actions";
-    if (waiting.length) actions.append(this.button(m.placement.choose_waiting.replace("{count}", waiting.length.toLocaleString(language)),
+    if (waiting.length) actions.append(this.button(fillText(m.placement.choose_waiting, {count: waiting.length.toLocaleString(language)}),
       "primary", () => this.host.openWaitingPlacement(waiting)));
     actions.append(this.button(m.placement.paste, "secondary", () => this.host.openPlacement()));
     const hint = document.createElement("p");

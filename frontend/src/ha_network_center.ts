@@ -660,7 +660,7 @@ class LanTopologyView extends HTMLElement {
   // A closed Administration section still says whether something needs doing there.
   plural(forms: PluralForms, count: number) {
     const form = pluralText(forms, this.locale.language, count);
-    return form.replace("{count}", count.toLocaleString(this.locale.language));
+    return fillText(form, {count: count.toLocaleString(this.locale.language)});
   }
 
   // Back and Forward: open the view the restored address names, without a new step.

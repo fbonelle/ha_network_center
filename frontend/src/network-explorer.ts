@@ -115,7 +115,7 @@ class NetworkExplorer {
       if (!this.path.length) all.setAttribute("aria-current","page");
       crumbs.append(all);
     }
-    this.path.forEach((id,index) => {
+    this.path.forEach(id => {
       const button = document.createElement("button");
       button.type = "button";
       const label = document.createElement("span");

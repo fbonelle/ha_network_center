@@ -13,7 +13,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..model.radios import BAND_CHANNELS
-from .listeners import BANDS, COMMAND_ROOT, WRITE_TIMEOUT_SECONDS, ListenerIndex, listener_state, listener_time
+from .listeners import (
+    BANDS,
+    CLOCK_TOLERANCE_SECONDS,
+    COMMAND_ROOT,
+    WRITE_TIMEOUT_SECONDS,
+    ListenerIndex,
+    listener_state,
+    listener_time,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -76,11 +84,15 @@ def _channel(value: Any) -> ChannelShare | None:
 def _read(listener_id: str, state: State, ready: bool, now: float) -> Analysis:
     attributes = state.attributes
     where = state.state if state.state in ("idle", "running", "done", "failed") else "idle"
-    started, finished = listener_time(attributes.get("started_ts"), now), listener_time(attributes.get("finished_ts"), now)
+    finished = listener_time(attributes.get("finished_ts"), now + CLOCK_TOLERANCE_SECONDS)
     if where == "running":
         expected = attributes.get("expected_s")
         lasts = expected if isinstance(expected, (int, float)) and not isinstance(expected, bool) and 0 < expected <= _LONGEST_SECONDS else 0.0
-        begun = started if started is not None else state.last_changed.timestamp()
+        # Home Assistant's own clock tells when it began. The time the listener wrote is taken only just before
+        # (Home Assistant restarted meanwhile): further away, it is a clock that is not on time.
+        changed = state.last_changed.timestamp()
+        started = listener_time(attributes.get("started_ts"), changed)
+        begun = started if started is not None and started >= changed - lasts else changed
         if now > begun + lasts + _OVERDUE_SECONDS:
             return Analysis(listener_id, "failed", ready)
         return Analysis(listener_id, "running", False, ends=begun + lasts)

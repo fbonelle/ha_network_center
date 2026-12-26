@@ -62,7 +62,7 @@ class Together(_Reading):
         first, second, third = self.readings[0]
         self.assertIsInstance(first, RadioBeacon)
         self.assertEqual([event.client for event in (second, third) if isinstance(event, ClientFrame)], [CLIENT, CLIENT_2], "in their order")
-        self.assertEqual((self.capture.frames, self.capture.decoded, self.capture.failed), (4, 3, 0))
+        self.assertEqual((self.capture.frames, self.capture.failed), (4, 0))
 
     def test_a_steady_traffic_wakes_the_listener_a_few_times_a_second(self) -> None:
         self.read()
@@ -103,7 +103,7 @@ class Together(_Reading):
                 self.card.send(frame)
             self.read()
             _until(lambda: len(self.heard()) == 2, "the two others")
-        self.assertEqual((self.capture.frames, self.capture.decoded, self.capture.failed), (3, 2, 1))
+        self.assertEqual((self.capture.frames, self.capture.failed), (3, 1))
         self.assertTrue(self.capture.running)
 
     def test_a_card_that_goes_away_ends_the_reading_after_what_was_heard(self) -> None:

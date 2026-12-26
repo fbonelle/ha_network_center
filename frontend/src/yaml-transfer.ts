@@ -65,8 +65,8 @@ class YamlTransfer {
     // Closed, the section says when the configuration was last saved outside Home Assistant.
     const exported = snapshot?.last_export;
     summarize(this.title, messages.yaml_import_and_export, exported
-      ? messages.admin_summary.last_export.replace("{date}", new Intl.DateTimeFormat(language,
-        {dateStyle: "medium", timeZone}).format(new Date(exported * 1000)))
+      ? fillText(messages.admin_summary.last_export, {date: new Intl.DateTimeFormat(language,
+        {dateStyle: "medium", timeZone}).format(new Date(exported * 1000))})
       : messages.admin_summary.never_exported, false);
     this.importTitle.textContent = messages.panel_tasks.import_data;
     const paste = messages.paste_yaml;
@@ -132,8 +132,8 @@ class YamlTransfer {
     const shell = this.confirm ??= new DialogShell("yaml-confirm", messages.record.close);
     const language = this.host.hass()?.language;
     shell.setHeader({icon: "mdi:file-replace-outline", tone: "critical", title: y.confirm_title,
-      subtitle: pluralText(pluralForms(y, "confirm"), language, removed)
-        .replace("{count}", removed.toLocaleString(language))});
+      subtitle: fillText(pluralText(pluralForms(y, "confirm"), language, removed),
+        {count: removed.toLocaleString(language)})});
     const list = document.createElement("ul");
     list.className = "yaml-changes";
     for (const change of preview.diff.changes ?? []) {

@@ -230,8 +230,8 @@ class SupervisionSettings {
     const m = this.messages!, s = m.settings;
     const shell = this.confirm ??= new DialogShell("nc-retention-confirm", m.record.close);
     shell.setHeader({icon: "mdi:history", tone: "critical", title: s.retention_title,
-      subtitle: pluralText(pluralForms(s, "retention_text"), this.language, removed)
-        .replace("{count}", removed.toLocaleString(this.language))});
+      subtitle: fillText(pluralText(pluralForms(s, "retention_text"), this.language, removed),
+        {count: removed.toLocaleString(this.language)})});
     shell.body.replaceChildren();
     shell.setActions([
       {label: s.retention_cancel, kind: "secondary", onClick: () => shell.requestClose()},

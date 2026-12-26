@@ -147,5 +147,4 @@ const workshopStyles = `
   .filter-chip[aria-checked="true"] {border-color:transparent;font-weight:500;color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
   .nc-menu-rich {display:grid;gap:2px;padding-block:10px}
   .nc-menu-rich small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-menu-more {display:flex;flex-wrap:wrap;gap:4px 8px}
 `;

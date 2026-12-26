@@ -17,7 +17,7 @@ from custom_components.ha_network_center.inventory.network_inventory import (
     adopt_router_tracker, arp_neighbors, decision, inventory_rows, listed_tracker, presentation, preview, readable,
 )
 from custom_components.ha_network_center.model.models import Node
-from custom_components.ha_network_center.sources.presence import inventory_observation, read_trackers, silence, tracker_silence
+from custom_components.ha_network_center.sources.presence import read_trackers, silence, tracker_silence
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 
 
@@ -551,7 +551,7 @@ class InventoryTests(TestCase):
         entry = Obj(platform="synthetic_router", disabled_by=None, device_id="other-device")
         def read(**fields):
             node = Node(UUID(self.node), "Lab", router_tracker="device_tracker.lab", **fields)
-            return inventory_observation(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), 110)
+            return read_trackers(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), 110)[0]
         self.assertTrue(read().reachable, "a client known only through its router is present")
         self.assertTrue(read(device_id="cast-device", inventory_tracker="device_tracker.lab").reachable,
                         "linking another Home Assistant device keeps the declared tracker")
@@ -727,7 +727,7 @@ class InventoryTests(TestCase):
         state = Obj(state="home", last_reported=Obj(timestamp=lambda: 100), attributes={"source_type": "router"})
         entry = Obj(platform="nmap_tracker", disabled_by=None, device_id="device")
         def read(now):
-            return inventory_observation(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), now)
+            return read_trackers(node, Obj(get=lambda _: state), Obj(async_get=lambda _: entry), now)[0]
         self.assertTrue(read(110).reachable)
         self.assertIsNone(read(500))
         state.state = "not_home"
