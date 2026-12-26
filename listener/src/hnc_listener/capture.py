@@ -73,6 +73,8 @@ class Capture:
         self._declared: frozenset[str] = frozenset()
         self.frames = 0
         self.failed = 0
+        # How many times the socket was opened: an analysis knows by it that the capture was opened again meanwhile.
+        self.openings = 0
         self._kernel_dropped = 0
         # The analysis in progress; the reader gives it every frame.
         self._meter: AirtimeMeter | None = None
@@ -98,6 +100,7 @@ class Capture:
             sock.close()
             raise CaptureError(f"the capture socket could not be opened ({type(err).__name__})") from None
         self._socket = sock
+        self.openings += 1
         self._stop.clear()
         self._thread = threading.Thread(target=self._read, name="capture", daemon=True)
         self._thread.start()

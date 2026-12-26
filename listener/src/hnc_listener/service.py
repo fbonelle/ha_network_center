@@ -949,7 +949,7 @@ class Service:
             await self._publish(topic, self._analysis)
             _LOGGER.info("Analysis of the channels: frequencies=%d dwell=%.1f s", len(usable), dwell)
             try:
-                listened = await self._listen_to_each(usable, dwell)
+                listened = await self._listen_to_each(capture, usable, dwell)
                 # What the socket still holds belongs to the last channel.
                 await asyncio.sleep(_ANALYSIS_REST)
             finally:
@@ -965,12 +965,14 @@ class Service:
         self._analysis_asked = False
         await self._publish(topic, self._analysis)
 
-    async def _listen_to_each(self, frequencies: list[int], dwell: float) -> list[tuple[int, float, int | None]]:
+    async def _listen_to_each(self, capture: Capture, frequencies: list[int], dwell: float) -> list[tuple[int, float, int | None]]:
         """Stay ``dwell`` on each frequency; how long it was listened to, in microseconds, and the share the card counted busy.
 
-        A frequency the card refuses is left out. RadioError when it refuses them all.
+        A frequency the card refuses is left out. RadioError when it refuses them all, CaptureError
+        when the capture stopped on the way, even opened again since: a channel nobody listened to
+        would read as a free one.
         """
-        ticking = asyncio.get_running_loop().time
+        ticking, opened = asyncio.get_running_loop().time, capture.openings
         found: list[tuple[int, float, int | None]] = []
         for frequency in frequencies:
             self._tuned = None
@@ -983,6 +985,8 @@ class Service:
             before, since = await self._card.survey(frequency), ticking()
             await asyncio.sleep(dwell)
             elapsed = ticking() - since
+            if not capture.running or capture.openings != opened:
+                raise CaptureError("the capture stopped")
             found.append((frequency, elapsed * 1_000_000, _counted(before, await self._card.survey(frequency), elapsed)))
         if not found:
             raise RadioError("tuning: no frequency was accepted")

@@ -415,6 +415,20 @@ class Analysis(unittest.IsolatedAsyncioTestCase):
             await self.service._analyse()
         self.assertEqual((self.told()[-1]["state"], self.service._analysis_asked), ("failed", False))
 
+    async def test_a_capture_that_stops_on_the_way_gives_no_free_channel(self) -> None:
+        for again in (False, True):
+            self.capture.running, self.capture.openings = True, 1  # type: ignore[misc]
+
+            async def stop(frequency: int, *_wide: object, again: bool = again) -> None:
+                if frequency == 5240:
+                    # Stopped while the second channel is listened to, then opened again by the service or not.
+                    self.capture.running, self.capture.openings = again, 1 + again  # type: ignore[misc]
+
+            with self.subTest(again=again), mock.patch.object(self.card, "tune", side_effect=stop), self.assertLogs("hnc_listener.service", "WARNING") as logs:
+                await self.service._analyse()
+            self.assertEqual((self.told()[-1]["state"], self.told()[-1]["channels"], self.meters[-1]), ("failed", [], None))
+            self.assertIn("the capture stopped", logs.output[0])
+
     async def test_a_card_that_counts_is_believed(self) -> None:
         self.card.survey = mock.AsyncMock(side_effect=[(0, 0), (1000, 350), None, None])  # type: ignore[method-assign]
         await self.service._analyse()

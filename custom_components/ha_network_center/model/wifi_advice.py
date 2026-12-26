@@ -56,7 +56,9 @@ class Advice:
     facts: dict[str, Any] = field(default_factory=dict)
 
     def payload(self, aside: frozenset[str]) -> dict[str, Any]:
-        # The same advice keeps its token while it says the same thing: a load that moves changes nothing.
+        # The same advice keeps its token while it tells the same situation: a load that moves changes
+        # nothing, nor the channel to take, which follows the loads. Set aside, it would otherwise
+        # come back at each analysis that finds another channel a little quieter.
         said = [self.kind, sorted([item.node_id, item.band, item.channel, item.width] for item in self.radios),
                 sorted([item.node_id, item.channel] for item in self.others),
                 sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),

@@ -136,7 +136,8 @@ def schedule_week_report(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[]
                 except HistoryUnavailable as err:
                     _LOGGER.info("Weekly summary waits for the next hour: %s", err)
                     return
-                if entry.state is not ConfigEntryState.LOADED:
+                if entry.state is not ConfigEntryState.LOADED or AlertSettings.read(entry.options) != settings:
+                    # The settings changed while the week was read: the look they asked for decides, right after this one.
                     return
                 if message:
                     entry.runtime_data.queue_notification(f"ha_network_center_{entry.entry_id}_week", *message, purpose="week")

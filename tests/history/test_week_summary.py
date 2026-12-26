@@ -236,6 +236,17 @@ class ScheduleTests(unittest.IsolatedAsyncioTestCase):
         await self.at(2026, 12, 20, 20, 0, 20)
         self.queue.assert_called_once()
 
+    async def test_settings_changed_while_the_week_is_read_send_nothing_of_the_former_ones(self):
+        await self.look()
+        for options in ({}, {"week_report": True, "week_report_day": 0}):
+            async def changed_meanwhile(*args, options=options):
+                self.entry.options = options
+                return week(waiting=1)
+            self.entry.options, self.read.side_effect = {"week_report": True}, changed_meanwhile
+            await self.at(2026, 12, 20, 18, 0, 20)
+        self.assertEqual(self.read.await_count, 2)
+        self.queue.assert_not_called()
+
     async def test_turned_off_it_forgets_and_an_unload_ends_it(self):
         await self.look()
         self.entry.options = {}

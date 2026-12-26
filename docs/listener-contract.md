@@ -144,7 +144,7 @@ The time a channel is taken is measured three ways, each of which can only miss 
 
 | Field | Meaning |
 | --- | --- |
-| `state` | `idle` (none since the start), `running`, `done` or `failed` (the card or the capture did not allow it). |
+| `state` | `idle` (none since the start), `running`, `done` or `failed` (the card or the capture did not allow it, or the capture stopped on the way). |
 | `started`, `started_ts`, `finished`, `finished_ts` | When it began and ended, as text and in seconds since the epoch. |
 | `dwell_ms`, `expected_s` | The time on each channel, and what the whole analysis takes. |
 | `channels` | One item per channel listened to: `band`, `channel`, `frequency`, `heard`, `own` (the part of `heard` the declared radios and their clients took), `counted` and `announced`, in percent, and `networks`, how many networks that are not declared announced themselves on that channel. |
