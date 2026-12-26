@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 import aiomqtt
 
+from ..links.link import Session
 from ..links.mqtt import clear, read_kept
 from .addresses import FOLLOW, SLOTS, colon, normalize, parse_slot
 from .capture import CaptureError
@@ -55,7 +56,7 @@ class Memory:
         self._publisher = publisher
         self._narrator = narrator
 
-    async def restore(self, client: aiomqtt.Client) -> list[Change]:
+    async def restore(self, session: Session) -> list[Change]:
         """Take back the slots, the radio to follow, the clients and the radios the broker kept from the last run.
 
         A client or a radio the broker holds a message for and that is not taken back (a time
@@ -66,7 +67,7 @@ class Memory:
         Returns the removals of the radios kept for BSSIDs no longer declared.
         """
         contract, tracker = self._state.require_contract(), self._state.tracker
-        found = await _read_retained(client, contract, [
+        found = await _read_retained(session, contract, [
             f"{contract.base}/bssids/+",
             contract.follow_topic,
             f"{contract.base}/client/+/attributes",
@@ -93,7 +94,7 @@ class Memory:
                             found.set_aside, withdrawn, found.cut)
         return removals
 
-    async def forget_withdrawn(self, client: aiomqtt.Client) -> None:
+    async def forget_withdrawn(self, session: Session) -> None:
         """Forget the clients removed from Network Center while this listener had no session.
 
         The command to forget them is not retained and was lost, but their messages were cleared
@@ -105,7 +106,7 @@ class Memory:
         if not self._publisher.received:
             return
         contract = self._state.require_contract()
-        found = await _read_retained(client, contract, [f"{contract.base}/bssids/+", f"{contract.base}/client/+/state"])
+        found = await _read_retained(session, contract, [f"{contract.base}/bssids/+", f"{contract.base}/client/+/state"])
         if found.cut or not found.slots:
             return
         gone = sorted((self._publisher.received & self._state.tracker.clients.keys()) - found.seen_clients)
@@ -147,9 +148,9 @@ class Memory:
             return self._state.apply_declared()
 
 
-async def _read_retained(client: aiomqtt.Client, contract: Contract, topics: list[str]) -> Retained:
+async def _read_retained(session: Session, contract: Contract, topics: list[str]) -> Retained:
     """Read what the broker kept under ``topics``, each message sorted or set aside alone."""
-    messages, cut = await read_kept(client, topics)
+    messages, cut = await session.read_kept(topics)
     found = Retained(cut=cut)
     for topic, payload in messages:
         try:

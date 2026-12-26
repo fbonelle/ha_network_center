@@ -1,7 +1,8 @@
 """The agent as Network Center knows it: who it is, what it is asked, and what its functions found.
 
-It is the ``Speaker`` of the link of the agent. What it is asked is kept by the broker, so that
-an agent that restarts goes on while Home Assistant is away.
+It is the ``Speaker`` of the link of the agent. What it is asked is kept at the other end of the
+link: by the broker, so that an agent that restarts goes on while Home Assistant is away, or by
+Network Center itself on a direct connection.
 """
 
 from __future__ import annotations
@@ -12,13 +13,11 @@ import socket
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from typing import Any
 
-import aiomqtt
-
 from .core.config import Config
 from .core.function import UNAVAILABLE, Function, Runner
 from .core.host import Host
+from .links.link import Identity, Link, Order, Session
 from .links.messages import Asked, Topics, dump, info_message, read_asked, read_forgotten
-from .links.mqtt import Identity, MqttLink, Order, read_kept
 
 _LOGGER = logging.getLogger(__name__)
 # How often the networks of the host are read again.
@@ -32,7 +31,7 @@ SPACED = 3.0
 class Agent:
     """One agent: its functions, and what it says of them."""
 
-    def __init__(self, config: Config, link: MqttLink, functions: Callable[[Callable[[], None]], Iterable[Function]], read_host: Callable[[], Awaitable[Host]]) -> None:
+    def __init__(self, config: Config, link: Link, functions: Callable[[Callable[[], None]], Iterable[Function]], read_host: Callable[[], Awaitable[Host]]) -> None:
         self._config = config
         self._link = link
         self._read_host = read_host
@@ -70,19 +69,19 @@ class Agent:
             runner.function.follow(self.asked.followed)
             runner.turn(key in self.asked.functions)
 
-    async def prepare(self, client: aiomqtt.Client) -> None:
-        """Take back, once, what the broker kept of what the agent was asked."""
+    async def prepare(self, session: Session) -> None:
+        """Take back, once, what was kept of what the agent was asked."""
         if self._restored:
             return
-        kept, _cut = await read_kept(client, [self._require_topics().config])
+        kept, _cut = await session.read_kept([self._require_topics().config])
         self._restored = True
         if not kept:
-            _LOGGER.info("The broker keeps nothing of what this agent was asked: functions=%s", _names(self.asked.functions))
+            _LOGGER.info("Nothing was kept of what this agent was asked: functions=%s", _names(self.asked.functions))
         elif (asked := read_asked(kept[-1][1].decode("utf-8", errors="replace"), self.runners)) is None:
-            _LOGGER.warning("What the broker kept of what this agent was asked could not be read; it is asked again by Network Center")
+            _LOGGER.warning("What was kept of what this agent was asked could not be read; it is asked again by Network Center")
         else:
             self.asked = asked
-            _LOGGER.info("Taken back from the broker: functions=%s followed=%d", _names(asked.functions), len(asked.followed))
+            _LOGGER.info("Taken back from the last run: functions=%s followed=%d", _names(asked.functions), len(asked.followed))
         self.apply()
 
     def orders(self) -> Mapping[str, Order]:
@@ -152,7 +151,7 @@ class Agent:
             await self._changed.wait()
             await asyncio.sleep(GATHER)
             self._changed.clear()
-            if self._link.client is not None:
+            if self._link.connected:
                 await self._tell_all()
             await asyncio.sleep(SPACED)
 

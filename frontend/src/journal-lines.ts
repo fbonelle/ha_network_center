@@ -49,6 +49,7 @@ const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
 interface JournalSettingChange {key: string; before: unknown; after: unknown; subject?: string}
 /** The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener. */
 const journalListenerRadio = "listener_radio.";
+const journalAgentFunctions = "agent_functions.", journalAgentFollowed = "agent_followed.";
 
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
@@ -194,7 +195,7 @@ class JournalWording {
       if (changes.length === 1) return this.settingChange(changes[0]);
       // A save of one Configuration section is named after it; a save across sections counts its settings.
       const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
-        : change.key.startsWith(journalListenerRadio) ? "agents" : journalSettingGroups[change.key] ?? "other"));
+        : [journalListenerRadio, journalAgentFunctions, journalAgentFollowed].some(start => change.key.startsWith(start)) ? "agents" : journalSettingGroups[change.key] ?? "other"));
       const group = groups.size === 1 ? (this.m.settings.sections as Record<string, string>)[[...groups][0]] : undefined;
       return group ?? this.plural(pluralForms(system, "settings"), changes.length);
     }
@@ -276,6 +277,9 @@ class JournalWording {
     // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
       : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
+      // What an agent is asked is named with that agent.
+      : change.key.startsWith(journalAgentFunctions) ? [system.names.agent_functions, change.subject].filter(Boolean).join(" · ")
+      : change.key.startsWith(journalAgentFollowed) ? [system.names.agent_followed, change.subject].filter(Boolean).join(" · ")
       : ({...this.m.network_controls, ...this.m.supervision_fields, ...system.names} as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
@@ -328,6 +332,7 @@ class JournalWording {
   private settingItem(key: string, item: string) {
     if (/^\+\d+$/.test(item)) return item;
     if (key === "disabled_network_sources") return originLabel(this.m, this.hass, item);
+    if (key.startsWith(journalAgentFunctions)) return (this.m.agents.functions as Record<string, string>)[item] ?? item;
     return (this.hass.states?.[item]?.attributes?.friendly_name as string | undefined) ?? item;
   }
   /** The mark of a change an administrator made: its short word, or what it means. */

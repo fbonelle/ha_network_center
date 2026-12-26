@@ -444,10 +444,10 @@
       "message": "Other equipment depends on this one, or it is the point the network is watched from. Remove it in Network Center, which asks what becomes of the rest."
     },
     "listener_version_older_one": {
-      "message": "Wi-Fi listener to update"
+      "message": "Agent to update"
     },
     "listener_version_older_other": {
-      "message": "Wi-Fi listeners to update"
+      "message": "Agents to update"
     },
     "listener_version_newer": {
       "message": "Network Center to update"
@@ -456,7 +456,7 @@
       "message": "{name} is on {version}, Network Center on {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Wi-Fi listener"
+      "message": "Agent"
     },
     "week_title": {
       "message": "Network Center: your week"

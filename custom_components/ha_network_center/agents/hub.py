@@ -95,6 +95,8 @@ class AgentHub:
         self._clock = clock
         self.agents: dict[str, Agent] = {}
         self.links: list[Link] = []
+        # The agents that one link alone speaks for: those called with a key. What another link still says of them is old.
+        self.owners: dict[str, Link] = {}
         self._stop: Callable[[], None] | None = None
         self._refused = 0
         self._failed: set[str] = set()
@@ -116,6 +118,14 @@ class AgentHub:
         for link in links:
             await link.close()
 
+    async def adopt(self, link: Link, agent_id: str) -> Link | None:
+        """Speak with an agent through one link alone from now on; returns the link it was reached by."""
+        former = self.owners.get(agent_id) or (agent.link if (agent := self.agents.get(agent_id)) is not None else None)
+        self.owners[agent_id] = link
+        self.links = [item for item in self.links if item is not former or item.mode != link.mode]
+        self.links.append(link)
+        return former
+
     async def look_after(self, _now: Any = None) -> None:
         """Open what is not open, and ask again what is not applied."""
         for link in list(self.links):
@@ -132,7 +142,7 @@ class AgentHub:
     @callback
     def take(self, link: Link, agent_id: str, what: str, payload: bytes) -> None:
         """Read one message of an agent."""
-        if not is_agent_id(agent_id):
+        if not is_agent_id(agent_id) or self.owners.get(agent_id, link) is not link:
             return
         agent = self.agents.get(agent_id)
         if what == "status":
@@ -246,11 +256,17 @@ class AgentHub:
                 agent.found = {function: tuple(device for device in found if device.mac not in gone) for function, found in agent.found.items()}
         return told
 
+    async def clear_on(self, link: Link, agent_id: str) -> bool:
+        """Leave nothing of an agent on a link it no longer uses."""
+        return await self._try(link, "clear", link.clear(agent_id))
+
     async def remove(self, agent_id: str) -> bool:
         """Leave nothing of an agent on its link; False when it could not be cleared."""
-        if (agent := self.agents.get(agent_id)) is None:
+        if (agent := self.agents.get(agent_id)) is None or not await self._try(agent.link, "clear", agent.link.clear(agent_id)):
             return False
-        return await self._try(agent.link, "clear", agent.link.clear(agent_id))
+        if self.owners.pop(agent_id, None) is not None:
+            self.links = [link for link in self.links if link is not agent.link]
+        return True
 
     async def _send(self, agent: Agent, order: str, payload: str) -> bool:
         return await self._try(agent.link, order, agent.link.send(agent.agent_id, order, payload))

@@ -523,14 +523,10 @@ function lanTopologyRecordTrackerFacts(this: LanTopologyView, facts: RecordFacts
   const trackers = this.record.details?.source_diagnostics?.trackers;
   if (!trackers?.length) return;
   const t = this.messages.trackers, language = this.locale.language;
-  const name = (id: string) => {
-    const friendly = this.current?.states?.[id]?.attributes?.friendly_name;
-    return typeof friendly === "string" ? friendly : id;
-  };
   const decides = trackers.find(item => item.decides);
   // A listener says once that a client joined: its report holds while it listens, and its age is how long.
-  const when = (item: {at?: number; current?: boolean; quality: string}) => item.at == null ? ""
-    : item.current ? this.format(t.held, {age: agoText(language, item.at, true)})
+  const when = (item: {at?: number; agent?: string; current?: boolean; quality: string}) => item.at == null ? ""
+    : item.current && !item.agent ? this.format(t.held, {age: agoText(language, item.at, true)})
     : item.quality === "stale" ? this.format(t.since, {age: agoText(language, item.at, true)}) : agoText(language, item.at);
   if (decides?.at != null) facts.add(t.presence, decides.home ? t.home : t.away,
     this.format(t.decided_by, {source: t.kinds[decides.kind], age: when(decides)}));
@@ -538,7 +534,7 @@ function lanTopologyRecordTrackerFacts(this: LanTopologyView, facts: RecordFacts
   for (const item of trackers) {
     if (item.decides) continue;
     const said = item.home === undefined ? qualities[item.quality] ?? this.messages.unknown : item.home ? t.home : t.away;
-    facts.add(t.kind_labels[item.kind], said, [name(item.entity_id), when(item)].filter(Boolean).join(" · "));
+    facts.add(t.kind_labels[item.kind], said, [presenceSourceName(this.messages, this.current, this.snapshot, item), when(item)].filter(Boolean).join(" · "));
   }
 }
 

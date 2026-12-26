@@ -444,10 +444,10 @@
       "message": "Від цього пристрою залежать інші, або з нього спостерігають за мережею. Видаліть його в Центрі мережі, який запитає, що робити з рештою."
     },
     "listener_version_older_one": {
-      "message": "Слухач Wi-Fi потребує оновлення"
+      "message": "Агент потребує оновлення"
     },
     "listener_version_older_other": {
-      "message": "Слухачі Wi-Fi потребують оновлення"
+      "message": "Агенти потребують оновлення"
     },
     "listener_version_newer": {
       "message": "Центр мережі потребує оновлення"
@@ -456,7 +456,7 @@
       "message": "{name} має версію {version}, а Центр мережі — {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Слухач Wi-Fi"
+      "message": "Агент"
     },
     "week_title": {
       "message": "Центр мережі: ваш тиждень"

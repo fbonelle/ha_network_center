@@ -235,7 +235,7 @@ function topologyRole(count:number, locale: ReturnType<typeof topologyLocale>) {
  */
 function inventorySourceLabel(m: TopologyMessages, key: string): string | undefined {
   return key === "arp" ? "ARP" : key === "dhcp" ? "DHCP" : key === "registry" ? "Home Assistant"
-    : key === "wifi_listener" ? m.listeners.name : undefined;
+    : key === "wifi_listener" ? m.listeners.name : key === "agent" ? m.addresses.sources.agent : undefined;
 }
 
 /**

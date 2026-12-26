@@ -72,7 +72,7 @@ class LanTopologyView extends HTMLElement {
   detailExtras = document.createElement("div");
   moreButton = document.createElement("button");
   recordMenu?: DialogShell;
-  equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current);
+  equipmentDiagnostic = new EquipmentDiagnostic(()=>this.current, ()=>this.snapshot);
   // The last 7 or 30 days of the equipment in view, read when their tab is shown.
   equipmentLife = new EquipmentLife({hass: () => this.current});
   diagnosticFold = document.createElement("details");

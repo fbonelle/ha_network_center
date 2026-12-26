@@ -444,10 +444,10 @@
       "message": "Más eszközök függnek ettől, vagy innen figyelik a hálózatot. Távolítsa el a Hálózati központban, amely megkérdezi, mi legyen a többivel."
     },
     "listener_version_older_one": {
-      "message": "Frissítendő Wi-Fi-figyelő"
+      "message": "Frissítendő ügynök"
     },
     "listener_version_older_other": {
-      "message": "Frissítendő Wi-Fi-figyelők"
+      "message": "Frissítendő ügynökök"
     },
     "listener_version_newer": {
       "message": "Frissítendő: Hálózati központ"
@@ -456,7 +456,7 @@
       "message": "{name} verziója {version}, a Hálózati központé {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Wi-Fi-figyelő"
+      "message": "Ügynök"
     },
     "week_title": {
       "message": "Hálózati központ: az Ön hete"

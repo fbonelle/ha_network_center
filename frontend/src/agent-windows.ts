@@ -287,7 +287,7 @@ class AgentLinkWindow {
     const refusals = this.messages.agents.refusals;
     return this.window.send(this.hass, {type: "ha_network_center/connect_agent", address: this.address.value.trim(), port: Number(this.port.value.trim()),
       key: this.key, ...(this.agent ? {agent_id: this.agent.id} : {})}, "Agent connection",
-    code => ({invalid_address: refusals.address, unreachable: refusals.unreachable, refused: refusals.refused, in_use: refusals.in_use} as Record<string, string>)[code]
+    code => ({invalid_address: refusals.address, unreachable: refusals.unreachable, refused: refusals.refused, busy: refusals.busy, in_use: refusals.in_use, other_agent: refusals.other_agent} as Record<string, string>)[code]
       ?? refusals.failed, this.saved);
   }
 

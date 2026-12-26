@@ -13,7 +13,9 @@ from uuid import UUID, uuid4
 
 import probatio as vol
 from homeassistant.components import websocket_api
+from homeassistant.core import callback
 
+from ..agents.direct_link import Target, new_key
 from ..agents.messages import FUNCTIONS
 from ..agents.places import network_key, with_network_left
 from ..agents.settings import FOLLOWED_LIMIT, with_settings, without_agent
@@ -160,6 +162,37 @@ async def answer_agent_network(hass: HomeAssistant, connection: ActiveConnection
     connection.send_result(msg["id"], {"node_id": record["node_id"], "name": record["name"]})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/new_agent_key"})
+@websocket_api.require_admin
+@callback
+def new_agent_key(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """A key for an agent that is being added: shown once, and kept only once the agent answered with it."""
+    connection.send_result(msg["id"], {"key": new_key()})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/connect_agent",
+    vol.Required("address"): vol.All(str, vol.Length(max=15)),
+    vol.Required("port"): vol.All(int, vol.Range(min=1, max=65_535)),
+    vol.Required("key"): vol.All(str, vol.Length(max=64)),
+    # An agent already known, whose key changes or that spoke through the broker.
+    vol.Optional("agent_id"): AGENT_ID,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def connect_agent(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Call an agent with a key, and keep the connection once it has answered."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    target = Target(msg["address"], msg["port"], msg["key"])
+    refused = await entry.runtime_data.agent_watch.connect(target, msg.get("agent_id")) if target.usable else "invalid_address"
+    if refused is not None:
+        _LOGGER.info("Direct connection refused: reason=%s", refused)
+        connection.send_error(msg["id"], refused, "The agent was not added")
+        return
+    connection.send_result(msg["id"])
+
+
 def _new_router(watch: AgentWatch, network: AgentNetwork, msg: dict[str, Any]) -> dict[str, Any]:
     """The record of a router an agent stands behind, with what the agent knows of it: observed until somebody supervises it."""
     macs = [network.router_mac] if network.router_mac else []
@@ -207,7 +240,7 @@ async def remove_agent(hass: HomeAssistant, connection: ActiveConnection, msg: d
         # It would be back at once: it is stopped where it runs first.
         connection.send_error(msg["id"], "in_use", "The agent is still running")
         return
-    if not await watch.hub.remove(agent.agent_id):
+    if not await watch.remove(agent.agent_id):
         connection.send_error(msg["id"], "unavailable", "What the agent left could not be cleared")
         return
     options = without_agent(entry.options, agent.agent_id)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from ..core import logs
-from ..links.mqtt import MqttLink
+from ..links.link import Link
 from .addresses import SLOTS, slot_text
 from .contract import (
     HOME,
@@ -29,7 +29,7 @@ _RATE_STEP, _RATE_FLOOR = 0.2, 20
 class Publisher:
     """The messages of the listener, one change at a time, until the broker has them all."""
 
-    def __init__(self, state: State, link: MqttLink) -> None:
+    def __init__(self, state: State, link: Link) -> None:
         self._state = state
         self._link = link
         # One change is published at a time: the messages of a removal and those of an announcement
@@ -85,7 +85,7 @@ class Publisher:
         """
         async with self._one_at_a_time:
             received = await self._send(change)
-        if not received and change.action is not Action.REMOVE and self._link.client is not None:
+        if not received and change.action is not Action.REMOVE and self._link.connected:
             # The session holds, and the broker did not acknowledge: published again at the next tick.
             self.unsent[change.kind, change.key] = None
 
@@ -185,7 +185,7 @@ class Publisher:
     async def send_again(self) -> None:
         """Publish again, whole, what the broker did not acknowledge, while the session holds."""
         for kind, key in list(self.unsent):
-            if self._link.client is None:
+            if not self._link.connected:
                 break
             # Each publication waits for the broker, and meanwhile a new session may have
             # announced everything again, or a removal taken the entry: what is no longer

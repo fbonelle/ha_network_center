@@ -243,6 +243,12 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"channel_analysis_hourly",before:false,after:true}]});
   assert.equal(wording.action(freed),"Agents","the radio to follow belongs to the agents");
   assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : désactivé → activé · depuis le panneau$/);
+  // What an agent is asked is named with that agent, each function by its name.
+  const agentAsked=line("settings_changed",{count:2,sources:["panel"],settings:[{key:"agent_functions.02005e00aa01",subject:"Garage",before:null,after:["sweep","mdns"]},
+    {key:"agent_followed.02005e00aa01",subject:"Garage",before:0,after:3}]});
+  assert.equal(wording.action(agentAsked),"Agents");
+  assert.equal(wording.details(agentAsked,0).replace(/\s/g," "),"Fonctions · Garage : aucun → Balayage des adresses, Bonjour (mDNS) · "
+    +"Équipements suivis par le ping · Garage : 0 → 3 · depuis le panneau");
   const muted=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
   assert.match(wording.action(muted),/ : aucun → Écouteurs Wi-Fi$/);
   // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.

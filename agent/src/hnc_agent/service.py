@@ -25,6 +25,8 @@ from .functions.names import Names
 from .functions.presence import Presence
 from .functions.sweep import Sweep
 from .functions.upnp import Upnp
+from .links.direct import DirectServer
+from .links.link import Identity, Link
 from .links.messages import read_listener
 from .links.mqtt import MqttLink, clear, read_kept
 from .wifi import retained
@@ -46,6 +48,7 @@ class Service:
         self._config = config
         # ``clock`` dates what is published; ``elapsed`` measures every delay, and only moves forward.
         self._time = Clock(clock, elapsed)
+        self._server = DirectServer(config.direct, self._time) if config.direct is not None else None
         self.link = self.new_link()
         self.wifi_function = WifiFunction(config.wifi, self.new_link, self._time, host, card)
         self.agent = Agent(config, self.link, lambda changed: self._functions(host, changed), host)
@@ -63,8 +66,13 @@ class Service:
             self.wifi_function,
         ]
 
-    def new_link(self) -> MqttLink:
-        """A link to the broker: the agent has one, and the Wi-Fi listener has its own."""
+    def new_link(self) -> Link:
+        """A link to Network Center: the agent has one, and the Wi-Fi listener has its own."""
+        return self._server.new_link() if self._server is not None else self._broker_link()
+
+    def _broker_link(self) -> MqttLink:
+        if self._config.broker is None:
+            raise RuntimeError("no broker was given")
         return MqttLink(self._config.broker, self._time)
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -90,7 +98,7 @@ class Service:
                 _LOGGER.warning("This host has no network interface with an address yet; the agent waits for one")
             await asyncio.sleep(NETWORK_EVERY)
         async with asyncio.TaskGroup() as group:
-            for loop in (self.link.run(self.agent), *self.agent.loops(), self._watch()):
+            for loop in (self.link.run(self.agent), *self.agent.loops(), self._watch(), *([self._server.run()] if self._server is not None else [])):
                 group.create_task(loop)
 
     async def _watch(self) -> None:
@@ -104,13 +112,19 @@ class Service:
         """Clear from the broker every message this agent and its Wi-Fi listener retained; returns how many topics were cleared.
 
         For an agent taken out of service, once it is stopped: its entities then leave Home
-        Assistant, and Network Center no longer lists it. Nothing touches the card.
+        Assistant, and Network Center no longer lists it. Nothing touches the card. A direct
+        connection leaves nothing behind it.
         """
+        if self._server is not None:
+            _LOGGER.info("Nothing to withdraw: a direct connection leaves nothing on a broker")
+            return 0
         topics = await self.agent.introduce()
         cleared, card = 0, self.wifi_function.card
         listeners = {card.mac().replace(":", "")} if card is not None and card.exists() else set()
         if topics is not None:
-            async with self.link.open() as client:
+            link = self._broker_link()
+            link.introduce(Identity(f"hnc_agent_{topics.agent_id}", topics.status))
+            async with link.open() as client:
                 kept, _cut = await read_kept(client, [f"{topics.base}/#"])
                 # The card may be gone: what the agent last said of itself names its listener too.
                 for topic, payload in kept:

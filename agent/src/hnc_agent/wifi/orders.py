@@ -10,7 +10,7 @@ import logging
 from collections.abc import Mapping
 
 from ..core import logs
-from ..links.mqtt import Order
+from ..links.link import Order
 from .addresses import SLOTS, parse_slot, slot_text
 from .capture import CaptureError
 from .contract import START

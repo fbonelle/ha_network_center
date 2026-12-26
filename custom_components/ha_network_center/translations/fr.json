@@ -444,10 +444,10 @@
       "message": "D’autres équipements dépendent de celui-ci, ou le réseau est observé depuis lui. Supprimez-le dans Centre réseau, qui demande ce que devient le reste."
     },
     "listener_version_older_one": {
-      "message": "Écouteur Wi-Fi à mettre à jour"
+      "message": "Agent à mettre à jour"
     },
     "listener_version_older_other": {
-      "message": "Écouteurs Wi-Fi à mettre à jour"
+      "message": "Agents à mettre à jour"
     },
     "listener_version_newer": {
       "message": "Centre réseau à mettre à jour"
@@ -456,7 +456,7 @@
       "message": "{name} est en {version}, le Centre réseau en {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Écouteur Wi-Fi"
+      "message": "Agent"
     },
     "week_title": {
       "message": "Centre réseau : votre semaine"

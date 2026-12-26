@@ -237,7 +237,8 @@ interface NodeDetails {
   source_diagnostics?: {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
     // Every tracker read for the equipment's presence; the one that decides is marked.
-    trackers?: {entity_id: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
+    /** Each tracker read, or an agent that looks for the equipment around it: it has no entity. */
+    trackers?: {entity_id?: string; agent?: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
       /** A Wi-Fi listener's tracker that holds now, whatever the age of its report. */
       current?: boolean; decides?: boolean}[];
     power?: string;
@@ -417,6 +418,13 @@ function equipmentAddress(messages: TopologyMessages, node: TopologyNode): strin
 function suggestedNameNote(messages: TopologyMessages, source: TopologyNode["suggested_name_source"]): string {
   const a = messages.addresses;
   return source === "reverse_dns" ? a.reverse_note : source ? a.probe_notes[source] : "";
+}
+
+/** What a presence was read from, by its name: a tracker by its entity, an agent by the name it was given. */
+function presenceSourceName(messages: TopologyMessages, hass: TopologyHass | undefined, snapshot: Snapshot | undefined, item: {entity_id?: string; agent?: string}): string {
+  if (!item.entity_id) return snapshot?.agents?.find(agent => agent.id === item.agent)?.name ?? sentenceStart(messages.addresses.sources.agent, hass?.language ?? "en");
+  const friendly = hass?.states?.[item.entity_id]?.attributes?.friendly_name;
+  return typeof friendly === "string" ? friendly : item.entity_id;
 }
 
 function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {

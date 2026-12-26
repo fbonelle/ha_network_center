@@ -44,7 +44,7 @@ class VersionNoticeTests(Bench):
         await self.pass_time(SETTLE_SECONDS - 600, OFFICE)
         self.assertEqual(self.sent, [], "an update under way rings nobody")
         await self.pass_time(600, OFFICE)
-        self.assertEqual(self.sent, [(MOBILE, "Wi-Fi listener to update", "Office listener is on 2026.12.3.15, Network Center on 2026.12.3.16.")])
+        self.assertEqual(self.sent, [(MOBILE, "Agent to update", "Office listener is on 2026.12.3.15, Network Center on 2026.12.3.16.")])
         await self.pass_time(86400, OFFICE)
         self.assertEqual(len(self.sent), 1, "said once")
 
@@ -57,7 +57,7 @@ class VersionNoticeTests(Bench):
     async def test_two_listeners_make_one_message(self):
         await self.pass_time(SETTLE_SECONDS + 600, OFFICE)
         await self.pass_time(SETTLE_SECONDS + 600, OFFICE, HALL)
-        self.assertEqual([title for _, title, _ in self.sent], ["Wi-Fi listener to update", "Wi-Fi listeners to update"])
+        self.assertEqual([title for _, title, _ in self.sent], ["Agent to update", "Agents to update"])
         self.assertEqual(self.sent[-1][2].count("\n"), 1)
         self.sent.clear()
         await self.pass_time(86400, OFFICE, HALL)
@@ -66,7 +66,7 @@ class VersionNoticeTests(Bench):
     async def test_a_newer_listener_says_that_the_integration_is_to_update(self):
         await self.pass_time(0, AHEAD, OFFICE)
         await self.pass_time(SETTLE_SECONDS, AHEAD, OFFICE)
-        self.assertEqual([title for _, title, _ in self.sent], ["Wi-Fi listener to update", "Network Center to update"])
+        self.assertEqual([title for _, title, _ in self.sent], ["Agent to update", "Network Center to update"])
         self.assertIn("Cellar listener is on 2026.12.3.17", self.sent[-1][2])
 
     async def test_an_offline_listener_is_neither_told_nor_ended(self):
@@ -112,7 +112,7 @@ class VersionNoticeTests(Bench):
         await self.pass_time(7 * 3600, OFFICE)
         self.assertEqual(self.sent, [])
         await self.pass_time(2 * 3600, OFFICE)
-        self.assertEqual([title for _, title, _ in self.sent], ["Wi-Fi listener to update"])
+        self.assertEqual([title for _, title, _ in self.sent], ["Agent to update"])
 
     async def test_the_address_of_an_access_point_waits_for_the_end_of_the_silent_hours_too(self):
         self.options(alert_targets=[MOBILE], alert_quiet_start="11:00", alert_quiet_end="13:00", backbone_ip_alert=True)
@@ -130,7 +130,7 @@ class VersionNoticeTests(Bench):
         awkward = replace(OFFICE, name="[Office](http://x) *a*\nb")
         await self.pass_time(SETTLE_SECONDS + 600, awkward, HALL)
         title, text = self.shown[NAME + "older"]
-        self.assertEqual(title, "Wi-Fi listeners to update")
+        self.assertEqual(title, "Agents to update")
         self.assertIn("\\[Office\\]", text)
         self.assertEqual(text.count("  \n"), 1, "a line per listener, whatever its name")
         await self.pass_time(600, updated(awkward), HALL)
@@ -147,4 +147,4 @@ class VersionNoticeTests(Bench):
 
     def test_a_listener_without_a_name_is_still_named(self):
         self.assertEqual(version_message(VERSION_WORDS, "older", [replace(OFFICE, name=None)], HERE)[1],
-                         "Wi-Fi listener is on 2026.12.3.15, Network Center on 2026.12.3.16.")
+                         "Agent is on 2026.12.3.15, Network Center on 2026.12.3.16.")

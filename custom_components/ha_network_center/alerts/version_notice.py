@@ -1,8 +1,8 @@
-"""When to say that a Wi-Fi listener and the integration are not on the same version.
+"""When to say that an agent, or a Wi-Fi listener, and the integration are not on the same version.
 
 The two are updated one after the other, by hand: a difference is told only once it has lasted
 an hour, so that an update under way rings nobody. It is told once for each pair of versions, in
-one message for all the listeners it concerns, and what is still waiting to be sent is given up as
+one message for all the agents it concerns, and what is still waiting to be sent is given up as
 soon as the difference ends.
 """
 
@@ -18,17 +18,17 @@ SETTLE_SECONDS = 3600
 GAPS = ("older", "newer")
 # The words of the message, in English until those of Home Assistant's language are read.
 VERSION_WORDS = {
-    "older_one": "Wi-Fi listener to update", "older_other": "Wi-Fi listeners to update", "newer": "Network Center to update",
-    "line": "{name} is on {version}, Network Center on {integration}.", "unnamed": "Wi-Fi listener"}
+    "older_one": "Agent to update", "older_other": "Agents to update", "newer": "Network Center to update",
+    "line": "{name} is on {version}, Network Center on {integration}.", "unnamed": "Agent"}
 
 
 class VersionNotices:
     """Follows the differences of version and says which ones are to tell now."""
 
     def __init__(self) -> None:
-        # Listener → the difference observed and since when; it starts again after a restart.
+        # Agent or listener → the difference observed and since when; it starts again after a restart.
         self.since: dict[str, tuple[str, float]] = {}
-        # Listener → the pair of versions already told, kept across restarts.
+        # Agent or listener → the pair of versions already told, kept across restarts.
         self.told: dict[str, str] = {}
 
     def restore(self, stored: Any) -> None:
@@ -37,9 +37,9 @@ class VersionNotices:
                      if isinstance(key, str) and isinstance(value, str)}
 
     def advance(self, versions: Iterable[ListenerVersion], integration: str, now: float) -> tuple[dict[str, list[ListenerVersion]], list[str]]:
-        """The listeners to tell of, by the way their version differs, and the differences that ended.
+        """The agents and listeners to tell of, by the way their version differs, and the differences that ended.
 
-        An offline listener is neither told nor ended: it may be the one being updated.
+        An offline one is neither told nor ended: it may be the one being updated.
         """
         differing = [item for item in versions if item.gap and not item.seen]
         pairs = {item.listener_id: f"{item.token}:{integration}" for item in differing}
@@ -58,7 +58,7 @@ class VersionNotices:
 
 
 def version_message(words: Mapping[str, str], gap: str, versions: Sequence[ListenerVersion], integration: str) -> tuple[str, str]:
-    """The title and the text of one message, a line per listener."""
+    """The title and the text of one message, a line per agent."""
     title = words["newer"] if gap == "newer" else words["older_one" if len(versions) == 1 else "older_other"]
     return title, "\n".join(words["line"].replace("{version}", item.version).replace("{integration}", integration)
                             .replace("{name}", plain(item.name or "") or words["unnamed"]) for item in versions)

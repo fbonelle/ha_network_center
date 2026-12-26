@@ -56,7 +56,7 @@ from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
-from ..sources.listener_versions import ListenerVersion, listener_versions, to_update
+from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
 from ..sources.listeners import (
     LISTENER_SOURCE,
     ListenerCache,
@@ -285,7 +285,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.channel_watch.paused = lambda: self.paused_since is not None
         # The agents: what each one found, what it is asked, and the rows the panel shows.
         self.agents: list[dict[str, Any]] = []
-        self.agent_watch = AgentWatch(hass, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks)
+        self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -778,9 +778,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             if "silent" in row and self.failing_connections and (at_fault := self._source_at_fault(node, row["silent"], node_sources, entities)):
                 row["silent"]["source"] = at_fault
             rows.append(held if (held := published.get(row["node_id"])) == row else row)
-        self.listener_versions = listener_versions(
+        agents = self.agent_watch.rows()
+        self.listener_versions = with_agents(listener_versions(
             self.hass, self.listener_cache.get(entities), dr.async_get(self.hass), VERSION, self.versions_seen,
-        ) if LISTENER_SOURCE not in self.source_states.disabled else []
+        ) if LISTENER_SOURCE not in self.source_states.disabled else [], agents, VERSION, self.versions_seen)
         payload = build_snapshot(SnapshotInputs(
             schema_version=SCHEMA_VERSION, configuration_revision=self.configuration_revision,
             lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
@@ -796,7 +797,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
-            agents=self.agent_watch.rows(),
+            agents=agents,
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),

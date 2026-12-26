@@ -15,7 +15,7 @@ from ..core.clock import Clock
 from ..core.config import WifiConfig
 from ..core.function import Function, Unavailable
 from ..core.host import Host
-from ..links.mqtt import MqttLink
+from ..links.link import Link
 from . import delays
 from .capture import CaptureError
 from .check import NO_CARD, NO_RIGHTS, REFUSED, check_card
@@ -29,7 +29,7 @@ class WifiFunction(Function):
 
     key = "wifi"
 
-    def __init__(self, config: WifiConfig | None, new_link: Callable[[], MqttLink], clock: Clock,
+    def __init__(self, config: WifiConfig | None, new_link: Callable[[], Link], clock: Clock,
                  read_host: Callable[[], Awaitable[Host]], card: Card | None = None) -> None:
         self._config = config
         self.card = card or (Card(config.interface) if config is not None else None)

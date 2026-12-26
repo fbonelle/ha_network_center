@@ -43,7 +43,7 @@ interface AgentRow {
   /** Whether its connection is encrypted. */
   encrypted: boolean;
   /** Why a direct connection does not hold. */
-  trouble?: "unreachable" | "refused";
+  trouble?: "unreachable" | "refused" | "busy";
   address?: string;
   gone_at?: number;
   version?: string;
@@ -197,6 +197,7 @@ function agentLinkLine(m: TopologyMessages, agent: AgentRow): HTMLElement | unde
   line.className = "agent-link";
   line.toggleAttribute("data-attention", exposed || !!agent.trouble);
   text.textContent = exposed ? words.plain : agent.trouble === "refused" ? words.refused
+    : agent.trouble === "busy" ? words.busy
     : agent.trouble === "unreachable" ? fillText(words.unreachable, {address: agent.address ?? ""}) : words.direct;
   line.append(equipmentIcon("device", exposed ? "mdi:lock-open-alert-outline" : agent.trouble ? "mdi:shield-alert-outline" : "mdi:lock-outline"), text);
   return line;

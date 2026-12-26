@@ -6,10 +6,11 @@ user name, which stay out of the logs.
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .health import DEFAULT_HEALTH_FILE
@@ -17,7 +18,12 @@ from .strings import LANGUAGES
 
 _INTERFACE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
 _IDENTIFIER = re.compile(r"^[0-9a-f]{12}$")
+_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _PREFIX = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
+
+
+# The port Network Center calls unless told otherwise: one no usual service takes, below those the system hands out.
+DIRECT_PORT = 28_473
 
 
 class ConfigError(ValueError):
@@ -34,6 +40,15 @@ class Broker:
     password: str | None
     tls: bool
     ca_file: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Direct:
+    """Where the agent waits for Network Center, and the key both share."""
+
+    port: int
+    # Left out of what the object says of itself: a key is never written anywhere.
+    key: bytes = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,28 +72,12 @@ class Config:
     language: str
     # The identifier of the agent, when it is not to be read from the network of its host.
     identifier: str | None
-    broker: Broker
+    # How it speaks with Network Center: through a broker, or straight to it with a key. One of the two.
+    broker: Broker | None
+    direct: Direct | None
     # None without a Wi-Fi card: listening is optional.
     wifi: WifiConfig | None
     health_file: Path
-
-
-def _password(given: str | None, password_file: str | None) -> str | None:
-    """The broker password, from the environment or from a secret file, never from both.
-
-    A password is sent as it is given: a space at either end is part of it. From a file, only
-    the line ending an editor or ``echo`` leaves after it is taken off.
-    """
-    if given and password_file:
-        raise ConfigError("give MQTT_PASSWORD or MQTT_PASSWORD_FILE, not both")
-    if not password_file:
-        return given
-    try:
-        # ``newline=""`` keeps the line ending as written, so that exactly one is removed.
-        with Path(password_file).open(encoding="utf-8", newline="") as secret:
-            return secret.read().removesuffix("\n").removesuffix("\r") or None
-    except (OSError, UnicodeDecodeError):
-        raise ConfigError("MQTT_PASSWORD_FILE cannot be read") from None
 
 
 class _Settings:
@@ -121,6 +120,25 @@ class _Settings:
         return raw in ("true", "1", "yes")
 
 
+def _secret(name: str, given: _Settings) -> str | None:
+    """A secret, from its variable or from the file ``<name>_FILE`` gives, never from both.
+
+    It is taken as it is given: a space at either end is part of it. From a file, only the line
+    ending an editor or ``echo`` leaves after it is taken off.
+    """
+    value, file = given.raw(name), given.text(f"{name}_FILE")
+    if value and file:
+        raise ConfigError(f"give {name} or {name}_FILE, not both")
+    if not file:
+        return value
+    try:
+        # ``newline=""`` keeps the line ending as written, so that exactly one is removed.
+        with Path(file).open(encoding="utf-8", newline="") as secret:
+            return secret.read().removesuffix("\n").removesuffix("\r") or None
+    except (OSError, UnicodeDecodeError):
+        raise ConfigError(f"{name}_FILE cannot be read") from None
+
+
 def load(env: Mapping[str, str] | None = None) -> Config:
     """The settings of ``env`` (the process environment by default)."""
     given = _Settings(os.environ if env is None else env)
@@ -135,18 +153,32 @@ def load(env: Mapping[str, str] | None = None) -> Config:
     identifier = given.text("AGENT_ID")
     if identifier is not None and not _IDENTIFIER.match(identifier):
         raise ConfigError("AGENT_ID must be 12 lowercase hexadecimal digits")
+    direct = _direct(given)
     return Config(
         name=name,
         language=language,
         identifier=identifier,
-        broker=_broker(given),
+        broker=_broker(given) if direct is None else None,
+        direct=direct,
         wifi=_wifi(given, name, language),
         health_file=Path(given.text("HEALTH_FILE") or DEFAULT_HEALTH_FILE),
     )
 
 
+def _direct(given: _Settings) -> Direct | None:
+    """The direct connection, once the agent is given a key; the broker is then not used."""
+    if (written := _secret("AGENT_KEY", given)) is None:
+        return None
+    # A key is copied and pasted: a space around it is never part of it.
+    if not _KEY.match(written.strip()):
+        raise ConfigError("AGENT_KEY is not a key Network Center gave")
+    return Direct(given.number("AGENT_PORT", DIRECT_PORT, 1, 65_535), base64.urlsafe_b64decode(written.strip() + "="))
+
+
 def _broker(given: _Settings) -> Broker:
     """The broker the agent calls."""
+    if given.text("MQTT_HOST") is None:
+        raise ConfigError("give MQTT_HOST, or AGENT_KEY for a direct connection")
     ca_file = given.text("MQTT_CA_FILE")
     if ca_file and not Path(ca_file).is_file():
         raise ConfigError("MQTT_CA_FILE cannot be read")
@@ -154,7 +186,7 @@ def _broker(given: _Settings) -> Broker:
         host=given.required("MQTT_HOST"),
         port=given.number("MQTT_PORT", 1883, 1, 65_535),
         username=given.text("MQTT_USERNAME"),
-        password=_password(given.raw("MQTT_PASSWORD"), given.text("MQTT_PASSWORD_FILE")),
+        password=_secret("MQTT_PASSWORD", given),
         tls=given.flag("MQTT_TLS") or ca_file is not None,
         ca_file=ca_file,
     )

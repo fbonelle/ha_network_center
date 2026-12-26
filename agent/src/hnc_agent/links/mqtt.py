@@ -10,15 +10,15 @@ import asyncio
 import contextlib
 import logging
 import ssl
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Protocol
 
 import aiomqtt
 
 from ..core.clock import Clock
 from ..core.config import Broker
 from . import OFFLINE, ONLINE
+from .link import Identity, Speaker
 
 _LOGGER = logging.getLogger(__name__)
 RECONNECT_FIRST, RECONNECT_LONGEST = 1.0, 30.0
@@ -28,18 +28,6 @@ GOODBYE = 2.0
 # What the broker kept arrives right after a subscription: reading it ends after this quiet
 # time, and is cut after the longest one whatever still arrives.
 KEPT_QUIET, KEPT_LONGEST = 1.0, 10.0
-
-# What an order topic calls with the text it received.
-Order = Callable[[str], Awaitable[None]]
-
-
-@dataclass(frozen=True, slots=True)
-class Identity:
-    """Who opens the session: its client identifier, the topic that says it is there, and Home Assistant's own for a speaker with entities."""
-
-    identifier: str
-    status_topic: str
-    birth_topic: str | None = None
 
 
 async def read_kept(client: aiomqtt.Client, topics: Sequence[str]) -> tuple[list[tuple[str, bytes]], bool]:
@@ -74,24 +62,21 @@ async def clear(client: aiomqtt.Client, topics: Iterable[str]) -> int:
     return len(cleared)
 
 
-class Speaker(Protocol):
-    """What speaks through a link, and answers the orders it receives."""
+@dataclass(frozen=True, slots=True)
+class MqttSession:
+    """One session with the broker, which keeps every message."""
 
-    async def prepare(self, client: aiomqtt.Client) -> None:
-        """Read what the broker kept, before anything is said in this session."""
+    client: aiomqtt.Client
 
-    async def announce(self, *, first: bool) -> None:
-        """Say everything: at the start of a session (``first``), and when Home Assistant starts."""
-
-    def orders(self) -> Mapping[str, Order]:
-        """The topics listened to, each with what answers it."""
-
-    def answering(self) -> None:
-        """The session listens to its orders from now on."""
+    async def read_kept(self, topics: Sequence[str]) -> tuple[list[tuple[str, bytes]], bool]:
+        """What the broker kept under ``topics``."""
+        return await read_kept(self.client, topics)
 
 
 class MqttLink:
     """The sessions with one broker, one after the other."""
+
+    where = "the MQTT broker"
 
     def __init__(self, broker: Broker, clock: Clock) -> None:
         self._broker = broker
@@ -109,6 +94,11 @@ class MqttLink:
     def encrypted(self) -> bool:
         """Whether what goes through the link is encrypted."""
         return self._broker.tls
+
+    @property
+    def connected(self) -> bool:
+        """Whether a session is open."""
+        return self.client is not None
 
     def reachable(self, grace: float) -> bool:
         """Whether the broker is there, or has been away for less than ``grace`` seconds."""
@@ -189,7 +179,7 @@ class MqttLink:
     async def _session(self, client: aiomqtt.Client, speaker: Speaker) -> None:
         """One session: what the broker kept, everything said, then the orders until it ends."""
         identity = self.identity
-        await speaker.prepare(client)
+        await speaker.prepare(MqttSession(client))
         self.client = client
         self.down_since = None
         await speaker.announce(first=True)

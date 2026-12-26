@@ -6,20 +6,25 @@ changes, and what they found is read at the next refresh or address reading.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from ..agents.direct_link import DirectLink, Target
+from ..agents.direct_store import direct_payload, direct_store, read_direct
 from ..agents.findings import Findings
 from ..agents.hub import Agent, AgentHub
 from ..agents.messages import FUNCTIONS, PING, WIFI, AgentNetwork, Asked
 from ..agents.mqtt_link import MqttLink
 from ..agents.places import Place, networks_left, place
 from ..agents.settings import AgentSettings, read_settings
+from ..storage.store_writes import GROUPED_WRITE_SECONDS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -35,7 +40,7 @@ FINDINGS_SECONDS = 2.0
 class AgentWatch:
     """What the integration does with its agents."""
 
-    def __init__(self, hass: HomeAssistant, publish: Callable[[list[dict[str, Any]]], None], topology: Callable[[], Topology],
+    def __init__(self, hass: HomeAssistant, entry_id: str, publish: Callable[[list[dict[str, Any]]], None], topology: Callable[[], Topology],
                  arrived: Callable[[], None], own_networks: Callable[[], tuple[Sequence[IPv4Network], Mapping[str, str]]]) -> None:
         self.hass = hass
         self._publish = publish
@@ -45,6 +50,11 @@ class AgentWatch:
         self.left: list[str] = []
         self.settings: dict[str, AgentSettings] = {}
         self.hub = AgentHub(hass, self.publish, arrived, self.wanted)
+        # The agents called with a key, and where these connections are kept.
+        self._store = direct_store(hass, entry_id)
+        self._mqtt = MqttLink(hass, self.hub)
+        self._connecting = asyncio.Lock()
+        self._save_waits = False
         self._read: tuple[float, Findings] | None = None
         self._placed: tuple[Any, dict[tuple[str, AgentNetwork], Place]] = (None, {})
         self.running = False
@@ -53,12 +63,94 @@ class AgentWatch:
         """Reach the agents from now on, with the settings kept."""
         self.settings, self.left = read_settings(options), networks_left(options)
         self.running = True
-        await self.hub.start([MqttLink(self.hass, self.hub)])
+        await self.hub.start([self._mqtt, *await self._restore()])
+
+    async def _restore(self) -> list[DirectLink]:
+        """The agents called with a key, as the last run left them, each shown with what it said last."""
+        try:
+            stored = await self._store.async_load()
+        except (HomeAssistantError, OSError) as err:
+            _LOGGER.error("The direct connections could not be read: error=%s", type(err).__name__)
+            return []
+        kept, set_aside = read_direct(stored)
+        if set_aside:
+            _LOGGER.warning("Direct connections set aside: count=%d", set_aside)
+        links = []
+        for agent_id, (target, said) in kept.items():
+            link = DirectLink(self.hass, self.hub, target, agent_id, self.publish)
+            link.kept.update(said)
+            self.hub.owners[agent_id] = link
+            self.hub.take(link, agent_id, "status", b"offline")
+            for topic, payload in said.items():
+                self.hub.take(link, agent_id, topic.rpartition("/")[2], payload.encode())
+            links.append(link)
+        return links
+
+    def _kept(self) -> dict[str, Any]:
+        self._save_waits = False
+        return direct_payload(link for link in self.hub.owners.values() if isinstance(link, DirectLink))
+
+    async def _save(self) -> None:
+        try:
+            await self._store.async_save(self._kept())
+        except (HomeAssistantError, OSError) as err:
+            _LOGGER.error("The direct connections could not be written: error=%s", type(err).__name__)
+
+    def _save_later(self) -> None:
+        """Write what the agents last said once an hour at most, and when Home Assistant stops."""
+        if self.hub.owners and not self._save_waits:
+            self._save_waits = True
+            self._store.async_delay_save(self._kept, GROUPED_WRITE_SECONDS)
+
+    async def connect(self, target: Target, agent_id: str | None = None) -> str | None:
+        """Call an agent with a key from now on, once it has answered; None, else why it was refused.
+
+        ``agent_id`` is an agent already known, whose key changes or that was on the broker.
+        Nothing changes unless the agent answers with this key and is the one expected.
+        """
+        async with self._connecting:
+            others = [link for key, link in self.hub.owners.items() if isinstance(link, DirectLink) and key != agent_id]
+            if any((link.target.address, link.target.port) == (target.address, target.port) for link in others):
+                return "in_use"
+            former = self.hub.owners.get(agent_id) if agent_id is not None else None
+            if isinstance(former, DirectLink):
+                # Its calls with the key it had would keep the agent from answering this one.
+                await former.close()
+            link = DirectLink(self.hass, self.hub, target, None, self.publish)
+            refused = await link.verify()
+            if refused is None and (link.agent_id != agent_id if agent_id is not None else link.agent_id in self.hub.owners):
+                refused = "in_use" if link.agent_id in self.hub.owners else "other_agent"
+            if refused is not None or link.agent_id is None:
+                await link.close()
+                if isinstance(former, DirectLink):
+                    await former.look_after()
+                return refused or "unreachable"
+            before = await self.hub.adopt(link, link.agent_id)
+            link.accept()
+            await self._save()
+            if before is self._mqtt:
+                # What the agent left on the broker names it still, and says that it is gone.
+                await self.hub.clear_on(self._mqtt, link.agent_id)
+            self.publish()
+            _LOGGER.info("Agent reached with its key: agents=%d", len(self.hub.agents))
+            return None
+
+    async def remove(self, agent_id: str) -> bool:
+        """Leave nothing of an agent, its key included; False when it could not be cleared."""
+        direct = agent_id in self.hub.owners
+        if not await self.hub.remove(agent_id):
+            return False
+        if direct:
+            await self._save()
+        return True
 
     async def close(self) -> None:
-        """Leave nothing open."""
+        """Leave nothing open; what the agents said last is kept for the next start."""
         self.running = False
+        direct = bool(self.hub.owners)
         await self.hub.close()
+        if direct:
+            await self._save()
 
     async def apply(self, options: Mapping[str, Any]) -> None:
         """Take the settings an administrator just saved, and send what changed."""
@@ -168,6 +260,7 @@ class AgentWatch:
         """Publish the agents as they stand; what they found is read again."""
         self._read = None
         if self.running:
+            self._save_later()
             self._publish(self.rows())
 
     def rows(self) -> list[dict[str, Any]]:
@@ -200,4 +293,8 @@ class AgentWatch:
                            ("gone_at", None if agent.online else agent.gone_at), ("followed", self.settings.get(agent.agent_id, {}).get("followed"))):
             if value is not None:
                 row[key] = value
+        if isinstance(agent.link, DirectLink):
+            row.update(address=agent.link.target.address, port=agent.link.target.port)
+            if not agent.online and agent.link.trouble:
+                row["trouble"] = agent.link.trouble
         return row

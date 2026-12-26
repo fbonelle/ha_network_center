@@ -21,6 +21,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
+from .agents.direct_store import direct_store
 from .addresses.monitor import AddressMonitor, address_store
 from .alerts.absence_alerts import absence_store
 from .alerts.notifications import delivery_store
@@ -302,6 +303,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await pattern_store(hass, entry.entry_id).async_remove()
     await week_store(hass, entry.entry_id).async_remove()
     await analysis_store(hass, entry.entry_id).async_remove()
+    await direct_store(hass, entry.entry_id).async_remove()
     await digest_store(hass, entry.entry_id).async_remove()
     await absence_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()

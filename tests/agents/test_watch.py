@@ -50,8 +50,10 @@ class WatchCase(IsolatedAsyncioTestCase):
         self.link = FakeLink()
         self.enterContext(patch.object(agent_watch, "MqttLink", return_value=self.link))
         self.enterContext(patch.object(hub_module, "async_track_time_interval"))
+        self.store = AsyncMock(async_load=AsyncMock(return_value=None), async_delay_save=MagicMock())
+        self.enterContext(patch.object(agent_watch, "direct_store", return_value=self.store))
         self.host, self.neighbours = (), {}
-        self.watch = AgentWatch(hass, self.published.append, lambda: self.topology, self.arrived, lambda: (self.host, self.neighbours))
+        self.watch = AgentWatch(hass, "test", self.published.append, lambda: self.topology, self.arrived, lambda: (self.host, self.neighbours))
 
     async def asyncSetUp(self):
         await self.watch.start({})

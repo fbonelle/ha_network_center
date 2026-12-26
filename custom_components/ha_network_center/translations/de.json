@@ -444,10 +444,10 @@
       "message": "Andere Geräte hängen von diesem ab, oder das Netzwerk wird von ihm aus beobachtet. Entfernen Sie es in Netzwerkzentrale: Dort wird gefragt, was mit dem Rest geschieht."
     },
     "listener_version_older_one": {
-      "message": "WLAN-Mithörer aktualisieren"
+      "message": "Agent zu aktualisieren"
     },
     "listener_version_older_other": {
-      "message": "WLAN-Mithörer aktualisieren"
+      "message": "Agenten zu aktualisieren"
     },
     "listener_version_newer": {
       "message": "Netzwerkzentrale aktualisieren"
@@ -456,7 +456,7 @@
       "message": "{name} hat Version {version}, Netzwerkzentrale {integration}."
     },
     "listener_version_unnamed": {
-      "message": "WLAN-Mithörer"
+      "message": "Agent"
     },
     "week_title": {
       "message": "Netzwerkzentrale: Ihre Woche"

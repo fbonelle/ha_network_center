@@ -2584,7 +2584,7 @@
           listenerVersion("020000000001", "Écouteur du salon", "2026.12.3.15", "older"), listenerVersion("020000000002", "Écouteur du bureau", "2026.12.3.15", "older"),
           listenerVersion("020000000003", "Écouteur du grenier", "2026.12.3.17", "newer")]});
         await settle();
-        const olderCard = todoCard("2 écouteurs Wi-Fi à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
+        const olderCard = todoCard("2 agents à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
         assert(olderCard?.dataset.tone==="warning" && versionCounts()===cardsBefore+2 &&
           olderCard.querySelector("p").textContent==="Écouteur du bureau et Écouteur du salon sont en 2026.12.3.15, le Centre réseau en "+integration+"." &&
           olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-agent:"+integration,
@@ -2631,7 +2631,7 @@
           workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "A refusal must be told, in To do: "+toastText());
         publishAll({...findingSnapshot, revision: 928});
         await settle();
-        assert(!todoCard("2 écouteurs Wi-Fi à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
+        assert(!todoCard("2 agents à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
         // The record of an equipment on a network Home Assistant does not see says so, without asking for anything.
         panelRoot.host.showRecord("away");
         await settle();

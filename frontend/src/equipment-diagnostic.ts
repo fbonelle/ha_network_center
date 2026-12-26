@@ -12,7 +12,7 @@ class EquipmentDiagnostic {
   private runId = 0;
   private request = 0;
   private factsKey = "";
-  constructor(private hass:()=>TopologyHass|undefined) {
+  constructor(private hass:()=>TopologyHass|undefined, private snapshot:()=>Snapshot|undefined) {
     this.element.className="equipment-diagnostic diagnostic-fold";
     this.status.setAttribute("role","status");
     this.run.type="button";
@@ -179,19 +179,18 @@ class EquipmentDiagnostic {
       if (item.decides) row.dataset.decides="";
       const name=document.createElement("th"), says=document.createElement("td"), role=document.createElement("td");
       name.scope="row";
-      const friendly=hass?.states?.[item.entity_id]?.attributes?.friendly_name;
-      const label=typeof friendly==="string" ? friendly : item.entity_id;
-      if (hass?.states?.[item.entity_id]) {
+      const label=presenceSourceName(m,hass,this.snapshot(),item), entity=item.entity_id;
+      if (entity && hass?.states?.[entity]) {
         const open=document.createElement("button");
         open.type="button";
         open.textContent=label;
-        open.onclick=()=>open.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:item.entity_id},bubbles:true,composed:true}));
+        open.onclick=()=>open.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:entity},bubbles:true,composed:true}));
         name.append(open);
       } else name.append(label);
       name.append(Object.assign(document.createElement("small"),{textContent:t.kind_labels[item.kind]}));
       says.textContent=item.home===undefined ? qualities[item.quality] ?? m.unknown : item.home ? t.home : t.away;
       // A listener's report holds while it listens: its age is how long the client has been there.
-      if (item.at!=null) says.append(Object.assign(document.createElement("small"),{textContent:item.current
+      if (item.at!=null) says.append(Object.assign(document.createElement("small"),{textContent:item.current && !item.agent
         ? formatTopologyMessage(t.held,hass?.language ?? "en",{age:agoText(hass?.language ?? "en",item.at,true)}) : this.formatTime(item.at*1000)}));
       role.textContent=item.decides ? t.roles.decides : item.home!==undefined ? t.roles.reserve : t.roles.ignored;
       row.append(name,says,role);

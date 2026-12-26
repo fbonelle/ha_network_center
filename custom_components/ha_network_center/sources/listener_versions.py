@@ -1,7 +1,7 @@
-"""The version each Wi-Fi listener announces, compared with the one of the integration.
+"""The version each agent and each Wi-Fi listener announces, compared with the one of the integration.
 
-The listener of this repository ships with each release under the number of the integration.
-A listener on an older version lacks what the release brings, and one on a newer version may say
+The agent of this repository, and the listener it holds, ship with each release under the number
+of the integration. One on an older version lacks what the release brings, and one on a newer version may say
 what this integration does not read yet: either way one of the two is to update. Another device
 that follows the listener contract, an ESPHome one for instance, numbers its versions its own
 way: its version is shown and never compared.
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from .listeners import ListenerIndex, listener_state
@@ -31,7 +31,7 @@ _LONGEST_VERSION = 40
 
 @dataclass(frozen=True)
 class ListenerVersion:
-    """One listener, the version it announces and how that version differs from the integration's."""
+    """One listener or one agent, the version it announces and how that version differs from the integration's."""
     listener_id: str
     name: str | None
     version: str
@@ -85,6 +85,20 @@ def listener_versions(hass: HomeAssistant, index: ListenerIndex, devices: Any, i
         item = ListenerVersion(listener.listener_id, (device.name_by_user or device.name) if device else None, version, gap,
                                listener_state(status) == "offline")
         found.append(ListenerVersion(**{**item.__dict__, "seen": gap is not None and (seen or {}).get(item.listener_id) == item.token}))
+    return found
+
+
+def with_agents(listeners: Iterable[ListenerVersion], agents: Iterable[Mapping[str, Any]], integration: str,
+                seen: Mapping[str, str] | None = None) -> list[ListenerVersion]:
+    """The listeners, and the agents as the panel lists them: one that runs in an agent is told by that agent alone."""
+    listed = list(agents)
+    held = {agent.get("listener") for agent in listed}
+    found = [item for item in listeners if item.listener_id not in held]
+    for agent in listed:
+        if not (version := agent.get("version")):
+            continue
+        item = ListenerVersion(agent["id"], agent["name"], version, version_gap(version, integration), not agent["online"])
+        found.append(replace(item, seen=item.gap is not None and (seen or {}).get(item.listener_id) == item.token))
     return found
 
 

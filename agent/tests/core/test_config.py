@@ -66,3 +66,24 @@ class Settings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_key_makes_the_connection_direct(self) -> None:
+        key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        config = load({"AGENT_KEY": key, "MQTT_HOST": "broker.test"})
+        assert config.direct is not None
+        self.assertEqual((config.direct.port, config.direct.key, config.broker), (28_473, bytes(range(32)), None), "the broker is not used then")
+        self.assertNotIn("key", repr(config.direct), "a key is never written")
+        with tempfile.TemporaryDirectory() as folder:
+            secret = Path(folder) / "key"
+            secret.write_text(f" {key} \n", encoding="utf-8")
+            config = load({"AGENT_KEY_FILE": str(secret), "AGENT_PORT": "30000"})
+        assert config.direct is not None
+        self.assertEqual((config.direct.port, config.direct.key), (30_000, bytes(range(32))))
+
+    def test_a_key_that_is_none_is_refused_without_being_quoted(self) -> None:
+        for given in ({"AGENT_KEY": "secret"}, {"AGENT_KEY": "A" * 44}, {"AGENT_KEY_FILE": "/nonexistent/key"},
+                      {"AGENT_KEY": "A" * 43, "AGENT_KEY_FILE": "/x"}, {"AGENT_KEY": "A" * 43, "AGENT_PORT": "0"}, {}):
+            with self.subTest(given=sorted(given)), self.assertRaises(ConfigError) as refused:
+                load(given)
+            self.assertNotIn("secret", str(refused.exception))
+        self.assertIn("AGENT_KEY for a direct connection", str(refused.exception))

@@ -12,6 +12,7 @@ from pathlib import Path
 from harness import RetainedBroker, StillCard, at_rest, BASE, LISTENER
 from hnc_agent import CONTRACT_VERSION
 from hnc_agent.core.strings import LANGUAGES, text
+from hnc_agent.links.mqtt import MqttSession
 from hnc_agent.wifi.addresses import SLOT_PATTERN
 from hnc_agent.wifi.contract import Contract, client_attributes, health_payload, info_payload, radio_attributes, radio_measures, radio_state
 from hnc_agent.wifi.frames import ClientFrame, RadioBeacon
@@ -366,7 +367,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         ]
         broker = RetainedBroker(retained)
         s, capture = at_rest(broker, now)
-        removals = await s.wifi.memory.restore(broker)  # type: ignore[arg-type]
+        removals = await s.wifi.memory.restore(MqttSession(broker))  # type: ignore[arg-type]
         self.assertEqual(capture.declared, frozenset({AP_5, AP_6}))
         self.assertEqual(s.wifi.state.followed, frozenset({AP_5}), "the radio to follow is taken back with the slots")
         self.assertEqual(s.wifi.state.tracker.radios[AP_6].load, (6, 41), "the load told before, whichever of its two messages came first")

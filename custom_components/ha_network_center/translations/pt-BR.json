@@ -444,10 +444,10 @@
       "message": "Outros equipamentos dependem deste, ou a rede é observada a partir dele. Remova-o na Central de rede, que pergunta o que fazer com o restante."
     },
     "listener_version_older_one": {
-      "message": "Ouvinte Wi-Fi para atualizar"
+      "message": "Agente para atualizar"
     },
     "listener_version_older_other": {
-      "message": "Ouvintes Wi-Fi para atualizar"
+      "message": "Agentes para atualizar"
     },
     "listener_version_newer": {
       "message": "Central de rede para atualizar"
@@ -456,7 +456,7 @@
       "message": "{name} está na versão {version}; Central de rede, na {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Ouvinte Wi-Fi"
+      "message": "Agente"
     },
     "week_title": {
       "message": "Centro de rede: sua semana"

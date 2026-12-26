@@ -12,7 +12,8 @@ import probatio as vol
 from custom_components.ha_network_center.const import VERSION
 from custom_components.ha_network_center.sources import provider_settings
 from custom_components.ha_network_center.sources.listener_versions import (
-    LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, PACKAGED_MODEL, listener_versions, release, seen_versions, to_update, version_gap)
+    LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, PACKAGED_MODEL, listener_versions, release, seen_versions, to_update, version_gap,
+    with_agents)
 from custom_components.ha_network_center.sources.listeners import ListenerIndex
 
 from .test_listeners import LISTENER, SECOND, entry, registry, status
@@ -86,6 +87,16 @@ class VersionTests(TestCase):
                          "the one set aside stays set aside when the integration moves on")
         self.assertEqual(len(to_update(read("2026.12.3.10", seen=seen))), 1, "another version is told")
         self.assertEqual(len(to_update(read(NEW, seen={LISTENER: f"older:{NEW}"}))), 1, "so is the other way")
+
+    def test_an_agent_says_its_version_for_the_listener_it_runs(self):
+        agents = [{"id": "02005e00aa01", "name": "Office", "version": OLD, "online": True, "listener": LISTENER},
+                  {"id": "02005e00aa02", "name": "Annex", "version": NEW, "online": True}, {"id": "02005e00aa03", "name": "Shed", "version": OLD, "online": False},
+                  {"id": "02005e00aa04", "name": "Silent", "online": True}, {"id": "02005e00aa05", "name": "Same", "version": HERE, "online": True}]
+        found = with_agents(read(second=OLD), agents, HERE, {"02005e00aa02": f"newer:{NEW}"})
+        self.assertEqual([(item.name, item.gap, item.offline, item.seen) for item in found], [
+            ("Hall listener", "older", False, False), ("Office", "older", False, False), ("Annex", "newer", False, True),
+            ("Shed", "older", True, False), ("Same", None, False, False)], "a listener an agent runs is told once, by its agent")
+        self.assertEqual([item["name"] for item in to_update(found)], ["Hall listener", "Office"])
 
     def test_what_was_set_aside_is_read_back_entry_by_entry(self):
         good = {LISTENER: f"older:{OLD}"}

@@ -5,9 +5,9 @@ import {runInNewContext} from "node:vm";
 import {bundle} from "./bundle-source.mjs";
 
 const names = ["agentFunctionText", "agentTrouble", "agentPlace", "agentAwayText", "agentExposed", "agentReach", "newAgentNetworks", "inNetwork", "ipv4Number",
-  "sourceGroups", "isAgentSource", "failingSources", "topologyLocale", "topologyMessagesEn", "agentFunctions", "agentPort"];
+  "presenceSourceName", "sourceGroups", "isAgentSource", "failingSources", "topologyLocale", "topologyMessagesEn", "agentFunctions", "agentPort"];
 const found = runInNewContext(bundle + "\n({" + names.join(",") + "})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
-const {agentFunctionText, agentTrouble, agentPlace, agentAwayText, agentExposed, agentReach, newAgentNetworks, inNetwork, ipv4Number, sourceGroups, isAgentSource,
+const {agentFunctionText, agentTrouble, agentPlace, agentAwayText, agentExposed, agentReach, newAgentNetworks, inNetwork, ipv4Number, presenceSourceName, sourceGroups, isAgentSource,
   failingSources, agentFunctions, agentPort} = found;
 const m = found.topologyMessagesEn;
 
@@ -90,6 +90,13 @@ test("an agent stands among the sources of the first page, and fails with its ow
   assert.deepEqual([...groups].map(group => [group.key, [...group.items].map(item => [item.name, item.state])]), [["presence", [["Garage", "failing"], ["Office", "active"]]]]);
   assert.deepEqual([...failingSources(groups)].map(({item}) => [item.key, item.said]), [["agent:02005e00aa02", "Offline. Its 3 devices read “no news”, not “down”. Its settings are kept for it."]]);
   assert.deepEqual(["agent:02005e00aa02", "wifi_listener", "ping"].map(isAgentSource), [true, true, false]);
+});
+
+test("what a presence was read from has a name, an agent included", () => {
+  const hass = {language: "en", states: {"device_tracker.a": {attributes: {friendly_name: "Router phone"}}}}, snapshot = {agents: [agent()]};
+  const name = item => presenceSourceName(m, hass, snapshot, item);
+  assert.deepEqual([name({entity_id: "device_tracker.a"}), name({entity_id: "device_tracker.b"}), name({agent: "02005e00aa01"}), name({agent: "02005e00aa09"})],
+    ["Router phone", "device_tracker.b", "Office", "Agent"]);
 });
 
 test("every function and every reason has its words in every language", () => {

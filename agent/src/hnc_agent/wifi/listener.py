@@ -12,11 +12,9 @@ import logging
 from collections.abc import Coroutine, Mapping
 from typing import Any
 
-import aiomqtt
-
 from ..core.clock import Clock
 from ..core.config import WifiConfig
-from ..links.mqtt import Identity, MqttLink, Order
+from ..links.link import Identity, Link, Order, Session
 from . import delays, retained
 from .analysis import Analysis
 from .capture import Capture, CaptureError, Event, threadsafe
@@ -40,7 +38,7 @@ _QUEUE_SIZE = 4096
 class WifiListener:
     """One card, from the moment it is prepared to the moment it is given back."""
 
-    def __init__(self, config: WifiConfig, link: MqttLink, clock: Clock, card: Card | None = None) -> None:
+    def __init__(self, config: WifiConfig, link: Link, clock: Clock, card: Card | None = None) -> None:
         self.state = State(config, card or Card(config.interface), clock)
         self.link = link
         self.publisher = Publisher(self.state, link)
@@ -104,12 +102,12 @@ class WifiListener:
 
     # What is said in a session --------------------------------------------------------------
 
-    async def prepare(self, client: aiomqtt.Client) -> None:
-        """Take back what the broker kept, or forget the clients it was told to drop meanwhile."""
+    async def prepare(self, session: Session) -> None:
+        """Take back what was kept, or forget the clients it was told to drop meanwhile."""
         if self._restored:
-            await self.memory.forget_withdrawn(client)
+            await self.memory.forget_withdrawn(session)
         else:
-            self._to_remove = await self.memory.restore(client)
+            self._to_remove = await self.memory.restore(session)
             self._restored = True
 
     async def announce(self, *, first: bool) -> None:
@@ -135,7 +133,7 @@ class WifiListener:
     def answering(self) -> None:
         """The session is open both ways."""
         state = self.state
-        _LOGGER.info("Connected to the MQTT broker and announced to Home Assistant: declared=%d radios=%d clients=%d",
+        _LOGGER.info("Connected to %s and announced to Home Assistant: declared=%d radios=%d clients=%d", self.link.where,
                      len(state.declared), len(state.tracker.radios), len(state.tracker.clients))
 
     # What is heard -------------------------------------------------------------------------
@@ -222,7 +220,7 @@ class WifiListener:
         _LOGGER.info(
             "Summary: state=%s broker=%s radios_heard=%d of declared=%d clients_present=%d of known=%d frames_per_minute=%d "
             "dropped_per_minute=%d frequencies=%d following=%s published=%d",
-            state.status, "connected" if link.client is not None else "disconnected", heard, len(declared),
+            state.status, "connected" if link.connected else "disconnected", heard, len(declared),
             sum(1 for client in clients.values() if client.home), len(clients), state.rates[0], state.rates[1],
             len(state.listening), state.following, link.published)
         link.published = 0

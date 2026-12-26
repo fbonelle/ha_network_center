@@ -21,6 +21,20 @@ def is_private(address: Any) -> bool:
     return any(ip in block for block in PRIVATE_BLOCKS)
 
 
+# What reaches a machine without the Internet beside those: itself, and the addresses an overlay
+# network such as Tailscale gives (RFC 6598), which are no more routed on the Internet.
+_OVERLAY_BLOCKS = tuple(IPv4Network(block) for block in ("127.0.0.0/8", "100.64.0.0/10"))
+
+
+def is_off_internet(address: Any) -> bool:
+    """Whether a value is an IPv4 address the Internet cannot reach: private, of an overlay network, or of the machine itself."""
+    try:
+        ip = IPv4Address(address)
+    except ValueError:
+        return False
+    return is_private(ip) or any(ip in block for block in _OVERLAY_BLOCKS)
+
+
 def is_container_interface(name: str) -> bool:
     """Whether a network interface belongs to containers or to the host itself, not to a network of the home."""
     return bool(_CONTAINER.fullmatch(name))

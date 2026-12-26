@@ -588,6 +588,7 @@ async def verify_addresses(request, entry, client):
     await verify_insights(request, entry)
     await verify_channel_analysis(request, hass, entry)
     await verify_agents(request, hass, entry)
+    await verify_direct_agent(request, hass, entry)
     await verify_known_device(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
@@ -627,7 +628,7 @@ async def verify_listener_versions(request, hass, entry):
     assert name + "older" not in posted
     assert await read("2026.1.0.0", SETTLE_SECONDS) == behind
     shown = posted[name + "older"]
-    assert shown["title"] == "Wi-Fi listener to update" and shown["message"] == (
+    assert shown["title"] == "Agent to update" and shown["message"] == (
         "Synthetic \\*listener\\* is on 2026.1.0.0, Network Center on " + VERSION + "."), shown
     rows = (await request("network_sources"))["result"]
     (row,) = [item for source in rows if source["key"] == "wifi_listener" for item in source["listeners"] if item["id"] == listener]
@@ -847,6 +848,72 @@ async def verify_agent_network(request, hass, entry, agent, tell, said):
     runtime.update_topology(parse_nodes(before["nodes"]), runtime.observer_id)
     await hass.async_block_till_done()
     print("Agent network verified: asked, declared, its devices and its addresses apart, and followed by ping", flush=True)
+
+
+async def verify_direct_agent(request, hass, entry):
+    """An agent called with its key over a real TLS 1.3 handshake: added, asked, shown after a reload, and its key gone once removed."""
+    import socket
+    import ssl
+
+    from aiohttp import web
+
+    from custom_components.ha_network_center.agents.direct_link import read_key
+    from custom_components.ha_network_center.const import VERSION
+
+    agent, told, opened = "02005e00aa03", [], []
+    key = (await request("new_agent_key"))["result"]["key"]
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version, context.num_tickets = ssl.TLSVersion.TLSv1_3, 0
+    context.set_psk_server_callback(lambda _identity: read_key(key), "agent")
+
+    async def hold(http):
+        opened.append(session := web.WebSocketResponse())
+        await session.prepare(http)
+        assert (await session.receive_str()).startswith("kept\n{")
+        for what, payload in (("config", '{"functions":[],"followed":[]}'), ("info", json.dumps({
+                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [], "functions": {"mdns": {"state": "off"}}})),
+                ("status", "online")):
+            await session.send_str(f"ha_network_center/agent/{agent}/{what}\n{payload}")
+        async for message in session:
+            told.append(message.data)
+        return session
+
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    application = web.Application()
+    application.router.add_get("/", hold)
+    runner = web.AppRunner(application, shutdown_timeout=0.1)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port, ssl_context=context).start()
+
+    def row():
+        return next((item for item in entry.runtime_data.get_snapshot()["agents"] if item["id"] == agent), {})
+
+    async def until(met):
+        async with asyncio.timeout(15):
+            while not met():
+                await asyncio.sleep(0.05)
+
+    where = {"address": "127.0.0.1", "port": port}
+    try:
+        assert (await request("connect_agent", address="8.8.8.8", port=port, key=key))["error"]["code"] == "invalid_address"
+        assert (await request("connect_agent", **where, key=(await request("new_agent_key"))["result"]["key"]))["error"]["code"] == "refused"
+        assert (await request("connect_agent", **where, key=key))["success"]
+        await until(lambda: row().get("online"))
+        assert {field: row()[field] for field in ("mode", "encrypted", "address", "port")} == {"mode": "direct", "encrypted": True, **where}, row()
+        assert (await request("set_agent_function", agent_id=agent, function="mdns", on=True))["success"]
+        await until(lambda: told)
+        assert told[0] == f'ha_network_center/agent/{agent}/config/set\n{{"functions":["mdns"],"followed":[]}}', told
+        assert key not in json.dumps([entry.runtime_data.get_snapshot(), dict(entry.options), dict(entry.data)], default=str), "the key is nowhere else than in its file"
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await until(lambda: row().get("online"))
+        assert len(opened) == 2 and opened[0].closed
+    finally:
+        await runner.cleanup()
+    await until(lambda: row().get("trouble") == "unreachable")
+    assert (await request("remove_agent", agent_id=agent))["success"] and not row() and "agents" not in entry.options
+    assert key not in json.dumps(await entry.runtime_data.agent_watch._store.async_load())
+    print("Direct agent verified: its key alone opens, it is kept over a reload, and nothing is left once removed", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

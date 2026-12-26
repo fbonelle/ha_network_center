@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
+import ssl
 import unittest
 from typing import Any
 from unittest import mock
 
+import aiohttp
 import aiomqtt
 from harness import AGENT, AGENT_BASE, HOST, Broker, FakeCapture, FakeCard, KeepingBroker, connect, in_session, quicken, until
 from hnc_agent import __version__
@@ -299,6 +302,36 @@ class Found(Bench):
             self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["ping"], "followed": ["192.168.1.10", "8.8.8.8"]}))
             await until(lambda: '"alive":true' in self.own.kept.get(f"{AGENT_BASE}/found/ping", ""), "the answer")
         self.assertEqual({call.args[0] for call in asked.call_args_list}, {"192.168.1.10"})
+
+    async def test_it_takes_its_orders_and_says_what_it_finds_over_the_direct_connection(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            port = free.getsockname()[1]
+        config = load({"AGENT_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "AGENT_PORT": str(port), "HEALTH_FILE": "/nonexistent/health"})
+        found, stop = Service(config), asyncio.Event()
+        run = asyncio.create_task(found.run(stop))
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.set_psk_client_callback(lambda _hint: ("network-center", bytes(range(32))))
+        said: dict[str, str] = {}
+        async with aiohttp.ClientSession() as client:
+            await until(lambda: found.link.reachable(0), "the port")
+            async with client.ws_connect(f"wss://127.0.0.1:{port}/", ssl=context) as opened:
+                await opened.send_str("kept\n" + json.dumps({f"{AGENT_BASE}/config": json.dumps({"functions": ["sweep"]})}))
+                # What it was asked before it restarted goes on: the sweep finds its devices again.
+                while "192.168.1.10" not in said.get(f"{AGENT_BASE}/found/sweep", "") or f"{AGENT_BASE}/status" not in said:
+                    topic, _, payload = (await opened.receive_str(timeout=5)).partition("\n")
+                    said[topic] = payload
+                info = json.loads(said[f"{AGENT_BASE}/info"])
+                self.assertEqual((info["encrypted"], said[f"{AGENT_BASE}/status"]), (True, "online"))
+                await opened.send_str(f"{AGENT_BASE}/config/set\n" + json.dumps({"functions": []}))
+                while said[f"{AGENT_BASE}/found/sweep"]:
+                    topic, _, payload = (await opened.receive_str(timeout=5)).partition("\n")
+                    said[topic] = payload
+        stop.set()
+        await run
+        with self.assertLogs("hnc_agent", "INFO") as logs:
+            self.assertEqual(await found.withdraw(), 0)
+        self.assertIn("nothing on a broker", logs.output[0])
 
 
 class Lost(Bench):
