@@ -26,7 +26,7 @@ from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
 from ..probes.names import readable
-from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
+from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners, is_listener_device, is_listener_tracker, listener_object, listener_state
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
 from ..sources.registry import declared_addresses, device_macs, follows_connection, hardware_identity, is_own_device, names_its_tool
@@ -308,25 +308,27 @@ def _address_observations(hass: HomeAssistant, disabled: Collection[str],
     return found
 
 
-def _heard_clients(hass: HomeAssistant, entities: Any) -> list[tuple[str, str, bool]]:
+def _heard_clients(hass: HomeAssistant, index: ListenerIndex) -> list[tuple[str | None, str, bool]]:
     """Each Wi-Fi listener's client tracker with the client's MAC address, and whether it is heard now.
+
+    A listener reached through the direct connection of its agent has no tracker to name.
 
     The address is the one the tracker publishes. A client is heard now while its tracker
     says home and its listener listens: a listener publishes on change, so the age of the
     tracker says nothing of it.
     """
-    found = []
-    for listener in ListenerIndex.read(entities).listeners.values():
-        listening = listener_state(hass.states.get(listener.status) if listener.status else None) == "listening"
+    found, states = [], index.over(hass.states)
+    for listener in index.listeners.values():
+        listening = listener_state(states.get(listener.status) if listener.status else None) == "listening"
         for tracker in listener.clients:
-            state = hass.states.get(tracker)
+            state = states.get(tracker)
             value = state.attributes.get("mac") if state is not None else None
             if state is not None and isinstance(value, str) and (mac := parse_bssid(value)):
-                found.append((tracker, mac, listening and state.state == "home"))
+                found.append((None if listener.listener_id in index.direct else tracker, mac, listening and state.state == "home"))
     return found
 
 
-def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
+def _join_heard_clients(hass: HomeAssistant, index: ListenerIndex, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
                         owners: Mapping[str, set[str]], new_row: Callable[[str], Any]) -> None:
     """Join each client a Wi-Fi listener hears to the row of its MAC address, or make one to review.
 
@@ -337,14 +339,14 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
     """
     if LISTENER_SOURCE in disabled:
         return
-    for tracker, mac, heard_now in _heard_clients(hass, entities):
+    for tracker, mac, heard_now in _heard_clients(hass, index):
         if not owners[mac]:
             new_row(mac)
         for key in owners[mac]:
             item = rows[key]
             if LISTENER_SOURCE not in item["sources"]:
                 item["sources"].append(LISTENER_SOURCE)
-            if tracker not in item["trackers"]:
+            if tracker is not None and tracker not in item["trackers"]:
                 item["trackers"] = sorted({*item["trackers"], tracker})
             if heard_now:
                 item["located_at"] = max(float(item.get("located_at") or 0.0), time.time())
@@ -482,7 +484,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
-    _join_heard_clients(hass, entities, disabled, rows, owners,
+    _join_heard_clients(hass, ListenerIndex.read(entities, direct_listeners(runtime)), disabled, rows, owners,
                         lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
     _join_agent_findings(getattr(runtime, "agent_watch", None), rows, owners,
                          lambda mac, name: row("mac:" + mac, name, "review", AGENT, macs=[mac]))

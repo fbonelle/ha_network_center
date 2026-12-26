@@ -73,10 +73,10 @@ def listener_versions(hass: HomeAssistant, index: ListenerIndex, devices: Any, i
     A listener writes it in its state and in its device: the state is read first, and the device
     gives the last one known while the listener is offline.
     """
-    found = []
+    found, states = [], index.over(hass.states)
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
         device = devices.async_get(listener.device_id) if listener.device_id else None
-        status = hass.states.get(listener.status) if listener.status else None
+        status = states.get(listener.status) if listener.status else None
         said = status.attributes.get("version") if status is not None else None
         version = said if isinstance(said, str) and said.strip() else getattr(device, "sw_version", None)
         if not isinstance(version, str) or not (version := version.strip()[:_LONGEST_VERSION]):

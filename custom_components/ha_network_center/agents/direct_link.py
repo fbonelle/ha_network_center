@@ -20,7 +20,7 @@ import logging
 import re
 import secrets
 import ssl
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -29,6 +29,8 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..probes.networks import is_off_internet
+from ..sources.direct_listeners import DirectListener
+from ..sources.listeners import COMMAND_ROOT, SLOT_SIZE
 from .messages import MESSAGE_LIMIT, ROOT, is_agent_id
 
 if TYPE_CHECKING:
@@ -97,7 +99,8 @@ class DirectLink:
 
     mode = "direct"
 
-    def __init__(self, hass: HomeAssistant, hub: AgentHub, target: Target, agent_id: str | None, changed: Callable[[], None]) -> None:
+    def __init__(self, hass: HomeAssistant, hub: AgentHub, target: Target, agent_id: str | None, changed: Callable[[], None],
+                 listener_told: Callable[[], None] = lambda: None) -> None:
         self.hass = hass
         self.hub = hub
         self.target = target
@@ -107,7 +110,10 @@ class DirectLink:
         self.trouble: str | None = None
         # What the agent said and keeps, by topic, as a broker holds it.
         self.kept: dict[str, str] = {}
+        # The Wi-Fi listener that runs in the agent, once it has said something here.
+        self.listener: DirectListener | None = None
         self._changed = changed
+        self._listener_told = listener_told
         self._socket: aiohttp.ClientWebSocketResponse | None = None
         self._task: asyncio.Task[None] | None = None
         self._waiting: list[tuple[str, str]] = []
@@ -197,8 +203,9 @@ class DirectLink:
         topic, _, payload = frame.partition("\n")
         if not payload:
             self.kept.pop(topic, None)
-        elif "/found/" not in topic and (topic in self.kept or len(self.kept) < KEPT_LIMIT):
-            # What an agent finds is said anew at each session, and is the bulk of what it says.
+        elif topic.startswith("ha_network_center/") and "/found/" not in topic and (topic in self.kept or len(self.kept) < KEPT_LIMIT):
+            # What an agent finds is said anew at each session, and is the bulk of what it says; what
+            # its listener would announce to a broker is of no use here.
             self.kept[topic] = payload
         if self.accepted:
             self._deliver(topic, payload)
@@ -214,15 +221,49 @@ class DirectLink:
         own = f"{ROOT}/{self.agent_id}/"
         if topic.startswith(own) and self.agent_id is not None:
             self.hub.take(self, self.agent_id, topic.removeprefix(own), payload.encode())
+        elif topic.startswith(f"{COMMAND_ROOT}/"):
+            self._hear_listener(*topic.removeprefix(f"{COMMAND_ROOT}/").partition("/")[::2], payload)
+
+    def _hear_listener(self, listener_id: str, what: str, payload: str) -> None:
+        """One message of the Wi-Fi listener that runs in the agent, named after its card."""
+        if not is_agent_id(listener_id):
+            return
+        if self.listener is None or self.listener.listener_id != listener_id:
+            self.listener = DirectListener(listener_id, lambda: self.connected, self.tell)
+        self.listener.take(what, payload)
+        if what == "status" or what.startswith(("bssids/", "follow")):
+            self._listener_told()
 
     # What it is told --------------------------------------------------------------------------------
 
     async def send(self, agent_id: str, order: str, payload: str) -> None:
         """Send one order in the session in progress."""
-        if self._socket is None or agent_id != self.agent_id:
+        if agent_id != self.agent_id:
+            raise ConnectionError("no session with this agent")
+        await self.tell(f"{ROOT}/{agent_id}/{order}/set", payload)
+
+    async def tell(self, topic: str, payload: str) -> None:
+        """Send one message in the session in progress."""
+        if self._socket is None:
             raise ConnectionError("no session with this agent")
         async with asyncio.timeout(SEND_TIMEOUT_SECONDS):
-            await self._socket.send_str(f"{ROOT}/{agent_id}/{order}/set\n{payload}")
+            await self._socket.send_str(f"{topic}\n{payload}")
+
+    async def forget(self, macs: Collection[str]) -> bool:
+        """Erase clients that were removed from its Wi-Fi listener; whether it was told."""
+        if self.listener is None or not (named := sorted(self.listener.clients().intersection(macs))):
+            return True
+        base = f"{COMMAND_ROOT}/{self.listener.listener_id}"
+        self.listener.forget(named)
+        for mac in named:
+            for leaf in ("state", "attributes"):
+                self.kept.pop(f"{base}/client/{mac.replace(':', '')}/{leaf}", None)
+        try:
+            for start in range(0, len(named), SLOT_SIZE):
+                await self.tell(f"{base}/forget/set", " ".join(mac.replace(":", "") for mac in named[start:start + SLOT_SIZE]))
+        except (OSError, TimeoutError):
+            return False
+        return True
 
     async def clear(self, agent_id: str) -> None:
         """Forget the agent: nothing of it lies anywhere else than here."""

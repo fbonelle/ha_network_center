@@ -34,7 +34,7 @@ class ReadingCase(TestCase):
         hass = MagicMock()
         hass.async_create_task.side_effect = lambda work, _name: work.close()
         self.hub = AgentHub(hass, lambda: None, lambda: None, lambda _agent: None, lambda: self.now)
-        self.watch = Obj(hub=self.hub, findings=lambda: Findings(self.hub.agents.values(), self.now))
+        self.watch = Obj(hub=self.hub, direct_listeners=tuple, findings=lambda: Findings(self.hub.agents.values(), self.now))
 
     def says(self, agent_id=OFFICE, **functions):
         for function, devices in functions.items():

@@ -38,7 +38,7 @@ from ..model.equipment_edits import tracking as tracking_of
 from ..model.models import node_identifier
 from ..model.topology import parse_nodes
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, seen_versions
-from ..sources.listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
+from ..sources.listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, direct_listeners, followed_radio, shown_radio, supported_bands
 from ..sources.network_info import add_vendors, describe_network_identity
 from ..sources.provider_settings import DISABLED_SOURCES, source_catalog
 from ..sources.wifi import inventory
@@ -135,13 +135,14 @@ def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: d
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    listener = ListenerIndex.read(er.async_get(hass)).listeners.get(msg["listener_id"])
+    index = ListenerIndex.read(er.async_get(hass), direct_listeners(entry.runtime_data))
+    listener = index.listeners.get(msg["listener_id"])
     if listener is None or not listener.follow:
         connection.send_error(msg["id"], "not_found", "Listener does not exist")
         return
     topology = entry.runtime_data.topology
     stored = chosen_radios(entry.options.get(LISTENER_RADIOS))
-    status = hass.states.get(listener.status) if listener.status else None
+    status = index.over(hass.states).get(listener.status) if listener.status else None
     # The choice the list shows, not the stored one: a radio that left the bands the listener
     # hears reads as automatic there, and a window drawn that way must still be able to choose.
     current = shown_radio(topology, stored.get(listener.listener_id), status)

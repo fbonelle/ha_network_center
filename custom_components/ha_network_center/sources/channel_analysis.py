@@ -53,9 +53,9 @@ class Analysis:
     channels: tuple[ChannelShare, ...] = ()
 
 
-def analysis_command(listener_id: str) -> dict[str, Any]:
-    """What ``mqtt.publish`` takes to ask a listener for an analysis, on the topic its contract derives from its identifier."""
-    return {"topic": f"{COMMAND_ROOT}/{listener_id}/analysis/set", "payload": _START, "qos": 1, "retain": False}
+def analysis_command(listener_id: str) -> tuple[str, str]:
+    """The topic and the word that ask a listener for an analysis; its contract derives the topic from its identifier."""
+    return f"{COMMAND_ROOT}/{listener_id}/analysis/set", _START
 
 
 def _percent(value: Any) -> int | None:
@@ -107,11 +107,11 @@ def _read(listener_id: str, state: State, ready: bool, now: float) -> Analysis:
 
 def read_analysis(hass: HomeAssistant, index: ListenerIndex, now: float) -> list[Analysis]:
     """The analysis of each listener that can make one, in the order of their identifiers; one that is away is not ready and says nothing."""
-    found = []
+    found, states = [], index.over(hass.states)
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
         if not listener.analysis:
             continue
-        state, status = hass.states.get(listener.analysis), listener_state(hass.states.get(listener.status) if listener.status else None)
+        state, status = states.get(listener.analysis), listener_state(states.get(listener.status) if listener.status else None)
         if state is None or state.state in ("unavailable", "unknown") or status == "offline":
             found.append(Analysis(listener.listener_id, "idle", False))
             continue

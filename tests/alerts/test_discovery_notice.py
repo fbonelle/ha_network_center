@@ -16,7 +16,7 @@ from custom_components.ha_network_center.alerts import discovery_notice, notific
 from custom_components.ha_network_center.runtime import inventory_monitor as monitor
 from custom_components.ha_network_center.const import CATALOG_LANGUAGES, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, PROBE_OPTIONS
 from custom_components.ha_network_center.alerts.discovery_notice import MOST_DEVICES, Words, compose, decode_facts, device_facts
-from custom_components.ha_network_center.sources.listeners import LISTENER_SOURCE, Heard
+from custom_components.ha_network_center.sources.listeners import LISTENER_SOURCE, Heard, ListenerIndex
 from custom_components.ha_network_center.addresses.probe_runner import ProbeRunner
 from custom_components.ha_network_center.sources.provider_settings import DISABLED_SOURCES
 
@@ -108,7 +108,7 @@ class PlaceTests(TestCase):
         clients = {GLOBAL: Heard("device_tracker.heard", "02:00:5e:00:00:01", 2.4, now)} if heard else {}
         registry = SimpleNamespace(async_get=lambda _entity: SimpleNamespace(platform="tplink_router"))
         with patch.object(discovery_notice.er, "async_get", return_value=registry), patch.object(discovery_notice, "is_listener_tracker", return_value=False), \
-                patch.object(discovery_notice, "tracker_router", return_value=ROUTER), patch.object(discovery_notice.ListenerIndex, "read"), \
+                patch.object(discovery_notice, "tracker_router", return_value=ROUTER), patch.object(discovery_notice.ListenerIndex, "read", return_value=ListenerIndex()), \
                 patch.object(discovery_notice, "heard_clients", return_value=clients):
             found = device_facts(hass, entry, row(trackers=["device_tracker.new"], **values), {}, now)
         return {key: found[key] for key in ("link", "band", "access_point", "network", "router", "interface_of") if key in found}

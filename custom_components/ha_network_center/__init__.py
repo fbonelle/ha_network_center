@@ -215,7 +215,9 @@ def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 # The radio a listener follows is told as the panel names it: its equipment, its band
                 # and its place among the radios of that band, with the name of the listener.
                 change["before"], change["after"] = (told_radio(runtime.topology, change[moment]) for moment in ("before", "after"))
-                if name := listener_name(dr.async_get(hass), change["key"].removeprefix(LISTENER_RADIO)):
+                # One that speaks through its agent has no device: the agent gives it its name.
+                listener = change["key"].removeprefix(LISTENER_RADIO)
+                if name := listener_name(dr.async_get(hass), listener) or runtime.agent_watch.listener_name(listener):
                     change["subject"] = name
             elif change["key"].startswith((AGENT_FUNCTIONS, AGENT_FOLLOWED)):
                 agent = runtime.agent_watch.hub.agents.get(change["key"].partition(".")[2])

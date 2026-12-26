@@ -613,7 +613,7 @@ async def verify_listener_versions(request, hass, entry):
 
     async def read(version, age=0):
         hass.states.async_set(status, "listening", {"version": version})
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         # The hour the difference has to last is lived at once.
         for key, (pair, since) in runtime.version_notices.since.items():
             runtime.version_notices.since[key] = (pair, since - age)
@@ -646,7 +646,7 @@ async def verify_listener_versions(request, hass, entry):
     registry.async_remove_device(device.id)
     hass.states.async_remove(status)
     hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key != "listener_versions_seen"})
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
     await hass.async_block_till_done()
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
 
@@ -701,7 +701,7 @@ async def verify_channel_analysis(request, hass, entry):
     async def read(state, **found):
         hass.states.async_set(status, "listening", {})
         hass.states.async_set(analysis, state, found)
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         runtime.refresh()
         await hass.async_block_till_done()
         return runtime.get_snapshot()["channel_analysis"]
@@ -728,7 +728,7 @@ async def verify_channel_analysis(request, hass, entry):
         for entity_id in (status, analysis):
             entities.async_remove(entity_id)
             hass.states.async_remove(entity_id)
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         runtime.refresh()
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["channel_analysis"] is None
@@ -860,7 +860,10 @@ async def verify_direct_agent(request, hass, entry):
     from custom_components.ha_network_center.agents.direct_link import read_key
     from custom_components.ha_network_center.const import VERSION
 
-    agent, told, opened = "02005e00aa03", [], []
+    from custom_components.ha_network_center.model.topology import parse_nodes
+
+    agent, card, told, opened = "02005e00aa03", "02005e00ab03", [], []
+    listener, phone, radio = f"ha_network_center/listener/{card}", "02:00:5e:00:ac:03", "02:00:5e:00:ad:03"
     key = (await request("new_agent_key"))["result"]["key"]
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version, context.num_tickets = ssl.TLSVersion.TLSv1_3, 0
@@ -871,9 +874,13 @@ async def verify_direct_agent(request, hass, entry):
         await session.prepare(http)
         assert (await session.receive_str()).startswith("kept\n{")
         for what, payload in (("config", '{"functions":[],"followed":[]}'), ("info", json.dumps({
-                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [], "functions": {"mdns": {"state": "off"}}})),
-                ("status", "online")):
+                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [], "listener": card,
+                "functions": {"mdns": {"state": "off"}, "wifi": {"state": "ok"}}})), ("status", "online")):
             await session.send_str(f"ha_network_center/agent/{agent}/{what}\n{payload}")
+        said = json.dumps({"mac": phone, "bssid": radio, "band": "5", "last_seen_ts": time()})
+        for what, payload in (("info", '{"state":"listening","supported_bands":["2.4","5"]}'), *((f"bssids/{n}", "") for n in range(1, 5)), ("follow", ""),
+                              (f"client/{phone.replace(':', '')}/state", "home"), (f"client/{phone.replace(':', '')}/attributes", said), ("status", "online")):
+            await session.send_str(f"{listener}/{what}\n{payload}")
         async for message in session:
             told.append(message.data)
         return session
@@ -902,8 +909,24 @@ async def verify_direct_agent(request, hass, entry):
         await until(lambda: row().get("online"))
         assert {field: row()[field] for field in ("mode", "encrypted", "address", "port")} == {"mode": "direct", "encrypted": True, **where}, row()
         assert (await request("set_agent_function", agent_id=agent, function="mdns", on=True))["success"]
-        await until(lambda: told)
-        assert told[0] == f'ha_network_center/agent/{agent}/config/set\n{{"functions":["mdns"],"followed":[]}}', told
+        asked = f'ha_network_center/agent/{agent}/config/set\n{{"functions":["mdns"],"followed":[]}}'
+        await until(lambda: asked in told)
+        # Its Wi-Fi listener is read through the same connection, and makes no entity.
+        before = [dict(record) for record in entry.data["nodes"]]
+        nodes = [*before, {"node_id": "00000000-0000-4000-8000-0000000000d1", "name": "Synthetic direct access point", "node_type": "access_point", "is_root": True,
+                           "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Demo-Direct", "bssid": radio}]}]},
+                 {"node_id": "00000000-0000-4000-8000-0000000000d2", "name": "Synthetic direct phone", "node_type": "device", "mac_addresses": [phone]}]
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": nodes})
+        entry.runtime_data.update_topology(parse_nodes(nodes), entry.runtime_data.observer_id)
+        await hass.async_block_till_done()
+        heard = next(row for row in entry.runtime_data.get_snapshot()["nodes"] if row["name"] == "Synthetic direct phone")
+        assert (heard["estimated_wifi_source"], heard["wifi_band_ghz"]) == ("listener", 5.0) and heard["own_status"] == "online", heard
+        slot = f"{listener}/bssids/1/set\n"
+        await until(lambda: any(text.startswith(slot) and radio.replace(":", "") in text for text in told))
+        assert not [item for item in er.async_get(hass).entities.values() if card in item.unique_id], "no entity is made of a listener reached directly"
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
+        entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+        await hass.async_block_till_done()
         assert key not in json.dumps([entry.runtime_data.get_snapshot(), dict(entry.options), dict(entry.data)], default=str), "the key is nowhere else than in its file"
         assert await hass.config_entries.async_reload(entry.entry_id)
         await until(lambda: row().get("online"))
@@ -913,7 +936,7 @@ async def verify_direct_agent(request, hass, entry):
     await until(lambda: row().get("trouble") == "unreachable")
     assert (await request("remove_agent", agent_id=agent))["success"] and not row() and "agents" not in entry.options
     assert key not in json.dumps(await entry.runtime_data.agent_watch._store.async_load())
-    print("Direct agent verified: its key alone opens, it is kept over a reload, and nothing is left once removed", flush=True)
+    print("Direct agent verified: its key alone opens, it is kept over a reload, its Wi-Fi listener is read without an entity, and nothing is left once removed", flush=True)
 
 
 async def verify_source_health(request, hass, entry):
@@ -1164,7 +1187,7 @@ async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
              "mac_addresses": ["02:00:00:00:04:21"], "wifi_radios": [{"band_ghz": 2.4, "networks": [{"ssid": "Synthetic-Garage", "bssid": bssid}]}]}
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*entry.data["nodes"], point]})
     runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
     hass.states.async_set(status, "listening", {"supported_bands": ["2.4", "5"]})
     seen = time() - 60
 
@@ -1184,7 +1207,7 @@ async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
     for entity_id in (status, heard):
         entities.async_remove(entity_id)
         hass.states.async_remove(entity_id)
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
 
 
 async def verify_device_pages(hass, entry):

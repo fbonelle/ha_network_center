@@ -37,6 +37,7 @@ from ..model.declared_radios import bssid as parse_bssid
 from ..model.radios import BAND_CHANNELS, BAND_WIDTHS, STANDARD_BANDS
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import signal_level
+from .direct_listeners import DirectListener, Over
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -199,15 +200,36 @@ class Listener:
     # The sensors of what the listener measures of itself, by measure.
     health: dict[str, str] = field(default_factory=dict)
 
+    def add(self, object_id: str, entity_id: str) -> None:
+        """Keep one entity by what it is, which its object says."""
+        if object_id == "status":
+            self.status = entity_id
+        elif object_id == "follow":
+            self.follow = entity_id
+        elif object_id == "analysis":
+            self.analysis = entity_id
+        elif object_id.startswith("bssids_"):
+            self.slots[int(object_id[-1])] = entity_id
+        elif object_id.startswith("client_"):
+            self.clients.append(entity_id)
+        elif object_id in _HEALTH:
+            self.health[object_id] = entity_id
+        elif (measure := object_id.rpartition("_")[2]) in _RADIO_MEASURES:
+            self.measures.setdefault(object_id.split("_")[1], {})[measure] = entity_id
+        else:
+            self.radios.append(entity_id)
+
 
 @dataclass
 class ListenerIndex:
-    """Every listener's entities, read from the entity registry."""
+    """Every listener: those on a broker by their entities, those reached directly by what they say."""
     listeners: dict[str, Listener] = field(default_factory=dict)
+    # The listeners reached through the direct connection of their agent, by identifier.
+    direct: dict[str, DirectListener] = field(default_factory=dict)
 
     @classmethod
-    def read(cls, registry: Any) -> ListenerIndex:
-        """Read the entities of every listener from the entity registry (``er.async_get``)."""
+    def read(cls, registry: Any, direct: Collection[DirectListener] = ()) -> ListenerIndex:
+        """Read the entities of every listener from the entity registry (``er.async_get``), and those of ``direct``."""
         index = cls()
         entries: Mapping[str, Any] | None = getattr(registry, "entities", None)
         for entry in entries.values() if entries is not None else ():
@@ -216,41 +238,49 @@ class ListenerIndex:
             listener_id, object_id = found
             listener = index.listeners.setdefault(listener_id, Listener(listener_id))
             listener.device_id = listener.device_id or entry.device_id
-            if object_id == "status":
-                listener.status = entry.entity_id
-            elif object_id == "follow":
-                listener.follow = entry.entity_id
-            elif object_id == "analysis":
-                listener.analysis = entry.entity_id
-            elif object_id.startswith("bssids_"):
-                listener.slots[int(object_id[-1])] = entry.entity_id
-            elif object_id.startswith("client_"):
-                listener.clients.append(entry.entity_id)
-            elif object_id in _HEALTH:
-                listener.health[object_id] = entry.entity_id
-            elif (measure := object_id.rpartition("_")[2]) in _RADIO_MEASURES:
-                listener.measures.setdefault(object_id.split("_")[1], {})[measure] = entry.entity_id
-            else:
-                listener.radios.append(entry.entity_id)
-        return index
+            listener.add(object_id, entry.entity_id)
+        return index.with_direct(direct)
+
+    def with_direct(self, direct: Collection[DirectListener]) -> ListenerIndex:
+        """This index with the listeners reached directly: one that was on a broker before is read there no more."""
+        if not direct:
+            return self
+        listeners = dict(self.listeners)
+        for source in direct:
+            listener = listeners[source.listener_id] = Listener(source.listener_id)
+            for object_id, entity_id in source.objects().items():
+                listener.add(object_id, entity_id)
+        return ListenerIndex(listeners, {source.listener_id: source for source in direct})
+
+    def over(self, states: Any) -> Any:
+        """What gives the state of anything this index names, ``states`` being those of Home Assistant."""
+        return Over(states, self.direct) if self.direct else states
 
     def radio_sensors(self) -> list[str]:
         return [entity for listener in self.listeners.values() for entity in listener.radios]
 
 
+def direct_listeners(runtime: Any) -> Collection[DirectListener]:
+    """The listeners a runtime reaches through the direct connection of their agent."""
+    watch = getattr(runtime, "agent_watch", None)
+    return watch.direct_listeners() if watch is not None else ()
+
+
 class ListenerCache:
     """The listener index, read again from the entity registry at most every ``INDEX_SECONDS``."""
 
-    def __init__(self) -> None:
+    def __init__(self, direct: Callable[[], Collection[DirectListener]] = tuple) -> None:
         self._index = ListenerIndex()
         self._read_at = float("-inf")
+        self._direct = direct
 
     def get(self, entities: Any, now: float | None = None) -> ListenerIndex:
         moment = time.monotonic() if now is None else now
         if moment - self._read_at >= INDEX_SECONDS:
             self._index = ListenerIndex.read(entities)
             self._read_at = moment
-        return self._index
+        # What an agent tells is at hand: it is read each time.
+        return self._index.with_direct(self._direct())
 
 
 @dataclass(frozen=True)
@@ -289,6 +319,7 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
     client the most recent of those changes decides.
     """
     heard: dict[str, Heard] = {}
+    states = index.over(states)
     for listener in index.listeners.values():
         if not _listening(listener, states):
             continue
@@ -314,6 +345,7 @@ def last_heard(index: ListenerIndex, states: Any, radios: Mapping[str | None, st
     Without that time a report says nothing, and the latest one decides between two listeners.
     """
     found: dict[str, Heard] = {}
+    states = index.over(states)
     for listener in index.listeners.values():
         listening = _listening(listener, states)
         for entity_id in listener.clients:
@@ -353,6 +385,7 @@ def client_capabilities(index: ListenerIndex, states: Any) -> dict[str, dict[str
     them heard, dated from the latest. Only values the radio declarations know are kept.
     """
     found: dict[str, dict[str, Any]] = {}
+    states = index.over(states)
     for listener in index.listeners.values():
         for entity_id in listener.clients:
             state = states.get(entity_id)
@@ -391,6 +424,7 @@ def heard_radios(index: ListenerIndex, states: Any, radios: Mapping[str | None, 
     """
     found: dict[str, dict[str, Any]] = {}
     reported: dict[str, float] = {}
+    states = index.over(states)
     for entity_id in index.radio_sensors():
         state = states.get(entity_id)
         if state is None or state.state in _UNAVAILABLE:
@@ -657,6 +691,14 @@ def command_topic(listener_id: str, slot: int | None) -> str:
     return f"{COMMAND_ROOT}/{listener_id}/" + ("follow" if slot is None else f"bssids/{slot}") + "/set"
 
 
+async def tell_listener(hass: HomeAssistant, direct: DirectListener | None, topic: str, payload: str) -> None:
+    """Send one order of the contract: through the direct connection of a listener that has one, else through the broker."""
+    if direct is not None:
+        await direct.tell(topic, payload)
+    else:
+        await hass.services.async_call("mqtt", "publish", {"topic": topic, "payload": payload, "qos": 1, "retain": False}, blocking=True)
+
+
 class ListenerSlots:
     """Keeps the BSSID slots of every listener equal to what Network Center declares.
 
@@ -692,8 +734,9 @@ class ListenerSlots:
         ``again_after`` is how long the same value is not written again to the same entity.
         """
         started = overflow = 0
+        states = index.over(self.hass.states)
         for listener in index.listeners.values():
-            status = self.hass.states.get(listener.status) if listener.status else None
+            status = states.get(listener.status) if listener.status else None
             bands = supported_bands(status)
             # The radio chosen for a listener that can be told one; its BSSIDs come first among those it is given.
             follow = follow_value(topology, (chosen or {}).get(listener.listener_id), bands, enabled) if listener.follow else ""
@@ -707,7 +750,7 @@ class ListenerSlots:
             if listener.follow:
                 wanted_by_entity[listener.follow] = (command_topic(listener.listener_id, None), follow)
             for entity_id, (topic, wanted) in wanted_by_entity.items():
-                state = self.hass.states.get(entity_id)
+                state = states.get(entity_id)
                 if state is None or state.state in _UNAVAILABLE:
                     continue
                 if state.state == wanted:
@@ -722,7 +765,7 @@ class ListenerSlots:
                     continue
                 self._written[entity_id] = (wanted, now)
                 self._pending[entity_id] = self.hass.async_create_task(
-                    self._write(entity_id, topic, wanted, self._round), eager_start=False)
+                    self._write(entity_id, topic, wanted, self._round, index.direct.get(listener.listener_id)), eager_start=False)
                 started += 1
         if overflow != self.overflow:
             # The largest number of BSSIDs one listener could not be given.
@@ -733,8 +776,8 @@ class ListenerSlots:
             _LOGGER.debug("Listener slots written: count=%d, enabled=%s", started, enabled)
         return started
 
-    async def _write(self, entity_id: str, topic: str, value: str, started_in: int) -> None:
-        """Publish one value on its contract topic; ``entity_id`` names the write in flight, nothing more.
+    async def _write(self, entity_id: str, topic: str, value: str, started_in: int, direct: DirectListener | None) -> None:
+        """Send one value on its contract topic; ``entity_id`` names the write in flight, nothing more.
 
         ``started_in`` is the round the write was started in. A cancelled write ends after
         ``cancel`` returned, when another write may already stand for the same entity: it then
@@ -742,8 +785,7 @@ class ListenerSlots:
         """
         try:
             async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
-                await self.hass.services.async_call(
-                    "mqtt", "publish", {"topic": topic, "payload": value, "qos": 1, "retain": False}, blocking=True)
+                await tell_listener(self.hass, direct, topic, value)
         except Exception as err:  # noqa: BLE001 - a failed write is tried again at a later refresh
             if self._failing != type(err).__name__:
                 self._failing = type(err).__name__
@@ -858,6 +900,13 @@ class ListenerClearing:
         self._run(self._delay)
 
     @callback
+    def told(self) -> None:
+        """A listener reached directly said something: no event of Home Assistant tells it."""
+        if self.armed:
+            self._watch(self._read_index())
+            self._run(self._delay)
+
+    @callback
     def _retry(self, _moment: Any) -> None:
         self._timer = None
         self._delay = min(self._delay * 2, CLEAR_RETRY_LONGEST_SECONDS)
@@ -865,7 +914,8 @@ class ListenerClearing:
 
     def _held(self) -> int:
         """How many available entities still hold a value."""
-        states = (self.hass.states.get(entity_id) for entity_id in self._watched)
+        known = self._index.over(self.hass.states) if self._index is not None else self.hass.states
+        states = (known.get(entity_id) for entity_id in self._watched)
         return sum(1 for state in states if state is not None and state.state not in _UNAVAILABLE and state.state != "")
 
     def _run(self, again_after: float) -> None:
@@ -900,10 +950,10 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
     that radio is declared on a band it hears (``follow``), and what it does with it
     (``follow_state``: ``tuned``, ``searching`` or ``silent``, with ``follow_since``).
     """
-    rows = []
+    rows, states = [], index.over(hass.states)
     for listener in sorted(index.listeners.values(), key=lambda item: item.listener_id):
         device = devices.async_get(listener.device_id) if listener.device_id else None
-        status = hass.states.get(listener.status) if listener.status else None
+        status = states.get(listener.status) if listener.status else None
         state = listener_state(status)
         attributes = status.attributes if status is not None else {}
         row: dict[str, Any] = {"id": listener.listener_id, "name": (device.name_by_user or device.name) if device else None,
@@ -916,12 +966,12 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
             row["bands"] = sorted(bands)
             if topology is not None and state == "listening":
                 row["radios"] = declared_radio_count(topology, bands)
-                if heard := reception(listener, hass.states, topology, bands, limits, (chosen or {}).get(listener.listener_id)):
+                if heard := reception(listener, states, topology, bands, limits, (chosen or {}).get(listener.listener_id)):
                     row["reception"] = heard
             if isinstance(value := attributes.get("declared"), int) and not isinstance(value, bool):
                 row["declared"] = value
             for key, measure in (("clients", "clients"), ("frames_per_minute", "frames"), ("dropped_per_minute", "dropped")):
-                value = _measure(hass.states.get(listener.health[measure])) if measure in listener.health else None
+                value = _measure(states.get(listener.health[measure])) if measure in listener.health else None
                 if value is not None and value >= 0:
                     row[key] = round(value)
         if topology is not None and listener.follow:

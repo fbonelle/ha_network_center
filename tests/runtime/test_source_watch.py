@@ -53,7 +53,7 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         self.runtime = SimpleNamespace(
             sources=None, source_failures={}, failing_connections={}, snapshot={"nodes": []}, topology=parse_nodes(self.entry.data["nodes"]),
             source_states=SourceStates(hass, set()), save_kept=MagicMock(), request_refresh=MagicMock(),
-            agent_watch=SimpleNamespace(quiet_listeners=frozenset))
+            agent_watch=SimpleNamespace(quiet_listeners=frozenset, direct_listeners=tuple))
         self.runtime.source_states.started_at = 0.0
         self.runtime.publish_fields = lambda **fields: self.runtime.__dict__.update(fields)
         self.entry.runtime_data = self.runtime

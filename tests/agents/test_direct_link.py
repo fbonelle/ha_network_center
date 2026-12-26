@@ -10,6 +10,7 @@ import ssl
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import aiohttp
 from aiohttp import web
@@ -19,9 +20,10 @@ from custom_components.ha_network_center.agents.direct_link import DirectLink, T
 from custom_components.ha_network_center.agents.direct_store import read_direct
 from custom_components.ha_network_center.agents.messages import ROOT
 from custom_components.ha_network_center.agents.settings import with_settings
+from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
-from tests.agents.bench import GARAGE, OFFICE, FakeLink, info
+from tests.agents.bench import CARD, GARAGE, OFFICE, PHONE, FakeLink, info
 
 KEY = new_key()
 
@@ -89,7 +91,8 @@ class DirectCase(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(agent_watch, "direct_store", return_value=self.store))
         self.hass = MagicMock()
         self.hass.async_create_background_task = self.hass.async_create_task = lambda work, _name: loop.create_task(work)
-        self.watch = AgentWatch(self.hass, "test", lambda _rows: None, lambda: Obj(nodes={}), MagicMock(), lambda: ((), {}))
+        self.told = MagicMock()
+        self.watch = AgentWatch(self.hass, "test", lambda _rows: None, lambda: Obj(nodes={}), MagicMock(), lambda: ((), {}), self.told)
         self.broker = FakeLink()
         self.watch._mqtt = self.broker
         self.addAsyncCleanup(self.watch.close)
@@ -227,6 +230,65 @@ class Called(DirectCase):
         with self.assertRaises(ConnectionError):
             await link.send(OFFICE, "config", "{}")
         self.assertFalse(link.connected)
+
+
+class Listening(DirectCase):
+    """The Wi-Fi listener of an agent speaks through the same connection."""
+
+    async def hear(self, **clients):
+        base = f"ha_network_center/listener/{CARD}"
+        for what, payload in {"info": '{"state":"listening"}', "bssids/1": "", "status": "online",
+                              **{f"client/{key}/state": value for key, value in clients.items()}}.items():
+            await self.agent.opened[-1].send_str(f"{base}/{what}\n{payload}")
+
+    async def test_its_listener_is_read_told_and_given_back_what_it_said(self):
+        await self.begin()
+        await self.watch.connect(self.target())
+        await self.until(lambda: self.watch.rows() and self.row["online"])
+        self.assertEqual((self.watch.direct_listeners(), self.watch.listener_name(CARD)), ((), self.row["name"]))
+        node = Node(UUID(int=1), "Demo phone", mac_addresses=(PHONE,))
+        await self.hear(**{PHONE.replace(":", ""): "home"})
+        await self.until(lambda: self.watch.presence(node))
+        self.assertEqual([(item["agent"], item["home"]) for item in self.watch.presence(node)], [(OFFICE, True)])
+        self.told.assert_called()
+        (listener,) = self.watch.direct_listeners()
+        await listener.tell(f"ha_network_center/listener/{CARD}/bssids/1/set", "02005e000001")
+        await self.until(lambda: self.agent.told)
+        self.assertEqual(self.agent.told, [f"ha_network_center/listener/{CARD}/bssids/1/set\n02005e000001"])
+        await self.agent.opened[-1].send_str("homeassistant/sensor/x/config\n{}")
+        await self.agent.opened[-1].send_str("ha_network_center/listener/elsewhere/status\nonline")
+        await self.agent.opened[-1].close()
+        await self.until(lambda: len(self.agent.kept) == 2)
+        self.assertEqual(self.agent.kept[1], {f"{ROOT}/{OFFICE}/config": '{"functions":[],"followed":[]}',
+                                              f"ha_network_center/listener/{CARD}/client/{PHONE.replace(':', '')}/state": "home"},
+                         "what its listener remembers, not what a broker would announce")
+
+    async def test_a_removed_device_is_forgotten_by_the_listener_too(self):
+        await self.begin()
+        await self.watch.connect(self.target())
+        self.assertTrue(await self.watch.forget({PHONE}), "no listener yet")
+        await self.until(lambda: self.watch.rows() and self.row["online"])
+        clients = {PHONE.replace(":", ""): "home", "02005e000099": "home"}
+        await self.hear(**clients)
+        await self.until(lambda: self.watch.direct_listeners() and len(self.watch.direct_listeners()[0].clients()) == 2)
+        self.assertTrue(await self.watch.forget({PHONE}))
+        await self.until(lambda: self.agent.told)
+        self.assertEqual(self.agent.told, [f"ha_network_center/listener/{CARD}/forget/set\n{PHONE.replace(':', '')}"])
+        self.assertEqual(self.watch.direct_listeners()[0].clients(), {"02:00:5e:00:00:99"})
+        await self.agent.stop()
+        with self.assertLogs(direct_link.__name__, "WARNING"):
+            await self.until(lambda: not self.row["online"])
+            self.assertFalse(await self.watch.forget({"02:00:5e:00:00:99"}), "it is told once it is back")
+            await self.until(lambda: self.row.get("trouble"))
+        await self.agent.start()
+
+    async def test_a_listener_that_leaves_the_broker_leaves_nothing_there(self):
+        await self.begin()
+        for what, payload in (("status", b"online"), ("info", info())):
+            self.watch.hub.take(self.broker, OFFICE, what, payload)
+        with patch.object(agent_watch, "withdraw_listener", AsyncMock(return_value=True)) as withdrawn:
+            await self.watch.connect(self.target(), OFFICE)
+        withdrawn.assert_awaited_once_with(self.hass, CARD)
 
 
 class Kept(DirectCase):

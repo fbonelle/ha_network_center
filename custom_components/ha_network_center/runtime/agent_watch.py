@@ -24,6 +24,8 @@ from ..agents.messages import FUNCTIONS, PING, WIFI, AgentNetwork, Asked
 from ..agents.mqtt_link import MqttLink
 from ..agents.places import Place, networks_left, place
 from ..agents.settings import AgentSettings, read_settings
+from ..inventory.listener_forget import withdraw_listener
+from ..sources.direct_listeners import DirectListener
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
 
 if TYPE_CHECKING:
@@ -41,12 +43,15 @@ class AgentWatch:
     """What the integration does with its agents."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str, publish: Callable[[list[dict[str, Any]]], None], topology: Callable[[], Topology],
-                 arrived: Callable[[], None], own_networks: Callable[[], tuple[Sequence[IPv4Network], Mapping[str, str]]]) -> None:
+                 arrived: Callable[[], None], own_networks: Callable[[], tuple[Sequence[IPv4Network], Mapping[str, str]]],
+                 listener_told: Callable[[], None] = lambda: None) -> None:
         self.hass = hass
         self._publish = publish
         self._topology = topology
         # The networks Home Assistant is on, and the MAC address it reads at each address there.
         self._own_networks = own_networks
+        # Called when a Wi-Fi listener reached directly says what it applies.
+        self._listener_told = listener_told
         self.left: list[str] = []
         self.settings: dict[str, AgentSettings] = {}
         self.hub = AgentHub(hass, self.publish, arrived, self.wanted)
@@ -77,7 +82,7 @@ class AgentWatch:
             _LOGGER.warning("Direct connections set aside: count=%d", set_aside)
         links = []
         for agent_id, (target, said) in kept.items():
-            link = DirectLink(self.hass, self.hub, target, agent_id, self.publish)
+            link = DirectLink(self.hass, self.hub, target, agent_id, self.publish, self._listener_told)
             link.kept.update(said)
             self.hub.owners[agent_id] = link
             self.hub.take(link, agent_id, "status", b"offline")
@@ -86,9 +91,21 @@ class AgentWatch:
             links.append(link)
         return links
 
+    def _direct(self) -> list[DirectLink]:
+        """The agents called with a key."""
+        return [link for link in self.hub.owners.values() if isinstance(link, DirectLink)]
+
+    def direct_listeners(self) -> tuple[DirectListener, ...]:
+        """The Wi-Fi listeners that run in these agents."""
+        return tuple(link.listener for link in self._direct() if link.listener is not None)
+
+    def listener_name(self, listener_id: str) -> str | None:
+        """The name of the agent a Wi-Fi listener runs in, or None when no agent holds it."""
+        return next((agent.info.name for agent in self.hub.agents.values() if agent.info is not None and agent.info.listener == listener_id), None)
+
     def _kept(self) -> dict[str, Any]:
         self._save_waits = False
-        return direct_payload(link for link in self.hub.owners.values() if isinstance(link, DirectLink))
+        return direct_payload(self._direct())
 
     async def _save(self) -> None:
         try:
@@ -116,7 +133,7 @@ class AgentWatch:
             if isinstance(former, DirectLink):
                 # Its calls with the key it had would keep the agent from answering this one.
                 await former.close()
-            link = DirectLink(self.hass, self.hub, target, None, self.publish)
+            link = DirectLink(self.hass, self.hub, target, None, self.publish, self._listener_told)
             refused = await link.verify()
             if refused is None and (link.agent_id != agent_id if agent_id is not None else link.agent_id in self.hub.owners):
                 refused = "in_use" if link.agent_id in self.hub.owners else "other_agent"
@@ -125,19 +142,25 @@ class AgentWatch:
                 if isinstance(former, DirectLink):
                     await former.look_after()
                 return refused or "unreachable"
+            listener = known.info.listener if (known := self.hub.agents.get(link.agent_id)) is not None and known.info is not None else None
             before = await self.hub.adopt(link, link.agent_id)
             link.accept()
             await self._save()
             if before is self._mqtt:
-                # What the agent left on the broker names it still, and says that it is gone.
+                # What the agent and its Wi-Fi listener left on the broker names them still, and says that they are gone.
                 await self.hub.clear_on(self._mqtt, link.agent_id)
+                if listener is not None:
+                    await withdraw_listener(self.hass, listener)
             self.publish()
             _LOGGER.info("Agent reached with its key: agents=%d", len(self.hub.agents))
             return None
 
     async def remove(self, agent_id: str) -> bool:
-        """Leave nothing of an agent, its key included; False when it could not be cleared."""
-        direct = agent_id in self.hub.owners
+        """Leave nothing of an agent, its key and its Wi-Fi listener included; False when it could not be cleared."""
+        direct, agent = agent_id in self.hub.owners, self.hub.agents.get(agent_id)
+        if not direct and agent is not None and agent.info is not None and agent.info.listener is not None and not (
+                await withdraw_listener(self.hass, agent.info.listener)):
+            return False
         if not await self.hub.remove(agent_id):
             return False
         if direct:
@@ -192,10 +215,14 @@ class AgentWatch:
 
     def findings(self) -> Findings:
         """What the agents found, read once for everything that asks for it at the same moment."""
-        now = dt_util.utcnow().timestamp()
+        now = self._now()
         if self._read is None or not 0 <= now - self._read[0] < FINDINGS_SECONDS:
             self._read = (now, Findings(self.hub.agents.values(), now, self.place))
         return self._read[1]
+
+    @staticmethod
+    def _now() -> float:
+        return dt_util.utcnow().timestamp()
 
     def own_networks(self) -> Sequence[IPv4Network]:
         """The networks Home Assistant is on."""
@@ -247,12 +274,20 @@ class AgentWatch:
 
     def presence(self, node: Node) -> list[dict[str, Any]]:
         """What the agents say of the presence of an equipment, for the readings of its trackers."""
-        return self.findings().presence(node.mac_addresses) if self.hub.agents and node.mac_addresses else []
+        if not self.hub.agents or not node.mac_addresses:
+            return []
+        said = self.findings().presence(node.mac_addresses)
+        for link in self._direct():
+            if link.listener is not None and link.agent_id is not None and (
+                    heard := link.listener.presence(node.mac_addresses, self._now(), node.network_max_age)):
+                said.append({"agent": link.agent_id, "kind": "scan", **heard})
+        return said
 
     async def forget(self, macs: Collection[str]) -> bool:
         """Erase removed devices from every agent; whether each one that knew them was told."""
         self._read = None
-        return await self.hub.forget(macs)
+        told = [await link.forget(set(macs)) for link in self._direct()]
+        return await self.hub.forget(macs) and all(told)
 
     # What the panel shows --------------------------------------------------------------------------------
 

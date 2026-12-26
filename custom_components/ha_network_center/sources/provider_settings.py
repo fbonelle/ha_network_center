@@ -16,7 +16,7 @@ from ..connectors import CONNECTORS, connector
 from ..const import DOMAIN, VERSION
 from ..model.freshness import observation_issue
 from .listener_versions import listener_versions
-from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, listener_object, listener_rows
+from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, direct_listeners, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
 
@@ -144,7 +144,7 @@ def listener_source(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     Network Center reads their trackers and radios, and fills their slots.
     """
     runtime, devices = getattr(entry, "runtime_data", None), dr.async_get(hass)
-    index = ListenerIndex.read(er.async_get(hass))
+    index = ListenerIndex.read(er.async_get(hass), direct_listeners(runtime))
     listeners = listener_rows(hass, index, devices, getattr(runtime, "topology", None),
                               chosen_radios(entry.options.get(LISTENER_RADIOS)),
                               **({"limits": limits} if (limits := getattr(runtime, "thresholds", None)) else {}))

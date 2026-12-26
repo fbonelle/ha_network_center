@@ -190,6 +190,10 @@ class Commands(WatchCase):
         with self.assertLogs(hub_module.__name__, "WARNING"):
             self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), ["unavailable"])
         self.link.error = None
+        with patch.object(agent_watch, "withdraw_listener", AsyncMock(return_value=False)) as withdrawn:
+            self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), ["unavailable"], "its listener is still on the broker")
+        withdrawn.assert_awaited_once_with(self.watch.hass, CARD)
+        self.assertIsNone(self.watch.listener_name(CARD), "nobody holds it any more")
         self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), [])
         self.assertEqual((self.entry.options, self.link.cleared), ({"other": 1}, [OFFICE]))
         await self.settle()

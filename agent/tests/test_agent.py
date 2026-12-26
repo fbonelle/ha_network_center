@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import socket
 import ssl
+import time
 import unittest
+from collections.abc import AsyncIterator
 from typing import Any
 from unittest import mock
 
@@ -303,35 +306,64 @@ class Found(Bench):
             await until(lambda: '"alive":true' in self.own.kept.get(f"{AGENT_BASE}/found/ping", ""), "the answer")
         self.assertEqual({call.args[0] for call in asked.call_args_list}, {"192.168.1.10"})
 
-    async def test_it_takes_its_orders_and_says_what_it_finds_over_the_direct_connection(self) -> None:
+    @contextlib.asynccontextmanager
+    async def called(self, card: Any = None, *, kept: dict[str, str], **given: str) -> AsyncIterator[tuple[Service, aiohttp.ClientWebSocketResponse, dict[str, str]]]:
+        """An agent that runs with a key, the session of Network Center with it, and what it said last on each topic."""
         with socket.create_server(("127.0.0.1", 0)) as free:
             port = free.getsockname()[1]
-        config = load({"AGENT_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "AGENT_PORT": str(port), "HEALTH_FILE": "/nonexistent/health"})
-        found, stop = Service(config), asyncio.Event()
+        config = load({"AGENT_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "AGENT_PORT": str(port), "HEALTH_FILE": "/nonexistent/health", **given})
+        found, stop = Service(config, card=card), asyncio.Event()
         run = asyncio.create_task(found.run(stop))
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.set_psk_client_callback(lambda _hint: ("network-center", bytes(range(32))))
         said: dict[str, str] = {}
-        async with aiohttp.ClientSession() as client:
-            await until(lambda: found.link.reachable(0), "the port")
-            async with client.ws_connect(f"wss://127.0.0.1:{port}/", ssl=context) as opened:
-                await opened.send_str("kept\n" + json.dumps({f"{AGENT_BASE}/config": json.dumps({"functions": ["sweep"]})}))
-                # What it was asked before it restarted goes on: the sweep finds its devices again.
-                while "192.168.1.10" not in said.get(f"{AGENT_BASE}/found/sweep", "") or f"{AGENT_BASE}/status" not in said:
-                    topic, _, payload = (await opened.receive_str(timeout=5)).partition("\n")
-                    said[topic] = payload
-                info = json.loads(said[f"{AGENT_BASE}/info"])
-                self.assertEqual((info["encrypted"], said[f"{AGENT_BASE}/status"]), (True, "online"))
-                await opened.send_str(f"{AGENT_BASE}/config/set\n" + json.dumps({"functions": []}))
-                while said[f"{AGENT_BASE}/found/sweep"]:
-                    topic, _, payload = (await opened.receive_str(timeout=5)).partition("\n")
-                    said[topic] = payload
-        stop.set()
-        await run
+
+        async def listen(opened: aiohttp.ClientWebSocketResponse) -> None:
+            async for message in opened:
+                topic, _, payload = message.data.partition("\n")
+                said[topic] = payload
+
+        try:
+            async with aiohttp.ClientSession() as client:
+                await until(lambda: found.link.reachable(0), "the port")
+                async with client.ws_connect(f"wss://127.0.0.1:{port}/", ssl=context) as opened:
+                    await opened.send_str("kept\n" + json.dumps(kept))
+                    listening = asyncio.create_task(listen(opened))
+                    yield found, opened, said
+                await listening
+        finally:
+            stop.set()
+            await run
+
+    async def test_it_takes_its_orders_and_says_what_it_finds_over_a_direct_connection(self) -> None:
+        kept = {f"{AGENT_BASE}/config": json.dumps({"functions": ["sweep"]})}
+        async with self.called(kept=kept) as (found, opened, said):
+            # What it was asked before it restarted goes on: the sweep finds its devices again.
+            await until(lambda: "192.168.1.10" in said.get(f"{AGENT_BASE}/found/sweep", ""), "the device found")
+            info = json.loads(said[f"{AGENT_BASE}/info"])
+            self.assertEqual((info["encrypted"], said[f"{AGENT_BASE}/status"]), (True, "online"))
+            await opened.send_str(f"{AGENT_BASE}/config/set\n" + json.dumps({"functions": []}))
+            await until(lambda: said[f"{AGENT_BASE}/found/sweep"] == "", "nothing left of what is off")
         with self.assertLogs("hnc_agent", "INFO") as logs:
             self.assertEqual(await found.withdraw(), 0)
         self.assertIn("nothing on a broker", logs.output[0])
+
+    async def test_its_wifi_listener_speaks_through_the_same_connection(self) -> None:
+        listener = "ha_network_center/listener/02005e00ff01"
+        kept = {f"{AGENT_BASE}/config": WIFI, f"{listener}/bssids/1": "02005e000001",
+                f"{listener}/client/02005e000011/state": "not_home",
+                f"{listener}/client/02005e000011/attributes": json.dumps({"mac": "02:00:5e:00:00:11", "bssid": "02:00:5e:00:00:01", "band": "5",
+                                                                         "frequency": 5180, "last_seen_ts": round(time.time()) - 60})}
+        async with self.called(FakeCard(), kept=kept, WIFI_INTERFACE="wl0") as (_found, opened, said):
+            await until(lambda: said.get(f"{listener}/status") == "online", "the listener")
+            self.assertEqual((said[f"{listener}/bssids/1"], said[f"{listener}/client/02005e000011/state"]), ("02005e000001", "not_home"),
+                             "it takes back its lists and the clients it knew")
+            await opened.send_str(f"{listener}/bssids/2/set\n02005e000002")
+            await until(lambda: said.get(f"{listener}/bssids/2") == "02005e000002", "the list applied")
+            await opened.send_str(f"{AGENT_BASE}/config/set\n" + json.dumps({"functions": []}))
+            await until(lambda: said[f"{listener}/status"] == "offline", "the listener turned off")
+            self.assertEqual(said[f"{AGENT_BASE}/status"], "online", "while the agent goes on")
 
 
 class Lost(Bench):

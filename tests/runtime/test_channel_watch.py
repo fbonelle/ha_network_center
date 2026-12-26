@@ -108,7 +108,7 @@ class ReadTests(unittest.TestCase):
 
     def test_the_command_goes_to_the_topic_the_contract_of_the_listener_names(self):
         contract = Contract(FIRST, "", "en", "Wi-Fi listener (Docker)")
-        self.assertEqual(analysis_command(FIRST), {"topic": contract.analysis_command_topic, "payload": "start", "qos": 1, "retain": False})
+        self.assertEqual(analysis_command(FIRST), (contract.analysis_command_topic, "start"))
 
 
 class WatchTests(unittest.IsolatedAsyncioTestCase):
@@ -218,7 +218,8 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.world.analysis(SECOND, state="running", finished=None, started=NOW)
         with patch.object(channel_watch.time, "time", return_value=NOW):
             self.assertEqual(await self.watch.ask(), 1)
-        self.world.hass.services.async_call.assert_awaited_once_with("mqtt", "publish", analysis_command(FIRST), blocking=True)
+        self.world.hass.services.async_call.assert_awaited_once_with(
+            "mqtt", "publish", {"topic": f"ha_network_center/listener/{FIRST}/analysis/set", "payload": "start", "qos": 1, "retain": False}, blocking=True)
 
     async def test_an_unload_ends_the_question_of_the_hour_before_the_next_listener(self):
         async def broker_that_waits(*args, **kwargs):

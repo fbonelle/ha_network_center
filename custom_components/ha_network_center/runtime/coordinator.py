@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from asyncio import Future, Handle, Lock, Task
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from ipaddress import IPv4Network
 from dataclasses import replace
 from datetime import timedelta
@@ -56,6 +56,7 @@ from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
+from ..sources.direct_listeners import DirectListener
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
 from ..sources.listeners import (
     LISTENER_SOURCE,
@@ -273,10 +274,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What each client said it can do when it asked to join, as a listener heard it.
         self._wifi_capabilities: dict[UUID, dict[str, Any]] = {}
         # The listeners' entities, and the BSSID slots kept equal to the declared radios.
-        self.listener_cache = ListenerCache()
+        self.listener_cache = ListenerCache(self._direct_listeners)
         self.listener_slots = ListenerSlots(hass)
         self.listener_clearing = ListenerClearing(
-            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
+            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass), self._direct_listeners()))
         # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
         self.listener_radios: dict[str, str] = {}
         # The analyses of the Wi-Fi channels the listeners make when they are asked.
@@ -285,7 +286,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.channel_watch.paused = lambda: self.paused_since is not None
         # The agents: what each one found, what it is asked, and the rows the panel shows.
         self.agents: list[dict[str, Any]] = []
-        self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks)
+        self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks,
+                                      self.listener_clearing.told)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -611,6 +613,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             self.listener_clearing.arm()
         else:
             self.listener_clearing.disarm()
+
+    def _direct_listeners(self) -> Collection[DirectListener]:
+        """The Wi-Fi listeners reached through the direct connection of their agent."""
+        return self.agent_watch.direct_listeners()
 
     def _clear_listeners(self, index: ListenerIndex, again_after: float) -> None:
         """Empty the slots and the radio to follow of the listeners of ``index``."""
