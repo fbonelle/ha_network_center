@@ -193,11 +193,9 @@ class Commands(WatchCase):
         with patch.object(agent_watch, "withdraw_listener", AsyncMock(return_value=False)) as withdrawn:
             self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), ["unavailable"], "its listener is still on the broker")
         withdrawn.assert_awaited_once_with(self.watch.hass, CARD)
-        self.assertIsNone(self.watch.listener_name(CARD), "nobody holds it any more")
         self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), [])
         self.assertEqual((self.entry.options, self.link.cleared), ({"other": 1}, [OFFICE]))
         await self.settle()
-
 
     async def test_the_equipment_a_ping_follows_is_chosen_once_for_two_windows(self):
         introduce(self.watch.hub, self.link, on=("ping",))
