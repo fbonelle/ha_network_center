@@ -13,10 +13,10 @@ concurrency:
   group: ha_network_center-nightly
   cancel-in-progress: false
 jobs:
-  # The image of the Wi-Fi listener, built and scanned again on a GitHub-hosted runner, beside
-  # the checks below: a vulnerability published since its last change is found the next night.
-  listener:
-    uses: ./.github/workflows/listener.yml
+  # The image of the agent, built and scanned again on GitHub-hosted runners, beside the
+  # checks below: a vulnerability published since its last change is found the next night.
+  agent:
+    uses: ./.github/workflows/agent.yml
   ci:
     uses: ./.github/workflows/ci.yml
   security:

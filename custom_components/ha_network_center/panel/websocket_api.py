@@ -237,7 +237,8 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     node = topology.nodes[node_id]
     extra = {}
     if msg["include_network_info"]:
-        extra["network_info"] = await network_info(hass, topology, node, entry.options.get(DISABLED_SOURCES, ()))
+        extra["network_info"] = await network_info(hass, topology, node, entry.options.get(DISABLED_SOURCES, ()),
+                                                   elsewhere=runtime.agent_watch.elsewhere(node.mac_addresses) is not None)
         if (entry.state is not ConfigEntryState.LOADED or entry.runtime_data is not runtime
                 or runtime.topology is not topology):
             connection.send_error(msg["id"], "stale", "Topology changed while loading details")
@@ -650,6 +651,9 @@ def _from_panel(handler: Any) -> Any:
 def register(hass: HomeAssistant) -> None:
     """Register every Network Center WebSocket command with Home Assistant."""
     from .access_point_commands import identify_access_point, undo_access_point
+    from .agent_commands import (
+        answer_agent_network, check_agent_function, connect_agent, new_agent_key, remove_agent, set_agent_followed, set_agent_function,
+    )
     from .declaration_commands import (
         acknowledge_wifi_security,
         refuse_wifi_proposal,
@@ -678,6 +682,7 @@ def register(hass: HomeAssistant) -> None:
         wifi_sources,
     )
     from .insight_commands import analyze_channels, equipment_updates, failure_impact, set_aside_wifi_advice, wifi_advice
+    from .association_commands import separate_device, undo_inventory_answer
     from .known_commands import drop_address, known_device
     from .removal_commands import removal_preview, remove_equipment
     from .report_commands import equipment_life, inventory_report, journal_day, network_quality, week_summary
@@ -697,11 +702,12 @@ def register(hass: HomeAssistant) -> None:
     from .transfer_commands import export_topology, import_topology
 
     for command in (
-        removal_preview, remove_equipment, known_device, drop_address, identify_access_point, undo_access_point,
+        removal_preview, remove_equipment, known_device, drop_address, separate_device, undo_inventory_answer, identify_access_point, undo_access_point,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
         failure_impact, wifi_advice, set_aside_wifi_advice, analyze_channels, equipment_updates, week_summary, equipment_life,
+        set_agent_function, set_agent_followed, answer_agent_network, check_agent_function, remove_agent, new_agent_key, connect_agent,
     ):
         websocket_api.async_register_command(hass, _from_panel(command))

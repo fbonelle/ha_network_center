@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const frontend = fileURLToPath(new URL(".", import.meta.url));
@@ -22,7 +22,7 @@ try {
     const emitted = relative(config.compilerOptions.rootDir, source).replace(/\.ts$/, ".js");
     // One strict-mode directive covers the entire assembled script.
     const script = (await readFile(join(staging, emitted), "utf8")).replace(/^"use strict";\r?\n/, "");
-    const language = /^messages-([a-z]{2}(?:-[A-Z]{2})?)\.js$/.exec(emitted)?.[1];
+    const language = /^messages-([a-z]{2}(?:-[A-Z]{2})?)\.js$/.exec(basename(emitted))?.[1];
     if (language && language !== "en") languages.set(language, script);
     // The minifier leaves the text of a style sheet as it is written: its comments and its
     // indentation stay in the sources too.

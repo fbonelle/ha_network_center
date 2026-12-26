@@ -41,6 +41,8 @@ const view = params.get("shot") || "overview";
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
 document.body.dataset.shot = language + ":" + view;
+// The bench draws many of these pages, several at once: each one says which it is.
+document.body.dataset.page = params.get("page") ?? "";
 const fr = language === "fr";
 const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
 const ids = ["gateway", "router", "office", "hall", "ap", "cellar-ap"];
@@ -207,8 +209,8 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -224,11 +226,35 @@ const demoSources = [
     ["glances", "Glances", ["traffic"]], ["nut", "Network UPS Tools", ["power"]], ["apple_tv", "Apple TV", ["mac", "device"]], ["cast", "Google Cast", ["mac"]],
     ["homekit_controller", "HomeKit", ["mac"]], ["ipp", "Internet Printing Protocol", ["mac", "device"]], ["reolink", "Reolink", ["mac", "device"]], ["sonos", "Sonos", ["mac"]]]
     .map(([key, name, provides]) => ({key, name, native: false, provides, state: "active"}))];
+// The agents: one on this network with a Wi-Fi card, one on another network over a direct connection. The pictures of a
+// trouble give a card that cannot listen, an agent that is away, one whose password crosses two networks, and a refused key.
+const troubledAgents = view === "agenttrouble", unknownNetwork = view === "agentnetwork";
+const agentFunctionsOf = states => Object.fromEntries(["sweep", "dhcp", "mdns", "upnp", "names", "ping", "wifi"].map(key => [key, {on: false, state: "off", ...states[key]}]));
+const on = figures => ({on: true, state: "on", ...figures});
+const agentName = (french, english) => fr ? french : english;
+const demoVersion = () => customElements.get("network-center-tree-card")?.integrationVersion ?? "";
+const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", router: "192.168.50.1", router_mac: "02:00:5e:10:00:50", elsewhere: true, devices: 12,
+  ...(unknownNetwork ? {unknown: true} : {})};
+const demoAgents = view === "agentadd" ? [] : [
+  {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0",
+    networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
+    ...(view === "agentfollow" ? {followed: ["nas", "printer", "phone1"], same_addresses: ["phone1"]} : {}),
+    functions: agentFunctionsOf({sweep: on({every: 300, count: 23}), dhcp: on({}), mdns: on({count: 11}), upnp: on({count: 5}),
+      ...(view === "agentfollow" ? {ping: on({every: 60, count: 2, answering: 1})} : {}),
+      wifi: troubledAgents ? {on: true, state: "unavailable", reason: "no_monitor"} : on({})})},
+  {id: "02005e00aa02", name: agentName("Agent du garage", "Garage agent"), mode: "direct", online: !troubledAgents, encrypted: true, version: demoVersion(), devices: 12,
+    address: "192.168.50.20", port: 28473, networks: [garageNetwork], ...(troubledAgents ? {gone_at: now - 5400, trouble: "unreachable"} : {}),
+    functions: agentFunctionsOf({sweep: on({every: 300, count: 12}), dhcp: on({}), mdns: on({count: 4}), names: on({count: 3}), ping: on({every: 60, count: 3, answering: 3})})},
+  ...(troubledAgents ? [
+    {id: "02005e00aa03", name: agentName("Agent de l’atelier", "Workshop agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 7,
+      networks: [{network: "192.168.60.0/24", address: "192.168.60.20", elsewhere: true, devices: 7}], functions: agentFunctionsOf({sweep: on({every: 300, count: 7})})},
+    {id: "02005e00aa04", name: agentName("Agent de la remise", "Shed agent"), mode: "direct", online: false, encrypted: true, trouble: "refused", address: "192.168.70.20", port: 28473,
+      devices: 0, networks: [], functions: {}}] : [])];
 const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {present: 9}, ping: {tested: 6}, uptime_kuma: {tested: 1, services: 3}, esphome: {tested: 2, described: 2},
-  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
+  mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, mdns: {announced: 11}, ssdp: {announced: 5}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
 if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
-const snapshot = {revision: 1, nodes, sources: demoSources, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
@@ -306,17 +332,22 @@ const demoLife = (id, days) => {
       signal: {mean: -58, low: -74, level: "good", good: -60, fair: -70, days: presence !== "told" ? [] : Array.from({length: days}, (_, place) =>
         ({at: day(days - place), mean: -56 - (place % 5) * 4, low: -62 - (place % 5) * 5, level: place % 5 > 3 ? "weak" : place % 5 > 1 ? "fair" : "good"}))}} : {})};
 };
-// Wi-Fi advice as the backend gives it for a small network: 40 MHz over the next channel, two networks on one wide channel,
-// weak signals and a busy channel without a client (the rules and their tests are those of model/wifi_advice.py).
+// Wi-Fi advice as the backend gives it for a small network: one arrangement per band, weak signals and a busy
+// channel without a client (the rules and their tests are those of model/wifi_advice.py and model/channel_arrangement.py).
 const demoAdvice = {
   advice: [
-    {token: "00000000000000a1", kind: "wide", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}], others: [{node_id: "gateway"}, {node_id: "cellar-ap"}],
-      home: [{name: "Thread", channel: 15}]},
+    {token: "00000000000000a1", kind: "plan", why: "wide", level: "act", aside: false, band_ghz: 2.4, width: 20, apart: true, utilization: [31, 55],
+      radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}],
+      places: [{radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, to: {channel: 1, width: 20}},
+        {radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}},
+        {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}}],
+      home: [{name: "Thread", channel: 15, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}]},
     {token: "00000000000000a2", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
       clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
-    {token: "00000000000000a3", kind: "shared", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}],
-      utilization: [18, 27], networks: 2, to: [{radios: [{node_id: "gateway"}], channel: 52, width: 80, free: true, radar: true}]},
-    {token: "00000000000000a4", kind: "idle", level: "info", aside: false, band_ghz: 2.4, radios: [{node_id: "cellar-ap"}], utilization: [55, 55], channel: 6}],
+    {token: "00000000000000a3", kind: "plan", why: "shared", level: "info", aside: false, band_ghz: 5, width: 80, apart: true, utilization: [18, 27],
+      radios: [{node_id: "gateway"}],
+      places: [{radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}}, {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}},
+        {radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}, to: {channel: 52, width: 80}, radar: true}]}],
   home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
   radios: [
     {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
@@ -327,7 +358,7 @@ const demoAdvice = {
     {node_id: "router", index: 1, band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 14, stations: 3},
     {node_id: "ap", band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 12, stations: 2},
     {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 1, utilization: 18, stations: 2}],
-  fine: {good: 24, fair: 9, protected: true, spread: true, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
+  fine: {good: 24, fair: 9, protected: true, spread: false, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
 // The same network once a listener analysed its channels: the usage, and what the backend concludes from it (model/channel_usage.py).
 const analysedChannels = {2.4: [[1, 38, 24, 0, 46], [2, 29, 20, 0, 34], [3, 23, 17, 0, 26], [4, 20, 15, 0, 22], [5, 24, 17, 0, 29], [6, 41, 33, 0, 55], [7, 29, 19, 0, 33],
   [8, 22, 17, 0, 25], [9, 22, 16, 0, 25], [10, 22, 16, 1, 24], [11, 30, 21, 2, 38], [12, 13, 8, 0, 15], [13, 5, 3, 0, 6]],
@@ -337,13 +368,11 @@ const analysedChannels = {2.4: [[1, 38, 24, 0, 46], [2, 29, 20, 0, 34], [3, 23, 
 if ([view, params.get("check")].includes("channels")) {
   const main = [{node_id: "router"}, {node_id: "ap"}], home = [{name: "Thread", channel: 15}];
   Object.assign(demoAdvice, {channels: Object.entries(analysedChannels).flatMap(([band, items]) => items.map(([channel, busy, own, networks, peak]) =>
-      ({band_ghz: Number(band), channel, busy, own, networks, peak}))), rooms: [{band_ghz: 5, first: 52, last: 64}],
+      ({band_ghz: Number(band), channel, busy, own, networks, peak}))), rooms: [],
     wide: {answer: "moves", radios: main, channel: 1, left: 11, shared: 2, neighbours: 2, home,
-      to: [{radios: [{node_id: "gateway"}], channel: 11, width: 20}, {radios: [{node_id: "cellar-ap"}], channel: 11, width: 20}]},
-    narrow: [{radios: main, channel: 1, width: 20, moved: false, narrower: true}, {radios: [{node_id: "gateway"}], channel: 6, width: 20, moved: false, narrower: false},
-      {radios: [{node_id: "cellar-ap"}], channel: 11, width: 20, moved: true, narrower: false}]});
-  // The channel to take is then told with what was found there.
-  Object.assign(demoAdvice.advice.find(item => item.kind === "shared").to[0], {utilization: 3, neighbours: 0});
+      to: [{radios: [{node_id: "gateway"}], channel: 11, width: 20}, {radios: [{node_id: "cellar-ap"}], channel: 11, width: 20}]}});
+  // The networks of others found where each network should go come with it.
+  for (const item of demoAdvice.advice) for (const place of item.places ?? []) if (place.to) place.neighbours = analysedChannels[item.band_ghz].find(([channel]) => channel === place.to.channel)[3];
   snapshot.channel_analysis = {hourly: false, ready: true, at: now - 600, passes: 24};
 }
 // The no-exit check offers every finding that used to lead to another tab: a declaration the
@@ -388,6 +417,13 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
         .map(item => ({...item, report_review: {owner: "phone-router", status: "confirmed", auto: true}}))},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"], ips: ["192.0.2.31"],
         macs: ["02:00:5e:10:00:14"], trackers: [], conflict: false, publish: []}] : []),
+    // A phone an administrator associated with a configured one, on the window that takes it apart again.
+    ...(view === "apart" ? [{key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: "phone1-app", sources: ["topology", "registry"],
+      ips: ["192.0.2.31"], macs: ["02:00:5e:10:00:14", "02:00:5e:10:00:72"], trackers: [], conflict: false, publish: [],
+      gathered: [{kind: "report", macs: ["02:00:5e:10:00:72"], keys: ["phone-router", "phone-mesh"], by_hand: true, name: "phone-demo"}],
+      reports: [{...report("phone-router", "phone-demo", "02:00:5e:10:00:72", ["demo_router"]), report_review: {owner: "phone1", status: "confirmed"}},
+        {...report("phone-mesh", "Demo", "02:00:5e:10:00:72", ["demo_mesh"]), report_review: {owner: "phone1", status: "confirmed", auto: true}},
+        {...report("phone-app", "Demo application", "02:00:5e:10:00:14", ["demo_scan"]), report_review: {owner: "phone1", status: "confirmed", auto: true}}]}] : []),
     // The list of new devices: a manufacturer, a name a probe obtained, and a phone under two private addresses.
     ...(view === "inventorylist" ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
       ["plug", "02:00:5e:10:01:41", "192.0.2.41", "02:00:5e:10:01:41", ["dhcp", "arp"], {vendor: "Synthetic Networks", probe_name: {value: "plug-demo", source: "mdns"}}],
@@ -408,7 +444,7 @@ const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, c
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
-const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris"},
+const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(view === "agentadd" ? {components: ["mqtt"]} : {})},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
@@ -439,7 +475,17 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         window.updatesAsked = (window.updatesAsked ?? 0) + 1;
         if (window.refuseUpdates) throw {code: "not_loaded", message: "refused"};
         return {equipment: structuredClone(demoUpdates)};
-      case "ha_network_center/network_inventory": return inventory;
+      case "ha_network_center/network_inventory":
+        // An association is answered with what undoes it.
+        if (message.decision) (window.sent ??= []).push(message);
+        return message.decision?.target ? {...inventory, undo: "a".repeat(32)} : inventory;
+      case "ha_network_center/separate_device": case "ha_network_center/undo_inventory_answer":
+        (window.sent ??= []).push(message);
+        if (window.refuseAnswer) throw {code: window.refuseAnswer};
+        // Taken apart, the device stands alone; undone, it is back.
+        inventory.rows = message.token === "demo" ? inventory.rows.map(row => row.key === "phone1" ? {...row, gathered: undefined, reports: row.reports.slice(2), was: row} : row)
+          : inventory.rows.map(row => row.was ?? row);
+        return message.token === "demo" ? {undo: "b".repeat(32)} : {};
       // What a removal changes: every device below at each level, those that answer coming back at once.
       case "ha_network_center/removal_preview": {
         const below = (ids, depth) => nodes.filter(node => ids.includes(node.parent_id) && !message.node_ids.includes(node.node_id))
@@ -547,7 +593,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
       case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
-      case "ha_network_center/network_sources": if (tabs[view] !== "configuration") {
+      case "ha_network_center/network_sources":
         if (message.change) {
           (window.sent ??= []).push(message);
           if (window.refuseSources) throw {code: "not_loaded", message: "refused"};
@@ -556,22 +602,38 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
           for (const field of ["reason", "since", "count"]) delete row[field];
           publishDelta({sources: demoSources.map(source => ({...source}))});
         }
-        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {})}));
-      }
-      return [
-        {key: "arp", name: "ARP", enabled: true, native: true, provides: ["arp"], state: "used"},
-        {key: "dhcp", name: "DHCP", enabled: true, native: true, provides: ["dhcp"], state: "used"},
-        {key: "demo_router", name: fr ? "Routeur de démo" : "Demo router", enabled: true, native: false, provides: ["tracker"], state: "used"},
-        {key: "demo_tracker", name: fr ? "Traceur de démo" : "Demo tracker", enabled: false, native: false, provides: ["tracker"], state: "available"},
-        // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
-        {key: "wifi_listener", name: "Wi-Fi listeners", enabled: true, native: false, provides: ["listener"], state: "used", listeners: [
-          {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5, 6], radios: 7, declared: 7,
-           clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
-           reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
-             {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
-          {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
-           clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
-           frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]}];
+        return demoSources.map(source => ({...source, enabled: source.state !== "off", state: "used", ...(demoBrings[source.key] ? {brings: demoBrings[source.key]} : {}),
+          // Two Wi-Fi listeners: one shares its time between the radios, the other follows the 5 GHz radio of the hall access point.
+          ...(source.key === "wifi_listener" ? {listeners: [
+            {id: "02005e30ff01", name: fr ? "Écouteur du bureau" : "Office listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5, 6], radios: 7, declared: 7,
+             clients: 5, can_follow: true, frames_per_minute: 1240, dropped_per_minute: 0,
+             reception: {good: 5, weak: 2, weak_radios: [{name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 2.4},
+               {name: fr ? "Borne de la cave" : "Cellar access point", band_ghz: 5}]}},
+            {id: "02005e30ff02", name: fr ? "Écouteur du salon" : "Living room listener", state: "listening", version: customElements.get("network-center-tree-card").integrationVersion, bands: [2.4, 5], radios: 6, declared: 6,
+             clients: 3, can_follow: true, follow: "02:00:5e:20:00:13", follow_state: "tuned", follow_since: "2026-03-29T14:02:00Z",
+             frames_per_minute: 3180, dropped_per_minute: 0, reception: {good: 1, silent: 5, followed: "good"}}]} : {})}));
+      // The agents: a switch turned here is published at once, as the backend does.
+      case "ha_network_center/set_agent_function":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: "not_found", message: "refused"};
+        publishDelta({agents: snapshot.agents.map(agent => agent.id !== message.agent_id ? agent
+          : {...agent, functions: {...agent.functions, [message.function]: {...agent.functions[message.function], on: message.on, state: message.on ? "on" : "off"}}})});
+        return {agents: snapshot.agents};
+      case "ha_network_center/check_agent_function": case "ha_network_center/answer_agent_network": case "ha_network_center/connect_agent":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        return {};
+      case "ha_network_center/set_agent_followed":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        publishDelta({agents: snapshot.agents.map(agent => agent.id === message.agent_id ? {...agent, followed: message.node_ids} : agent)});
+        return {};
+      case "ha_network_center/remove_agent":
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        publishDelta({agents: snapshot.agents.filter(agent => agent.id !== message.agent_id)});
+        return {};
+      case "ha_network_center/new_agent_key": return {key: "demo-".repeat(9).slice(0, 43)};
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
         {entity: "sensor.demo_phone_ssid", name: fr ? "Téléphone de démo SSID" : "Demo phone SSID", kind: "ssid", source: "demo_router",
@@ -665,7 +727,7 @@ if (cardViews[view]) {
       await settle(800);
     }
     // The gallery shows each diagram whole: press its Fit control.
-    for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector(".diagram-zoom button:nth-child(2)")?.click();
+    for (const card of gallery.querySelectorAll("network-center-diagram-card")) card.shadowRoot.querySelector('[data-map-key="fit"]')?.click();
     await settle(600);
     // With the room of a wide card, Fit shows the whole network and says nothing more.
     if (view === "constellation" && innerWidth >= 1200) {
@@ -796,12 +858,38 @@ if (cardViews[view]) {
   }
   if (view === "controls" || view === "discovery" || view === "providers") {
     // Each picture shows the Configuration section that holds its settings.
-    root.querySelector('.nc-settings-list [data-section="' + {controls: "operation", discovery: "discovery", providers: "sources"}[view] + '"]').click();
-    const sections = {controls: ".operation", discovery: ".discovery-settings", providers: "[data-providers]"};
-    const section = root.querySelector(sections[view]);
-    for (let parent = section; parent && parent !== root; parent = parent.parentElement) if (parent.localName === "details") parent.open = true;
+    root.querySelector('.nc-settings-list [data-section="' + {controls: "supervision", discovery: "discovery", providers: "sources"}[view] + '"]').click();
+    // The sources are folded by group: the names one is shown open.
+    if (view === "providers") root.querySelector('.source-block[data-group="names"]').open = true;
     await settle(300);
-    (view === "controls" ? root.querySelector(".operation") : view === "providers" ? root.querySelector(".source-settings") : section).scrollIntoView({block: "start"});
+    root.querySelector(".nc-settings").scrollIntoView({block: "start"});
+  }
+  if (view.startsWith("agent") && view !== "agentnetwork") {
+    root.querySelector('.nc-settings-list [data-section="agents"]').click();
+    await settle(400);
+    root.querySelector(".nc-settings").scrollIntoView({block: "start"});
+    const card = root.querySelector(".agent-card");
+    if (view === "agentlistener") card.querySelector('[data-agent-key$=":wifi:settings"]').click();
+    if (view === "agentfollow") card.querySelector('[data-agent-key$=":ping:choose"]').click();
+    if (view === "agentadd") {
+      root.querySelector(".agent-add").click();
+      await settle(200);
+      const shown = root.querySelector(".agent-window[open]");
+      shown.querySelector('input[value="direct"]').click();
+      const address = shown.querySelector(".agent-link-address input");
+      address.value = "192.168.50.20";
+      address.dispatchEvent(new Event("input"));
+    }
+    await settle(300);
+  }
+  if (view === "agentnetwork") {
+    // The question the agent of another network asks, over Administration.
+    [...root.querySelectorAll(".nc-todo-grid button")].find(button => button.textContent === panel.messages.agents.new_answer).click();
+    await settle(300);
+    root.querySelector('.agent-window[open] input[value="router"]').click();
+    await settle(200);
+    const box = root.querySelector(".agent-window[open]").getBoundingClientRect();
+    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "inventory") {
     const inventoryView = root.querySelector(".inventory-page .wifi-inventory");
@@ -821,6 +909,7 @@ if (cardViews[view]) {
     root.querySelector('.nc-settings-list [data-section="sources"]').click();
     await settle(200);
     const block = panel.wifiInventory.element;
+    root.querySelector('.source-block[data-group="presence"]').open = true;
     block.open = true;
     await settle(400);
     block.scrollIntoView({block: "start"});
@@ -977,7 +1066,7 @@ if (cardViews[view]) {
   }
   if (view === "linkquality") {
     // The Wi-Fi tab sorted by the weakest signal, with the record of a client and its link quality.
-    deep('[data-wifi-sort="signal"]').click();
+    deep('.wifi-bar [data-tool="order"]').click();
     await settle(200);
     // The figure of a signal is never cut, even beside a state and an unknown band.
     const tile = deep('.wifi-tile[data-live-node="sensor"]'), figure = tile?.querySelector(".wifi-dbm");
@@ -1278,6 +1367,59 @@ if (cardViews[view]) {
     const box = dialog.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
+  if (view === "apart") {
+    // The tracking window of the equipment says what it gathers; taking the device apart says first what that changes.
+    await settle(400);
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const press = async button => { button.focus(); button.click(); await settle(300); };
+    await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Configurés" : "Configured")));
+    await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Téléphone 1" : "Phone 1")));
+    const dialog = root.querySelector("dialog.inventory-record[open]"), body = dialog.querySelector(".nc-dialog-body");
+    const apart = () => dialog.querySelectorAll("[data-separate]"), group = () => dialog.querySelector(".nc-separation");
+    const result = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
+    must(apart().length === 1, "One device, whatever the number of its reports: " + apart().length);
+    must(body.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
+    if (params.get("check") === "undo") {
+      await press(apart()[0]);
+      must(group() && !apart().length && root.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
+      must(group().textContent.includes("02:00:5E:10:00:72"), "The question must name the address given back");
+      await press(group().querySelector("button"));
+      must(!group() && root.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
+      window.refuseAnswer = "inventory_changed";
+      await press(apart()[0]);
+      await press(group().querySelectorAll("button")[1]);
+      must(!dialog.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
+      window.refuseAnswer = undefined;
+      await press(group().querySelectorAll("button")[1]);
+      const asked = window.sent.at(-1);
+      must(asked.type.endsWith("separate_device") && asked.node_id === "phone1" && asked.mac_addresses.join() === "02:00:5e:10:00:72" && asked.token === "demo", JSON.stringify(asked));
+      must(!group() && !apart().length && result()?.textContent.includes("phone-demo"), "The device leaves, and it is told");
+      window.refuseAnswer = "settings_changed";
+      await press(result().querySelector("button"));
+      must(!dialog.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
+      window.refuseAnswer = undefined;
+      await press(root.querySelector("dialog.inventory-record[open] .nc-dialog-close"));
+      // A new device associated, then given back: the way back is offered beside the outcome.
+      await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Nouveaux" : "New")));
+      await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Station météo" : "Weather station")));
+      dialog.querySelectorAll('input[name^="fate-"]')[1].click();
+      await settle(100);
+      const select = dialog.querySelector(".nc-choice select");
+      select.value = "phone1";
+      select.dispatchEvent(new Event("change"));
+      await settle(100);
+      await press(dialog.querySelector('.nc-dialog-footer [data-kind="primary"]'));
+      must(window.sent.at(-1).decision.target === "phone1" && result()?.querySelector("button"), "An association must offer its way back");
+      await press(result().querySelector("button"));
+      must(window.sent.at(-1).type.endsWith("undo_inventory_answer") && window.sent.at(-1).token === "a".repeat(32), JSON.stringify(window.sent.at(-1)));
+      must(result().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
+    } else {
+      await press(apart()[0]);
+      group().scrollIntoView({block: "end"});
+      const box = dialog.getBoundingClientRect();
+      document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+    }
+  }
   if (view === "uses") {
     const panel = document.querySelector("ha-network-center-panel");
     panel.removeEquipment({nodeIds: ["nas"]});
@@ -1480,14 +1622,16 @@ if (cardViews[view]) {
     // The advice beside the clients: how many ask for something, one set aside then taken back,
     // a refusal, the devices it names, and a list of clients that comes back as it was.
     const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
-    const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice).join();
-    if (!mode("advice").textContent.includes("(2)") || kinds() !== "wide,weak,shared,idle") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
-    if (view().querySelector(".device-controls").getClientRects().length) throw new Error("The search of the clients stays over the advice");
+    const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice).join(), tools = () => host.querySelector(".wifi-bar");
+    if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,weak,plan") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
+    if (tools().querySelector('input[type="search"],.view-settings')) throw new Error("The search of the clients stays over the advice");
     const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i:not([data-home])')].map(bar => bar.getBoundingClientRect());
     const home = [...view().querySelectorAll('[data-band="2.4"] .channel-track i[data-home]')];
     if (home.length !== 2 || home.map(bar => bar.hasAttribute("data-told")).join() !== "true,false" || home[0].closest("li").querySelector("button")
       || home[0].getBoundingClientRect().right > bars[0].right) throw new Error("Zigbee and Thread are not drawn where they stand");
-    if (![...view().querySelectorAll(".advice-moves li")].map(line => line.textContent).join().includes("52")) throw new Error("The channel to take is not named");
+    const table = [...view().querySelectorAll('[data-advice="plan"]')].map(card => [...card.querySelectorAll(".advice-plan tr")].map(row => row.textContent.replace(/[\u00a0\u202f]/g, " ")));
+    if (table.map(rows => rows.length).join() !== "5,3" || !/1 · 40 MHz → .*1 · 20 MHz$/.test(table[0][0]) || !table[0][2].endsWith(panel.messages.channels.unchanged)
+      || !table[0][3].endsWith(words.home_freed) || !table[0][4].endsWith(words.home_clear) || !/52 · 80 MHz$/.test(table[1][0])) throw new Error("The arrangement of a band reads " + JSON.stringify(table));
     if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
     if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
     publishDelta({}, {client1: {effective_status: "offline"}});
@@ -1496,11 +1640,11 @@ if (cardViews[view]) {
     window.refuseAdvice = true;
     view().querySelector('[data-advice-token="00000000000000a1"]').click();
     await settle(200);
-    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "wide,weak,shared,idle") throw new Error("A refusal is not told");
+    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,weak,plan") throw new Error("A refusal is not told");
     window.refuseAdvice = false;
     view().querySelector('[data-advice-token="00000000000000a1"]').click();
     await settle(200);
-    if (kinds() !== "weak,shared,idle" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
+    if (kinds() !== "weak,plan" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
     if (!view().activeElement?.closest(".wifi-advice")) throw new Error("The focus left the advice");
     view().querySelector(".advice-aside summary").click();
     await settle(100);
@@ -1508,7 +1652,7 @@ if (cardViews[view]) {
     if (back?.textContent !== words.take_back) throw new Error("The advice set aside is not listed");
     back.click();
     await settle(200);
-    if (kinds() !== "wide,weak,shared,idle" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    if (kinds() !== "plan,weak,plan" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
     // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
     let release;
     const asked = window.adviceAsked.length;
@@ -1521,7 +1665,7 @@ if (cardViews[view]) {
     window.holdAdvice = undefined;
     release();
     await settle(300);
-    if (kinds() !== "weak,shared,idle" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
+    if (kinds() !== "weak,plan" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
     view().querySelector(".advice-aside").open = true;
     view().querySelector('.advice-aside [data-advice-token="00000000000000a1"]').click();
     await settle(200);
@@ -1532,16 +1676,36 @@ if (cardViews[view]) {
     await settle(200);
     mode("clients").click();
     await settle(200);
-    if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !host.querySelector(".device-controls").getClientRects().length) throw new Error("The clients did not come back");
+    if (!host.querySelector(".wifi-station-heading") || host.querySelector(".wifi-advice") || !tools().querySelector('input[type="search"]').getClientRects().length) throw new Error("The clients did not come back");
     // Without any client to list, the way to the advice stays: the radios need none.
-    const search = host.querySelector('.device-controls input[type="search"]');
+    const search = tools().querySelector('input[type="search"]');
     search.value = "nobody answers to this";
     search.dispatchEvent(new Event("input", {bubbles: true}));
     await settle(300);
     if (host.querySelector(".wifi-tile") || !mode("advice")) throw new Error("A list without a client loses the way to the advice");
     mode("advice").click();
     await settle(300);
-    if (kinds() !== "wide,weak,shared,idle") throw new Error("The advice does not open from an empty list");
+    if (kinds() !== "plan,weak,plan") throw new Error("The advice does not open from an empty list");
+    // The line of tools stays where it is whatever the tab shows, and so does a client whose record opens, then closes.
+    const at = element => element.getBoundingClientRect(), modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
+    mode("clients").click();
+    search.value = "";
+    search.dispatchEvent(new Event("input", {bubbles: true}));
+    await settle(300);
+    const tile = () => host.querySelector('.wifi-tile[data-live-node="client6"]'), top = () => Math.round(at(tile()).top);
+    // The list has to scroll for a client to be held: where everything fits, there is nowhere to scroll to.
+    const list = tile().closest(".scroll-list");
+    list.style.maxBlockSize = "280px";
+    tile().scrollIntoView({block: "center"});
+    await settle(100);
+    const before = [modes(), top()];
+    tile().click();
+    await settle(400);
+    const opened = [modes(), top()];
+    view().querySelector(".inspector-close").click();
+    await settle(300);
+    if (new Set([stood, before[0], opened[0], modes()]).size !== 1) throw new Error("The line of tools moved: " + [stood, before[0], opened[0], modes()].join(" / "));
+    if (Math.abs(opened[1] - before[1]) > 1 || Math.abs(top() - before[1]) > 1) throw new Error("The client moved under its record: " + [before[1], opened[1], top()].join(" / "));
   }
   if (params.get("check") === "updates") {
     // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
@@ -1674,48 +1838,49 @@ if (cardViews[view]) {
     URL.createObjectURL = make;
   }
   if (params.get("check") === "channels") {
-    // The analysis of the channels: asked, refused, under way, done and asked every hour, with
-    // the answer about 40 MHz, the other way and the share of the time of each channel.
-    const w = panel.messages.channels, host = deep(".wifi-advice").getRootNode(), kept = name => host.querySelector('.analysis-card [data-kept="' + name + '"]');
-    const card = () => host.querySelector(".analysis-card").textContent, cards = kind => host.querySelector('[data-channels="' + kind + '"]')?.textContent ?? "";
-    if (!card().includes("24") || kept("analyse").getAttribute("aria-disabled") !== "false" || kept("hourly").getAttribute("aria-checked") !== "false") throw new Error("The analysis reads " + card());
-    const lines = [...host.querySelectorAll('[data-channels="wide"] li')].map(line => line.textContent);
-    if (!cards("wide").includes(w.question) || lines.length !== 3 || !lines[0].includes("40") || !lines[0].includes(w.unchanged) || !lines[1].includes("→")) throw new Error("The answer about 40 MHz reads " + cards("wide"));
-    const narrow = host.querySelector('[data-advice="wide"]');
-    if (narrow.querySelector("h4").textContent !== w.narrow || narrow.querySelectorAll("li").length !== 3 || !narrow.querySelectorAll("li")[1].textContent.includes(w.unchanged)) throw new Error("The other way reads " + narrow.textContent);
-    if (!cards("room").includes("52") || !cards("kept").includes(w.kept_text)) throw new Error("The room left, or what is kept, is not told");
+    // The analysis of the channels: asked, refused, under way, done and asked every hour from the line of
+    // tools, with the answer about 40 MHz folded under the arrangement and the share of the time of each channel.
+    const w = panel.messages.channels, host = deep(".wifi-advice").getRootNode(), tool = name => host.querySelector('.wifi-bar [data-tool="' + name + '"]');
+    const state = () => host.querySelector(".wifi-bar .analysis-state"), card = () => host.querySelector('[data-channels="analysis"]')?.textContent ?? "";
+    if (!state().textContent || tool("analyse").getAttribute("aria-disabled") !== "false" || tool("hourly").getAttribute("aria-checked") !== "false") throw new Error("The analysis reads " + state()?.textContent);
+    if (!card().includes("24") || !card().includes(w.kept_text) || !card().includes(w.hourly_hint)) throw new Error("What the analysis keeps is not told: " + card());
+    const fold = host.querySelector('[data-advice="plan"] .advice-fold'), lines = [...fold.querySelectorAll("li")].map(line => line.textContent);
+    if (fold.open || lines.length !== 3 || !lines[0].includes("40") || !lines[0].includes(w.unchanged) || !lines[1].includes("→")) throw new Error("The answer about 40 MHz reads " + fold.textContent);
+    if (host.querySelectorAll(".advice-fold").length !== 1) throw new Error("Only the arrangement that takes 40 MHz away says why");
+    fold.open = true;
     const chart = band => [...host.querySelectorAll('[data-band="' + band + '"] .busy-chart li')], six = chart("2.4")[5], own = six.querySelector('[data-share="own"]').getBoundingClientRect(),
       rest = six.querySelector('[data-share="rest"]').getBoundingClientRect(), track = six.querySelector('[data-part="track"]').getBoundingClientRect();
     if (chart("2.4").length !== 13 || chart("5").length !== 19 || Math.abs(own.height / track.height - .33) > .02 || Math.abs(rest.height / track.height - .08) > .02 || Math.abs(rest.bottom - own.top) > 1
       || !six.querySelector('[data-share="peak"]') || !six.querySelector(".busy-told").textContent.includes("41")) throw new Error("The channels are not drawn as they were found");
     if (!host.querySelector('[data-band="2.4"] .channel-track')) throw new Error("The room of each radio left the band");
     window.refuseAnalysis = true;
-    kept("analyse").focus();
-    kept("analyse").click();
+    tool("analyse").focus();
+    tool("analyse").click();
     await settle(200);
-    if (!host.querySelector('.analysis-card [role="alert"]') || host.activeElement !== kept("analyse")) throw new Error("A refusal is not told, or the focus left");
+    if (state()?.getAttribute("role") !== "alert" || host.activeElement !== tool("analyse")) throw new Error("A refusal is not told, or the focus left");
     window.refuseAnalysis = false;
-    kept("analyse").click();
+    tool("analyse").click();
     await settle(200);
-    if (window.analysesAsked.join() !== "now,now" || host.querySelector('.analysis-card [role="alert"]')) throw new Error("The analysis was not asked: " + window.analysesAsked);
+    if (window.analysesAsked.join() !== "now,now" || state()?.getAttribute("role") === "alert") throw new Error("The analysis was not asked: " + window.analysesAsked);
     publishDelta({channel_analysis: {hourly: false, ready: false, ends: now + 114, at: now - 600, passes: 24}}, {});
     await settle(200);
-    if (kept("analyse").getAttribute("aria-disabled") !== "true" || !host.querySelector('.analysis-card [role="status"]') || host.activeElement !== kept("analyse")) throw new Error("The analysis under way is not told");
-    kept("analyse").click();
-    kept("hourly").focus();
-    kept("hourly").click();
+    if (tool("analyse").getAttribute("aria-disabled") !== "true" || state()?.getAttribute("role") !== "status" || host.activeElement !== tool("analyse")) throw new Error("The analysis under way is not told");
+    tool("analyse").click();
+    tool("hourly").focus();
+    tool("hourly").click();
     await settle(200);
-    if (window.analysesAsked.join() !== "now,now,true" || kept("hourly").getAttribute("aria-checked") !== "true") throw new Error("The hourly analysis was not asked: " + window.analysesAsked);
+    if (window.analysesAsked.join() !== "now,now,true" || tool("hourly").getAttribute("aria-checked") !== "true") throw new Error("The hourly analysis was not asked: " + window.analysesAsked);
     const asked = window.adviceAsked.length;
     publishDelta({channel_analysis: {hourly: true, ready: true, at: now, passes: 25}}, {});
     await settle(200);
-    if (window.adviceAsked.length !== asked + 1 || host.activeElement !== kept("hourly") || kept("hourly").getAttribute("aria-checked") !== "true" || !card().includes("25")) throw new Error("What the analysis found was not read again");
+    if (window.adviceAsked.length !== asked + 1 || host.activeElement !== tool("hourly") || tool("hourly").getAttribute("aria-checked") !== "true" || !card().includes("25")
+      || !host.querySelector(".advice-fold").open) throw new Error("What the analysis found was not read again");
     publishDelta({channel_analysis: {hourly: false, ready: false, failed: true}}, {});
     await settle(200);
-    if (!card().includes(w.run_failed) || !card().includes(w.not_ready)) throw new Error("A failed analysis reads " + card());
+    if (state().textContent !== w.run_failed || !card().includes(w.not_ready) || tool("analyse").title !== w.not_ready) throw new Error("A failed analysis reads " + state().textContent + " / " + card());
     publishDelta({channel_analysis: null}, {});
     await settle(200);
-    if (host.querySelector(".analysis-card")) throw new Error("The analysis stays without a listener");
+    if (state() || tool("analyse") || tool("hourly") || card()) throw new Error("The analysis stays without a listener");
   }
   if (params.get("check") === "impact") {
     // The weak points, then what stops with one equipment in its record: read once, read again
@@ -1815,7 +1980,7 @@ if (cardViews[view]) {
     const words = panel.messages.source_map, wide = innerWidth >= 1000, shown = element => !!element?.getClientRects().length;
     const block = () => deep(".overview-sources"), detail = () => deep(".source-details"), scope = () => block().getRootNode();
     const legend = () => [...block().querySelectorAll(".source-legend span")].map(entry => entry.querySelector("i").dataset.state + " " + parseInt(entry.textContent, 10));
-    if (legend().join() !== "active 25,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
+    if (legend().join() !== "active 27,failing 1,silent 1,off 1") throw new Error("The sources are counted " + legend().join());
     const groups = [...block().querySelectorAll(".source-group")];
     if (groups.length !== 6 || shown(groups[0]) !== wide || shown(block().querySelector(".source-hub")) !== wide || shown(block().querySelector(".source-open")) === wide)
       throw new Error("At " + innerWidth + " px the sources are not drawn as they should be");
@@ -1875,7 +2040,7 @@ if (cardViews[view]) {
     await settle(300);
     const left = [legend().join(), !!deep('.overview-watch-item[data-group="sources"]'), !!deep(".source-group[data-alert]"),
       deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
-    if (left !== "active 26,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
+    if (left !== "active 28,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
@@ -2009,6 +2174,9 @@ if (cardViews[view]) {
         await closeWindows();
       }
     }
+    // The Network tab is checked from one of its views: every other one was opened from there.
+    const unopened = deep(root, ".view-switch [data-view-mode]").filter(element => element.getClientRects().length && !places.has(signature(element)));
+    if (unopened.length) throw new Error("Views of the " + home + " tab never opened: " + unopened.map(label).join(", "));
     document.body.dataset.clicks = String(clicks);
     if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
     if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");

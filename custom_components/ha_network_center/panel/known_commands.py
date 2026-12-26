@@ -12,7 +12,6 @@ from homeassistant.config_entries import ConfigEntryState
 
 from ..inventory.equipment_removal import read_neighbors
 from ..inventory.known_devices import abandoned, annotate_known, refusing, taking, without_addresses
-from ..inventory.listener_forget import forget_clients
 from ..inventory.network_inventory import presentation, preview
 from ..model.document import _uuid
 from ..model.topology import parse_nodes
@@ -41,11 +40,11 @@ async def _give_up(hass: HomeAssistant, entry: ConfigEntry, node: str, macs: Col
     keys, traces = abandoned(hass, entry, macs, neighbors)
     await runtime.inventory_monitor.erase(keys, set(macs), traces)
     await runtime.address_monitor.forget((), [sorted(macs)])
-    if not await forget_clients(hass, macs):
+    if not await runtime.inventory_monitor.forget_heard(macs):
         await runtime.inventory_monitor.forget_later(set(macs))
 
 
-def _write(hass: HomeAssistant, entry: ConfigEntry, record: Mapping[str, Any], options: Mapping[str, Any]) -> bool:
+def write_record(hass: HomeAssistant, entry: ConfigEntry, record: Mapping[str, Any], options: Mapping[str, Any]) -> bool:
     """Write one changed record with the options in a single write; False when the tree refuses it."""
     records = [dict(record) if item["node_id"] == record["node_id"] else item for item in entry.data["nodes"]]
     try:
@@ -95,7 +94,7 @@ async def known_device(hass: HomeAssistant, connection: ActiveConnection, msg: d
         return
     record = next(record for record in entry.data["nodes"] if record["node_id"] == msg["node_id"])
     changed, options, dropped = taking(hass, entry, record, row)
-    if not _write(hass, entry, changed, options):
+    if not write_record(hass, entry, changed, options):
         connection.send_error(msg["id"], "invalid_topology", "The equipment cannot take this address")
         return
     record_change(hass, entry.entry_id, "mac_replaced", key=msg["node_id"], node=msg["node_id"], name=record["name"], sources=["panel"],
@@ -131,7 +130,7 @@ async def drop_address(hass: HomeAssistant, connection: ActiveConnection, msg: d
     if len(record["mac_addresses"]) < 2:
         connection.send_error(msg["id"], "in_use", "It is the only address of the equipment")
         return
-    if not _write(hass, entry, without_addresses(hass, record, {msg["mac"]}), entry.options):
+    if not write_record(hass, entry, without_addresses(hass, record, {msg["mac"]}), entry.options):
         connection.send_error(msg["id"], "invalid_topology", "The address cannot be taken out")
         return
     record_change(hass, entry.entry_id, "mac_replaced", key=msg["node_id"], node=msg["node_id"], name=record["name"], sources=["panel"],

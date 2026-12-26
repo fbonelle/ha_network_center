@@ -29,7 +29,8 @@ from homeassistant.util import dt as dt_util
 
 from ..model.finite import is_finite
 from ..sources.listeners import LISTENER_SOURCE, listener_object
-from ..sources.provider_settings import device_entry_ids, listener_source, source_catalog
+from ..sources.network_info import announcing_addresses
+from ..sources.provider_settings import DISABLED_SOURCES, device_entry_ids, listener_source, source_catalog
 from ..sources.source_health import (
     ACTIVE,
     DEVICE_AWAY,
@@ -144,9 +145,14 @@ class SourceWatch:
         failing: dict[tuple[str, str], Failure] = {}
         for held in catalog:
             row = listener_source(self.hass, self.entry) if held["key"] == LISTENER_SOURCE else held
-            if row["key"] == LISTENER_SOURCE and not row["listeners"]:
-                # A listener is optional: without one there is no source to speak of.
-                continue
+            if row["key"] == LISTENER_SOURCE:
+                if row["enabled"]:
+                    # An agent says itself that it is away, or why it does not listen.
+                    quiet = self.runtime.agent_watch.quiet_listeners()
+                    row["listeners"] = [item for item in row["listeners"] if item["id"] not in quiet]
+                if not row["listeners"]:
+                    # A listener is optional: without one there is no source to speak of.
+                    continue
             health, failures, lasting = self._health(row, known.get(row["key"]), now, started)
             failing.update({(row["key"], connection): failure for connection, failure in failures.items()})
             at_fault.update(dict.fromkeys(lasting, row["key"]))
@@ -227,14 +233,14 @@ class SourceWatch:
         record_change(self.hass, self.entry.entry_id, kind, key=f"source:{row['key']}", name=row["name"],
                       sources=[row["key"]], occurred_at=now, facts=facts)
 
-    def contributions(self) -> dict[str, dict[str, int]]:
+    async def contributions(self) -> dict[str, dict[str, int]]:
         """What each source brings now, by source: counts of equipment or of devices, never of zero.
 
         ``present``: the devices its trackers say are there; ``address``, ``maker``: the equipment
         whose address or manufacturer comes from it; ``tested``, ``services``, ``measured``: the
         equipment it says answers, the services it watches, the equipment it measures;
-        ``described``: the equipment linked to one of its devices. Read when the detail of a
-        source is open, never published: these counts move all the time.
+        ``described``: the equipment linked to one of its devices; ``announced``: the equipment
+        heard announcing itself on the local network. Read when the detail of a source is open, never published: these counts move all the time.
         """
         found: dict[str, Counter[str]] = {}
         entities, devices = er.async_get(self.hass), dr.async_get(self.hass)
@@ -265,4 +271,6 @@ class SourceWatch:
             if node.device_id and (device := devices.async_get(node.device_id)) is not None:
                 for domain in {domains.get(entry_id) for entry_id in device_entry_ids(device)}:
                     add(domain, "described")
+        for key, addresses in (await announcing_addresses(self.hass, self.entry.options.get(DISABLED_SOURCES, ()))).items():
+            add(key, "announced", sum(node.ip is not None and str(node.ip) in addresses for node in self.runtime.topology.nodes.values()))
         return {key: dict(counts) for key, counts in found.items()}

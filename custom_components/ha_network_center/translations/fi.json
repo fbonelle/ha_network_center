@@ -444,10 +444,10 @@
       "message": "Muut laitteet ovat riippuvaisia tästä, tai verkkoa tarkkaillaan tästä laitteesta. Poista se Verkkokeskuksessa, joka kysyy, mitä muille tehdään."
     },
     "listener_version_older_one": {
-      "message": "Wi-Fi-kuuntelija päivitettävä"
+      "message": "Agentti päivitettävä"
     },
     "listener_version_older_other": {
-      "message": "Wi-Fi-kuuntelijat päivitettävä"
+      "message": "Agentit päivitettävä"
     },
     "listener_version_newer": {
       "message": "Verkkokeskus päivitettävä"
@@ -456,7 +456,7 @@
       "message": "{name}: versio {version}, Verkkokeskus: versio {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Wi-Fi-kuuntelija"
+      "message": "Agentti"
     },
     "week_title": {
       "message": "Verkkokeskus: viikkosi"

@@ -15,7 +15,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=5)
+# How long a scan that an agent calls for waits: devices that arrive together are found together.
+SOON_SECONDS = 5
 # How long the notification of a new device waits for what the identification probes obtain from it.
 IDENTIFY_SECONDS = 10
 
@@ -204,6 +206,7 @@ class InventoryMonitor:
         self.next: str | None = None
         self.unsubscribe: Callable[[], None] | None = None
         self.cancel_start: Callable[[], None] | None = None
+        self.cancel_soon: Callable[[], None] | None = None
         self.closed = False
         # Set by the unload: a notification waiting for the probes stays queued for the next start.
         self.stopping = Event()
@@ -262,10 +265,22 @@ class InventoryMonitor:
             self.unschedule()
 
     def unschedule(self) -> None:
-        for cancel in (self.unsubscribe, self.cancel_start):
+        for cancel in (self.unsubscribe, self.cancel_start, self.cancel_soon):
             if cancel:
                 cancel()
-        self.unsubscribe = self.cancel_start = self.next = None
+        self.unsubscribe = self.cancel_start = self.cancel_soon = self.next = None
+
+    @callback
+    def look_soon(self) -> None:
+        """Scan in a moment instead of at the next pass: something new is on the network."""
+        if self.closed or self.cancel_soon or not self.entry.options.get(AUTO_DISCOVERY):
+            return
+
+        async def look(now: Any) -> None:
+            self.cancel_soon = None
+            await self.tick(now)
+
+        self.cancel_soon = async_call_later(self.hass, SOON_SECONDS, look)
 
     def stop(self) -> None:
         self.closed = True
@@ -609,10 +624,16 @@ class InventoryMonitor:
                 await self.writes.save()
 
     async def forget_later(self, macs: Collection[str]) -> None:
-        """Keep the clients whose listener messages the broker could not clear, for the next readings to try again."""
+        """Keep the devices a listener or an agent could not be told to erase, for the next readings to try again."""
         async with self.lock:
             self.to_forget.update(macs)
             await self.keep_erased()
+
+    async def forget_heard(self, macs: Collection[str]) -> bool:
+        """Have the Wi-Fi listeners and the agents erase removed devices; whether all those that knew them were told."""
+        listeners = await forget_clients(self.hass, macs)
+        watch = getattr(getattr(self.entry, "runtime_data", None), "agent_watch", None)
+        return (await watch.forget(macs) if watch is not None else True) and listeners
 
     async def _finish_forgetting(self) -> None:
         """Clear from the broker what it was out of reach for when a device was removed.
@@ -622,7 +643,7 @@ class InventoryMonitor:
         if not self.to_forget or self.closed:
             return
         declared = {mac for record in self.entry.data.get("nodes", []) for mac in record.get("mac_addresses", ())}
-        if not await forget_clients(self.hass, self.to_forget - declared) or self.closed:
+        if not await self.forget_heard(self.to_forget - declared) or self.closed:
             return
         async with self.lock:
             self.to_forget = set()

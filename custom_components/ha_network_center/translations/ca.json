@@ -444,10 +444,10 @@
       "message": "Altres equips depenen d’aquest, o la xarxa s’observa des d’ell. Elimineu-lo a Centre de xarxa, que pregunta què passa amb la resta."
     },
     "listener_version_older_one": {
-      "message": "Escolta Wi-Fi per actualitzar"
+      "message": "Agent per actualitzar"
     },
     "listener_version_older_other": {
-      "message": "Escoltes Wi-Fi per actualitzar"
+      "message": "Agents per actualitzar"
     },
     "listener_version_newer": {
       "message": "Centre de xarxa per actualitzar"
@@ -456,7 +456,7 @@
       "message": "{name} té la versió {version}; Centre de xarxa, la {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Escolta Wi-Fi"
+      "message": "Agent"
     },
     "week_title": {
       "message": "Centre de xarxa: la vostra setmana"

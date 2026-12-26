@@ -214,13 +214,13 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   // The interrogation cycle: an interval written exactly, an hour in the reader's notation, none when cleared.
   const cycle=line("settings_changed",{count:2,sources:["panel"],settings:[
     {key:"probe_interval_hours",before:24,after:6},{key:"probe_start_hour",before:null,after:3}]});
-  assert.equal(wording.action(cycle),"Supervision");
+  assert.equal(wording.action(cycle),"Sources réseau");
   assert.equal(wording.details(cycle,0).replace(/\s/g," "),
     "Interroger les appareils tous les : 1 j → 6 h · Heure d’ouverture du cycle d’interrogation : aucun → 03:00 · depuis le panneau");
   const one=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"address_sweep",before:false,after:true}]});
   assert.equal(wording.subject(one).label,"Réglage modifié");
   assert.equal(wording.subject(one).link,undefined);
-  assert.equal(wording.action(one),"Balayage des adresses : désactivé → activé");
+  assert.equal(wording.action(one),"Balayage des adresses : désactivé → activé");
   assert.equal(wording.details(one,0),"depuis le panneau");
   // A save of one section is named after it and lists each change; thresholds keep their unit, a default reads as such.
   const thresholds=line("settings_changed",{count:2,sources:["options"],settings:[
@@ -234,15 +234,23 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   assert.equal(wording.action(mixed),"2 réglages");
   assert.match(wording.details(mixed,0).replace(/\s/g," "),/Source de latence : aucun → Ping synthétique · Délai avant d’ouvrir un incident : 2 min → 1 min 30 s · depuis un interrupteur de Home Assistant/);
   assert.equal(wording.action(line("settings_changed",{count:1,settings:[{key:"alert_rules",before:{count:1},after:{count:2}}]})),
-    "Règles d’alerte : 1 règle → 2 règles");
+    "Règles d’alerte : 1 règle → 2 règles");
   // The radio a listener follows: named with its listener, the radio as the list names it, automatic without one.
   const followed=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"listener_radio.020000000001",subject:"Écouteur salon",
     before:null,after:{name:"Routeur",band_ghz:5,index:2}}]});
   assert.equal(wording.action(followed).replace(/\s/g," "),"Radio à suivre · Écouteur salon : automatique → Routeur · 5 GHz – 2");
   const freed=line("settings_changed",{count:2,sources:["panel"],settings:[
-    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
-  assert.equal(wording.action(freed),"Sources réseau","the radio to follow belongs to the network sources");
-  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : aucun → Écouteurs Wi-Fi · depuis le panneau$/);
+    {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"channel_analysis_hourly",before:false,after:true}]});
+  assert.equal(wording.action(freed),"Agents","the radio to follow belongs to the agents");
+  assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : désactivé → activé · depuis le panneau$/);
+  // What an agent is asked is named with that agent, each function by its name.
+  const agentAsked=line("settings_changed",{count:2,sources:["panel"],settings:[{key:"agent_functions.02005e00aa01",subject:"Garage",before:null,after:["sweep","mdns"]},
+    {key:"agent_followed.02005e00aa01",subject:"Garage",before:0,after:3}]});
+  assert.equal(wording.action(agentAsked),"Agents");
+  assert.equal(wording.details(agentAsked,0).replace(/\s/g," "),"Fonctions · Garage : aucun → Balayage des adresses, Bonjour (mDNS) · "
+    +"Équipements suivis par le ping · Garage : 0 → 3 · depuis le panneau");
+  const muted=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"disabled_network_sources",before:null,after:["wifi_listener"]}]});
+  assert.match(wording.action(muted),/ : aucun → Écouteurs Wi-Fi$/);
   // A discovery asked by hand counts what it read and found; a failed pass names its step, never an error text.
   const run=line("discovery_run",{count:41,found:2,sources:["arp","dhcp"]});
   assert.equal(wording.subject(run).label,"Découverte lancée à la main");
@@ -254,7 +262,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   const failed=line("discovery_failed",{mechanism:"addresses",stage:"arp",automatic:true});
   assert.equal(wording.subject(failed).label,"Lecture des adresses en échec");
   assert.equal(wording.action(failed),"la table ARP n’a pas pu être lue");
-  assert.equal(wording.details(failed,0),"les adresses gardent leur dernière valeur ; nouvel essai au passage suivant");
+  assert.equal(wording.details(failed,0),"les adresses gardent leur dernière valeur ; nouvel essai au passage suivant");
   assert.equal(wording.subject(line("discovery_failed",{mechanism:"discovery",stage:"other",automatic:false})).label,"Découverte en échec");
   // The automatic passes: one routine line per mechanism, the day in the time column.
   const discovery=line("runs",{mechanism:"discovery",counts:{runs:287,new:1}});
@@ -264,9 +272,9 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
   assert.equal(wording.details(discovery,0),"1 nouvel appareil · dernier passage 00:00");
   const addresses=line("runs",{mechanism:"addresses",counts:{runs:287,failed:2,replaced:2,sweep_addresses:254,sweep_answered:38}});
   assert.equal(wording.action(addresses),"287 passages, 2 en échec");
-  assert.equal(wording.details(addresses,0),"balayage : 254 adresses, 38 réponses au dernier passage · 2 adresses remplacées");
+  assert.equal(wording.details(addresses,0),"balayage : 254 adresses, 38 réponses au dernier passage · 2 adresses remplacées");
   const probes=line("runs",{mechanism:"probes",counts:{runs:3,mdns_asked:12,mdns_answered:9,snmp_asked:14,snmp_answered:2}});
   assert.equal(wording.action(probes),"3 passages qui ont interrogé");
-  assert.equal(wording.details(probes,0),"mDNS : 12 appareils, 9 réponses · SNMP : 14 appareils, 2 réponses");
+  assert.equal(wording.details(probes,0),"mDNS : 12 appareils, 9 réponses · SNMP : 14 appareils, 2 réponses");
   assert.equal(wording.details(line("runs",{mechanism:"reverse_dns",counts:{runs:1,asked:5,named:3}}),0),"5 questions, 3 noms obtenus");
 });

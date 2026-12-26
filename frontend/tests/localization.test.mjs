@@ -206,6 +206,12 @@ test("French quotation marks hold their words with a narrow no-break space", () 
   }
 });
 
+test("a French sign never starts a line: what stands before it is a no-break space", () => {
+  const texts = value => typeof value === "string" ? [value] : Object.values(value).flatMap(texts);
+  const apart = [...texts(locale("fr").messages), ...texts(translations("translations/fr.json"))].filter(text => /\S [;:!?»](\s|$)/.test(text));
+  assert.deepEqual(apart, []);
+});
+
 test("follows the 12 or 24 hours of the Home Assistant profile and tells moments near today", () => {
   const time = runInNewContext(bundle + `
     ({follow: followTopologyTimeFormat, moment: formatTopologyMoment, near: formatTopologyNearMoment, options: timeOptions, clock: clockText});`,
@@ -237,7 +243,9 @@ test("a name is written in its sentence as it is, whatever it holds", () => {
   assert.equal(fill("{name} · {other}", {name: "Lab"}), "Lab · {other}", "a placeholder nobody fills stays as written");
   // String.prototype.replace reads "$$" and "$&" of a name as orders: only fillText fills a sentence.
   const sources = new URL("../src/", import.meta.url);
-  for (const name of readdirSync(sources).filter(file => file.endsWith(".ts"))) {
+  const files = readdirSync(sources, {recursive: true}).filter(file => file.endsWith(".ts"));
+  assert.ok(files.length > 90, "the sources were read");
+  for (const name of files) {
     assert.doesNotMatch(readFileSync(new URL(name, sources), "utf8"), /\.replace(All)?\(\s*["'`]\{/, name + " must fill its sentences with fillText");
   }
 });

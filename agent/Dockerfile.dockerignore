@@ -1,0 +1,9 @@
+# The build takes the root of the repository, since the agent shares a folder with the
+# integration: the questions both ask a network. Nothing else of the repository is sent to it.
+*
+!agent
+!custom_components/ha_network_center/probes
+# A link to that folder in the repository, a copy of it in the image.
+agent/src/hnc_agent/probes
+**/__pycache__
+**/.mypy_cache

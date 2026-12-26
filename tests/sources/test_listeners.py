@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime
+from ipaddress import ip_network
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -14,6 +15,7 @@ from homeassistant.core import State
 from homeassistant.helpers import device_registry as dr
 import probatio as vol
 
+from custom_components.ha_network_center.agents.places import Place
 from custom_components.ha_network_center.sources import listeners
 from custom_components.ha_network_center.sources.listeners import (
     ListenerClearing,
@@ -631,7 +633,9 @@ class SlotTests(TestCase):
         devices = MagicMock()
         devices.async_get = lambda device_id: SimpleNamespace(name_by_user="Renamed", name="Synthetic listener")
         self.assertEqual(listeners_to_check(hass, index, devices, True),
-                         [{"name": "Renamed", "state": "error"}, {"name": "Renamed", "state": "offline"}])
+                         [{"id": SECOND, "name": "Renamed", "state": "error"}, {"id": "020000000003", "name": "Renamed", "state": "offline"}])
+        self.assertEqual([item["id"] for item in listeners_to_check(hass, index, devices, True, quiet={SECOND})], ["020000000003"],
+                         "an agent says itself why its listener does not listen")
         self.assertEqual(listeners_to_check(hass, index, devices, False), [], "nothing while the source is off")
         self.assertEqual(listeners_to_check(hass, ListenerIndex(), devices, True), [], "a listener is optional")
 
@@ -792,7 +796,7 @@ class FollowTests(TestCase):
         self.assertEqual(rows[0]["follow_state"], "silent")
         topology = self.topology()
         self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {LISTENER: UP_5}, 1000.0),
-                         [{"name": "Synthetic listener", "state": "silent"}])
+                         [{"id": LISTENER, "name": "Synthetic listener", "state": "silent"}])
         self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {LISTENER: UP_5}, 999.0), [],
                          "a search that just began is no alarm")
         self.assertEqual(listeners_to_check(hass, index, devices, True, topology, {}, 1000.0), [],
@@ -1077,7 +1081,7 @@ class PresenceTests(TestCase):
 class RefreshWiringTests(TestCase):
     """One refresh reads the listeners, or nothing: without a listener, and with their source off."""
 
-    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False):
+    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False, agents=None):
         topology = topology or house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
         steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks", "_name_access_points",
                  "_read_ports", "_remember_radios", "_detect_links")
@@ -1085,6 +1089,7 @@ class RefreshWiringTests(TestCase):
             topology=topology, network_sources=NetworkSources(topology), ssid_history={},
             source_states=SimpleNamespace(get=states.get, disabled=set(disabled)),
             hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, thresholds=dict(THRESHOLD_DEFAULTS),
+            agent_watch=agents or SimpleNamespace(routers_elsewhere=dict, elsewhere=lambda macs: None),
             **{step: MagicMock() for step in steps})
         target._read_heard = lambda *values: SourceReading._read_heard(target, *values)
         target._place_heard = lambda node, readings, latest: SourceReading._place_heard(target, node, readings, latest)
@@ -1125,6 +1130,25 @@ class RefreshWiringTests(TestCase):
         seen = defaultdict(dict, {client: {"ssid_router": OTHER}})
         named = self.read(found, states, topology=self.two_networks(), wifi=seen)
         self.assertEqual((named.estimated_wifi.get(client), named.network_routers[client], named.listener_wifi), (None, OTHER, set()))
+
+    def test_only_what_an_agent_saw_is_on_a_network_home_assistant_is_not_on(self):
+        client = UUID(CLIENT)
+        away = SimpleNamespace(routers_elsewhere=lambda: {OTHER: ip_network("198.51.100.0/24")}, elsewhere=lambda macs: None)
+        here = self.read(registry(), {}, topology=self.two_networks(), placing=True, agents=away)
+        self.assertEqual((here.network_routers, here.estimated_networks, here.estimated_wifi), ({}, set(), {}),
+                         "an address alone does not place a device on a network of the same addresses that an agent stands on")
+        seen = defaultdict(dict, {client: {"ssid_router": OTHER}})
+        named = self.read(registry(), {}, topology=self.two_networks(), wifi=seen, placing=True, agents=away)
+        self.assertEqual(named.network_routers[client], OTHER, "the network name it is seen on does")
+        away.elsewhere = lambda macs: Place(OTHER, OTHER) if PHONE in macs else None
+        found = self.read(registry(), {}, topology=self.two_networks(), placing=True, agents=away)
+        self.assertEqual((found.network_routers[client], found.estimated_networks), (OTHER, set()))
+        away.elsewhere = lambda macs: Place("02:00:00:00:00:99")
+        self.assertEqual(self.read(registry(), {}, topology=self.two_networks(), placing=True, agents=away).network_routers, {},
+                         "a network nobody declared has no router to place it on")
+        declared = self.two_networks(parent_id=CELLAR)
+        away.elsewhere = lambda macs: Place(OTHER, OTHER)
+        self.assertNotIn(client, self.read(registry(), {}, topology=declared, placing=True, agents=away).network_routers)
 
     def heard(self):
         found = registry(entry("sensor.listener_status", "status"), entry("device_tracker.phone", "client_020000000021"),

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { checkPages, pageChecks } from "./page-checks.mjs";
 import { serveRepository } from "./static-server.mjs";
 import { REFERENCE_PLATFORM, compareSignature } from "./visual-reference.mjs";
 
@@ -83,8 +84,15 @@ try {
     send.write(JSON.stringify({ id, method, params, ...(targetSession ? { sessionId: targetSession } : {}) }) + "\0");
   });
   closeBrowser = () => command("Browser.close", {}, null);
-  const { targetId } = await command("Target.createTarget", { url: "about:blank" });
-  ({ sessionId } = await command("Target.attachToTarget", { targetId, flatten: true }));
+  let targetId;
+  /** Open the tab the commands go to, and close the former one: the memory of its pages goes with it. */
+  const openTab = async () => {
+    const former = targetId;
+    ({ targetId } = await command("Target.createTarget", { url: "about:blank" }, null));
+    ({ sessionId } = await command("Target.attachToTarget", { targetId, flatten: true }, null));
+    if (former) await command("Target.closeTarget", { targetId: former }, null);
+  };
+  await openTab();
   await command("Profiler.enable");
   await command("Profiler.startPreciseCoverage", { detailed: true, callCount: true });
 
@@ -257,213 +265,13 @@ try {
   await command("Profiler.stopPreciseCoverage");
   await command("Profiler.disable");
 
-  // Served over HTTP, the Quality tab loads its ECharts module and draws with it.
+  // Served over HTTP, as Home Assistant serves them: a page may import a module.
   const served = await serveRepository();
   try {
-    await command("Emulation.setDeviceMetricsOverride",{width:1050,height:780,deviceScaleFactor:1,mobile:false});
-    for (const language of ["en","fr"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","quality");
-      url.searchParams.set("check","charts");
-      await command("Page.navigate",{url:url.href});
-      // The charts module is the largest script the page loads: it is given more time, and a page
-      // that never answers says where it stands (address, readiness, the module's response).
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"quality charts",30_000).catch(async error => {
-        const state = (await command("Runtime.evaluate",{returnByValue:true,expression:`JSON.stringify({href:location.href,
-          ready:document.readyState,shot:document.body?.dataset.shot ?? null,
-          scripts:performance.getEntriesByType("resource").filter(entry=>/\.js(\?|$)/.test(entry.name))
-            .map(entry=>entry.name.split("/").pop()+":"+(entry.responseStatus ?? "?"))})`})).result.value;
-        throw new Error(`${error.message}: ${state}`);
-      });
-      assert.equal(result,"passed",`Quality charts (${language}): ${result}`);
-    }
-    // The panel loads the reader's language before it draws, and no other language.
-    for (const language of ["en","fr","it","pt-BR","uk"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","overview");
-      url.searchParams.set("check","catalog");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"language loading");
-      assert.equal(result,"passed",`Language loaded on demand (${language}): ${result}`);
-    }
-    // The record of an equipment opens the tracking window over the Network view.
-    for (const language of ["en","fr"]) {
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","explorer");
-      url.searchParams.set("check","tracking");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`location.href.startsWith(${JSON.stringify(url.href)}) && (document.body?.dataset.failure || document.body?.dataset.result)`,
-        returnByValue:true})).result.value,"tracking window");
-      assert.equal(result,"passed",`Tracking window from a record (${language}): ${result}`);
-    }
-    // The alerts from what is to do about them to the record of an equipment, then the answers
-    // about a new device that is probably one already known, and those about the access points a
-    // router names, wide and at phone width.
-    for (const [language,width,shot,check] of [["en",1050,"administration","alerting"],["fr",390,"administration","alerting"],["en",390,"known","answers"],["fr",1050,"known","answers"],
-      ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"alerts and known devices",60_000);
-      assert.equal(result,"passed",`Alerts and known devices (${shot}, ${language}, ${width} px): ${result}`);
-    }
-    // What stops with an equipment: the weak points of the network, then the record of one of them.
-    // Then the Wi-Fi advice beside the clients, the week beside the day of the Journal, and the last days of a client.
-    for (const [language,width,shot,check] of [["en",1300,"weakpoints","impact"],["fr",390,"weakpoints","impact"],["uk",360,"weakpoints","impact"],
-      ["en",1300,"advice","advice"],["fr",390,"advice","advice"],["en",1300,"channels","channels"],["fr",390,"channels","channels"],["uk",360,"channels","channels"],["en",1300,"networkfile","networkfile"],["fr",390,"networkfile","networkfile"],["en",1300,"updates","updates"],["fr",390,"updates","updates"],["uk",360,"updates","updates"],["en",1300,"week","week"],["fr",390,"week","week"],["uk",360,"week","week"],
-      ["en",1300,"life","life"],["fr",390,"life","life"],["uk",360,"life","life"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,check,60_000);
-      assert.equal(result,"passed",`Conclusions: ${check} (${language}, ${width} px): ${result}`);
-    }
-    // The information sources on the first page: the drawing, its counts on a phone, their detail,
-    // a switch and its refusal, and the line of a source that fails.
-    for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","sourcefailure");
-      url.searchParams.set("check","sources");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":sourcefailure")} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"information sources",60_000);
-      assert.equal(result,"passed",`Information sources (${language}, ${width} px): ${result}`);
-    }
-    // A list keeps its place when a device is chosen and when the network changes: the list itself
-    // where it scrolls, the whole view on a window too short for it. In the inventory, the list
-    // alone scrolls under what stands above it.
-    for (const [language,shot,height,check] of [["en","overview",900,"place"],["fr","infrastructure",520,"place"],["en","overview",720,"place"],["en","overview",520,"place"],
-      ["fr","inventory",600,"onelist"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width:1300,height,deviceScaleFactor:1,mobile:false});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot",shot);
-      url.searchParams.set("check",check);
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + shot)} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"place of a list",60_000);
-      assert.equal(result,"passed",`Place kept in ${shot} (${language}, ${height} px high): ${result}`);
-    }
-    // A click inside a tab never leaves it: every command of each tab is clicked, with the
-    // commands of the windows it opens, at desktop and at phone width.
-    const tabs = ["overview","infrastructure","explorer","diagram","wifi","quality","incidents","journal","inventory","administration","configuration"];
-    for (const [width,language] of [[1050,"fr"],[390,"en"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      for (const tab of tabs) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",tab);
-        url.searchParams.set("check","noexit");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + tab)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"tab exits",120_000);
-        assert.equal(result,"passed",`Commands of the ${tab} tab (${language}, ${width} px): ${result}`);
-      }
-    }
-    // At phone width every tab, and each window and screen of the declarations, holds in
-    // the window: nothing beyond its right edge, no word cut in two, no target under 24 px,
-    // no text under 4.5:1 against what stands behind it.
-    const screens = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
-      "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-      "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined",
-      // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
-      // constellation for its contrast, its stage and targets having their own check below).
-      "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
-    // One width in the light theme and the other in the dark one, so the contrast of text is
-    // checked in both themes; then the narrowest width again with times in 12 hours, as a
-    // profile may ask, where they are the longest.
-    for (const [width,language,scheme,hours] of [[360,"fr","light","language"],[390,"en","dark","language"],[360,"fr","light","12"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of screens) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("hours",hours);
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"phone layout",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} (${language}, ${width} px, ${scheme}, ${hours} h): ${result}`);
-      }
-    }
-    // With text twice as large (the sizes that follow the page doubled), the same screens still
-    // hold in the window at both phone widths: a group stacks or wraps between words, no word
-    // is cut in two and no control leaves the window.
-    for (const [width,language,scheme] of [[360,"fr","dark"],[390,"en","light"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:scheme}]});
-      for (const screen of screens) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("text","large");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"enlarged text",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} with larger text (${language}, ${width} px, ${scheme}): ${result}`);
-      }
-    }
-    // The languages with the longest words, on the screens where words have the least room, at the
-    // narrowest width with text twice as large; German for the statuses of the device list.
-    await command("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:1,mobile:false});
-    for (const [screen,languages] of [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-      ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]]) {
-      for (const language of languages) {
-        const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-        url.searchParams.set("language",language);
-        url.searchParams.set("shot",screen);
-        url.searchParams.set("check","layout");
-        url.searchParams.set("text","large");
-        await command("Page.navigate",{url:url.href});
-        const result = await untilReady(async () => (await command("Runtime.evaluate",{
-          expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":" + screen)} && (document.body.dataset.failure || document.body.dataset.result)`,
-          returnByValue:true})).result.value,"long words",60_000);
-        assert.equal(result,"passed",`Layout of ${screen} in ${language} with larger text: ${result}`);
-      }
-    }
-    // The constellation card on a phone: devices keep a target of 24 px at least, the names of
-    // the hubs 12 px, a partial view is announced, a folded group expands with the same targets,
-    // the keyboard reaches a device and the page never scrolls sideways; with reduced motion too.
-    for (const [width,language,motion] of [[360,"fr","no-preference"],[390,"en","reduce"]]) {
-      await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
-      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:motion}]});
-      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
-      url.searchParams.set("language",language);
-      url.searchParams.set("shot","constellation");
-      url.searchParams.set("check","phone");
-      await command("Page.navigate",{url:url.href});
-      const result = await untilReady(async () => (await command("Runtime.evaluate",{
-        expression:`document.body?.dataset.shot === ${JSON.stringify(language + ":constellation")} && (document.body.dataset.failure || document.body.dataset.result)`,
-        returnByValue:true})).result.value,"constellation on a phone",60_000);
-      assert.equal(result,"passed",`Constellation (${language}, ${width} px): ${result}`);
-    }
+    // The tab of the journeys above held hundreds of megabytes: the pages that follow need them.
+    await openTab();
+    const failures = await checkPages({command,origin:served.origin,pages:pageChecks()});
+    assert.equal(failures.length,0,`Pages that failed: ${failures.length}\n${failures.join("\n")}`);
     // Two fingers on a touch screen zoom a drawing under them, in and out, without zooming or
     // scrolling the page, and one finger still scrolls the drawing: the constellation and the schematic.
     for (const [screen,viewport,plane,width] of [["constellation",".constellation-view",".constellation-plane",390],["diagram",".diagram-viewport",".diagram-surface",820]]) {
@@ -666,7 +474,7 @@ try {
       for (let tap = 0; tap < 2; tap++) { await touch("touchStart",beside); await touch("touchEnd"); await delay(60); }
       const tapped = await read();
       assert.ok(far(tapped) > far(before) * 1.5,"Two taps did not zoom the map");
-      await run(`card.querySelector('.graph-tools [data-map-key="fit"]').click();`);
+      await run(`card.querySelector('[data-map-key="fit"]').click();`);
       const whole = await read();
       assert.ok(inside(whole),"Fit does not show the whole network");
       // A search lights what it finds, names it, and leaves the others at their place.
@@ -745,7 +553,7 @@ try {
             filters:!!bar.querySelector(".view-settings summary"),sideways:document.documentElement.scrollWidth > innerWidth,beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.getBoundingClientRect().right > innerWidth).length};`);
         assert.equal(open.drawn,0,`${where} is drawn again at rest: ${open.drawn}`);
         assert.ok(open.search && open.wide <= 4 && open.bars && (open.whole <= 1 || open.least) && !open.sideways && !open.beyond,`${where} does not have the whole width under its controls: ${JSON.stringify(open)}`);
-        assert.equal(open.filters,view !== "network_graph",`${where}: filters on the line of the views`);
+        assert.ok(open.filters,`${where}: the display settings stand on the line of the views`);
         // The equipment farthest to the right would stand under the record: it comes beside it.
         const target = await run(`const stage = stageOf(), frame = stage.getBoundingClientRect();
           const nodes = [...stage.querySelectorAll(".graph-node,.constellation-hub[data-map-key],.constellation-leaf[data-map-key]:not(.constellation-fold),.diagram-node[data-diagram-node]:not(.diagram-group)")]
@@ -777,15 +585,15 @@ try {
           const dot = (node.querySelector(".graph-dot,.constellation-icon,.diagram-kind") ?? node).getBoundingClientRect(); return {record:stage.getRootNode().querySelector(".inspector").hidden,room:!!stage.querySelector(".stage-room"),x:Math.round((dot.left + dot.right) / 2)};`);
         assert.ok(closed.record && !closed.room,`${where}: the record left room behind it`);
         if (view === "network_graph") assert.ok(Math.abs(closed.x - target.at[0]) <= 2,`${where}: the map did not slide back once its record closed`);
-        if (view !== "network_graph") {
-          // The filters open as a menu: Escape closes them and gives the focus back, a press elsewhere closes them too.
+        {
+          // The display settings open as a menu: Escape closes them and gives the focus back, a press elsewhere closes them too.
           const menu = await run(`const fold = deep(document,".subview-bar .view-settings"), title = fold.querySelector("summary"); title.focus(); title.click(); await settle(150);
-            const body = fold.querySelector(".fold-menu-body").getBoundingClientRect(), inside = body.width > 100 && body.left >= 0 && body.right <= innerWidth;
-            fold.querySelector("button").focus(); fold.querySelector("button").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,composed:true,cancelable:true})); await settle(100);
+            const body = fold.querySelector(".fold-menu-body").getBoundingClientRect(), inside = body.width > 60 && body.left >= 0 && body.right <= innerWidth;
+            const first = fold.querySelector("button,input"); first.focus(); first.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,composed:true,cancelable:true})); await settle(100);
             const escaped = !fold.open && fold.getRootNode().activeElement === title; title.click(); await settle(100); const again = fold.open; return {inside,escaped,again};`);
-          assert.deepEqual(menu,{inside:true,escaped:true,again:true},`${where}: the filters do not open as a menu`);
+          assert.deepEqual(menu,{inside:true,escaped:true,again:true},`${where}: the display settings do not open as a menu`);
           await press([open.stage[0] + open.stage[2] - 6,open.stage[1] + open.stage[3] - 6]);
-          assert.ok(await run(`await settle(100); return !deep(document,".subview-bar .view-settings").open;`),`${where}: a press elsewhere left the filters open`);
+          assert.ok(await run(`await settle(100); return !deep(document,".subview-bar .view-settings").open;`),`${where}: a press elsewhere left the display settings open`);
         }
         // What is typed keeps its focus through the drawings it makes, and is counted nowhere else.
         const typed = await run(`const search = deep(document,'.subview-bar input[type="search"]'); search.focus(); search.value = "zzz"; search.dispatchEvent(new Event("input",{bubbles:true})); await settle(200);
@@ -793,6 +601,72 @@ try {
         assert.ok(typed,`${where}: the search lost its focus`);
       }
     }
+    // The three drawings share one bar: each control keeps its place, its size and its name from one to
+    // the next, on a wide panel as on a phone, where the drawings start at the same height. What asks for
+    // an answer has one place too. The map moves like the two others, until the animations are turned off.
+    for (const [width,height] of [[1366,768],[390,780],[360,740]]) {
+      await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+      const url = new URL("/frontend/tests/doc-screenshots.html",served.origin);
+      url.searchParams.set("language","fr");
+      url.searchParams.set("shot","diagram");
+      await command("Page.navigate",{url:url.href});
+      const run = async (expression) => {
+        const answer = await command("Runtime.evaluate",{expression:`(async () => { ${expression} })()`,returnByValue:true,awaitPromise:true,userGesture:true});
+        assert.ok(!answer.exceptionDetails,"Bar of the drawings: " + JSON.stringify(answer.exceptionDetails));
+        return answer.result.value;
+      };
+      await untilReady(() => run(`return document.body?.dataset.shot === "fr:diagram" && (document.body.dataset.failure || document.body.dataset.result)`),"panel for the bar of the drawings",60_000);
+      await run(`window.deep = (root,selector) => { for (const element of root.querySelectorAll("*")) {
+          if (element.matches(selector) && element.getClientRects().length) return element;
+          const inner = element.shadowRoot && deep(element.shadowRoot,selector);
+          if (inner) return inner;
+        } };
+        window.place = element => { const box = element?.getBoundingClientRect(); return box && [box.left,box.top,box.width,box.height].map(Math.round); };`);
+      const seen = {};
+      for (const view of ["diagram","network_map","network_graph"]) seen[view] = await run(`deep(document,'.view-switch [data-view-mode="${view}"]').click(); await new Promise(done => setTimeout(done,900));
+        // The menu of the display settings holds in the window, whatever the width of the letters.
+        const title = deep(document,".subview-bar .view-settings > summary"); title.click(); await new Promise(done => setTimeout(done,150));
+        const menu = title.nextElementSibling.getBoundingClientRect(), held = title.parentElement.open && menu.width > 60 && menu.left >= 0 && menu.right <= innerWidth;
+        title.click();
+        const bar = deep(document,".subview-bar"), stage = deep(document,".graph-stage,.constellation-view,.diagram-viewport"), notice = deep(document,".drawing-notice");
+        const controls = [...bar.querySelectorAll(".drawing-bar button")].filter(button => button.getClientRects().length);
+        return {search:place(bar.querySelector('input[type="search"]')),settings:place(bar.querySelector(".view-settings")),bars:document.querySelectorAll(".drawing-bar").length,
+          zoom:Object.fromEntries(controls.filter(button => button.closest(".drawing-zoom")).map(button => [button.dataset.mapKey ?? "full",[place(button),button.getAttribute("aria-label").split(" · ")[0]]])),
+          own:controls.filter(button => button.closest(".drawing-own")).map(place),top:place(stage)[1],notice:[place(notice)[0],place(notice)[3],notice.textContent,!!notice.closest(".subview-bar")],
+          // The views are a strip that scrolls where they have no room: the one in view stands in sight there.
+          beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.checkVisibility() && (!control.closest(".view-switch") || control.ariaPressed === "true"))
+            .filter(control => control.getBoundingClientRect().right > innerWidth || control.getBoundingClientRect().left < 0).map(control => control.textContent || control.className),
+          held,named:controls.every(button => button.title && button.getAttribute("aria-label"))};`);
+      const where = `Bar of the drawings (${width} px)`, {diagram,network_map,network_graph} = seen;
+      for (const [name,other] of [["constellation",network_map],["map",network_graph]]) {
+        assert.deepEqual([other.search,other.settings,other.zoom,other.own.at(-1)],[diagram.search,diagram.settings,diagram.zoom,diagram.own.at(-1)],`${where}: a control changes place on the ${name}`);
+        assert.ok(Math.abs(other.top - diagram.top) <= 1,`${where}: the ${name} does not start at the height of the schematic: ${other.top} against ${diagram.top}`);
+        assert.deepEqual(other.notice.slice(1),diagram.notice.slice(1),`${where}: what asks for an answer differs on the ${name}`);
+        assert.ok(Math.abs(other.notice[0] - diagram.notice[0]) <= 2,`${where}: what asks for an answer changes place on the ${name}`);
+      }
+      // Fingers zoom by themselves: the two steps are offered on a wide panel where a pointer can hover.
+      const steps = width > 700 && await run(`return matchMedia("(hover:hover)").matches`);
+      assert.deepEqual(Object.keys(diagram.zoom),steps ? ["zoom-out","fit","zoom-in","full"] : ["fit","full"],`${where}: the controls offered`);
+      assert.equal(diagram.notice[3],width > 700,`${where}: the notice stands ${width > 700 ? "on the line of the views" : "at the foot of the drawing"}`);
+      assert.ok(Object.values(seen).every(view => !view.beyond.length && view.held && view.named && view.own.length === 1),`${where}: ${JSON.stringify(seen)}`);
+      const moving = await run(`const card = deep(document,".graph-stage").getRootNode().host, root = card.shadowRoot;
+        const live = () => root.getAnimations().map(animation => animation.effect.target).filter(target => target.closest?.(".graph-stage")).map(target => target.getAttribute("class"));
+        const wires = [...root.querySelectorAll(".graph-wire")], glows = [...root.querySelectorAll(".wire-glow")];
+        const cable = wires.filter(wire => wire.dataset.link === "wired"), alive = cable.filter(wire => wire.dataset.wireHealth === "online" || wire.dataset.wireHealth === "pending");
+        const tone = speed => { const wire = cable.find(item => item.dataset.speed === speed); return wire && getComputedStyle(wire).stroke; };
+        const found = {glows:glows.length === alive.length && glows.every(glow => glow.getAttribute("x1") === glow.previousElementSibling.getAttribute("x1") && glow.dataset.speed === glow.previousElementSibling.dataset.speed),
+          names:[...new Set(live())].sort(),tones:[tone("2g5"),tone("10g"),tone("unknown")],key:[...root.querySelectorAll(".speed-key li")].map(item => item.textContent),
+          down:getComputedStyle(cable.find(wire => wire.dataset.wireHealth === "offline")).stroke};
+        card.setAttribute("data-no-animation",""); found.still = live().length; card.removeAttribute("data-no-animation");
+        card.setAttribute("data-no-traffic",""); found.traffic = live().filter(name => name === "graph-wire").length; card.removeAttribute("data-no-traffic");
+        card.setAttribute("data-no-status",""); found.status = live().filter(name => name !== "graph-wire").length; card.removeAttribute("data-no-status");
+        return found;`);
+      assert.ok(moving.glows && moving.names.join() === "graph-dot,graph-wire,wire-glow",`${where}: the map does not move with its links: ${JSON.stringify(moving)}`);
+      assert.deepEqual([moving.still,moving.traffic,moving.status],[0,0,0],`${where}: an animation of the map ignores its setting`);
+      assert.ok(new Set([...moving.tones,moving.down]).size === 4 && moving.key.join() === "2,5 Gbit/s,10 Gbit/s",`${where}: the colour of a cable does not tell its speed: ${JSON.stringify(moving)}`);
+    }
+    console.log("Bar of the drawings: one place per control on the schematic, the constellation and the map");
     // The drawings of the panel take the whole screen, by the browser's own full screen or,
     // where a page is not given it (an iPhone), by covering the page: the drawing gains room, the
     // button keeps the focus and says the way back, and Escape brings the page back as it was.
@@ -850,7 +724,7 @@ try {
               const frame = deep(host.shadowRoot,".constellation-view,.diagram-viewport").getBoundingClientRect();
               const sheet = deep(host.shadowRoot,".constellation-plane,.diagram-surface").getBoundingClientRect();
               const starts = [...host.shadowRoot.querySelectorAll(".constellation-hub,.diagram-node")].map(node => node.getBoundingClientRect());
-              return {...at,lying:sheet.width > sheet.height,fitted:deep(host.shadowRoot,".constellation-zoom [data-map-key=fit],.diagram-zoom button:nth-child(2)").getAttribute("aria-pressed"),
+              return {...at,lying:sheet.width > sheet.height,fitted:deep(host.shadowRoot,"[data-map-key=fit]").getAttribute("aria-pressed"),
                 inView:starts.some(box => box.left >= frame.left - 1 && box.right <= frame.right + 1 && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1)};`);
           };
           for (const [wide,high,lying] of [[780,390,true],[390,780,false]]) {

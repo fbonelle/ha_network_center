@@ -112,6 +112,24 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((second[0]["before"], second[0]["after"]), ({"name": "Router", "band_ghz": 5, "index": 2}, None),
                          "a listener that follows no radio any more shares its time again")
 
+    async def test_the_settings_of_an_agent_are_told_with_its_name(self):
+        agent, server = "02005e00aa01", str(UUID(int=2))
+        before = watched({"agents": {agent: {"functions": []}, "no agent": {"functions": ["sweep"]}}}, {})
+        entry = SimpleNamespace(entry_id="test", options={"agents": {agent: {"functions": ["ping", "sweep"], "followed": [server]}}}, data={},
+                                runtime_data=SimpleNamespace(settings_seen=before, agent_watch=SimpleNamespace(hub=SimpleNamespace(agents={
+                                    agent: SimpleNamespace(info=SimpleNamespace(name="Demo garage"))}))))
+        with patch.object(integration, "record_change") as record:
+            integration._tell_settings(MagicMock(), entry)
+            entry.runtime_data.agent_watch.hub.agents.clear()
+            entry.options = {}
+            integration._tell_settings(MagicMock(), entry)
+        first, second = (call.kwargs["facts"]["settings"] for call in record.call_args_list)
+        self.assertEqual(first, [
+            {"key": f"agent_functions.{agent}", "subject": "Demo garage", "before": None, "after": ["ping", "sweep"]},
+            {"key": f"agent_followed.{agent}", "subject": "Demo garage", "before": 0, "after": 1}])
+        self.assertEqual([item["after"] for item in second], [None, 0], "an agent that was removed is asked nothing any more")
+        self.assertNotIn("subject", second[0])
+
 
 class RunLogTests(unittest.IsolatedAsyncioTestCase):
     async def test_passes_add_up_per_day_and_unreadable_days_are_set_aside(self):

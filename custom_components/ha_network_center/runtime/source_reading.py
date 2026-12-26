@@ -25,7 +25,7 @@ from ..sources.link_quality import link_sources, read_link_from
 from ..sources.listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios, last_heard
 from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
-from ..sources.presence import read_connectivity, read_trackers, tracker_silence
+from ..sources.presence import read_agent_ping, read_connectivity, read_trackers, tracker_silence
 from ..sources.wifi import wifi_report
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
 from .setting_preview import power_switch_quality, switch_says_off
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from ..model.topology import Topology
     from ..sources.link_quality import LinkSources
     from ..sources.provider_settings import SourceStates
+    from .agent_watch import AgentWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
     _link_sources: dict[UUID, LinkSources]
+    agent_watch: AgentWatch
     # The listeners' entities, read again from the entity registry every few seconds.
     listener_cache: ListenerCache
     # The topology the owners of declared trackers were listed for, and those owners.
@@ -107,6 +109,13 @@ class SourceReading:
             # confirms the estimate from the address when both name the same router.
             if (router := info.get("ssid_router")) and readings.network_routers.setdefault(key, router) == router:
                 readings.estimated_networks.discard(key)
+        # A router whose network an agent stands on can use the addresses of the network of here: only
+        # the devices that agent saw are on it, never those an address alone would place there.
+        elsewhere = self.agent_watch.routers_elsewhere()
+        for key in [key for key in readings.estimated_networks if readings.network_routers[key] in elsewhere]:
+            del readings.network_routers[key]
+            readings.estimated_networks.discard(key)
+            readings.estimated_wifi.pop(key, None)
         self._read_wan(now)
         observer_root = self.topology.roots.get(self.observer_id) if self.observer_id else None
         heard: dict[str, Heard] = {}
@@ -167,6 +176,11 @@ class SourceReading:
                 radio = readings.wifi[node.node_id]["radio_ap"]
             if radio and node.link in {"wifi", "unknown"}:
                 readings.observed_wifi[node.node_id] = radio
+        if (node.node_id not in readings.network_routers and not (node.parent_id or node.is_root or self.topology.children[node.node_id])
+                and node.node_type not in {"gateway", "router", "switch", "access_point"}
+                and (place := self.agent_watch.elsewhere(node.mac_addresses)) is not None and place.router_id is not None):
+            # Nothing of here knows the network of this device: the agent that saw it last does.
+            readings.network_routers[node.node_id] = place.router_id
         if node.assigned_router_id:
             readings.network_routers[node.node_id] = str(node.assigned_router_id)
             readings.estimated_networks.discard(node.node_id)
@@ -266,7 +280,8 @@ class SourceReading:
     def _read_presence(self, node: Node, readings: RefreshReadings, entities: Any, now: float,
                        observation: Any, diagnostics: dict[str, Any]) -> None:
         """Read the trackers of one equipment, and what its optional inventory entities publish."""
-        tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node))
+        tracker_observation, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node),
+                                                      self.agent_watch.presence(node))
         if trackers:
             diagnostics["trackers"] = trackers
         if not node.state_entity:
@@ -278,7 +293,7 @@ class SourceReading:
                 diagnostics["presence"] = silent
         if tracker_observation:
             readings.observations.append(tracker_observation)
-            if (tracker_observation.reachable and node.link != "wired"
+            if (tracker_observation.reachable and tracker_observation.entity_id and node.link != "wired"
                     and not readings.wifi_bands.get(node.node_id, (None,))[0]):
                 state = self.source_states.get(tracker_observation.entity_id)
                 if band := client_band(state, now, node.network_max_age, tracker_connector(entities, tracker_observation.entity_id)):
@@ -307,6 +322,10 @@ class SourceReading:
             observer_root == self.topology.roots[node.node_id], now,
             self.supervision[CONNECTIVITY_DEFAULT_AGE],
         )
+        if not node.state_entity and (pinged := self.agent_watch.ping(node)):
+            # An agent chosen to follow the equipment stands for the presence entity it does not have.
+            found, said = read_agent_ping(node, pinged, node.node_id in self.last_answer, now, self.supervision[CONNECTIVITY_DEFAULT_AGE])
+            observation, connectivity_diagnostic = found, said or connectivity_diagnostic
         if (observation is not None and observation.reachable and not observation.service
                 and observation.observed_at > self.last_answer.get(node.node_id, 0)):
             self.last_answer[node.node_id] = observation.observed_at

@@ -3,9 +3,9 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
-const {inventoryAddress, inventoryEntries, inventoryMaker, inventoryProbeLine, topologyMessagesEn} = runInNewContext(
-  bundle+"\n({inventoryAddress,inventoryEntries,inventoryMaker,inventoryProbeLine,topologyMessagesEn})", {
-  HTMLElement: class {}, customElements:{get(){},define(){}}
+const {inventoryAddress, inventoryEntries, inventoryMaker, inventoryProbeLine, topologyMessagesEn, NetworkInventory} = runInNewContext(
+  bundle+"\n({inventoryAddress,inventoryEntries,inventoryMaker,inventoryProbeLine,topologyMessagesEn,NetworkInventory})", {
+  HTMLElement: class {}, customElements:{get(){},define(){}}, console:{info(){},warn(){}}
 });
 
 test("An inventory record shows its IP address, else a MAC address it is not already named by",()=>{
@@ -44,4 +44,18 @@ test("A manufacturer no source reports names where it comes from",()=>{
   assert.deepEqual(maker({identity:[{field:"manufacturer", value:"Synthetic Co.", source:"snmp"}]}), {name:"Synthetic Co.", origin:"SNMP"});
   assert.deepEqual(maker({vendor:"Synthetic Networks"}), {name:"Synthetic Networks", origin:"MAC prefix"});
   assert.deepEqual(maker({}), {name:"", origin:""});
+});
+
+test("An answer about a device is sent, whether or not something waits for what it gives back", async () => {
+  const sent = [], read = [];
+  const view = Object.assign(Object.create(NetworkInventory.prototype), {data: {token: "t"}, load: async () => { read.push(sent.length); return {}; },
+    hass: () => ({callWS: async message => { sent.push(message); if (message.token === "old") throw {code: "not_found"}; return {undo: "back"}; }})});
+  assert.equal(await view.answerKnown({key: "phone", known_as: "nas"}, true), undefined);
+  assert.equal(await view.undoAnswer("a"), undefined);
+  assert.equal(await view.separate({node: "nas"}, {macs: ["02:00:00:00:00:10"]}), undefined);
+  assert.equal(view.undoToken, "back", "what undoes it is kept");
+  assert.deepEqual(sent.map(message => message.type.split("/")[1]), ["known_device", "undo_inventory_answer", "separate_device"]);
+  assert.deepEqual(read, [1, 2, 3], "the inventory is read again after each answer");
+  assert.equal(await view.undoAnswer("old"), "not_found", "a refusal is said");
+  assert.equal(read.length, 3);
 });

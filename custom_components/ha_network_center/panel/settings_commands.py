@@ -23,7 +23,6 @@ from ..const import (
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
-    OPTIONAL_SUPERVISION,
     PROBE_START_HOUR,
     STATUS_ANIMATIONS,
     SUPERVISION_RANGES,
@@ -113,11 +112,14 @@ def set_display(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str
     connection.send_result(msg["id"], {"animations": result[STATUS_ANIMATIONS], "appearance": result[APPEARANCE]})
 
 
+# Each setting is optional: a form sends its own and leaves the others unchanged.
+_SUPERVISION_FIELDS: dict[Any, Any] = {
+    vol.Optional(key): vol.All(int, vol.Range(min=low, max=high)) for key, (low, high) in SUPERVISION_RANGES.items()}
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/set_supervision",
-    # Settings that came later are optional: a client that predates them leaves them unchanged.
-    **{(vol.Optional(key) if key in OPTIONAL_SUPERVISION else vol.Required(key)): vol.All(int, vol.Range(min=low, max=high))
-       for key, (low, high) in SUPERVISION_RANGES.items()},
+    **_SUPERVISION_FIELDS,
     # The local hour the interrogation cycle opens at, or null for none.
     vol.Optional(PROBE_START_HOUR): vol.Any(None, vol.All(int, vol.Range(min=0, max=23))),
 })

@@ -17,22 +17,19 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from typing import TYPE_CHECKING, Any, TypeVar
 
+from ..agents.findings import newest
 from ..const import PROBE_OPTIONS
 from ..inventory.network_inventory import NETWORK
 from ..model.equipment_edits import tracking
 from ..model.finite import is_finite
 from ..model.probe_schedule import due, interval_hours, start_hour
+from ..probes.asking import ask_all
+from ..probes.dns_names import mdns_name
+from ..probes.netbios import netbios_name
+from ..probes.networks import is_private
+from ..probes.snmp import SnmpReader
 from .address_readings import IDENTITY_FIELDS, followed_addresses, reported_hostname
-from .identity_probes import (
-    FORGET_SECONDS,
-    PROBES,
-    SnmpReader,
-    ask_all,
-    mdns_name,
-    netbios_name,
-    proposed_name,
-)
-from .reverse_dns import is_private
+from .identity_probes import FORGET_SECONDS, PROBES, proposed_name
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -187,7 +184,8 @@ class ProbeRunner(Interruptible):
         else:
             candidates = [ip for ip in row.get("ips", ()) if row.get("ip_rank", {}).get(ip, NETWORK) == NETWORK]
         for ip in candidates:
-            if is_private(ip) and any(IPv4Address(ip) in network for network in networks):
+            # An address of another network, which an agent found, names another device here.
+            if ip not in row.get("ip_sites", {}) and is_private(ip) and any(IPv4Address(ip) in network for network in networks):
                 return ip
         return None
 
@@ -363,9 +361,12 @@ class ProbeRunner(Interruptible):
         self.publish_status(status)
 
     def results_for(self, macs: Sequence[str]) -> dict[str, Any]:
-        """What the probes obtained for a device, by its MAC addresses."""
+        """What a device announced, by its MAC addresses: to the probes, and to the agents that asked it or heard it."""
         key = probe_key(macs)
-        return self.results.get(key, {}) if key else {}
+        own = self.results.get(key, {}) if key else {}
+        watch = getattr(getattr(self.entry, "runtime_data", None), "agent_watch", None)
+        told = watch.findings().announced(macs) if watch is not None else {}
+        return newest(own, told) if told else own
 
     def forget(self, macs: Sequence[str]) -> bool:
         """Drop what the probes obtained for a removed device. Returns whether there was something."""

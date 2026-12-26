@@ -38,11 +38,12 @@ from ..model.equipment_edits import tracking as tracking_of
 from ..model.models import node_identifier
 from ..model.topology import parse_nodes
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, seen_versions
-from ..sources.listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, followed_radio, shown_radio, supported_bands
+from ..sources.listeners import LISTENER_RADIOS, ListenerIndex, chosen_radios, direct_listeners, followed_radio, shown_radio, supported_bands
 from ..sources.network_info import add_vendors, describe_network_identity
 from ..sources.provider_settings import DISABLED_SOURCES, source_catalog
 from ..sources.wifi import inventory
 from ..storage.journal import record_change
+from .association_commands import undoable
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -81,8 +82,8 @@ def wifi_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     vol.Optional("change"): {vol.Required("key"): str, vol.Required("enabled"): bool},
 })
 @websocket_api.require_admin
-@callback
-def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Read or patch one source without changing the HA integration that provides it."""
     if not (entry := _entry(hass, connection, msg)):
         return
@@ -102,7 +103,7 @@ def manage_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     # What the watch published of each source, and what it brings now: the counts of an open detail.
     runtime = entry.runtime_data
     published = {row["key"]: row for row in runtime.sources or ()}
-    brings = runtime.source_watch.contributions() if runtime.source_watch else {}
+    brings = await runtime.source_watch.contributions() if runtime.source_watch else {}
     connection.send_result(msg["id"], [
         {**row, "enabled": row["key"] not in disabled,
          # A change just made is not read by the watch yet: the panel then goes by the switch.
@@ -135,13 +136,14 @@ def set_listener_radio(hass: HomeAssistant, connection: ActiveConnection, msg: d
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    listener = ListenerIndex.read(er.async_get(hass)).listeners.get(msg["listener_id"])
+    index = ListenerIndex.read(er.async_get(hass), direct_listeners(entry.runtime_data))
+    listener = index.listeners.get(msg["listener_id"])
     if listener is None or not listener.follow:
         connection.send_error(msg["id"], "not_found", "Listener does not exist")
         return
     topology = entry.runtime_data.topology
     stored = chosen_radios(entry.options.get(LISTENER_RADIOS))
-    status = hass.states.get(listener.status) if listener.status else None
+    status = index.over(hass.states).get(listener.status) if listener.status else None
     # The choice the list shows, not the stored one: a radio that left the bands the listener
     # hears reads as automatic there, and a window drawn that way must still be able to choose.
     current = shown_radio(topology, stored.get(listener.listener_id), status)
@@ -268,6 +270,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
         return
     runtime = entry.runtime_data
+    undo = None
     if change := msg.get("decision"):
         if runtime.import_lock.locked():
             connection.send_error(msg["id"], "inventory_changed", "Inventory changed")
@@ -284,11 +287,18 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
             return
         prior_review = entry.options.get(REPORT_REVIEWS, {}).get(change["key"])
         prior_records = {node["node_id"]: node for node in entry.data.get("nodes", ())}
+        prior_options = dict(entry.options)
         hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records}, options=options)
+        subject = dr.async_get(hass).async_get(change["key"])
+        joined = (subject.name_by_user or subject.name) if subject else change["key"].removeprefix("mac:")
+        gathering = change["owner"] if change.get("report_action") == "attach" else change.get("target")
+        if gathering in prior_records and gathering != change["key"]:
+            # A device joined this equipment: what it wrote is given back when the administrator undoes it.
+            undo = undoable(entry, joined, (prior_records[gathering], prior_options),
+                            (next(row for row in records if row["node_id"] == gathering), options), joined=True)
         if "report_action" in change:
             if prior_review != options.get(REPORT_REVIEWS, {}).get(change["key"]):
                 owner = next(row for row in records if row["node_id"] == change["owner"])
-                subject = dr.async_get(hass).async_get(change["key"])
                 kind = {"confirm": "review_confirmed", "attach":"review_confirmed", "reject": "review_rejected", "clear": "review_cleared"}[change["report_action"]]
                 record_change(hass, entry.entry_id, kind, key=change["owner"], node=change["owner"],
                               name=owner["name"], device=owner.get("device_id"), sources=["manual"],
@@ -308,10 +318,9 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
             if (target := change.get("target")) and target in prior_records and target != change["key"]:
                 # A new device joined this equipment: told like the report an administrator attaches.
                 owner = next(row for row in records if row["node_id"] == target)
-                subject = dr.async_get(hass).async_get(change["key"])
                 record_change(hass, entry.entry_id, "review_confirmed", key=target, node=target, name=owner["name"],
                               device=owner.get("device_id"), sources=["manual"],
-                              after=(subject.name_by_user or subject.name) if subject else change["key"].removeprefix("mac:"))
+                              after=joined)
             _LOGGER.info("Applied network inventory decision: policy=%s, optional_entities=%d",
                          change["policy"], len(change["publish"]))
     result = presentation(scanned or inventory_preview(hass, entry, neighbors), msg["include_optional"])
@@ -321,6 +330,8 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
     annotate_known(entry, result["rows"])
     result["scan_status"] = monitor.status()
     result["aliases"] = entry.options.get(MERGED_NODES, {})
+    if undo is not None:
+        result["undo"] = undo
     _LOGGER.debug("Network inventory reviewed: rows=%d", len(result["rows"]))
     connection.send_result(msg["id"], result)
 
@@ -344,7 +355,9 @@ async def diagnose_equipment(hass: HomeAssistant, connection: ActiveConnection, 
         connection.send_error(msg["id"], "busy", "Diagnostic in progress")
         return
     async with runtime.diagnostic_lock:
-        checks = await diagnose(node, nodes, PING.domain not in entry.options.get(DISABLED_SOURCES, ()))
+        # An address of another network names another device here: it is not asked from here.
+        away = runtime.agent_watch.elsewhere(node.get("mac_addresses", ())) is not None
+        checks = await diagnose({**node, "ip": None} if away else node, nodes, PING.domain not in entry.options.get(DISABLED_SOURCES, ()))
     connection.send_result(msg["id"], {"checks": checks})
 
 

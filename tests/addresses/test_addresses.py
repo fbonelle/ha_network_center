@@ -1,21 +1,25 @@
 """Address following, address sources, the address sweep and the reported hardware identity."""
 import unittest
 from datetime import timedelta
+from ipaddress import ip_network
 from types import SimpleNamespace as Obj
 from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from custom_components.ha_network_center.addresses import address_readings, address_sweep, monitor as addresses
+from custom_components.ha_network_center.addresses import address_readings, monitor as addresses
 from custom_components.ha_network_center.addresses.address_readings import (
     followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity,
 )
-from custom_components.ha_network_center.addresses.address_sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses, sweep_plan
+from custom_components.ha_network_center.addresses.address_sweep import sweep_plan
 from custom_components.ha_network_center.addresses.monitor import AddressMonitor
 from custom_components.ha_network_center.forms.equipment_form import _normalized_macs
 from custom_components.ha_network_center.sources.registry import declared_addresses, interface_ip_sensor
 from custom_components.ha_network_center.model.equipment_edits import edited_record
-from custom_components.ha_network_center.model.models import meaningful_hostname, named_by_mac
+from custom_components.ha_network_center.model.models import meaningful_hostname
+from custom_components.ha_network_center.probes import sweep
+from custom_components.ha_network_center.probes.names import named_by_mac
+from custom_components.ha_network_center.probes.sweep import SWEEP_LIMIT, SWEEP_PORT, resolve_addresses
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.inventory import network_inventory
 from custom_components.ha_network_center.inventory.network_inventory import DEVICE, LAST_KNOWN, MONITOR, NETWORK, PAGE, preview
@@ -75,11 +79,37 @@ class SweepTargetTests(TestCase):
 
 
 class SweepSendTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_last_addresses_of_a_large_network_are_asked_too(self):
+        # The kernel holds a datagram until its address is resolved: a socket has room for a few hundred of them.
+        class Held:
+            def __init__(self, *_kind):
+                self.room = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_raised):
+                return None
+
+            def setblocking(self, _blocking):
+                return None
+
+            def sendto(self, _nothing, address):
+                if not self.room:
+                    raise BlockingIOError
+                self.room -= 1
+                asked.append(address[0])
+
+        asked, targets = [], [str(host) for host in ip_network("192.168.6.0/23").hosts()]
+        with patch.object(sweep.socket, "socket", Held), patch.multiple(sweep, BURST_PAUSE=0, SWEEP_SETTLE=0):
+            self.assertEqual(await resolve_addresses(targets), len(targets))
+        self.assertEqual(asked, targets)
+
     async def test_one_empty_datagram_per_address_and_a_refusal_does_not_stop_the_sweep(self):
         sock = MagicMock()
         sock.__enter__.return_value = sock
         sock.sendto.side_effect = [None, OSError(), None]
-        with patch.object(address_sweep.socket, "socket", return_value=sock), patch.object(address_sweep.asyncio, "sleep", AsyncMock()):
+        with patch.object(sweep.socket, "socket", return_value=sock), patch.object(sweep.asyncio, "sleep", AsyncMock()):
             sent = await resolve_addresses(["192.0.2.1", "192.0.2.2", "192.0.2.3"])
         self.assertEqual(sent, 2)
         self.assertEqual([call.args for call in sock.sendto.call_args_list],
@@ -264,13 +294,13 @@ class HandedOutAgainTests(TestCase):
     def test_a_statement_another_device_holds_on_the_network_is_set_aside(self):
         def declared(macs, *entries):
             return {"macs": list(macs), "ips": [], "ip_rank": {}, "ip_sources": {}, "declared": list(entries)}
-        held = {"192.168.1.129": [frozenset({OTHER})]}
+        held = {(None, "192.168.1.129"): [frozenset({OTHER})]}
         absent = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"), (PAGE, "192.168.1.170", "configuration_url"))
         network_inventory._settle_declared(absent, held)
         self.assertEqual((absent["ips"], absent["ip_rank"]), (["192.168.1.170"], {"192.168.1.170": PAGE}),
                          "the address another device holds is set aside, the next statement stands")
         same = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
-        network_inventory._settle_declared(same, {"192.168.1.129": [frozenset({MAC, OTHER})]})
+        network_inventory._settle_declared(same, {(None, "192.168.1.129"): [frozenset({MAC, OTHER})]})
         self.assertEqual(same["ips"], ["192.168.1.129"], "a device of the same MAC address is the equipment itself")
         unknown = declared([], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
         network_inventory._settle_declared(unknown, held)

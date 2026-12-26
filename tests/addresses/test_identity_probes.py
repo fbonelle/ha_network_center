@@ -1,8 +1,5 @@
 """The identification probes: the questions they send, the answers they keep, whom they ask and how often."""
 import asyncio
-import struct
-import sys
-import threading
 import unittest
 from ipaddress import IPv4Network
 from types import SimpleNamespace as Obj
@@ -10,10 +7,9 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
-from pyasn1.codec.ber import decoder, encoder
 from pysnmp.proto import api
 
-from custom_components.ha_network_center.addresses import monitor as addresses, identity_probes, probe_runner
+from custom_components.ha_network_center.addresses import monitor as addresses, probe_runner
 from custom_components.ha_network_center.addresses.address_readings import identity_precision
 from custom_components.ha_network_center.addresses.monitor import AddressMonitor
 from datetime import datetime
@@ -24,11 +20,7 @@ from custom_components.ha_network_center.addresses.probe_runner import announced
 from custom_components.ha_network_center.const import (
     NETWORK_CONTROLS, PROBE_INTERVAL_HOURS, PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP, PROBE_START_HOUR,
 )
-from custom_components.ha_network_center.addresses.identity_probes import (
-    MAX_PER_READING, SnmpReader, ask_all, mdns_name, nbstat_name, nbstat_question, netbios_name, proposed_name,
-    snmp_values,
-)
-from custom_components.ha_network_center.addresses.reverse_dns import question
+from custom_components.ha_network_center.addresses.identity_probes import proposed_name
 
 
 def published(mock, field):
@@ -40,54 +32,7 @@ MAC = "02:00:00:00:00:01"
 V2C = api.PROTOCOL_MODULES[api.SNMP_VERSION_2C]
 
 
-def name_bytes(name):
-    return b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + b"\x00"
-
-
-def mdns_reply(query_id, name="nas-salon.local"):
-    """The direct reply a responder gives to a question that did not come from port 5353 (RFC 6762, §6.7)."""
-    data = name_bytes(name)
-    return (struct.pack("!HHHHHH", query_id, 0x8400, 1, 1, 0, 0) + question(ADDRESS, query_id)[12:] + b"\xc0\x0c"
-            + struct.pack("!HHIH", 12, 1, 10, len(data)) + data)
-
-
-def nbstat_reply(query_id, names, flags=0x8400):
-    """A node status reply listing (name, suffix, group) entries and a MAC address."""
-    table = bytes([len(names)]) + b"".join(
-        name.encode().ljust(15, b" ") + bytes([suffix]) + struct.pack("!H", 0x8400 if group else 0x0400)
-        for name, suffix, group in names) + bytes(6)
-    owner = b"\x20" + b"CK" + b"AA" * 15 + b"\x00"
-    return struct.pack("!HHHHHH", query_id, flags, 0, 1, 0, 0) + owner + struct.pack("!HHIH", 0x21, 1, 0, len(table)) + table
-
-
-class PacketTests(TestCase):
-    def test_the_node_status_request_asks_every_name_of_the_machine(self):
-        packet = nbstat_question(0x1234)
-        self.assertEqual(struct.unpack("!HHHHHH", packet[:12]), (0x1234, 0, 1, 0, 0, 0))
-        self.assertEqual(packet[12:], b"\x20CK" + b"AA" * 15 + b"\x00" + struct.pack("!HH", 0x21, 1))
-
-    def test_the_machine_keeps_its_own_name_and_never_its_workgroup(self):
-        table = [("WORKGROUP", 0x00, True), ("NAS-SALON", 0x20, False), ("NAS-SALON", 0x00, False)]
-        self.assertEqual(nbstat_name(nbstat_reply(7, table), 7), "NAS-SALON")
-        self.assertEqual(nbstat_name(nbstat_reply(7, [("FILES", 0x20, False)]), 7), "FILES", "a file server name will do")
-        self.assertIsNone(nbstat_name(nbstat_reply(7, [("WORKGROUP", 0x00, True)]), 7), "a group names several machines")
-        self.assertIsNone(nbstat_name(nbstat_reply(7, [("MESSENGER", 0x03, False)]), 7))
-        self.assertIsNone(nbstat_name(nbstat_reply(8, table), 7), "another question's reply is not listened to")
-        self.assertIsNone(nbstat_name(nbstat_reply(7, table, flags=0x0000), 7), "a question is not a reply")
-        self.assertIsNone(nbstat_name(nbstat_reply(7, table)[:60], 7), "a truncated table gives nothing")
-        self.assertIsNone(nbstat_name(b"\x00\x07", 7))
-
-    def test_snmp_values_keep_what_says_something(self):
-        values = snmp_values([
-            ("1.3.6.1.2.1.1.1.0", V2C.OctetString("Exemplar EP-2350W,\n firmware 1.4")),
-            ("1.3.6.1.2.1.1.5.0", V2C.OctetString("printer.office.lan")),
-            ("1.3.6.1.2.1.47.1.1.1.1.12.1", V2C.OctetString("Unknown")),
-            ("1.3.6.1.2.1.47.1.1.1.1.13.1", V2C.NoSuchInstance()),
-        ])
-        self.assertEqual(values, {"description": "Exemplar EP-2350W, firmware 1.4", "name": "printer"},
-                         "a placeholder or a missing variable gives nothing, and a qualified name keeps its first label")
-        self.assertEqual(snmp_values([("1.3.6.1.2.1.1.5.0", V2C.OctetString("localhost"))]), {})
-
+class RankTests(TestCase):
     def test_the_name_proposed_comes_from_mdns_then_netbios_then_snmp(self):
         self.assertEqual(proposed_name({"snmp": {"name": "a"}, "netbios": {"name": "B"}}), ("B", "netbios"))
         self.assertEqual(proposed_name({"mdns": {"at": 1}, "snmp": {"name": "a"}}), ("a", "snmp"))
@@ -100,89 +45,6 @@ class PacketTests(TestCase):
 
     def test_the_three_probes_are_off_unless_turned_on(self):
         self.assertEqual([NETWORK_CONTROLS[key] for key in (PROBE_MDNS, PROBE_NETBIOS, PROBE_SNMP)], [False] * 3)
-
-
-class QuestionTests(unittest.IsolatedAsyncioTestCase):
-    """Each probe against a responder of this test, on the loopback address."""
-
-    async def responder(self, port_name, respond):
-        received = []
-
-        class Server(asyncio.DatagramProtocol):
-            def connection_made(self, transport):
-                self.transport = transport
-
-            def datagram_received(self, data, addr):
-                received.append((data, addr))
-                if (packet := respond(data)) is not None:
-                    self.transport.sendto(packet, addr)
-
-        transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(Server, local_addr=("127.0.0.1", 0))
-        self.addCleanup(transport.close)
-        self.enterContext(patch.object(identity_probes, port_name, transport.get_extra_info("sockname")[1]))
-        self.enterContext(patch.object(identity_probes, "TIMEOUT_SECONDS", 0.2))
-        return received
-
-    async def test_mdns_asks_the_device_directly_from_another_port(self):
-        received = await self.responder("MDNS_PORT", lambda data: mdns_reply(struct.unpack("!H", data[:2])[0]))
-        self.assertEqual(await mdns_name("127.0.0.1"), ("nas-salon", True))
-        self.assertEqual(len(received), 1)
-        self.assertNotEqual(received[0][1][1], 5353, "a question from port 5353 would be answered to the whole network")
-
-    async def test_netbios_asks_one_node_status(self):
-        received = await self.responder("NETBIOS_PORT", lambda data: nbstat_reply(
-            struct.unpack("!H", data[:2])[0], [("PC-BUREAU", 0x00, False)]))
-        self.assertEqual(await netbios_name("127.0.0.1"), ("PC-BUREAU", True))
-        self.assertEqual(received[0][0][12:], nbstat_question(0)[12:])
-
-    async def test_a_silent_device_and_another_questions_reply_give_nothing(self):
-        await self.responder("NETBIOS_PORT", lambda data: nbstat_reply(
-            (struct.unpack("!H", data[:2])[0] + 1) % 0x10000, [("PC", 0x00, False)]))
-        self.assertEqual(await netbios_name("127.0.0.1"), (None, False))
-        await self.responder("MDNS_PORT", lambda data: None)
-        self.assertEqual(await mdns_name("127.0.0.1"), (None, False))
-
-    async def test_snmp_reads_the_identity_with_one_get(self):
-        values = {"1.3.6.1.2.1.1.1.0": V2C.OctetString("Exemplar EP-2350W, firmware 1.4"),
-                  "1.3.6.1.2.1.1.5.0": V2C.OctetString("printer"),
-                  "1.3.6.1.2.1.47.1.1.1.1.12.1": V2C.OctetString("Exemplar Print"),
-                  "1.3.6.1.2.1.47.1.1.1.1.13.1": V2C.OctetString("EP-2350W")}
-        requests = []
-
-        def respond(data):
-            message, _ = decoder.decode(data, asn1Spec=V2C.Message())
-            requests.append((str(V2C.apiMessage.get_community(message)), V2C.apiMessage.get_pdu(message).tagSet))
-            request = V2C.apiMessage.get_pdu(message)
-            response = V2C.apiPDU.get_response(request)
-            V2C.apiPDU.set_varbinds(response, [(oid, values.get(str(oid), V2C.NoSuchObject()))
-                                               for oid, _ in V2C.apiPDU.get_varbinds(request)])
-            V2C.apiMessage.set_pdu(message, response)
-            return encoder.encode(message)
-
-        await self.responder("SNMP_PORT", respond)
-        reader = SnmpReader()
-        loop = asyncio.get_running_loop()
-        await reader.ready(lambda job: loop.run_in_executor(None, job))
-        self.addCleanup(reader.close)
-        found, answered = await reader.identity("127.0.0.1")
-        self.assertTrue(answered)
-        self.assertEqual(found, {"description": "Exemplar EP-2350W, firmware 1.4", "name": "printer",
-                                 "manufacturer": "Exemplar Print", "model": "EP-2350W"})
-        self.assertEqual(requests, [("public", V2C.GetRequestPDU.tagSet)], "one GET with the community public, never a SET")
-
-    async def test_a_reading_asks_fifty_devices_at_most_four_at_a_time(self):
-        running = peak = 0
-
-        async def ask(address):
-            nonlocal running, peak
-            running += 1
-            peak = max(peak, running)
-            await asyncio.sleep(0)
-            running -= 1
-            return "name", True
-
-        found, answered = await ask_all([(str(n), ADDRESS) for n in range(MAX_PER_READING + 10)], ask)
-        self.assertEqual((len(found), answered, peak), (MAX_PER_READING, MAX_PER_READING, 4))
 
 
 def row(key, node=None, macs=(MAC,), ips=(ADDRESS,), policy="review", identity=(), reports=()):
@@ -501,39 +363,3 @@ class ResultTests(TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-
-
-# Files read on the event loop's thread while _AUDIT["on"] holds; an audit hook cannot be
-# removed, so one is installed for the whole test process and switched by that flag.
-_AUDIT: dict = {"on": False, "events": []}
-
-
-def _audit(event, args):
-    if _AUDIT["on"] and event in ("open", "os.listdir", "os.scandir") and threading.current_thread() is threading.main_thread():
-        _AUDIT["events"].append(event)
-
-
-sys.addaudithook(_audit)
-
-
-class SnmpEngineLoadTests(unittest.IsolatedAsyncioTestCase):
-    """The SNMP engine reads every file it needs before it is used in the event loop."""
-
-    async def test_the_first_question_reads_no_file_in_the_event_loop(self):
-        # pysnmp lists and loads its MIB modules lazily at the first request; Home Assistant
-        # reports such reads as blocking calls. The modules are loaded when the engine is built,
-        # outside the loop, so the first question to a device neither lists nor opens a file.
-        reader = identity_probes.SnmpReader()
-        loop = asyncio.get_running_loop()
-        await reader.ready(lambda job: loop.run_in_executor(None, job))
-        _AUDIT["events"].clear()
-        try:
-            with patch.object(identity_probes, "TIMEOUT_SECONDS", 0.2):
-                _AUDIT["on"] = True
-                # The loopback answers nothing on the SNMP port: the request times out unanswered.
-                answer = await reader.identity("127.0.0.1")
-        finally:
-            _AUDIT["on"] = False
-            reader.close()
-        self.assertEqual(answer, ({}, False))
-        self.assertEqual(_AUDIT["events"], [], "no MIB module is listed or read at the first request")

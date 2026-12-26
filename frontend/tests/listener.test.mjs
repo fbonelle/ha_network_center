@@ -5,11 +5,11 @@ import { runInNewContext } from "node:vm";
 
 import { bundle, languages } from "./bundle-source.mjs";
 
-const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, listenersToCheck, lanTopologySourcesSummary,
+const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, AgentSettings, lanTopologyMissingAccessPoints, lanTopologyAgentsNeedAttention, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
   listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel, learnIntegrationNames,
   journalOrigins, listenersOff, listenerVersionText, listenerVersionLine, listenerUpdateGuide} = runInNewContext(
-  bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,listenersToCheck,lanTopologySourcesSummary,"
+  bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,AgentSettings,lanTopologyMissingAccessPoints,lanTopologyAgentsNeedAttention,lanTopologySourcesSummary,"
     + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
     + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins,"
     + "listenersOff,listenerVersionText,listenerVersionLine,listenerUpdateGuide})",
@@ -47,27 +47,32 @@ test("a listener that is offline or whose capture stopped needs attention and sa
   assert.equal(listenerHint(m, "en", {state: "offline", since: "soon"}), m.listeners.offline_hint, "a date that cannot be read is left out");
 });
 
-test("the source says how many of its listeners need attention", () => {
+test("a listener to check makes the agents need attention, a router without access points the network sources", () => {
   const m = topologyMessagesEn;
-  assert.equal(listenersToCheck(m, "en", [{state: "listening"}, {state: "idle"}]), "");
-  assert.equal(listenersToCheck(m, "en", [{state: "listening"}, {state: "offline"}]), "1 listener to check");
-  assert.equal(listenersToCheck(m, "en", [{state: "error"}, {state: "offline"}]), "2 listeners to check");
-});
-
-test("a listener to check makes the network sources need attention, and is named in their summary", () => {
-  const m = topologyMessagesEn;
-  const view = snapshot => ({snapshot, messages: m, format: (text, values) => formatTopologyMessage(text, "en", values)});
-  const quiet = view({nodes: [], listener_attention: []});
-  assert.equal(lanTopologySourcesNeedAttention.call(quiet), false);
-  assert.equal(lanTopologySourcesSummary.call(quiet), m.admin_summary.sources_ok);
-  const noisy = view({nodes: [{node_id: "router", name: "Router"}],
+  const view = snapshot => ({snapshot, messages: m, locale: {language: "en"}, format: (text, values) => formatTopologyMessage(text, "en", values),
+    agentSettings: settings(snapshot), missingAccessPoints: lanTopologyMissingAccessPoints});
+  const settings = snapshot => Object.assign(Object.create(AgentSettings.prototype), {host: {messages: () => m, language: () => "en", hass: () => undefined, snapshot: () => snapshot}});
+  const agents = snapshot => settings(snapshot).summary();
+  const quiet = {nodes: [], listener_attention: [], sources: [{key: "wifi_listener", state: "active", provides: ["listener"], name: ""}]};
+  assert.equal(lanTopologySourcesNeedAttention.call(view(quiet)), false);
+  assert.equal(lanTopologySourcesSummary.call(view(quiet)), m.admin_summary.sources_ok);
+  assert.deepEqual([lanTopologyAgentsNeedAttention.call(view(quiet)), agents(quiet)], [false, "Listening"]);
+  const noisy = {...quiet, nodes: [{node_id: "router", name: "Router"}], sources: [{...quiet.sources[0], state: "partial", failing: 1, total: 2}],
     access_point_detail_missing: [{router_id: "router", cause: "option_off", domain: "demo_router", integration: "Demo Router", option: {en: "Report the access points", fr: "Indiquer les bornes"}}],
-    listener_attention: [{name: "Attic", state: "offline"}, {name: null, state: "error"}]});
-  assert.equal(lanTopologySourcesNeedAttention.call(noisy), true);
-  assert.equal(lanTopologySourcesSummary.call(noisy),
-    formatTopologyMessage(m.admin_summary.sources_option_off, "en", {router: "Router"}) + " ; Attic: offline ; Wi-Fi listener: capture stopped");
-  assert.equal(lanTopologySourcesNeedAttention.call(view({nodes: [], listener_attention: [{name: "Attic", state: "error"}]})), true,
-    "a listener alone is enough");
+    listener_attention: [{name: "Attic", state: "offline"}, {name: null, state: "error"}]};
+  const unnamed = formatTopologyMessage(m.admin_summary.sources_option_off, "en", {router: "Router"});
+  assert.deepEqual([lanTopologySourcesNeedAttention.call(view(noisy)), lanTopologySourcesSummary.call(view(noisy))], [true, unnamed],
+    "a listener that fails is told by the agents, not by the sources");
+  assert.deepEqual([lanTopologyAgentsNeedAttention.call(view(noisy)), agents(noisy)], [true, "2 to check"]);
+  assert.deepEqual([...settings(noisy).troubles()], ["Attic: offline", "Wi-Fi listener: capture stopped"], "each by its name");
+  assert.equal(lanTopologySourcesNeedAttention.call(view({...noisy, access_point_detail_missing: []})), false);
+  // A router is told on the line of the integration that reads it.
+  assert.equal(lanTopologyMissingAccessPoints.call(view(noisy), "demo_router"), unnamed);
+  assert.equal(lanTopologyMissingAccessPoints.call(view(noisy), "another"), undefined);
+  // Turned off, not installed, not read yet.
+  assert.equal(agents({...quiet, sources: [{...quiet.sources[0], state: "off"}]}), m.source_map.turned_off);
+  assert.equal(agents({...quiet, sources: []}), m.agents.none_title);
+  assert.equal(agents({...quiet, sources: null}), "");
 });
 
 // A router with two 5 GHz radios, an access point and a client, as the snapshot rows carry them.
@@ -111,7 +116,6 @@ test("a listener says what it does with the radio it follows, and is to check on
     /^Router · 5 GHz – 2 has been silent since .*2020.*\. The listener is looking for it on the other channels\.$/);
   assert.equal(listenerHint(m, "en", {...silent, follow_since: undefined}, "Router · 5 GHz – 2"),
     "Router · 5 GHz – 2 is silent. The listener is looking for it on the other channels.");
-  assert.equal(listenersToCheck(m, "en", [silent, {state: "listening"}]), "1 listener to check");
 });
 
 test("a listener says how well it hears the radios, which ones weakly, and what to do", () => {
@@ -119,12 +123,12 @@ test("a listener says how well it hears the radios, which ones weakly, and what 
   const listener = {state: "listening", reception: {good: 11, weak: 2, silent: 1,
     weak_radios: [{name: "Cellar", band_ghz: 2.4}, {name: "Router", band_ghz: 5, index: 1}]}};
   assert.equal(listenerReception(m, "en", listener), "Reception of the radios: 11 heard well, 2 weak, 1 not heard");
-  assert.equal(listenerReception(fr, "fr", listener), "Réception des radios : 11 bien entendues, 2 faibles, 1 non entendue");
-  assert.equal(listenerReception(fr, "fr", {state: "listening", reception: {good: 1, fair: 3}}), "Réception des radios : 1 bien entendue, 3 moyennement");
+  assert.equal(listenerReception(fr, "fr", listener), "Réception des radios : 11 bien entendues, 2 faibles, 1 non entendue");
+  assert.equal(listenerReception(fr, "fr", {state: "listening", reception: {good: 1, fair: 3}}), "Réception des radios : 1 bien entendue, 3 moyennement");
   assert.equal(listenerWeakHint(m, "en", listener),
     "Weak: Cellar · 2.4 GHz and Router · 5 GHz – 1. Move the listener closer to these access points, or add a second one.");
   assert.equal(listenerWeakHint(fr, "fr", listener),
-    "Faibles : Cellar · 2,4 GHz et Router · 5 GHz – 1. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second.");
+    "Faibles : Cellar · 2,4 GHz et Router · 5 GHz – 1. Rapprochez l’écouteur de ces bornes, ou ajoutez-en un second.");
   for (const quiet of [{state: "listening"}, {state: "listening", reception: {}}, {state: "listening", reception: {good: 3}}]) {
     assert.equal(listenerWeakHint(m, "en", quiet), "");
   }
@@ -136,9 +140,9 @@ test("a listener that stays on the radio it follows says so, instead of counting
   const m = topologyMessagesEn, fr = topologyLocale("fr").messages;
   const tuned = {state: "listening", follow_state: "tuned", reception: {good: 1, silent: 5, followed: "good"}};
   assert.equal(listenerReception(m, "en", tuned), "Followed radio: heard well. The 5 others are not listened to while it follows it.");
-  assert.equal(listenerReception(fr, "fr", tuned), "Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.");
+  assert.equal(listenerReception(fr, "fr", tuned), "Radio suivie : bien entendue. Les 5 autres ne sont pas écoutées tant qu’il la suit.");
   assert.equal(listenerReception(fr, "fr", {...tuned, reception: {weak: 1, silent: 1, followed: "weak"}}),
-    "Radio suivie : faiblement entendue. L’autre n’est pas écoutée tant qu’il la suit.");
+    "Radio suivie : faiblement entendue. L’autre n’est pas écoutée tant qu’il la suit.");
   assert.equal(listenerReception(m, "en", {...tuned, reception: {fair: 1, followed: "fair"}}), "Followed radio: heard fairly.",
     "a listener given one radio has no other to name");
   // While it searches its radio it goes through every channel again: the usual counts stand.

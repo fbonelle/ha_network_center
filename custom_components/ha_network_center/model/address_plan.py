@@ -15,8 +15,9 @@ for a network the sweep asks only those ranges and the addresses already known o
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
+from types import MappingProxyType
 from typing import Any
 
 import probatio as vol
@@ -140,16 +141,32 @@ def plan_network(record: Mapping[str, Any], host_networks: Sequence[IPv4Network]
     return None
 
 
-def owners(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IPv4Network]) -> list[tuple[Mapping[str, Any], IPv4Network]]:
-    """Each network of the tree with the record that owns it; a network two records could own goes to the first by name."""
-    found: dict[IPv4Network, Mapping[str, Any]] = {}
+def owners(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
+           elsewhere: Mapping[str, IPv4Network] = MappingProxyType({})) -> list[tuple[Mapping[str, Any], IPv4Network]]:
+    """Each network of the tree with the record that owns it; a network two records could own goes to the first by name.
+
+    ``elsewhere`` gives the routers whose network an agent stands on while Home Assistant does
+    not, each with that network: it is theirs, even when a network of here uses the same addresses.
+    """
+    found: dict[tuple[IPv4Network, str | None], Mapping[str, Any]] = {}
     for record in sorted(records, key=lambda item: (item.get("node_type") != "router", str(item.get("name", "")).casefold(), item["node_id"])):
         if record.get("node_type") not in NETWORK_OWNERS or record.get("inventory_hidden"):
             continue
-        network = plan_network(record, host_networks)
+        own = elsewhere.get(record["node_id"])
+        network = own or plan_network(record, host_networks)
         if network is not None and network.prefixlen < 31:
-            found.setdefault(network, record)
-    return [(record, network) for network, record in sorted(found.items(), key=lambda item: (int(item[0].network_address), item[0].prefixlen))]
+            found.setdefault((network, record["node_id"] if own else None), record)
+    return [(record, network) for (network, _), record in sorted(
+        found.items(), key=lambda item: (int(item[0][0].network_address), item[0][0].prefixlen, item[0][1] or ""))]
+
+
+def _on_network(owner: str, elsewhere: Mapping[str, IPv4Network], routers: Mapping[str, str]) -> Callable[[Mapping[str, Any]], bool]:
+    """Whether a record, or a device without one (``site``), can stand on the network of ``owner``: its address alone cannot tell two networks of the same addresses."""
+    def stands(item: Mapping[str, Any]) -> bool:
+        key = item.get("node_id")
+        router = str(item["site"]) if "site" in item else key if key in elsewhere else routers.get(str(key)) or item.get("assigned_router_id")
+        return router == owner if owner in elsewhere else router not in elsewhere and "site" not in item
+    return stands
 
 
 def sweep_scope(records: Iterable[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
@@ -203,15 +220,17 @@ def _kind(record: Mapping[str, Any], owner: str, tracking: str) -> str:
 
 
 def in_another_network(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
-                       record: Mapping[str, Any]) -> bool:
+                       record: Mapping[str, Any], elsewhere: Mapping[str, IPv4Network] = MappingProxyType({})) -> bool:
     """Whether the record's address lies in a network another router or gateway owns.
 
     Two routers can sit on one network (a mesh node set up as a router, a second gateway):
     the plan is drawn for its owner, and ranges declared on the other would describe nothing.
+    A router whose network an agent stands on owns that network.
     """
     value = _address(record.get("ip"))
-    return value is not None and any(owner["node_id"] != record.get("node_id") and IPv4Address(value) in network
-                                     for owner, network in owners(records, host_networks))
+    return record.get("node_id") not in elsewhere and value is not None and any(
+        owner["node_id"] != record.get("node_id") and owner["node_id"] not in elsewhere and IPv4Address(value) in network
+        for owner, network in owners(records, host_networks, elsewhere))
 
 
 def _inside(value: int, span: tuple[int, int] | None) -> bool:
@@ -289,7 +308,8 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
 
 def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
                   unknown: Sequence[Mapping[str, Any]], changes: Mapping[str, Mapping[str, Any]],
-                  tracking: Mapping[str, str]) -> list[dict[str, Any]]:
+                  tracking: Mapping[str, str], elsewhere: Mapping[str, IPv4Network] = MappingProxyType({}),
+                  routers: Mapping[str, str] = MappingProxyType({})) -> list[dict[str, Any]]:
     """The plan of each network: its ranges, who occupies which address, and what the declarations contradict.
 
     `unknown` lists the devices the inventory sees without a record (`ip`, `name`),
@@ -297,8 +317,15 @@ def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[
     `tracking` how each record is tracked. An ignored record occupies its address without
     being asked for anything. An address is the last one each record follows: whether its
     equipment answers now is the record's status, which the panel reads beside the plan.
+    `elsewhere` is described by ``owners`` and `routers` gives the router whose network each
+    record is on: two networks of the same addresses each keep their own devices.
     """
-    return [_network_plan(owner, network, records, unknown, changes, tracking) for owner, network in owners(records, host_networks)]
+    found, plans = owners(records, host_networks, elsewhere), []
+    for owner, network in found:
+        shared = any(other is not owner and network.overlaps(theirs) for other, theirs in found)
+        stands = _on_network(owner["node_id"], elsewhere, routers) if shared else lambda _item: True
+        plans.append(_network_plan(owner, network, list(filter(stands, records)), list(filter(stands, unknown)), changes, tracking))
+    return plans
 
 
 def private_ipv4(value: Any) -> str | None:

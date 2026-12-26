@@ -13,3 +13,4 @@ test-results/
 .mypy_cache/
 reports/
 /frontend/dist/
+*.whl

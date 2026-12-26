@@ -46,16 +46,20 @@ from ..const import (
     VIRTUAL_NEIGHBORS,
 )
 from ..inventory.discovery import routers_by_entry
-from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview, readable
+from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview
 from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
 from ..model.document import NODE
 from ..model.equipment_edits import tracking
-from ..model.models import meaningful_hostname, named_by_mac
+from ..model.models import meaningful_hostname
 from ..model.probe_schedule import due, interval_hours, next_cycle, start_hour
 from ..model.thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
 from ..model.topology import parse_nodes
+from ..probes.dns_names import reverse_names
+from ..probes.names import named_by_mac, readable
+from ..probes.networks import is_private, private_resolver
+from ..probes.sweep import resolve_addresses
 from ..sources.network_info import NO_VENDOR, vendors
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi_networks import completed_radios
@@ -65,10 +69,9 @@ from ..storage.store_writes import GroupedWrites
 from ..storage.stored_records import decode_address_state, decode_list, decode_pending_change
 from .address_alerts import dependents, is_backbone, pending_reviews
 from .address_readings import IDENTITY_FIELDS, address_readings, followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity
-from .address_sweep import host_interfaces, resolve_addresses, sweep_plan, sweep_status, unknown_devices
+from .address_sweep import host_interfaces, sweep_plan, sweep_status, unknown_devices
 from .identity_probes import proposed_name
 from .probe_runner import Interruptible, ProbeRunner, probe_key
-from .reverse_dns import is_private, private_resolver, reverse_names
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -168,6 +171,8 @@ class AddressMonitor(Interruptible):
         # The IPv4 networks the host is directly attached to: an address outside them is
         # routed, and its MAC address cannot be read from here.
         self.networks: tuple[IPv4Network, ...] = ()
+        # The MAC address last read at each address of these networks, which tells one network from another of the same addresses.
+        self.neighbours: Mapping[str, str] = {}
         # What the readings find beyond the addresses, published only when it changes.
         self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": [],
                                                          "dead_links": []}
@@ -344,7 +349,7 @@ class AddressMonitor(Interruptible):
             # Without the ARP reader a sweep would have no effect to read.
             return [], "unavailable"
         records = self.entry.data.get("nodes", [])
-        known = [*(record["ip"] for record in records if record.get("ip")), *(device["ip"] for device in self.unknown)]
+        known = [*(record["ip"] for record in records if record.get("ip")), *(device["ip"] for device in self.unknown if "site" not in device)]
         targets, state, self.sweep_limited = sweep_plan(adapters, sweep_scope(records, self.networks, known))
         if targets:
             sent = await resolve_addresses(targets)
@@ -369,6 +374,8 @@ class AddressMonitor(Interruptible):
             runtime = getattr(self.entry, "runtime_data", None)
             if self.closed or runtime is None:
                 return
+            if neighbors is not None:
+                self.neighbours = {ip: mac for mac, ip in neighbors}
             self.stage = "inventory"
             inventory = preview(self.hass, self.entry, neighbors)
             await runtime.inventory_monitor.follow_removed(inventory)
@@ -463,6 +470,11 @@ class AddressMonitor(Interruptible):
         host = await host_network(name_servers=True)
         return private_resolver([*host.get("name_servers", ()), host.get("gateway")], self.networks)
 
+    def _elsewhere(self, record: Mapping[str, Any]) -> bool:
+        """Whether an equipment stands on another network than Home Assistant's: an address there names another device here."""
+        watch = getattr(getattr(self.entry, "runtime_data", None), "agent_watch", None)
+        return watch is not None and watch.elsewhere(record.get("mac_addresses", ())) is not None
+
     async def _ask_names(self, now: float) -> bool:
         """Ask the network's name server for the name of equipment known only by its MAC address.
 
@@ -494,7 +506,7 @@ class AddressMonitor(Interruptible):
                 continue
             self.unnamed += 1
             address = record.get("ip")
-            if address and is_private(address) and due(state.get("reverse_at"), now, hours, hour, self.probes.forced_at):
+            if address and is_private(address) and not self._elsewhere(record) and due(state.get("reverse_at"), now, hours, hour, self.probes.forced_at):
                 waiting.append((key, address))
         self.reverse_waiting = bool(waiting)
         if waiting or self.reverse["state"] == "off":

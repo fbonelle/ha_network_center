@@ -31,7 +31,7 @@ from ..model.declared_radios import ssid
 from ..model.finite import is_finite
 from ..model.freshness import observation_issue
 from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, meaningful_hostname
-from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, heard_clients, is_listener_tracker
+from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners, heard_clients, is_listener_tracker
 from ..sources.network_sources import client_band, serving_access_point, tracker_connector
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi import tracker_medium
@@ -150,11 +150,12 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
 def _heard(hass: HomeAssistant, runtime: Any, macs: Iterable[str]) -> dict[str, str]:
     """Where a Wi-Fi listener hears the device now: the access point of its BSSID, the band and the network name."""
     radios = runtime.topology.declared_radios.radios
-    clients = heard_clients(ListenerIndex.read(er.async_get(hass)), hass.states, radios)
+    index = ListenerIndex.read(er.async_get(hass), direct_listeners(runtime))
+    clients = heard_clients(index, hass.states, radios)
     heard = next((clients[mac] for mac in macs if mac in clients), None)
     if heard is None:
         return {}
-    state = hass.states.get(heard.entity_id)
+    state = index.over(hass.states).get(heard.entity_id)
     names = {str(node_id): node.name for node_id, node in runtime.topology.nodes.items()}
     place = {"link": "wifi", "band": _band_text(heard.band_ghz), "access_point": names.get(radios[heard.bssid], ""),
              "network": ssid(state.attributes.get("ssid") if state else None) or ""}

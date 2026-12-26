@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
+from ..agents.settings import AGENTS, with_followed
 from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
 from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+    from homeassistant.util.event_type import EventType
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,7 +80,7 @@ class Missing:
         self.devices: set[str] = set()
 
 
-def _follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
+def follow_fields(record: dict[str, Any], fields: Collection[str], entity: Callable[[str], str | None]) -> None:
     """Point each entity field at the entity's current ID, or drop it with what depended on it."""
     for field in fields:
         if old := record.get(field):
@@ -151,7 +153,7 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     for the Journal (``notes``).
     """
     options = dict(current)
-    _follow_fields(options, WAN_FIELDS.values(), entity)
+    follow_fields(options, WAN_FIELDS.values(), entity)
     if WAN_LINE in options:
         # Follow renamed line entities and drop deleted ones, keeping the chosen order.
         options[WAN_LINE] = list(dict.fromkeys(value for old in options[WAN_LINE] if (value := entity(old))))
@@ -171,6 +173,8 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
                                       if isinstance(item, list) and item and item[0] in node_ids]
     if ACCESS_POINTS_LEFT in options:
         options[ACCESS_POINTS_LEFT] = [item for item in left_access_points(options) if item[0] in node_ids]
+    if AGENTS in options:
+        options[AGENTS] = with_followed(options, lambda node_id: node_id if node_id in node_ids else None)
     # What a record lost goes with the record.
     lost = {key: dict(memory) for key, memory in (remembered or {}).items() if key in node_ids}
     if lost or LOST_SOURCES in options:
@@ -300,8 +304,8 @@ class _Sources:
         relinked = self._restore_fields(record, memory, device_id)
         before = {field: record[field] for field in SOURCE_FIELDS if record.get(field)}
         depended = {field: record[field] for field in DEPENDENT_FIELDS if record.get(field)}
-        _follow_fields(record, SOURCE_FIELDS, resolve)
-        _follow_fields(record, (RECIPIENT_FIELD,), self.setting)
+        follow_fields(record, SOURCE_FIELDS, resolve)
+        follow_fields(record, (RECIPIENT_FIELD,), self.setting)
         relinked += sorted(field for field, old in before.items() if old in self.replaced and field not in relinked)
         lost = sorted(field for field in before if not record.get(field))
         for field in lost:
@@ -503,8 +507,9 @@ class RegistryLifecycle:
 
     @callback
     def start(self) -> None:
-        for topic in (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED,
-                      ar.EVENT_AREA_REGISTRY_UPDATED, lr.EVENT_LABEL_REGISTRY_UPDATED):
+        topics: tuple[EventType[Any], ...] = (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED,
+                                              ar.EVENT_AREA_REGISTRY_UPDATED, lr.EVENT_LABEL_REGISTRY_UPDATED)
+        for topic in topics:
             self.entry.async_on_unload(self.hass.bus.async_listen(topic, self.changed))
         self.entry.async_on_unload(self.stop)
 

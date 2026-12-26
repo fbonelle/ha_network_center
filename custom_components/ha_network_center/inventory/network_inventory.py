@@ -15,6 +15,7 @@ from uuid import uuid4
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from ..agents.findings import ADDRESS_SECONDS, AGENT, NEW_SECONDS, Address, Finding, Findings
 from ..connectors import connector
 from ..const import DOMAIN, REPORT_REVIEWS
 from ..model.address_plan import private_ipv4
@@ -24,11 +25,13 @@ from ..model.equipment_edits import edited_record, still_referenced, tracking
 from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
-from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, is_listener_device, is_listener_tracker, listener_object, listener_state
+from ..probes.names import readable
+from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners, is_listener_device, is_listener_tracker, listener_object, listener_state
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
 from ..sources.registry import declared_addresses, device_macs, follows_connection, hardware_identity, is_own_device, names_its_tool
 from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
+from .gathered_devices import gathered
 from .removed_devices import Traces
 
 if TYPE_CHECKING:
@@ -68,21 +71,6 @@ def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool =
     except OSError:
         return None
     return sorted(rows)
-
-
-def readable(text: str) -> str:
-    """Read again a name that its source decoded as Latin-1 while it was UTF-8.
-
-    A vendor name such as "Example Co.，Ltd" then reads "Example Co.ï¼\x8cLtd". Only a text
-    that is valid UTF-8 once written back as Latin-1 changes: an accented name that was read
-    correctly is not, and stays as it is.
-    """
-    if text.isascii():
-        return text
-    try:
-        return text.encode("latin-1").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        return text
 
 
 # How directly an address reading describes the equipment now, the most direct first: a
@@ -141,7 +129,7 @@ def _interface_of(macs: Collection[str], owner: Mapping[str, Any]) -> bool:
                for own in owner.get("macs", ()))
 
 
-def _settle_declared(item: dict[str, Any], held: Mapping[str, list[frozenset[str]]]) -> None:
+def _settle_declared(item: dict[str, Any], held: Mapping[tuple[str | None, str], list[frozenset[str]]]) -> None:
     """Without a reading from the network, keep the most direct statement of the address.
 
     A statement names an address the equipment had, not one it holds: once a network reading
@@ -154,7 +142,7 @@ def _settle_declared(item: dict[str, Any], held: Mapping[str, list[frozenset[str
     own = set(item["macs"])
     if own:
         declared = [entry for entry in declared
-                    if not any(handed_out(macs, own, item) for macs in held.get(entry[1], ()))]
+                    if not any(handed_out(macs, own, item) for macs in held.get(placed_address(item, entry[1]), ()))]
         if not declared:
             return
     best = min(rank for rank, _, _ in declared)
@@ -167,6 +155,11 @@ def network_addresses(item: Mapping[str, Any]) -> list[str]:
     """The addresses of a row that a network reading gave: only those can conflict with another row."""
     ranks = item.get("ip_rank", {})
     return [ip for ip in item["ips"] if ranks.get(ip, NETWORK) == NETWORK]
+
+
+def placed_address(item: Mapping[str, Any], ip: str) -> tuple[str | None, str]:
+    """An address with the network it belongs to: two networks can use the same addresses (``agents/places.py``)."""
+    return item.get("ip_sites", {}).get(ip), ip
 
 
 def _monitored_hosts(hass: HomeAssistant, record: Mapping[str, Any], entities: Any, disabled: Collection[str]) -> list[tuple[str, str]]:
@@ -316,25 +309,27 @@ def _address_observations(hass: HomeAssistant, disabled: Collection[str],
     return found
 
 
-def _heard_clients(hass: HomeAssistant, entities: Any) -> list[tuple[str, str, bool]]:
+def _heard_clients(hass: HomeAssistant, index: ListenerIndex) -> list[tuple[str | None, str, bool]]:
     """Each Wi-Fi listener's client tracker with the client's MAC address, and whether it is heard now.
+
+    A listener reached through the direct connection of its agent has no tracker to name.
 
     The address is the one the tracker publishes. A client is heard now while its tracker
     says home and its listener listens: a listener publishes on change, so the age of the
     tracker says nothing of it.
     """
-    found = []
-    for listener in ListenerIndex.read(entities).listeners.values():
-        listening = listener_state(hass.states.get(listener.status) if listener.status else None) == "listening"
+    found, states = [], index.over(hass.states)
+    for listener in index.listeners.values():
+        listening = listener_state(states.get(listener.status) if listener.status else None) == "listening"
         for tracker in listener.clients:
-            state = hass.states.get(tracker)
+            state = states.get(tracker)
             value = state.attributes.get("mac") if state is not None else None
             if state is not None and isinstance(value, str) and (mac := parse_bssid(value)):
-                found.append((tracker, mac, listening and state.state == "home"))
+                found.append((None if listener.listener_id in index.direct else tracker, mac, listening and state.state == "home"))
     return found
 
 
-def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
+def _join_heard_clients(hass: HomeAssistant, index: ListenerIndex, disabled: Collection[str], rows: Mapping[str, dict[str, Any]],
                         owners: Mapping[str, set[str]], new_row: Callable[[str], Any]) -> None:
     """Join each client a Wi-Fi listener hears to the row of its MAC address, or make one to review.
 
@@ -345,27 +340,83 @@ def _join_heard_clients(hass: HomeAssistant, entities: Any, disabled: Collection
     """
     if LISTENER_SOURCE in disabled:
         return
-    for tracker, mac, heard_now in _heard_clients(hass, entities):
+    for tracker, mac, heard_now in _heard_clients(hass, index):
         if not owners[mac]:
             new_row(mac)
         for key in owners[mac]:
             item = rows[key]
             if LISTENER_SOURCE not in item["sources"]:
                 item["sources"].append(LISTENER_SOURCE)
-            if tracker not in item["trackers"]:
+            if tracker is not None and tracker not in item["trackers"]:
                 item["trackers"] = sorted({*item["trackers"], tracker})
             if heard_now:
                 item["located_at"] = max(float(item.get("located_at") or 0.0), time.time())
                 _note_seen(item, LISTENER_SOURCE, mac)
 
 
-def _join_registry_report(item: dict[str, Any], device_id: str, macs: set[str], companion: bool) -> dict[str, Any]:
+def _join_agent_findings(watch: Any, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]],
+                         new_row: Callable[[str, str], Any]) -> None:
+    """Join what the agents found to the row of each MAC address, or make a row to review for a device nobody knows.
+
+    An address an agent gave lately reads like any reading of the network; an older one is the
+    last address known. A device an agent has not seen for a day makes no new row: the agent
+    remembers it, and it is not there to be sorted. An address of another network than Home
+    Assistant's is compared there only, and counts for a device that has none here. ``watch``
+    holds the agents, when there are some.
+    """
+    if watch is None:
+        return
+    found: Findings = watch.findings()
+    apart: list[tuple[dict[str, Any], Finding, Address]] = []
+    for mac, findings in found.by_mac.items():
+        for finding in findings:
+            if not owners[mac]:
+                if found.now - finding.at > NEW_SECONDS:
+                    continue
+                new_row(mac, finding.hostname or next((said["name"] for said in finding.names.values() if said.get("name")), None)
+                        or next((address.ip for address in finding.addresses), mac))
+            for key in owners[mac]:
+                item = rows[key]
+                if AGENT not in item["sources"]:
+                    item["sources"].append(AGENT)
+                if finding.agent_id not in item["agents"]:
+                    item["agents"].append(finding.agent_id)
+                for address in finding.addresses:
+                    if address.place.site is not None:
+                        apart.append((item, finding, address))
+                    elif finding.online and found.now - address.at <= ADDRESS_SECONDS:
+                        _note_address(item, address.ip, AGENT)
+                    else:
+                        item["declared"].append((LAST_KNOWN, address.ip, AGENT))
+                facts = [*finding.facts, *([{"field": "hostname", "value": finding.hostname, "source": "dhcp", "at": finding.at}] if finding.hostname else [])]
+                item["identity"].extend(fact for fact in facts if fact not in item["identity"])
+                item["observations"][AGENT] = max(item["observations"].get(AGENT, 0), finding.at)
+                if finding.home and finding.online:
+                    item["located_at"] = max(float(item.get("located_at") or 0.0), finding.at)
+                    _note_seen(item, AGENT, mac)
+    placed: set[int] = set()
+    # A device that went from one network to another is where it was seen last, even at the same address.
+    for item, finding, address in sorted(apart, key=lambda met: -met[2].at):
+        if address.ip in item["ip_sites"] or any(ip not in item["ip_sites"] for ip in network_addresses(item)):
+            continue
+        item["ip_sites"][address.ip] = address.place.site
+        if id(item) not in placed and address.place.router_id:
+            item["network_router"] = address.place.router_id
+        placed.add(id(item))
+        if finding.online and found.now - address.at <= ADDRESS_SECONDS:
+            _note_address(item, address.ip, AGENT)
+        else:
+            item["declared"].append((LAST_KNOWN, address.ip, AGENT))
+
+
+def _join_registry_report(item: dict[str, Any], dev: Any, macs: set[str], companion: bool) -> dict[str, Any]:
     """Attach a registry device to the record it belongs to; a companion report keeps the record's device."""
     if "registry" not in item["sources"]:
         item["sources"].append("registry")
     if not companion:
-        item["device"] = device_id
+        item["device"], item["own_name"] = dev.id, dev.name_by_user or dev.name
     item["macs"] = sorted(set(item["macs"]) | macs)
+    item["own_macs"] = sorted({*item.get("own_macs", ()), *macs})
     return item
 
 
@@ -393,7 +444,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     def row(key: str, name: str, policy: str, source: str, node: Node | None = None, device: Any = None, macs: Collection[str] = ()) -> dict[str, Any]:
         item = dict(key=key, name=readable(name), policy=policy, sources=[source], node=node,
-                    device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, declared=[], trackers=[], conflict=False,
+                    device=device, macs=sorted(macs), ips=[], ip_sources={}, ip_rank={}, ip_sites={}, declared=[], trackers=[], conflict=False, agents=[],
                     publish=[], providers=[], identity=[], observations={}, address_gaps=[], seen_now=[], macs_now=[])
         rows[key] = item
         for mac in macs:
@@ -424,7 +475,7 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
         key, companion = _registry_owner(dev.id, macs, trackers, by_device.get(dev.id), source_nodes.get(dev.id, set()),
                                          excluded, owners, rows, registry_mac_counts, apart)
         if key:
-            item = _join_registry_report(rows[key], dev.id, macs, companion)
+            item = _join_registry_report(rows[key], dev, macs, companion)
             for mac in macs:
                 owners[mac].add(key)
         else:
@@ -450,8 +501,10 @@ def inventory_rows(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[
 
     for mac, ip, name, source in _address_observations(hass, disabled, neighbors):
         observe(mac, ip, name, source)
-    _join_heard_clients(hass, entities, disabled, rows, owners,
+    _join_heard_clients(hass, ListenerIndex.read(entities, direct_listeners(runtime)), disabled, rows, owners,
                         lambda mac: row("mac:" + mac, mac, "review", LISTENER_SOURCE, macs=[mac]))
+    _join_agent_findings(getattr(runtime, "agent_watch", None), rows, owners,
+                         lambda mac, name: row("mac:" + mac, name, "review", AGENT, macs=[mac]))
     _see_lone_trackers(hass, entities, disabled, rows, owners)
     if removed.removed:
         _leave_out(rows, owners, removed, aside)
@@ -505,20 +558,20 @@ def _leave_out(rows: dict[str, dict[str, Any]], owners: Mapping[str, set[str]], 
 def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set[str]]) -> None:
     """Settle each row's addresses, then flag GPS-only trackers, shared IP addresses and MACs claimed by several rows."""
     # The addresses a network reading gives, with the MAC addresses of the device that holds each.
-    held: dict[str, list[frozenset[str]]] = defaultdict(list)
+    held: dict[tuple[str | None, str], list[frozenset[str]]] = defaultdict(list)
     for item in rows.values():
         for ip in network_addresses(item):
-            held[ip].append(frozenset(item["macs"]))
+            held[placed_address(item, ip)].append(frozenset(item["macs"]))
     for item in rows.values():
         _settle_declared(item, held)
-    ip_counts = Counter(ip for item in rows.values() for ip in network_addresses(item))
+    ip_counts = Counter(placed_address(item, ip) for item in rows.values() for ip in network_addresses(item))
     for item in rows.values():
         if (not item["node"] and not item["macs"] and not item["ips"] and item["trackers"]
                 and all((state := hass.states.get(t)) and state.attributes.get("source_type") == "gps"
                         for t in item["trackers"])):
             item["optional_kind"] = "gps"
         item["ips"].sort()
-        item["ip_conflict"] = any(ip_counts[ip] > 1 for ip in network_addresses(item))
+        item["ip_conflict"] = any(ip_counts[placed_address(item, ip)] > 1 for ip in network_addresses(item))
     for keys in owners.values():
         if len(keys) > 1:
             for key in keys:
@@ -534,10 +587,10 @@ def _gather_reports(rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set
     A configured or ignored row, a report the administrator took apart, or addresses that no
     single row carries together keep the ambiguity, for the administrator to settle.
     """
-    holders: dict[str, set[str]] = defaultdict(set)
+    holders: dict[tuple[str | None, str], set[str]] = defaultdict(set)
     for key, row in rows.items():
         for ip in network_addresses(row):
-            holders[ip].add(key)
+            holders[placed_address(row, ip)].add(key)
     done: set[str] = set()
     for start in sorted(rows):
         if start in done:
@@ -568,7 +621,7 @@ def _gather_reports(rows: Mapping[str, dict[str, Any]], owners: Mapping[str, set
         group = {member["key"] for member in members}
         for member in members:
             member["conflict"] = False
-            member["ip_conflict"] = any(holders[ip] - group for ip in network_addresses(member))
+            member["ip_conflict"] = any(holders[placed_address(member, ip)] - group for ip in network_addresses(member))
             if member is not main:
                 member["same_as"] = main["key"]
 
@@ -603,12 +656,15 @@ def _gathered(row: dict[str, Any]) -> None:
         for part in parts:
             found.extend(value for value in part.get(field, ()) if value not in found)
         return found
-    for field in ("sources", "identity", "address_gaps", "seen_now", "macs_now"):
+    for field in ("sources", "identity", "address_gaps", "seen_now", "macs_now", "agents"):
         row[field] = together(field)
     for field in ("providers", "trackers", "ips"):
         row[field] = sorted(together(field))
     row["ip_sources"] = {ip: list(dict.fromkeys(source for part in parts for source in part.get("ip_sources", {}).get(ip, ())))
                          for ip in row["ips"]}
+    row["ip_sites"] = {ip: site for part in parts for ip, site in part.get("ip_sites", {}).items()}
+    if router := next((part["network_router"] for part in parts if part.get("network_router")), None):
+        row["network_router"] = router
     row["ip_rank"] = {ip: min(part["ip_rank"][ip] for part in parts if ip in part.get("ip_rank", {}))
                       for ip in row["ips"] if any(ip in part.get("ip_rank", {}) for part in parts)}
     row["observations"] = {source: max(part["observations"][source] for part in parts if source in part.get("observations", {}))
@@ -681,11 +737,18 @@ def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) ->
         if r["reports"] and not r["node"]:
             _gathered(r)
     mac_counts = Counter(m for r in rows for m in r["macs"])
-    ip_counts = Counter(ip for r in rows for ip in {ip for source in [r, *r["reports"]] for ip in network_addresses(source)})
+    ip_counts = Counter(place for r in rows for place in {placed_address(source, ip) for source in [r, *r["reports"]] for ip in network_addresses(source)})
     for r in rows:
         r["shared_macs"] = [m for m in r["macs"] if mac_counts[m] > 1]
         r["conflict"] = bool(r["shared_macs"])
-        r["ip_conflict"] = any(ip_counts[ip] > 1 for source in [r, *r["reports"]] for ip in network_addresses(source))
+        r["ip_conflict"] = any(ip_counts[placed_address(source, ip)] > 1 for source in [r, *r["reports"]] for ip in network_addresses(source))
+    refused: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        if (review := r.get("report_review")) and review["status"] == "rejected":
+            refused[review["owner"]].append(r)
+    for r in rows:
+        if r["node"] and (found := gathered(r, refused[r["key"]])):
+            r["gathered"] = found
     _group_shared(rows)
     _suggest_interfaces(rows)
     return {**{key: value for key, value in snapshot.items() if key != "set_aside"}, "rows": rows}
@@ -873,6 +936,10 @@ def fill_from_evidence(hass: HomeAssistant, entry: ConfigEntry, item: Mapping[st
         record["mac_addresses"] = item["macs"]
     if not item["ip_conflict"] and not record.get("ip") and len(item["ips"]) == 1:
         record["ip"] = item["ips"][0]
+    if (router := item.get("network_router")) and router != record.get("node_id") and not any(
+            record.get(field) for field in ("parent_id", "assigned_router_id", "router_tracker", "is_root")):
+        # An agent found the device on another network than Home Assistant's: the record says on which one.
+        record["assigned_router_id"] = router
 
 
 def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any], neighbors: Sequence[Any] | None = ()

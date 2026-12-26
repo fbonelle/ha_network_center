@@ -21,8 +21,6 @@ from .channel_plan import CLEAR_24, HeardRadio, HomeNetwork, Unit, overlap, poss
 
 # How far a 40 MHz network of 2.4 GHz reaches on each side of its middle, in channels of 5 MHz (25 MHz).
 _REACH_24 = 5
-# A channel taken less than this share of the time, without a neighbour, has room.
-QUIET = 15
 
 
 @dataclass(frozen=True)
@@ -104,27 +102,3 @@ def keep_wide(radios: Sequence[HeardRadio], home: Sequence[HomeNetwork], usage: 
 
 def _place(unit: Unit, channel: int, width: int) -> dict[str, Any]:
     return {"radios": [item.reference() for item in unit.radios], "channel": channel, "width": width}
-
-
-def all_narrow(units: Sequence[Unit]) -> list[dict[str, Any]]:
-    """Every network of 2.4 GHz at 20 MHz on the channel the advice gives it, and what each has to change."""
-    return [{**_place(unit, unit.channel, 20), "moved": unit.channel != unit.radios[0].channel, "narrower": any(item.width == 40 for item in unit.radios)}
-            for unit in units]
-
-
-def quiet_rooms(usage: Channels) -> list[dict[str, Any]]:
-    """The longest stretch of neighbouring channels of 5 and 6 GHz where nearly nothing is heard, 80 MHz wide at least."""
-    found = []
-    for band in (5, 6):
-        stretches: list[list[int]] = []
-        for (where, channel), item in sorted(usage.items()):
-            if where != band or item.networks or item.peak >= QUIET:
-                continue
-            if stretches and channel - stretches[-1][-1] == 4:
-                stretches[-1].append(channel)
-            else:
-                stretches.append([channel])
-        longest = max(stretches, key=len, default=[])
-        if len(longest) >= 4:
-            found.append({"band_ghz": band, "first": longest[0], "last": longest[-1]})
-    return found

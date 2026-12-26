@@ -10,8 +10,9 @@ import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
+from ipaddress import IPv4Network
 from unittest import TestCase
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 from zipfile import ZipFile
 
@@ -324,6 +325,54 @@ async def verify_alert_settings(request, hass, entry):
     hass.states.async_remove("notify.synthetic_phone")
 
 
+async def verify_associations(request, hass, entry):
+    """A new device joined to an equipment: undone at once, then joined again and taken apart, both giving everything back."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    registry, entities = dr.async_get(hass), er.async_get(hass)
+    before, reviews = [dict(record) for record in entry.data["nodes"]], entry.options.get("inventory_report_reviews")
+    own, other = (registry.async_get_or_create(config_entry_id=entry.entry_id, name=name, connections={("mac", mac)})
+                  for name, mac in (("tablet-synthetic", "02:00:00:00:02:01"), ("dock-synthetic", "02:00:00:00:02:02")))
+    trackers = [entities.async_get_or_create("device_tracker", "nmap_tracker", device.id, device_id=device.id).entity_id for device in (own, other)]
+    tablet = {"node_id": "00000000-0000-4000-8000-0000000000ad", "name": "Tablet of Synthetic", "is_root": True, "mac_addresses": ["02:00:00:00:02:01"], "device_id": own.id}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*before, tablet]})
+    entry.runtime_data.update_topology(parse_nodes(entry.data["nodes"]), entry.runtime_data.observer_id)
+
+    def record():
+        return {key: value for key, value in next(item for item in entry.data["nodes"] if item["node_id"] == tablet["node_id"]).items() if key != "yaml_key"}
+
+    async def listed(**message):
+        return (await request("network_inventory", **message))["result"]
+
+    async def join():
+        read = await listed()
+        return await listed(decision={"key": other.id, "token": read["token"], "policy": "observe", "publish": [], "target": tablet["node_id"]})
+
+    alone, joined = record(), await join()
+    assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"] and other.id not in {row["key"] for row in joined["rows"]}
+    assert (await request("undo_inventory_answer", token=joined["undo"]))["success"] and record() == alone, record()
+    assert (await request("undo_inventory_answer", token=joined["undo"]))["error"]["code"] == "not_found"
+    joined = await join()
+    row = next(row for row in joined["rows"] if row["node"] == tablet["node_id"])
+    assert row["gathered"] == [{"kind": "report", "macs": ["02:00:00:00:02:02"], "keys": [other.id], "by_hand": True, "name": "dock-synthetic"}], row
+    refused = await request("separate_device", node_id=tablet["node_id"], mac_addresses=["02:00:00:00:02:02"], token="stale")
+    assert refused["error"]["code"] == "inventory_changed"
+    apart = await request("separate_device", node_id=tablet["node_id"], mac_addresses=["02:00:00:00:02:02"], token=joined["token"])
+    assert apart["success"] and record() == alone, record()
+    rows = {row["key"]: row for row in (await listed())["rows"]}
+    assert rows[other.id]["policy"] == "review" and not rows[other.id]["conflict"] and "gathered" not in rows[tablet["node_id"]]
+    # Undone, the two are one again; then nothing of this is left.
+    assert (await request("undo_inventory_answer", token=apart["result"]["undo"]))["success"]
+    assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"]
+    for device, tracker in zip((own, other), trackers, strict=True):
+        entities.async_remove(tracker)
+        registry.async_remove_device(device.id)
+    options = {key: value for key, value in entry.options.items() if key not in ("inventory_report_reviews", "known_refused")}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options={**options, **({"inventory_report_reviews": reviews} if reviews else {})})
+    entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+    await hass.async_block_till_done()
+    print("Associations verified: undone at once, or taken apart later, each giving everything back", flush=True)
+
+
 async def verify_known_device(request, hass, entry):
     """A phone that made up another MAC address: proposed, taken by its equipment, its former address erased."""
     from custom_components.ha_network_center.model.topology import parse_nodes
@@ -401,10 +450,10 @@ async def verify_addresses(request, entry, client):
     assert runtime.get_snapshot()["address_sweep"]["state"] == "off"
     # The reverse DNS probe is off until an administrator turns it on. Turned on, it reads the
     # addresses at once; with no anonymous equipment and no private name server it sends nothing.
-    from custom_components.ha_network_center.addresses import reverse_dns
+    from custom_components.ha_network_center.probes import dns_names
     assert runtime.get_snapshot()["network_controls"]["reverse_dns"] is False
     assert runtime.get_snapshot()["reverse_dns"] == {"state": "off"}
-    with patch.object(reverse_dns, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
+    with patch.object(dns_names, "reverse_name", AsyncMock(return_value=(None, False))) as question, \
             patch.object(addresses, "resolve_addresses", AsyncMock(return_value=0)), \
             patch("custom_components.ha_network_center.sources.infrastructure.host_network", AsyncMock(return_value={})):
         with patch.object(monitor, "tick", AsyncMock()) as started:
@@ -587,7 +636,10 @@ async def verify_addresses(request, entry, client):
     await verify_source_health(request, hass, entry)
     await verify_insights(request, entry)
     await verify_channel_analysis(request, hass, entry)
+    await verify_agents(request, hass, entry)
+    await verify_direct_agent(request, hass, entry)
     await verify_known_device(request, hass, entry)
+    await verify_associations(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
     await verify_device_pages(hass, entry)
@@ -611,7 +663,7 @@ async def verify_listener_versions(request, hass, entry):
 
     async def read(version, age=0):
         hass.states.async_set(status, "listening", {"version": version})
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         # The hour the difference has to last is lived at once.
         for key, (pair, since) in runtime.version_notices.since.items():
             runtime.version_notices.since[key] = (pair, since - age)
@@ -626,7 +678,7 @@ async def verify_listener_versions(request, hass, entry):
     assert name + "older" not in posted
     assert await read("2026.1.0.0", SETTLE_SECONDS) == behind
     shown = posted[name + "older"]
-    assert shown["title"] == "Wi-Fi listener to update" and shown["message"] == (
+    assert shown["title"] == "Agent to update" and shown["message"] == (
         "Synthetic \\*listener\\* is on 2026.1.0.0, Network Center on " + VERSION + "."), shown
     rows = (await request("network_sources"))["result"]
     (row,) = [item for source in rows if source["key"] == "wifi_listener" for item in source["listeners"] if item["id"] == listener]
@@ -644,7 +696,7 @@ async def verify_listener_versions(request, hass, entry):
     registry.async_remove_device(device.id)
     hass.states.async_remove(status)
     hass.config_entries.async_update_entry(entry, options={key: value for key, value in entry.options.items() if key != "listener_versions_seen"})
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
     await hass.async_block_till_done()
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
 
@@ -659,11 +711,11 @@ async def verify_insights(request, entry):
     unknown = await request("failure_impact", node_id="00000000-0000-4000-8000-0000000000ff")
     assert unknown["error"]["code"] == "not_found", unknown
     print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
-    advice = (await request("wifi_advice"))["result"]
+    advice = (await request("wifi_advice", arranged=True))["result"]
     assert set(advice) == {"advice", "home", "radios", "fine"}, advice
-    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True)
+    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, arranged=True)
     assert refused["error"]["code"] == "not_found", refused
-    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False))["result"] == advice
+    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, arranged=True))["result"] == advice
     print("Wi-Fi advice verified: read, refused for advice nobody gives, taken back", flush=True)
     week = (await request("week_summary"))["result"]
     assert {"internet", "faults", "absences", "look", "changes"} <= set(week) and week["end"] > week["start"], week
@@ -699,7 +751,7 @@ async def verify_channel_analysis(request, hass, entry):
     async def read(state, **found):
         hass.states.async_set(status, "listening", {})
         hass.states.async_set(analysis, state, found)
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         runtime.refresh()
         await hass.async_block_till_done()
         return runtime.get_snapshot()["channel_analysis"]
@@ -713,7 +765,7 @@ async def verify_channel_analysis(request, hass, entry):
         channel = {"band": "2.4", "channel": 6, "frequency": 2437, "heard": 21, "own": 8, "counted": None, "announced": 55, "networks": 5}
         done = await read("done", started_ts=now - 114, finished_ts=now, channels=[channel])
         assert done == {"hourly": False, "ready": True, "at": now, "passes": 1}, done
-        advice = (await request("wifi_advice"))["result"]
+        advice = (await request("wifi_advice", arranged=True))["result"]
         assert advice["channels"] == [{"band_ghz": 2.4, "channel": 6, "busy": 55, "own": 8, "networks": 5, "peak": 55}], advice
         assert (await request("analyze_channels", hourly=True))["success"]
         await hass.async_block_till_done()
@@ -726,11 +778,221 @@ async def verify_channel_analysis(request, hass, entry):
         for entity_id in (status, analysis):
             entities.async_remove(entity_id)
             hass.states.async_remove(entity_id)
-        runtime.listener_cache = type(runtime.listener_cache)()
+        runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
         runtime.refresh()
         await hass.async_block_till_done()
     assert runtime.get_snapshot()["channel_analysis"] is None
     print("Channel analysis verified: asked on its topic, running, found, every hour, and gone with its listener", flush=True)
+
+
+async def verify_agents(request, hass, entry):
+    """An agent on the contract's topics: listed, asked a function, its devices found in the inventory, then removed whole.
+
+    Real Core and an ``mqtt.publish`` service that stands for the broker: what the agent says is
+    given to the hub as the subscription gives it.
+    """
+    from homeassistant.components.mqtt.services import MQTT_PUBLISH_SCHEMA
+
+    from custom_components.ha_network_center.agents.mqtt_link import MqttLink
+    from custom_components.ha_network_center.const import VERSION
+
+    runtime, agent, mac = entry.runtime_data, "02005e00aa01", "02:00:5e:00:00:77"
+    hub, topic, now = runtime.agent_watch.hub, f"ha_network_center/agent/{agent}/", dt_util.utcnow().timestamp()
+    assert runtime.get_snapshot()["agents"] == [] and [link.mode for link in hub.links] == ["mqtt"]
+    said = []
+
+    async def publish(call):
+        MQTT_PUBLISH_SCHEMA(dict(call.data))
+        said.append((call.data["topic"].removeprefix(topic), call.data["payload"], call.data["retain"]))
+
+    class Broker(MqttLink):
+        """The link of the integration, on a broker that is always there."""
+
+        connected = True
+
+    link = Broker(hass, hub)
+
+    def tell(what, payload):
+        hub.take(link, agent, what, (payload if isinstance(payload, str) else json.dumps(payload)).encode())
+
+    def info(sweep):
+        return {"contract": 1, "version": VERSION, "name": "Synthetic garage", "encrypted": False, "networks": [
+            {"interface": "eth0", "network": "192.168.7.0/24", "address": "192.168.7.5"}],
+            "functions": {"sweep": {"state": sweep, "every": 300, "at": now, "count": 1}, "wifi": {"state": "unavailable", "reason": "no_card"}}}
+
+    hass.services.async_register("mqtt", "publish", publish)
+    try:
+        tell("status", "online")
+        tell("info", info("off"))
+        tell("config", {"functions": [], "followed": []})
+        await hass.async_block_till_done()
+        (row,) = runtime.get_snapshot()["agents"]
+        assert row["functions"]["wifi"] == {"on": False, "state": "unavailable", "reason": "no_card"} and row["online"], row
+        assert said == [], "an agent nobody set is asked nothing"
+        assert (await request("set_agent_function", agent_id=agent, function="ping", on=True))["error"]["code"] == "not_found"
+        answer = await request("set_agent_function", agent_id=agent, function="sweep", on=True)
+        await hass.async_block_till_done()
+        assert answer["result"]["agents"][0]["functions"]["sweep"]["on"] and entry.options["agents"] == {agent: {"functions": ["sweep"]}}, answer
+        assert said == [("config/set", '{"functions":["sweep"],"followed":[]}', False)], said
+        tell("config", said[0][1])
+        tell("info", info("on"))
+        tell("found/sweep", {"devices": [{"ip": "192.168.7.77", "mac": mac, "at": now}]})
+        listed = (await request("network_inventory"))["result"]["rows"]
+        (found,) = [item for item in listed if mac in item["macs"]]
+        assert (found["policy"], found["sources"], found["ips"]) == ("review", ["agent"], ["192.168.7.77"]), found
+        assert (await request("check_agent_function", agent_id=agent, function="wifi"))["success"] and said[-1] == ("check/set", "wifi", False)
+        assert (await request("remove_agent", agent_id=agent))["error"]["code"] == "in_use"
+        # The networks of the host, whatever the machine this runs on: a container may have none.
+        monitor, adapter = runtime.address_monitor, {"name": "eth0", "enabled": True, "ipv4": [{"address": "192.0.2.5", "network_prefix": 24}], "ipv6": []}
+        with (patch("homeassistant.components.network.async_get_adapters", AsyncMock(return_value=[adapter])),
+              patch.object(monitor, "networks", (IPv4Network("192.0.2.0/24"),))):
+            await verify_agent_network(request, hass, entry, agent, tell, info("on"))
+        tell("status", "offline")
+        assert not runtime.get_snapshot()["agents"][0]["online"]
+        assert (await request("remove_agent", agent_id=agent))["success"]
+        cleared = [(what, retain) for what, payload, retain in said if payload == ""]
+        assert cleared[-1] == ("status", True) and ("found/sweep", True) in cleared, cleared
+        tell("status", "")
+        await hass.async_block_till_done()
+        assert runtime.get_snapshot()["agents"] == [] and "agents" not in entry.options
+        assert not [item for item in (await request("network_inventory"))["result"]["rows"] if mac in item["macs"]]
+    finally:
+        hass.services.async_remove("mqtt", "publish")
+        hub.agents.clear()
+    print("Agents verified: listed, asked, their devices in the inventory, and nothing left once removed", flush=True)
+
+
+async def verify_agent_network(request, hass, entry, agent, tell, said):
+    """The network of an agent behind a router nobody declared: asked once, declared, its devices on it, then followed by ping."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    runtime, before, box, camera = entry.runtime_data, dict(entry.data), "02:00:5e:00:bb:07", "02:00:5e:00:00:78"
+    said["networks"] = [{"interface": "eth0", "network": "10.77.7.0/24", "address": "10.77.7.5", "router": "10.77.7.1", "router_mac": box}]
+    said["functions"]["ping"] = {"state": "on", "every": 30}
+    tell("info", said)
+    now = dt_util.utcnow().timestamp()
+    tell("found/sweep", {"devices": [{"ip": "10.77.7.20", "mac": camera, "at": now}]})
+    await hass.async_block_till_done()
+
+    def network():
+        return runtime.get_snapshot()["agents"][0]["networks"][0]
+
+    assert network()["unknown"] and network()["elsewhere"], network()
+    ask = {"agent_id": agent, "network": "10.77.7.0/24", "answer": "router", "name": "Synthetic annex"}
+    answer = await request("answer_agent_network", **ask)
+    await hass.async_block_till_done()
+    router = answer["result"]["node_id"]
+    assert network().get("router_id") == router and "unknown" not in network(), network()
+    assert (await request("answer_agent_network", **ask))["error"]["code"] == "not_found"
+    listed = (await request("network_inventory"))["result"]
+    row = next(item for item in listed["rows"] if camera in item["macs"])
+    listed = await request("network_inventory", decision={"key": row["key"], "token": listed["token"], "policy": "supervise", "publish": []})
+    assert listed["success"], listed
+    await hass.async_block_till_done()
+    node = next(item for item in runtime.get_snapshot()["nodes"] if camera in item.get("mac_addresses", ()))
+    assert (node["network_router_id"], node["ip"], node["own_status"]) == (router, "10.77.7.20", "online"), node
+    plan = next(item for item in runtime.get_snapshot()["address_plans"] if item["node_id"] == router)
+    assert (plan["network"], [item["ip"] for item in plan["addresses"]]) == ("10.77.7.0/24", ["10.77.7.1", "10.77.7.20"]), plan
+    follow = {"agent_id": agent, "node_ids": [node["node_id"]], "previous": []}
+    assert (await request("set_agent_followed", **follow))["success"]
+    assert (await request("set_agent_followed", **follow))["error"]["code"] == "settings_changed"
+    assert (await request("set_agent_function", agent_id=agent, function="ping", on=True))["success"]
+    hass.config_entries.async_update_entry(entry, data=before)
+    runtime.update_topology(parse_nodes(before["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+    print("Agent network verified: asked, declared, its devices and its addresses apart, and followed by ping", flush=True)
+
+
+async def verify_direct_agent(request, hass, entry):
+    """An agent called with its key over a real TLS 1.3 handshake: added, asked, shown after a reload, and its key gone once removed."""
+    import socket
+    import ssl
+
+    from aiohttp import web
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.ha_network_center.agents.direct_link import read_key
+    from custom_components.ha_network_center.const import VERSION
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+
+    agent, card, told, opened = "02005e00aa03", "02005e00ab03", [], []
+    listener, phone, radio = f"ha_network_center/listener/{card}", "02:00:5e:00:ac:03", "02:00:5e:00:ad:03"
+    key = (await request("new_agent_key"))["result"]["key"]
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version, context.num_tickets = ssl.TLSVersion.TLSv1_3, 0
+    context.set_psk_server_callback(lambda _identity: read_key(key), "agent")
+
+    async def hold(http):
+        opened.append(session := web.WebSocketResponse())
+        await session.prepare(http)
+        assert (await session.receive_str()).startswith("kept\n{")
+        for what, payload in (("config", '{"functions":[],"followed":[]}'), ("info", json.dumps({
+                "contract": 1, "version": VERSION, "name": "Synthetic annex", "encrypted": True, "networks": [],
+                "functions": {"mdns": {"state": "off"}, "wifi": {"state": "on", "listener": card}}})), ("status", "online")):
+            await session.send_str(f"ha_network_center/agent/{agent}/{what}\n{payload}")
+        said = json.dumps({"mac": phone, "bssid": radio, "band": "5", "last_seen_ts": time()})
+        for what, payload in (("info", '{"state":"listening","supported_bands":["2.4","5"]}'), *((f"bssids/{n}", "") for n in range(1, 5)), ("follow", ""),
+                              (f"client/{phone.replace(':', '')}/state", "home"), (f"client/{phone.replace(':', '')}/attributes", said), ("status", "online")):
+            await session.send_str(f"{listener}/{what}\n{payload}")
+        async for message in session:
+            told.append(message.data)
+        return session
+
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    application = web.Application()
+    application.router.add_get("/", hold)
+    runner = web.AppRunner(application, shutdown_timeout=0.1)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port, ssl_context=context).start()
+
+    def row():
+        return next((item for item in entry.runtime_data.get_snapshot()["agents"] if item["id"] == agent), {})
+
+    async def until(met):
+        async with asyncio.timeout(15):
+            while not met():
+                await asyncio.sleep(0.05)
+
+    where = {"address": "127.0.0.1", "port": port}
+    with patch("homeassistant.components.zeroconf.async_get_async_zeroconf", MagicMock()):
+        # Home Assistant opens a multicast socket with its HTTP client: a container without a network refuses it.
+        async_get_clientsession(hass)
+    try:
+        assert (await request("connect_agent", address="8.8.8.8", port=port, key=key))["error"]["code"] == "invalid_address"
+        assert (await request("connect_agent", **where, key=(await request("new_agent_key"))["result"]["key"]))["error"]["code"] == "refused"
+        assert (await request("connect_agent", **where, key=key))["success"]
+        await until(lambda: row().get("online"))
+        assert {field: row()[field] for field in ("mode", "encrypted", "address", "port")} == {"mode": "direct", "encrypted": True, **where}, row()
+        assert (await request("set_agent_function", agent_id=agent, function="mdns", on=True))["success"]
+        asked = f'ha_network_center/agent/{agent}/config/set\n{{"functions":["mdns"],"followed":[]}}'
+        await until(lambda: asked in told)
+        # Its Wi-Fi listener is read through the same connection, and makes no entity.
+        before = [dict(record) for record in entry.data["nodes"]]
+        nodes = [*before, {"node_id": "00000000-0000-4000-8000-0000000000d1", "name": "Synthetic direct access point", "node_type": "access_point", "is_root": True,
+                           "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Demo-Direct", "bssid": radio}]}]},
+                 {"node_id": "00000000-0000-4000-8000-0000000000d2", "name": "Synthetic direct phone", "node_type": "device", "mac_addresses": [phone]}]
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": nodes})
+        entry.runtime_data.update_topology(parse_nodes(nodes), entry.runtime_data.observer_id)
+        await hass.async_block_till_done()
+        heard = next(row for row in entry.runtime_data.get_snapshot()["nodes"] if row["name"] == "Synthetic direct phone")
+        assert (heard["estimated_wifi_source"], heard["wifi_band_ghz"]) == ("listener", 5.0) and heard["own_status"] == "online", heard
+        slot = f"{listener}/bssids/1/set\n"
+        await until(lambda: any(text.startswith(slot) and radio.replace(":", "") in text for text in told))
+        assert not [item for item in er.async_get(hass).entities.values() if card in item.unique_id], "no entity is made of a listener reached directly"
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
+        entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
+        await hass.async_block_till_done()
+        assert key not in json.dumps([entry.runtime_data.get_snapshot(), dict(entry.options), dict(entry.data)], default=str), "the key is nowhere else than in its file"
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await until(lambda: row().get("online"))
+        assert len(opened) == 2 and opened[0].closed
+    finally:
+        await runner.cleanup()
+    await until(lambda: row().get("trouble") == "unreachable")
+    assert (await request("remove_agent", agent_id=agent))["success"] and not row() and "agents" not in entry.options
+    assert key not in json.dumps(await entry.runtime_data.agent_watch._store.async_load())
+    print("Direct agent verified: its key alone opens, it is kept over a reload, its Wi-Fi listener is read without an entity, and nothing is left once removed", flush=True)
 
 
 async def verify_source_health(request, hass, entry):
@@ -981,7 +1243,7 @@ async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
              "mac_addresses": ["02:00:00:00:04:21"], "wifi_radios": [{"band_ghz": 2.4, "networks": [{"ssid": "Synthetic-Garage", "bssid": bssid}]}]}
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [*entry.data["nodes"], point]})
     runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
     hass.states.async_set(status, "listening", {"supported_bands": ["2.4", "5"]})
     seen = time() - 60
 
@@ -1001,7 +1263,7 @@ async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
     for entity_id in (status, heard):
         entities.async_remove(entity_id)
         hass.states.async_remove(entity_id)
-    runtime.listener_cache = type(runtime.listener_cache)()
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
 
 
 async def verify_device_pages(hass, entry):

@@ -20,12 +20,12 @@ while pending:
     dist = distribution(name)
     pin = lock[name]
     if dist.version != pin["version"] or dist.version not in req.specifier:
-        raise ValueError(f"Dependency pin mismatch: {name}")
+        raise ValueError(f"Dependency pin mismatch: {name} is {dist.version} in the image, {pin['version']} in the lock")
     if name in components:
         continue
     license_id = dist.metadata.get("License-Expression") or dist.metadata.get("License")
     if license_id != pin["license"]:
-        raise ValueError(f"Dependency licence mismatch: {name}")
+        raise ValueError(f"Dependency licence mismatch: {name} is under {license_id}, not {pin['license']}")
     components[name] = {"type": "library", "name": name, "version": dist.version,
                         "purl": f"pkg:pypi/{name}@{dist.version}",
                         "licenses": [{"license": {"id": license_id}}]}

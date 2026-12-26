@@ -34,6 +34,7 @@ from custom_components.ha_network_center.runtime.radio_changes import (
     seen_tokens,
     seen_tokens_in_order,
 )
+from custom_components.ha_network_center.runtime.radio_loads import RadioLoads
 from custom_components.ha_network_center.model.thresholds import DEFAULTS, RADIO_LOADED_PERCENT, SPEC
 from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.model.document import NODE
@@ -413,7 +414,7 @@ class JournalTests(TestCase):
 
     def runtime(self, topology):
         return SimpleNamespace(
-            topology=topology, paused_since=None, radio_changes=RadioChangeTracker(), _radio_changes_topology=None,
+            topology=topology, paused_since=None, radio_changes=RadioChangeTracker(), radio_loads=RadioLoads(), _radio_changes_topology=None,
             thresholds=dict(DEFAULTS), hass=MagicMock(), entry_id="entry", save_kept=MagicMock(),
             _radio_nodes=lambda: radio_nodes(topology))
 

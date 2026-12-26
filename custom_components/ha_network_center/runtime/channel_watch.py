@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from ..model.channel_usage import Usage, combine
 from ..model.radios import BAND_CHANNELS
 from ..sources.channel_analysis import WRITE_TIMEOUT_SECONDS, Analysis, analysis_command, read_analysis
+from ..sources.listeners import tell_listener
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -108,10 +109,11 @@ class ChannelWatch:
 
     async def ask(self) -> int:
         """Ask every listener that is ready for an analysis; how many were asked."""
-        ready = [item.listener_id for item in read_analysis(self.hass, self._index(), time.time()) if item.ready]
+        index = self._index()
+        ready = [item.listener_id for item in read_analysis(self.hass, index, time.time()) if item.ready]
         async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
             for listener_id in ready:
-                await self.hass.services.async_call("mqtt", "publish", analysis_command(listener_id), blocking=True)
+                await tell_listener(self.hass, index.direct.get(listener_id), *analysis_command(listener_id))
         _LOGGER.info("Channel analysis asked: listeners=%d", len(ready))
         return len(ready)
 

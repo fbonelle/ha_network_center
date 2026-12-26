@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from asyncio import Future, Handle, Lock, Task
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from ipaddress import IPv4Network
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -55,7 +56,8 @@ from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..sources.link_quality import LinkSources, published_links
-from ..sources.listener_versions import ListenerVersion, listener_versions, to_update
+from ..sources.direct_listeners import DirectListener
+from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
 from ..sources.listeners import (
     LISTENER_SOURCE,
     ListenerCache,
@@ -72,6 +74,7 @@ from ..storage.incident_journal import IncidentJournal, maintenance_store
 from ..storage.journal import record_change
 from ..storage.run_log import RunLog
 from ..storage.stored_records import Notice, decode_former_alert, decode_notice, former_notice
+from .agent_watch import AgentWatch
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .channel_watch import ChannelWatch
@@ -80,6 +83,7 @@ from .node_entities import NodeEntities
 from .node_rows import NodeRows
 from .option_updates import OptionUpdates
 from .radio_changes import RadioChangeTracker, security_findings
+from .radio_loads import RadioLoads
 from .refresh_effects import EffectGuard, failure_of
 from .setting_preview import SettingPreview, presence_changes
 from .snapshot_builder import SnapshotInputs, annotate_row, build_snapshot, keep_unchanged, lost_source_rows, node_evidence
@@ -101,7 +105,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at", "sources", "channel_analysis",
+    "storage_failed_at", "sources", "channel_analysis", "agents",
 })
 
 
@@ -162,6 +166,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The channel of each declared radio and the protection of each declared network, as the
         # Wi-Fi listeners last heard them, and the findings an administrator marked as seen.
         self.radio_changes = RadioChangeTracker()
+        # How busy their channels were over the last minutes: what the Wi-Fi advice rests on.
+        self.radio_loads = RadioLoads()
         self.security_seen: frozenset[str] = frozenset()
         # The topology whose removed devices the tracker has already forgotten.
         self._attachments_topology: Any = None
@@ -268,16 +274,22 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What each client said it can do when it asked to join, as a listener heard it.
         self._wifi_capabilities: dict[UUID, dict[str, Any]] = {}
         # The listeners' entities, and the BSSID slots kept equal to the declared radios.
-        self.listener_cache = ListenerCache()
+        self.listener_cache = ListenerCache(self._direct_listeners)
         self.listener_slots = ListenerSlots(hass)
         self.listener_clearing = ListenerClearing(
-            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass)))
+            hass, self._clear_listeners, self.listener_slots.cancel, lambda: ListenerIndex.read(er.async_get(hass), self._direct_listeners()))
         # The radio an administrator chose for a listener to follow: listener → one BSSID of it.
         self.listener_radios: dict[str, str] = {}
         # The analyses of the Wi-Fi channels the listeners make when they are asked.
         self.channel_watch = ChannelWatch(hass, entry_id, lambda: self.listener_cache.get(er.async_get(hass)))
         self.channel_watch.enabled = lambda: LISTENER_SOURCE not in self.source_states.disabled
         self.channel_watch.paused = lambda: self.paused_since is not None
+        # The agents: what each one found, what it is asked, and the rows the panel shows.
+        self.agents: list[dict[str, Any]] = []
+        # The router whose network each equipment was on at the last refresh.
+        self.network_routers: Mapping[UUID, str] = {}
+        self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks,
+                                      self.listener_clearing.told, lambda: self.network_routers)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -295,6 +307,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.access_points_left: frozenset[tuple[str, str]] = frozenset()
         self._unknown_aps: dict[UUID, str] = {}
         self.ap_answers: dict[str, dict[str, Any]] = {}
+        # What the last associations wrote, and their ends, so that each can be undone (``association_commands``).
+        self.inventory_answers: dict[str, dict[str, Any]] = {}
         self._ap_questions_told: Counter[str] = Counter()
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)
@@ -509,7 +523,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         for key, evidence in self.node_evidence.items():
             read = evidence["source_diagnostics"]
             if "presence" in read and UUID(key) not in self.last_seen and (trackers := tuple(
-                    item["entity_id"] for item in read.get("trackers", ()) if item["kind"] != "gps" and item["quality"] != "disabled")):
+                    item["entity_id"] for item in read.get("trackers", ()) if item["kind"] != "gps" and item["quality"] != "disabled" and "entity_id" in item)):
                 entities[UUID(key)] = trackers
         try:
             answers = await recorded_last_answers(self.hass, entities)
@@ -604,6 +618,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         else:
             self.listener_clearing.disarm()
 
+    def _direct_listeners(self) -> Collection[DirectListener]:
+        """The Wi-Fi listeners reached through the direct connection of their agent."""
+        return self.agent_watch.direct_listeners()
+
     def _clear_listeners(self, index: ListenerIndex, again_after: float) -> None:
         """Empty the slots and the radio to follow of the listeners of ``index``."""
         self.effects.run("listener_slots", self.listener_slots.reconcile, index, self.topology, False,
@@ -665,6 +683,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # network name per refresh, shared by the deductions and the published records.
         self._candidate_memo = {}
         readings = self._read_sources(entities, now, trace)
+        self.network_routers = readings.network_routers
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self._track_radios(readings, now)
@@ -770,9 +789,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             if "silent" in row and self.failing_connections and (at_fault := self._source_at_fault(node, row["silent"], node_sources, entities)):
                 row["silent"]["source"] = at_fault
             rows.append(held if (held := published.get(row["node_id"])) == row else row)
-        self.listener_versions = listener_versions(
+        agents = self.agent_watch.rows()
+        self.listener_versions = with_agents(listener_versions(
             self.hass, self.listener_cache.get(entities), dr.async_get(self.hass), VERSION, self.versions_seen,
-        ) if LISTENER_SOURCE not in self.source_states.disabled else []
+        ) if LISTENER_SOURCE not in self.source_states.disabled else [], agents, VERSION, self.versions_seen)
         payload = build_snapshot(SnapshotInputs(
             schema_version=SCHEMA_VERSION, configuration_revision=self.configuration_revision,
             lan=self.lan_summary.payload() if self.lan_summary else {}, wan=self.wan,
@@ -781,13 +801,14 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             alert_settings=self.read_alert_settings(), alerts_unreached=self.alerts_unreached, storage_failed_at=self.storage_failed_at,
             network_controls=self.network_controls, address_sweep=self.address_sweep,
             reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
-            address_plans=self._address_plans(), address_findings=self.address_findings,
+            address_plans=self._address_plans(rows), address_findings=self.address_findings,
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             unknown_access_points=readings.ap_questions,
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
-                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
+                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
+            agents=agents,
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
@@ -813,7 +834,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if silent["cause"] not in ("stale", "unavailable", "broker"):
             return None
         read = [node.state_entity] if node.state_entity else [item["entity_id"] for item in node_sources[node.node_id].get("trackers", ())
-                                                              if item["quality"] != "disabled"]
+                                                              if item["quality"] != "disabled" and "entity_id" in item]
         for entity_id in read:
             if (entry := entities.async_get(entity_id)) is None:
                 continue
@@ -869,7 +890,18 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if (payload := self.publisher.changed_fields(fields)) is not None:
             self._publish(payload, False)
 
-    def _address_plans(self) -> list[dict[str, Any]] | None:
+    @callback
+    def _agent_found(self) -> None:
+        """An agent found a device it did not know: the scheduled discovery looks at once, when it is on."""
+        if (monitor := getattr(self, "inventory_monitor", None)) is not None:
+            monitor.look_soon()
+
+    def _own_networks(self) -> tuple[Sequence[IPv4Network], Mapping[str, str]]:
+        """The networks Home Assistant is on, and the MAC address it last read at each address there."""
+        monitor = self.address_monitor
+        return (monitor.networks, monitor.neighbours) if monitor is not None else ((), {})
+
+    def _address_plans(self, rows: Sequence[Mapping[str, Any]] = ()) -> list[dict[str, Any]] | None:
         """The address plan of each network, computed again when the records or the address readings changed.
 
         None until the first address reading: nothing is known of the networks before it.
@@ -878,12 +910,15 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if monitor is None or not monitor.readings:
             return None
         records = monitor.entry.data.get("nodes", [])
-        key = (id(records), monitor.readings, monitor.networks)
+        # The network each record is on tells two networks of the same addresses apart, once an agent stands on another one.
+        elsewhere = self.agent_watch.routers_elsewhere()
+        routers = {row["node_id"]: row["network_router_id"] for row in rows if row.get("network_router_id")} if elsewhere else {}
+        key = (id(records), monitor.readings, monitor.networks, tuple(sorted(elsewhere.items())), tuple(sorted(routers.items())))
         if self._plan_cache[0] != key:
             changes = {node: state["fixed_change"] for node, state in monitor.nodes.items()
                        if isinstance(state.get("fixed_change"), dict)}
             plans = address_plans(records, monitor.networks, monitor.unknown, changes,
-                                  {record["node_id"]: tracking(record) for record in records})
+                                  {record["node_id"]: tracking(record) for record in records}, elsewhere, routers)
             # The records are kept with the key: a list of the same identity is the same list.
             self._plan_cache = (key, plans, records)
             _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),

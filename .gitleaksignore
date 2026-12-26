@@ -1,0 +1,6 @@
+# Synthetic keys of the tests of the direct connection, in commits of the 2026.12.3.18 branch: the bytes 0 to 31,
+# and a sentence that says it is synthetic. The tests now work them out instead of writing them.
+b33d507ebe52a49e8802340c584773d9f809346c:agent/tests/core/test_config.py:generic-api-key:71
+b33d507ebe52a49e8802340c584773d9f809346c:agent/tests/test_agent.py:generic-api-key:309
+cd3262be04e3fda9bdabda31701b7fc0c3dedb5f:agent/tests/test_agent.py:generic-api-key:314
+fe22a54c18b73bf20af092b001a4abe82a5af303:frontend/tests/doc-screenshots.html:generic-api-key:618

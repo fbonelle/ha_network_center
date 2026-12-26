@@ -9,7 +9,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 from homeassistant import config_entries, core, loader
@@ -52,7 +52,8 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         self.entry = self.connection(DOMAIN, nodes=[{"node_id": NAS, "name": "Demo NAS", "is_root": True}])
         self.runtime = SimpleNamespace(
             sources=None, source_failures={}, failing_connections={}, snapshot={"nodes": []}, topology=parse_nodes(self.entry.data["nodes"]),
-            source_states=SourceStates(hass, set()), save_kept=MagicMock(), request_refresh=MagicMock())
+            source_states=SourceStates(hass, set()), save_kept=MagicMock(), request_refresh=MagicMock(),
+            agent_watch=SimpleNamespace(quiet_listeners=frozenset, direct_listeners=tuple))
         self.runtime.source_states.started_at = 0.0
         self.runtime.publish_fields = lambda **fields: self.runtime.__dict__.update(fields)
         self.entry.runtime_data = self.runtime
@@ -281,6 +282,13 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         row = self.read(HOLD_SECONDS)["wifi_listener"]
         self.assertEqual((row["state"], row["reason"], row["failing"], row["total"]), ("partial", "listener", 1, 2))
         self.assertEqual(self.runtime.failing_connections, {"02005e30ff02": "wifi_listener"})
+        # An agent says itself that its listening is off, or that it is away: its listener is no failure.
+        self.runtime.agent_watch.quiet_listeners = lambda: {"02005e30ff02"}
+        self.assertEqual(self.read()["wifi_listener"], {"state": "active"})
+        self.assertEqual(self.runtime.failing_connections, {})
+        self.runtime.agent_watch.quiet_listeners = lambda: {"02005e30ff02", LISTENER}
+        self.assertNotIn("wifi_listener", self.read(), "none is left to listen")
+        self.runtime.agent_watch.quiet_listeners = frozenset
 
     async def test_an_equipment_without_news_names_the_source_at_fault(self):
         router, monitor = self.connection("demo_router"), self.connection("demo_monitor")
@@ -311,12 +319,17 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         probe, service, power = (self.entity(monitor, name) for name in ("probe", "service", "power"))
         self.runtime.topology = parse_nodes([{"node_id": NAS, "name": "Demo NAS", "is_root": True, "state_entity": probe,
                                               "service_entities": [service], "power_sensor": power, "device_id": device.id},
-                                             {"node_id": LAMP, "name": "Demo lamp", "parent_id": NAS, "device_id": "gone"}])
+                                             {"node_id": LAMP, "name": "Demo lamp", "parent_id": NAS, "device_id": "gone",
+                                              "ip": "192.0.2.20"}])
         self.runtime.snapshot = {"nodes": [{"ip_source": "demo_router", "identity": {"manufacturer_source": "oui"}}, {"ip_source": None}]}
         self.read()
-        self.assertEqual(self.watch.contributions(), {
+        heard = {"mdns": {"192.0.2.20", "192.0.2.99"}, "ssdp": {"192.0.2.98"}}
+        with patch.object(source_watch, "announcing_addresses", AsyncMock(return_value=heard)):
+            brought = await self.watch.contributions()
+        self.assertEqual(brought, {
             "demo_router": {"present": 1, "address": 1, "described": 1}, "oui": {"maker": 1},
-            "demo_monitor": {"tested": 1, "services": 1, "measured": 1}})
+            "demo_monitor": {"tested": 1, "services": 1, "measured": 1}, "mdns": {"announced": 1}},
+            "a device that announces itself counts once it is an equipment")
 
     async def test_the_watch_follows_the_registries_and_the_integrations_and_ends_with_the_entry(self):
         # A registry that saves itself waits for the last write of Home Assistant: that is not the watch's.

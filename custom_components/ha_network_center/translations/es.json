@@ -444,10 +444,10 @@
       "message": "Otros equipos dependen de este, o la red se observa desde él. Elimínelo en Centro de red, que pregunta qué ocurre con el resto."
     },
     "listener_version_older_one": {
-      "message": "Escucha Wi-Fi por actualizar"
+      "message": "Agente por actualizar"
     },
     "listener_version_older_other": {
-      "message": "Escuchas Wi-Fi por actualizar"
+      "message": "Agentes por actualizar"
     },
     "listener_version_newer": {
       "message": "Centro de red por actualizar"
@@ -456,7 +456,7 @@
       "message": "{name} tiene la versión {version}; Centro de red, la {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Escucha Wi-Fi"
+      "message": "Agente"
     },
     "week_title": {
       "message": "Centro de red: su semana"

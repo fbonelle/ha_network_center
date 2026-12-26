@@ -444,10 +444,10 @@
       "message": "Alte echipamente depind de acesta sau rețeaua este observată de aici. Eliminați-l în Centru de rețea, care întreabă ce se întâmplă cu restul."
     },
     "listener_version_older_one": {
-      "message": "Ascultător Wi-Fi de actualizat"
+      "message": "Agent de actualizat"
     },
     "listener_version_older_other": {
-      "message": "Ascultători Wi-Fi de actualizat"
+      "message": "Agenți de actualizat"
     },
     "listener_version_newer": {
       "message": "Centru de rețea de actualizat"
@@ -456,7 +456,7 @@
       "message": "{name} are versiunea {version}, iar Centru de rețea {integration}."
     },
     "listener_version_unnamed": {
-      "message": "Ascultător Wi-Fi"
+      "message": "Agent"
     },
     "week_title": {
       "message": "Centru de rețea: săptămâna dvs."

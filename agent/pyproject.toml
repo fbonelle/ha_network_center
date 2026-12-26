@@ -1,0 +1,50 @@
+[project]
+name = "hnc-agent"
+version = "2026.12.3.18"
+description = "Agent of Network Center: sees the devices around it, on this network or on another one, and tells Home Assistant."
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.15"
+dependencies = [
+  # What the kernel says of the host (netlink), the Wi-Fi card brought up and down, and the DHCP requests heard.
+  "pyroute2==0.9.8",
+  # The MQTT session with its last will, on asyncio.
+  "aiomqtt==2.5.1",
+  # Bonjour (mDNS).
+  "zeroconf==0.154.1",
+  # The announcements of UPnP devices (SSDP), the page each one names, and that page read safely.
+  "async-upnp-client==0.49.2",
+  "aiohttp==3.14.5",
+  "defusedxml==0.7.1",
+  # The questions of the probes shared with the integration: DNS, NetBIOS and SNMP. The versions
+  # are those of its manifest, or of Home Assistant where the manifest leaves them to it.
+  "dnspython==2.9.2",
+  "pysmb==1.2.15",
+  "pysnmp==7.1.38",
+  # The ping.
+  "ping3==5.1.6",
+]
+
+[project.scripts]
+hnc-agent = "hnc_agent.__main__:main"
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.coverage.run]
+source = ["src/hnc_agent"]
+# Statements and branches together, as for the integration: a frame decoder fails in the
+# branch nobody took, not in the line nobody ran.
+branch = true
+# The raw socket and the commands that drive the card need a real Wi-Fi card: the tests give
+# the service a capture and a card that are not real, and these two modules stay outside the
+# measure. So do the questions shared with the integration, which are tested and measured there.
+omit = ["src/hnc_agent/wifi/capture.py", "src/hnc_agent/wifi/radio.py", "src/hnc_agent/probes/*"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
