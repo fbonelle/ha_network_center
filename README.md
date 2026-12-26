@@ -77,7 +77,8 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Look back**
 
-- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries, trends, and what was done to the settings and by the discovery mechanisms.
+- **Journal.** One page per day: faults, availability, Internet, interventions, Wi-Fi and address changes, discoveries, trends, and what was done to the settings and by the discovery mechanisms. A button sums up the week, which you can also receive on your phone. [The week in a page](docs/user-guide.md#the-week-in-a-page)
+- **The last 30 days of an equipment.** Its share of the time online, its outages day by day, its access points and its signal, in its record. [The last 30 days of an equipment](docs/user-guide.md#the-last-30-days-of-an-equipment)
 - **Network quality.** Availability of the local network and of the Internet access over 1, 7 or 30 days, outages, median latency, mean traffic and degradations that recur at the same hours, read from what Home Assistant records. A report never starts a speed test.
 - **Equipment diagnostics.** The upstream path, each service and the last 24 hours of an equipment; on demand, a test of the equipment, the gateway, DNS and TLS from Home Assistant Core. [Equipment diagnostics](docs/user-guide.md#equipment-diagnostics-and-history)
 
@@ -97,8 +98,8 @@ Declare your equipment and its links, then choose the entities that tell whether
 | <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview" width="145"></a> | [Overview](docs/cards.md#overview) | Network health, access points and what needs attention, with five more views in tabs. | [`custom:network-center-overview-card`](docs/cards.md#yaml-overview) | Admin |
 | <a href="docs/screenshots/home-en.jpg"><img src="docs/screenshots/home-en.jpg" alt="Overview without tabs" width="145"></a> | [Overview without tabs](docs/cards.md#overview) | The network summary alone: access points and what needs attention. | [`custom:network-center-home-card`](docs/cards.md#yaml-home) | Admin |
 | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure" width="145"></a> | [Infrastructure](docs/cards.md#infrastructure) | Read the backbone with its MAC and IP addresses. | [`custom:network-center-infrastructure-card`](docs/cards.md#yaml-infrastructure) | Admin |
-| <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device tree" width="145"></a> | [Device tree](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
-| <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Diagram" width="145"></a> | [Diagram](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
+| <a href="docs/screenshots/list-en.jpg"><img src="docs/screenshots/list-en.jpg" alt="Device list" width="145"></a> | [Device list](docs/cards.md#list) | Find equipment in its physical branch. | [`custom:network-center-tree-card`](docs/cards.md#yaml-list) | Admin |
+| <a href="docs/screenshots/diagram-card-en.jpg"><img src="docs/screenshots/diagram-card-en.jpg" alt="Schematic" width="145"></a> | [Schematic](docs/cards.md#diagram) | Trace a link or an outage. | [`custom:network-center-diagram-card`](docs/cards.md#yaml-diagram) | Admin |
 | <a href="docs/screenshots/network-map-en.png"><img src="docs/screenshots/network-map-en.png" alt="Network constellation" width="145"></a> | [Network constellation](docs/cards.md#network-map) | See the whole network, each device around its hub. | [`custom:network-center-constellation-card`](docs/cards.md#yaml-network-map) | Admin |
 | <a href="docs/screenshots/network-graph-en.png"><img src="docs/screenshots/network-graph-en.png" alt="Network map" width="145"></a> | [Network map](docs/cards.md#network-graph) | Move and zoom the whole network with the fingers. | [`custom:network-center-map-card`](docs/cards.md#yaml-network-graph) | Admin |
 | <a href="docs/screenshots/explorer-en.png"><img src="docs/screenshots/explorer-en.png" alt="Network explorer" width="145"></a> | [Network explorer](docs/cards.md#network-explorer) | Follow one branch from router to client. | [`custom:network-center-explorer-card`](docs/cards.md#yaml-network-explorer) | Admin |
@@ -118,14 +119,14 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | Tab | What you find there |
 | --- | --- |
 | **Overview** | Network health, the information sources and whether each one answers, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
-| **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, and the address plan of each network. |
+| **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, the address plan of each network, and the weak points: what stops with each equipment. |
 | **Network** | The whole topology in five views: List, Explorer, Schematic, Constellation and Map. |
-| **Wi-Fi** | Clients by access point and band, with their signal. |
+| **Wi-Fi** | Clients by access point and band, with their signal, and the advice on channels and signals. |
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
-| **Journal** | What happened on the network, day by day. |
+| **Journal** | What happened on the network, day by day, and the week in a page. |
 | **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
-| **Administration** | **To do**, **Equipment**, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
+| **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
 | **Configuration** | **Operation**, **Supervision**, **Alerts**, **Thresholds**, **Discovery**, **Network sources** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
@@ -167,7 +168,7 @@ The **observer** is the record that stands for Home Assistant: states are evalua
 
 1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
 2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Network sources**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
-3. Open the **Network** tab, or add the **Network Center · Diagram** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
+3. Open the **Network** tab, or add the **Network Center · Network schematic** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
 4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
 ## Supported integrations
@@ -307,7 +308,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The Overview card | Narrow layout in dark theme |
 | --- | --- |
-| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical diagram on a narrow card in dark theme" width="235"></a> |
+| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical schematic on a narrow card in dark theme" width="235"></a> |
 
 | Wi-Fi groups | Filtered device list |
 | --- | --- |

@@ -503,7 +503,7 @@ try {
   }
   dv.querySelector(".inspector-close").click();await settle();
   if (new URLSearchParams(location.search).get("panel")==="diagram") {
-    diagram.setConfig({root:"ap",title:fr?"Diagramme":"Diagram",show_link_speed:true,include_nodes:["client1","client2","client3","client4"]});
+    diagram.setConfig({root:"ap",title:fr?"Schéma du réseau":"Network schematic",show_link_speed:true,include_nodes:["client1","client2","client3","client4"]});
     card.remove();
     await settle();
     document.body.dataset.result="passed";

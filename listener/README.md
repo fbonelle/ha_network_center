@@ -292,7 +292,7 @@ With version 2026.12.3.11, the same card also listened on 80 MHz channels. It re
 and the listener went on with 80 MHz, as it does for any width a card refuses. It used about
 2 % of one processor core and 35 MB of memory, and dropped no frame.
 
-Since version 2026.12.3.17 the listener takes the frames together ten times a second, changes
+Since version 2026.12.3.16 the listener takes the frames together ten times a second, changes
 channel four times less often, and its container check loads nothing of the service. On a real
 network interface fed with synthetic frames, reading 100 frames a second takes 0.9 % of a
 processor core instead of 3.1 %, and 240 frames a second 1.0 % instead of 5.8 %, without losing

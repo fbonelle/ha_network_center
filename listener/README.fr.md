@@ -307,7 +307,7 @@ Avec la version 2026.12.3.11, la même carte a aussi écouté des canaux de 80 M
 le 160 MHz, et l'écouteur a continué en 80 MHz, comme pour toute largeur qu'une carte refuse.
 Il a consommé environ 2 % d'un cœur de processeur et 35 Mo de mémoire, sans perdre de trame.
 
-Depuis la version 2026.12.3.17, l'écouteur relève les trames ensemble dix fois par seconde,
+Depuis la version 2026.12.3.16, l'écouteur relève les trames ensemble dix fois par seconde,
 change de canal quatre fois moins souvent, et le contrôle de son conteneur ne charge rien du
 service. Sur une vraie interface réseau alimentée en trames synthétiques, lire 100 trames par
 seconde prend 0,9 % d'un cœur de processeur au lieu de 3,1 %, et 240 trames par seconde 1,0 %

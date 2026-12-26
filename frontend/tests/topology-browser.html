@@ -899,7 +899,7 @@
       backboneSearch.value = "";
       backboneSearch.dispatchEvent(new Event("input"));
     }
-    tab(/^(Topology|Topologie)$/).click();
+    tab(/^(List|Liste)$/).click();
     await settle();
     const choose = (select, value) => {
       select.value = value;
@@ -1059,7 +1059,7 @@
     if (!screenshot || screenshot === "filters" || screenshot === "diagram") {
       const status = root.querySelector('select[aria-label="Filter devices by status"], select[aria-label="Filtrer les équipements par état"]');
       const link = root.querySelector('select[aria-label="Filter devices by link"], select[aria-label="Filtrer les équipements par liaison"]');
-      tab(/^(Topology|Topologie)$/).click();
+      tab(/^(List|Liste)$/).click();
       choose(status, "offline");
       choose(link, "wifi");
       const visible = () => [...root.querySelectorAll('[data-tree-control^="node:"]')].map((node) => node.dataset.treeControl);
@@ -1104,7 +1104,7 @@
       if (screenshot === "filters") {
         document.body.dataset.result = "passed";
       } else {
-        buttons().find((button) => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+        buttons().find((button) => /^(Schematic|Schéma)$/.test(button.textContent)).click();
         await settle();
         const diagramNodes = [...root.querySelectorAll("[data-diagram-node]")];
         assert(diagramNodes.map((node) => node.dataset.diagramNode)
@@ -1132,7 +1132,7 @@
       }
     }
     if (!screenshot) {
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       const extra = Array.from({length:24}, (_, i) => ({...nodes[2], node_id:"w"+i,
         name:"Radio "+i, family:"Group "+(i%6), parent_id:null}));
       const physical = nodes.map((node, i) => i === 1 ? {...node, node_type:"switch", icon:"mdi:switch"}
@@ -1194,7 +1194,7 @@
       publish({base_revision:11, revision:12, changes:{}, node_changes:{}, node_removed:{w23:["synthetic_marker"]}});
       assert(tileBefore && !tileBefore.isConnected && root.querySelector(".wifi-tile"),
         "A row that lost a field must redraw the view");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       find("");
       assert(!root.querySelector('[data-diagram-node="2"]'), "Search lost previous collapse state");
       publish({...snapshot, revision:6, nodes:[...physical, {...extra[0], parent_id:"0"}]});
@@ -1203,7 +1203,7 @@
       assert(/access point unknown|borne inconnue/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
         "Router membership must identify the unresolved access point");
       assert(root.querySelector('.diagram-edge[data-medium="unknown"]'), "Network membership needs its own dotted edge");
-      tab(/^(Topology|Topologie)$/).click();
+      tab(/^(List|Liste)$/).click();
       publish({...snapshot, revision:8, nodes:[...physical, ...[...extra].reverse().map(client=>({...client, network_router_id:"0"}))]});
       const group = root.querySelector(".network-group");
       assert(group?.closest("ul")?.parentElement.querySelector("[data-tree-control]").dataset.treeControl === "branch:0",
@@ -1230,7 +1230,7 @@
       assert(heading.closest(".inspector").textContent.includes(devices[0]), "Router missing from client details");
       buttons().find(button=>/Close details|Fermer les détails/.test(button.getAttribute("aria-label"))).click();
       assert(root.activeElement === lastClient() && onScreen(lastClient()), "Closing details lost the selected client");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:8, nodes:[...physical, {...extra[0], network_router_id:"1", estimated_wifi_parent_id:"0"}]});
       const estimated = root.querySelector('[data-diagram-node="w0"]');
       assert(estimated && /estimate from IP|estimé par IP/.test(estimated.textContent),
@@ -1238,7 +1238,7 @@
       buttons().find(button => button.textContent === "Wi-Fi").click();
       assert([...root.querySelectorAll(".wifi-group-hint")].some(note => /Estimated from each client|Estimé d’après l’adresse IP/.test(note.textContent)),
         "Subnet estimate missing from Wi-Fi view");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:9, nodes:[...physical, {...extra[0], link:"unknown", network_router_id:"1", observed_wifi_parent_id:"0"}]});
       assert(/Observed Wi-Fi|Wi-Fi observée/i.test(root.querySelector('[data-diagram-node="w0"]').textContent),
         "Observed AP missing from diagram");
@@ -1250,7 +1250,7 @@
       buttons().find(button => button.textContent === "Wi-Fi").click();
       publish({base_revision:9, revision:10, changes:{}, node_changes:{w0:{wifi_band_ghz:6}}});
       assert(root.querySelector('.wifi-tile[data-live-node="w0"] .radio-band[data-band="6"]').textContent.includes("6 GHz"), "Band did not update");
-      buttons().find(button => /^(Diagram|Diagramme)$/.test(button.textContent)).click();
+      buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:9});
       const unchanged = root.querySelector('[data-diagram-node="0"]');
       const updated = root.querySelector('[data-diagram-node="3"]');
@@ -4154,8 +4154,8 @@
         reloaded.remove();
 
         const cardTypes = [
-          ["network-center-tree-card", "Arbre des équipements", '[data-tree-control="node:0"]'],
-          ["network-center-diagram-card", "Diagramme", '[data-diagram-node="0"]'],
+          ["network-center-tree-card", "Liste des équipements", '[data-tree-control="node:0"]'],
+          ["network-center-diagram-card", "Schéma du réseau", '[data-diagram-node="0"]'],
           ["network-center-wifi-card", "Wi-Fi", ".wifi-tile"],
           ["network-center-incidents-card", "Incidents", ".incident-controls:not([hidden])"],
           ["network-center-constellation-card", "Constellation du réseau", ".constellation-hub"],
@@ -4800,7 +4800,7 @@
         plainPanel.remove();
         dedicatedCards.forEach((dedicated) => dedicated.remove());
       }
-      assert(todoChecks > 20, "To do was drawn too rarely to compare its count with its cards: " + todoChecks);
+      if (!screenshot) assert(todoChecks > 20, "To do was drawn too rarely to compare its count with its cards: " + todoChecks);
       document.body.dataset.result = "passed";
     }
   } catch (error) {

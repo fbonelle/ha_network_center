@@ -121,7 +121,7 @@ function lanTopologyRender(this: LanTopologyView) {
     ).map((node) => node.node_id)) : null;
   const visible = matching && this.view !== "wifi" ? topologyContext(nodes, matching) : null;
   this.incidentControls.hidden = this.view !== "incidents" || !this.snapshot;
-  this.diagramButton.textContent = this.messages.diagram;
+  this.diagramButton.textContent = this.messages.view_modes.schematic;
   this.diagramButton.setAttribute("aria-pressed", String(this.view === "diagram"));
   const showDiagram = this.view === "diagram" && (visible?.size ?? nodes.length) > 0;
   const focus = this.view === "diagram" ? projected.find(n=>n.node_id===(this.diagramBranch ?? this.diagramRoot)) : undefined;
@@ -134,7 +134,7 @@ function lanTopologyRender(this: LanTopologyView) {
   this.diagramTools.hidden = !showDiagramTools;
   this.diagramTools.style.display = showDiagramTools ? "" : "none";
   this.list.hidden = showDiagram;
-  this.topologyButton.textContent = this.messages.topology;
+  this.topologyButton.textContent = this.messages.view_modes.list;
   this.labelIncidentsTab(this.incidentsButton);
   this.wifiButton.textContent = this.messages.wifi;
   this.topologyButton.setAttribute("aria-pressed", String(this.view === "topology"));

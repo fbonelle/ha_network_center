@@ -12,7 +12,7 @@ The card picker offers two overviews: **Overview** (`custom:network-center-overv
 
 Under **Edit dashboard → Add card**, search for Network Center. Each card comes with a one-line description, a live preview and a link to this guide. Pick a card, adjust its settings and select **Save**. The editor keeps scope and display in view and folds the header, animation and interaction settings into sections; each setting carries a help line. A setting of the wrong type, a choice outside its values (a `status`, `severity` or `labels` the cards do not know) or a navigation without a path, or to a page outside Home Assistant, shows Home Assistant's own configuration error card, on Household summary as on the other cards. A setting a card does not use is left aside, never refused for that, so a configuration copied from another card stays valid; keys the cards do not know, such as `card_mod` or `grid_options`, are kept as they are.
 
-Each Wi-Fi client shows its reported radio band in a small badge on the diagram, in the device list and on Wi-Fi tiles. The badge updates when the source reports a band change. A Wi-Fi client without a measured band reads **Unknown band**. The status dot shows device health independently.
+Each Wi-Fi client shows its reported radio band in a small badge on the schematic, in the device list and on Wi-Fi tiles. The badge updates when the source reports a band change. A Wi-Fi client without a measured band reads **Unknown band**. The status dot shows device health independently.
 
 <a id="overview"></a>
 
@@ -20,7 +20,7 @@ Each Wi-Fi client shows its reported radio band in a small badge on the diagram,
 
 [Français](fr/cartes.md#vue-densemble)
 
-Switch between six views in one card: **Overview**, **Infrastructure**, **Topology**, **Diagram**, **Wi-Fi** and **Incidents**. The card opens on **Overview**: the Wi-Fi access points on one line, each with its client count, and below, what needs attention in four groups: the equipment that does not answer, the most serious first; the equipment without news, each line saying what is missing; what is to do on an equipment (an address it lacks, a name it could take); then the intended states (asleep, in maintenance, switched off on purpose). A filter keeps one group, and every line gives the IP address of the equipment, or its MAC address when no IP is known. Selecting a device shows its record on the right, in the card as in the sidebar panel: the view does not change. In a narrow card the blocks stack, what needs attention first, and the record opens as a sheet. The backbone has its own view, [Infrastructure](#infrastructure).
+Switch between six views in one card: **Overview**, **Infrastructure**, **List**, **Schematic**, **Wi-Fi** and **Incidents**. The card opens on **Overview**: the Wi-Fi access points on one line, each with its client count, and below, what needs attention in four groups: the equipment that does not answer, the most serious first; the equipment without news, each line saying what is missing; what is to do on an equipment (an address it lacks, a name it could take); then the intended states (asleep, in maintenance, switched off on purpose). A filter keeps one group, and every line gives the IP address of the equipment, or its MAC address when no IP is known. Selecting a device shows its record on the right, in the card as in the sidebar panel: the view does not change. In a narrow card the blocks stack, what needs attention first, and the record opens as a sheet. The backbone has its own view, [Infrastructure](#infrastructure).
 
 The Overview card carries the full header: **Network**, the network health with how many supervised devices respond, then the Internet state and access type and, when configured, the download, upload and latency measurements. `show_network_status: false` hides this information; `compact` keeps only the Internet state. The other cards open with their title alone, so a dashboard does not repeat the same status on every card: `show_network_status: true` brings the status back and `illustration: true` the tinted, illustrated header. Every card follows the border and shadow your theme gives its cards.
 
@@ -40,7 +40,7 @@ The backbone of the network as one table: gateways, routers, switches, access po
 
 <a id="list"></a>
 
-## Device tree
+## Device list
 
 [Français](fr/cartes.md#list)
 
@@ -50,7 +50,7 @@ Find equipment in its physical branch.
 
 | Card | Visual editor |
 | --- | --- |
-| ![Device tree](screenshots/list-en.jpg) | ![Device tree · editor](screenshots/editor-list-en.jpg) |
+| ![Device list](screenshots/list-en.jpg) | ![Device list · editor](screenshots/editor-list-en.jpg) |
 
 The list keeps the current path visible while scrolling. Select an ancestor to return to its row without collapsing its children.
 
@@ -66,9 +66,9 @@ Follow a branch from upstream to downstream in side-by-side columns. Each column
 
 ## Network constellation
 
-See the whole network at a glance. Each piece of equipment with attached devices is a hub; its devices surround it, wired ones on the inner ring and Wi-Fi ones on the dashed outer ring. Hubs follow the physical tree from left to right, or from top to bottom on narrow cards, and the wires between them carry the declared Ethernet speed. Measured traffic runs along a wire, faster as the rate rises. Each icon carries a status dot: responding, being checked during the grace period, absent, unreachable because of an upstream failure (hollow ring), allowed sleep, maintenance, powered off or unknown (hollow grey). Device names appear on hover, focus or selection, and always for devices that need attention; set `show_leaf_names` to show them all. Healthy devices beyond a ring's capacity fold into a **+N** bubble; select it to unfold the ring. Devices that need attention never fold. Wi-Fi clients seen only on a router's network surround a dashed **Access point to confirm** hub. The **Internet** hub sits above the gateway and opens the Internet details; it appears under the same rule as in the diagram (see `wan_gateway`). Select a device to read its details, including its last sign of life; the constellation brings it into view and the path above it lists its ancestors. A card limited to a branch with `root` shows the equipment upstream as a bubble: selecting it, or an ancestor in the path, selects that device and widens the constellation to include it. When the bubble leaves the viewport, its name docks at the edge. **−**, **Fit** and **+** stay in the frame’s top-right corner; **Fit** is highlighted while the whole constellation is shown; a zoomed or narrow constellation scrolls, up to its edges. When the drawing goes beyond its frame, because **Fit** cannot show everything on a phone or because you zoomed in, a line above it says **Partial view** and the edges of the frame fade, with an arrow, where the drawing goes on; drag to see the rest. Each device answers a touch slightly around its dot, and the names of the hubs and of the device you select stay readable whatever the zoom. The legend lists the link types and the states currently shown. Links with an unknown medium use a dotted ring. Client captions include the Wi-Fi band or declared Ethernet speed according to the badge settings.
+See the whole network at a glance. Each piece of equipment with attached devices is a hub; its devices surround it, wired ones on the inner ring and Wi-Fi ones on the dashed outer ring. Hubs follow the physical tree from left to right, or from top to bottom on narrow cards, and the wires between them carry the declared Ethernet speed. Measured traffic runs along a wire, faster as the rate rises. Each icon carries a status dot: responding, being checked during the grace period, absent, unreachable because of an upstream failure (hollow ring), allowed sleep, maintenance, powered off or unknown (hollow grey). Device names appear on hover, focus or selection, and always for devices that need attention; set `show_leaf_names` to show them all. Healthy devices beyond a ring's capacity fold into a **+N** bubble; select it to unfold the ring. Devices that need attention never fold. Wi-Fi clients seen only on a router's network surround a dashed **Access point to confirm** hub. The **Internet** hub sits above the gateway and opens the Internet details; it appears under the same rule as in the schematic (see `wan_gateway`). Select a device to read its details, including its last sign of life; the constellation brings it into view and the path above it lists its ancestors. A card limited to a branch with `root` shows the equipment upstream as a bubble: selecting it, or an ancestor in the path, selects that device and widens the constellation to include it. When the bubble leaves the viewport, its name docks at the edge. **−**, **Fit** and **+** stand above the drawing, on the line of the path; **Fit** is highlighted while the whole constellation is shown; a zoomed or narrow constellation scrolls, up to its edges. When the drawing goes beyond its frame, because **Fit** cannot show everything on a phone or because you zoomed in, a line above it says **Partial view** and the edges of the frame fade, with an arrow, where the drawing goes on; drag to see the rest. Each device answers a touch slightly around its dot, and the names of the hubs and of the device you select stay readable whatever the zoom. The legend lists the link types and the states currently shown. Links with an unknown medium use a dotted ring. Client captions include the Wi-Fi band or declared Ethernet speed according to the badge settings.
 
-In Constellation and Diagram, hold **Ctrl** (or **⌘** on Mac) and turn the mouse wheel to zoom around the pointer. Drag the background with the left mouse button, or use the middle button to pan an enlarged graph. The ordinary wheel moves the graph. These graphs have no scrollbar: where one goes on beyond its frame, the edge fades with an arrow. On a touch screen, spread or bring together two fingers to zoom, and move the drawing with one finger. Turn the phone round and the drawing follows.
+In Constellation and Schematic, hold **Ctrl** (or **⌘** on Mac) and turn the mouse wheel to zoom around the pointer. Drag the background with the left mouse button, or use the middle button to pan an enlarged graph. The ordinary wheel moves the graph. These graphs have no scrollbar: where one goes on beyond its frame, the edge fades with an arrow. On a touch screen, spread or bring together two fingers to zoom, and move the drawing with one finger. Turn the phone round and the drawing follows.
 
 Set `editable: true` in the card editor to enable **Edit layout** in the constellation, then drag a device onto its destination hub or select it by touch or keyboard. The placement window opens on that device with the hub proposed: check where the device stands today and the answer, then save. [Placement and client lists](user-guide.md#client-placement)
 
@@ -93,22 +93,22 @@ From afar the map names what carries other devices and what does not answer; the
 
 <a id="diagram"></a>
 
-## Diagram
+## Network schematic
 
-[Français](fr/cartes.md#diagramme)
+[Français](fr/cartes.md#diagram)
 
 Trace a link or an outage.
 
-Devices that respond carry only their status dot; other states are written under the name, or every state with `status_labels: all_devices`. Wires show the medium (solid for Ethernet, dashed for Wi-Fi), so the link badge appears only when `show_link_speed` adds the declared speed. **−**, **Fit** and **+** stay above the drawing at the top right; the diagram opens fitted to the view and the legend under the drawing lists the links and states shown. When the integration reads an Internet connection and the network has a single top-level gateway, **Internet** appears above it even without `wan_gateway`.
+Devices that respond carry only their status dot; other states are written under the name, or every state with `status_labels: all_devices`. Wires show the medium (solid for Ethernet, dashed for Wi-Fi), so the link badge appears only when `show_link_speed` adds the declared speed. **−**, **Fit** and **+** stay above the drawing at the top right; the schematic opens fitted to the view and the legend under the drawing lists the links and states shown. When the integration reads an Internet connection and the network has a single top-level gateway, **Internet** appears above it even without `wan_gateway`.
 
-Switches have a fold button beside their icon. The number on a folded switch counts all hidden descendants. Searching temporarily reveals the matching path. Wi-Fi clients without a declared access point are grouped by family below the diagram. Assign their physical parent to see them on the diagram.
+Switches have a fold button beside their icon. The number on a folded switch counts all hidden descendants. Searching temporarily reveals the matching path. Wi-Fi clients without a declared access point are grouped by family below the schematic. Assign their physical parent to see them on the schematic.
 
 
 | Card | Visual editor |
 | --- | --- |
-| ![Diagram](screenshots/diagram-card-en.jpg) | ![Diagram · editor](screenshots/editor-en.jpg) |
+| ![Schematic](screenshots/diagram-card-en.jpg) | ![Schematic · editor](screenshots/editor-en.jpg) |
 
-| Compact diagram | Mobile in dark theme |
+| Compact schematic | Mobile in dark theme |
 | --- | --- |
 | ![Compact](screenshots/compact-en.jpg) | <img src="screenshots/card-en-dark.jpg" alt="Mobile" width="240"> |
 
@@ -160,18 +160,18 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | --- | --- | --- | --- |
 | `type` | All twelve | Required | Exact Lovelace identifier shown in each example below. |
 | `show_header` | All eleven topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
-| `root` | Overview, Infrastructure, Device tree, Diagram, Network map, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
+| `root` | Overview, Infrastructure, Device list, Network schematic, Network map, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
 | `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. When that status cannot be read, the row says why under the name: **This account may not read the network**, **Network Center does not answer; trying again**, or **Equipment not found in the network**. |
 | `show_wifi_band` | Network explorer | `true` | Display the observed Wi-Fi band. |
 | `show_link_speed` | Network explorer | `true` | Display the declared Ethernet speed. |
-| `family` | Overview, Device tree, Diagram, Network constellation, Network map, Wi-Fi | `—` | Exact family name. Ancestors remain visible in Device tree and Diagram. |
-| `status` | Overview, Device tree, Diagram, Network constellation, Network map, Wi-Fi | `—` | online, offline, unreachable, powered_off, sleeping, maintenance, away, unknown |
+| `family` | Overview, Device list, Network schematic, Network constellation, Network map, Wi-Fi | `—` | Exact family name. Ancestors remain visible in Device list and Network schematic. |
+| `status` | Overview, Device list, Network schematic, Network constellation, Network map, Wi-Fi | `—` | online, offline, unreachable, powered_off, sleeping, maintenance, away, unknown |
 | `severity` | Overview, Incidents | `—` | normal, critical |
-| `labels` | Overview, Diagram | `name` | name, ip, hidden |
-| `wan_gateway` | Overview, Diagram, Constellation, Network map | `—` | Root gateway UUID for the Internet node. Without it, the only top-level gateway is used when an Internet connection is configured in the integration. |
+| `labels` | Overview, Network schematic | `name` | name, ip, hidden |
+| `wan_gateway` | Overview, Network schematic, Constellation, Network map | `—` | Root gateway UUID for the Internet node. Without it, the only top-level gateway is used when an Internet connection is configured in the integration. |
 | `show_network_status` | All eleven topology cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
-| `compact` | Overview, Diagram | `false` | Hide diagram controls and healthy state labels. |
+| `compact` | Overview, Network schematic | `false` | Hide schematic controls and healthy state labels. |
 | `animations` | All eleven topology cards | `true` | Animate health and measured traffic; honors reduced motion. |
 | `illustration` | All eleven topology cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
 | `accent_color` | All eleven topology cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
@@ -179,23 +179,23 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | `lan_entity` | Household summary | `sensor.ha_network_center` | LAN status sensor. |
 | `wan_entity` | Household summary | `sensor.ha_network_center_wan` | Internet availability sensor. |
 
-### Network constellation, Network map, Network explorer and Diagram settings
+### Network constellation, Network map, Network explorer and Schematic settings
 
-On Constellation and Diagram, open **View settings and filters** to find search, filters and diagram controls. Each option below is available in the visual editor and in YAML. The starting node is optional. When you navigate up, the named parent takes the focus. Placement follows the available card width, including when the dashboard puts a card in a narrow desktop column.
+On Constellation and Schematic, open **View settings and filters** to find search, filters and schematic controls. Each option below is available in the visual editor and in YAML. The starting node is optional. When you navigate up, the named parent takes the focus. Placement follows the available card width, including when the dashboard puts a card in a narrow desktop column.
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `title`, `density` | Name of the view, `auto` | Override the title or use `compact` spacing. A single-view card is named after its view (**Diagram**, **Wi-Fi**…); the Overview card after the network. |
+| `title`, `density` | Name of the view, `auto` | Override the title or use `compact` spacing. A single-view card is named after its view (**Network schematic**, **Wi-Fi**…); the Overview card after the network. |
 | `areas`, `ha_labels` | All | Lists of Home Assistant area or label names. Matches require one choice from each configured list. |
 | `include_nodes`, `exclude_nodes` | All, none | Lists of topology UUIDs. Ancestors provide context. Explicit exclusions take precedence. |
 | `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. On the Wi-Fi card, `signal` opens each access point on its weakest signals; its editor offers **Name** and **Weakest signal** under **Sort within groups**. |
 | `max_neighbors` | Ring capacity for Constellation, all for Explorer | 1–100. In the constellation, the most devices a ring shows before healthy ones fold into **+N**. In the explorer, the children shown per column before **Show all**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Show the legend of links and states (Constellation, and Map, where it also hides and shows each group). Show every device name instead of only hubs and devices that need attention (Constellation only: the map shows the names that have room). |
-| `orientation` | `auto` | Diagram only. Choose `vertical` or `horizontal` to override adaptive placement. |
+| `orientation` | `auto` | Schematic only. Choose `vertical` or `horizontal` to override adaptive placement. |
 | `fullscreen`, `remember_navigation` | `false`, `true` | Offer the whole screen. Over a drawing it is an icon beside the zoom. On an iPhone, which gives fullscreen to videos only, the card covers the page instead; leave it with the same button. Keep the branch and position when returning from details. |
 | `tap_action` | unset | What a tap on a device does: unset, `details` or `none` opens the card's own details; `more-info` opens the Home Assistant dialog of the device's effective-status entity; `navigate` with `navigation_path` follows that path (`navigation_replace: true` replaces the page in the history), and a path made of a hash only (`"#network"`) keeps the dashboard so a pop-up engine such as Bubble Card opens its pop-up. `nothing` does nothing: the tap opens neither the card's details nor a more-info nor a page, and the card takes no selection, while `share_selection` still tells the other cards of the page. A `navigation_path` stays inside Home Assistant: a dashboard path (`/lovelace/0`, with a query if you need one) or a hash; another site (`https://…`, `//host`) or another scheme is refused, with `navigation_path` named in the error. The editor offers four choices: **Open its details in the card**, **Open Home Assistant's more-info**, **Go to a page**, with the page and the history, and **Do nothing**; a page outside Home Assistant typed there is not saved, and a notice under the form says why. A `none` written by an earlier editor still opens the details, as dashboards made with it expect: write `nothing` to switch the tap off. Not offered on the incidents card. |
 | `share_selection` | `false` | Shares the device selected by hand with the other Network Center cards of the page that also share their selection. A card placed in a pop-up then shows the device chosen elsewhere. |
-| `show_badges`, `show_wifi_band`, `show_link_speed` | Badges and band on. Speed on everywhere except the Diagram | Show connectivity badges, observed Wi-Fi band and configured Ethernet speed. |
+| `show_badges`, `show_wifi_band`, `show_link_speed` | Badges and band on. Speed on everywhere except the Schematic | Show connectivity badges, observed Wi-Fi band and configured Ethernet speed. |
 | `editable` | `false` | Constellation only. Offer attachment changes to an authorized administrator. Moving a hub on the drawing needs no option. |
 | `animations`, `animate_navigation`, `animate_status`, `animate_traffic` | `true` | Master switch and individual controls for branch transitions, the status pulses and measured traffic. Each status pulses at its own rhythm, and a living wired link carries a glow that runs faster on a faster link; **Configuration → Display** in the sidebar turns status animations off everywhere. Reduced motion stops all three. An idle link stays still. |
 
@@ -229,7 +229,7 @@ In **Edit dashboard → Add card → Manual**, paste one block and save. To try 
 
 ### Overview · YAML
 
-Keep the classic header and show IP addresses when switching to the diagram.
+Keep the classic header and show IP addresses when switching to the schematic.
 
 ```yaml
 type: custom:network-center-overview-card
@@ -277,7 +277,7 @@ show_wifi_band: true
 
 ### Network constellation · YAML
 
-In a **Sections** view, open **Layout** to change the width and height. Device tree, Diagram, Network constellation, Network map and Wi-Fi start at 12 columns × 8 rows; the Overview cards start at 12 columns and ask for no rows. Incidents and Conflicts start at 6 × 5, and Household summary at 6 × 3. The minimum width is three columns. Masonry uses a height estimate. Stacks, grid cards and Panel views use the width supplied by their container.
+In a **Sections** view, open **Layout** to change the width and height. Device list, Network schematic, Network constellation, Network map and Wi-Fi start at 12 columns × 8 rows; the Overview cards start at 12 columns and ask for no rows. Incidents and Conflicts start at 6 × 5, and Household summary at 6 × 3. The minimum width is three columns. Masonry uses a height estimate. Stacks, grid cards and Panel views use the width supplied by their container.
 
 An Overview card without a set number of rows grows with its content and scrolls with the page, in a Sections view too. Lists keep their own scrolling and drawings are dragged, under a fixed header: in a Sections view the card fills the height of its rows, whether you typed them or kept the starting ones, and `rows: auto` lets it grow with its content instead. A Network constellation card whose height is fixed that way gives the drawing the height left under its header, fits it there and, when limited to one device, opens centred on that device with its ring of clients; a card too short for a drawing scrolls as a whole.
 
@@ -309,7 +309,7 @@ grid_options:
 
 <a id="yaml-list"></a>
 
-### Device tree · YAML
+### Device list · YAML
 
 Select a branch in the visual editor to obtain its topology UUID. Replace the example below. The initial filter shows offline equipment.
 
@@ -321,15 +321,15 @@ status: offline
 
 <a id="yaml-diagram"></a>
 
-### Diagram · YAML
+### Network schematic · YAML
 
-Use a compact diagram with names. To add an Internet marker, select an unparented gateway in the editor under WAN gateway.
+Use a compact schematic with names. To add an Internet marker, select an unparented gateway in the editor under WAN gateway.
 
-Below 500 px of diagram width, the initial view shows network infrastructure and connecting branches. At default zoom, the folded diagram fits the card width, including its badges. The tree reads as indented rows, folded or not, with the device name and connection badge side by side; it fits the card width and scrolls down rather than shrinking. Select **+N** on a branch to show its attached devices and **−** to fold them again. At default zoom, names are at least 14 px and badges are at least 12 px. Each branch keeps its state during live updates. Search and filters reveal matching devices inside folded branches.
+Below 500 px of schematic width, the initial view shows network infrastructure and connecting branches. At default zoom, the folded schematic fits the card width, including its badges. The tree reads as indented rows, folded or not, with the device name and connection badge side by side; it fits the card width and scrolls down rather than shrinking. Select **+N** on a branch to show its attached devices and **−** to fold them again. At default zoom, names are at least 14 px and badges are at least 12 px. Each branch keeps its state during live updates. Search and filters reveal matching devices inside folded branches.
 
-On narrow cards, the diagram keeps a top-to-bottom layout when it fits. For a broad tree, it places siblings on separate rows when this reduces horizontal scrolling. Zoom and scrolling remain available.
+On narrow cards, the schematic keeps a top-to-bottom layout when it fits. For a broad tree, it places siblings on separate rows when this reduces horizontal scrolling. Zoom and scrolling remain available.
 
-On a wide card, a left-to-right diagram taller than the card folds the end devices of each parent into groups that name their count and the devices that do not answer; a group unfolds its devices beside it, and **Expand all** unfolds every group.
+On a wide card, a left-to-right schematic taller than the card folds the end devices of each parent into groups that name their count and the devices that do not answer; a group unfolds its devices beside it, and **Expand all** unfolds every group.
 
 ```yaml
 type: custom:network-center-diagram-card
@@ -396,9 +396,9 @@ wan_entity: sensor.ha_network_center_wan
 
 Add three independent **Tile** cards to a section. Select the LAN status, Internet status and active incident count sensors. Each tile has Home Assistant's native editor, actions and visibility settings. You can also use an individual device or branch status sensor.
 
-In a second section, add a native heading and a Diagram card. Enable **Compact diagram** and disable **Show card header** to use a single heading. Place the Incidents card below the count tile and set its visibility to an active incident count above zero. The sidebar remains a separate workspace for network exploration and administration.
+In a second section, add a native heading and a Schematic card. Enable **Compact schematic** and disable **Show card header** to use a single heading. Place the Incidents card below the count tile and set its visibility to an active incident count above zero. The sidebar remains a separate workspace for network exploration and administration.
 
-[Complete dashboard YAML example](examples/network-sections.yaml). On an existing dashboard, add only the cards you want. Adjust entity IDs if renamed. Tiles use the signed-in account's sensor access. The diagram and detailed incidents require an administrator account.
+[Complete dashboard YAML example](examples/network-sections.yaml). On an existing dashboard, add only the cards you want. Adjust entity IDs if renamed. Tiles use the signed-in account's sensor access. The schematic and detailed incidents require an administrator account.
 
 ![Device inspector on desktop](screenshots/tree-detail-en.jpg)
 
@@ -406,7 +406,7 @@ In a second section, add a native heading and a Diagram card. Enable **Compact d
 
 [Français](fr/cartes.md#suivre-un-incident)
 
-Select the NAS to see its physical path and details. Open Incidents to inspect the cause and affected device count. In both cards and the sidebar, the inventory, Wi-Fi clients and incidents scroll independently of their header and filters. Details open on the right in a wide workspace or in a dialog in a narrow card. The diagram keeps its own pan and zoom controls.
+Select the NAS to see its physical path and details. Open Incidents to inspect the cause and affected device count. In both cards and the sidebar, the inventory, Wi-Fi clients and incidents scroll independently of their header and filters. Details open on the right in a wide workspace or in a dialog in a narrow card. The schematic keeps its own pan and zoom controls.
 
 
 
@@ -414,7 +414,7 @@ Select the NAS to see its physical path and details. Open Incidents to inspect t
 
 [Français](fr/cartes.md#incohérences-et-sources-wi-fi)
 
-The `custom:network-center-conflicts-card` lists discrepancies for review. Open a row to inspect its current and usual SSID, BSSID, configured link and physical parent. When a [Wi-Fi listener](user-guide.md#wi-fi-listeners) hears your radios, the card starts with the findings about the protection of your networks (a network without a password, a network its access points protect differently), each with **Seen**. The Administration link opens integration settings.
+The `custom:network-center-conflicts-card` lists discrepancies for review. Open a row to inspect its current and usual SSID, BSSID, configured link and physical parent. When a [Wi-Fi listener](user-guide.md#wi-fi-listeners) hears your radios, the card starts with the findings about the protection of your networks (a network without a password, a network its access points protect differently), each with **Seen**.
 
 In the sidebar, open **Configuration → Network sources → Home Assistant Wi-Fi entities**. Filter by SSID or BSSID, select disabled entries and enable the selection. The inventory includes tracker attributes, the latest value and timestamp, and configured assignments. Refresh after the first observation arrives. If a sensor is absent, enable reporting on its source device.
 
@@ -422,7 +422,7 @@ The list also holds a client seen on a network, or on a band, that its access po
 
 In device options, select an SSID sensor and optionally set a usual SSID. On routers and access points, declare the radios and their networks in the record's **Radios and Wi-Fi networks** window, or select the radio's SSID sensor. A shared SSID can identify a common router. Identifying the access point requires additional evidence.
 
-Declared Ethernet speeds appear on equipment badges in the list, explorer and map; the Diagram hides them by default. Set `show_link_speed` to force either behaviour. The Wi-Fi card lists wireless clients and has no speed to show: its editor does not offer the setting. Equipment details also show the declared speed when configured.
+Declared Ethernet speeds appear on equipment badges in the list, explorer and map; the Schematic hides them by default. Set `show_link_speed` to force either behaviour. The Wi-Fi card lists wireless clients and has no speed to show: its editor does not offer the setting. Equipment details also show the declared speed when configured.
 
 ### Details in a pop-up
 

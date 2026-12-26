@@ -77,7 +77,8 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Revenir en arrière**
 
-- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes, tendances, et ce qui a été fait aux réglages et par les mécanismes de découverte.
+- **Journal.** Une page par jour : pannes, disponibilité, Internet, interventions, changements de Wi-Fi et d’adresse, découvertes, tendances, et ce qui a été fait aux réglages et par les mécanismes de découverte. Un bouton résume la semaine, que vous pouvez aussi recevoir sur votre téléphone. [La semaine en une page](user-guide.md#la-semaine-en-une-page)
+- **Les 30 derniers jours d’un équipement.** Sa part de temps en ligne, ses coupures jour par jour, ses bornes et son signal, dans sa fiche. [Les 30 derniers jours d’un équipement](user-guide.md#les-30-derniers-jours-dun-équipement)
 - **Qualité du réseau.** Disponibilité du réseau local et de l’accès Internet sur 1, 7 ou 30 jours, coupures, latence médiane, trafic moyen et dégradations qui reviennent aux mêmes heures, lus dans ce que Home Assistant enregistre. Un rapport ne lance jamais de test de débit.
 - **Diagnostic d’un équipement.** Le chemin amont, chaque service et les 24 dernières heures d’un équipement ; à la demande, un test de l’équipement, de la passerelle, du DNS et du TLS depuis Home Assistant Core. [Diagnostic d’un équipement](user-guide.md#diagnostic-et-historique-dun-équipement)
 
@@ -97,8 +98,8 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Vue d’ensemble" width="145"></a> | [Vue d’ensemble](cartes.md#overview) | État du réseau, bornes et ce qui est à surveiller, avec cinq autres vues en onglets. | [`custom:network-center-overview-card`](cartes.md#yaml-overview) | Admin |
 | <a href="../screenshots/home-fr.jpg"><img src="../screenshots/home-fr.jpg" alt="Vue d’ensemble sans onglets" width="145"></a> | [Vue d’ensemble sans onglets](cartes.md#overview) | La synthèse du réseau seule : les bornes et ce qui est à surveiller. | [`custom:network-center-home-card`](cartes.md#yaml-home) | Admin |
 | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Infrastructure" width="145"></a> | [Infrastructure](cartes.md#infrastructure) | Lire l’ossature du réseau avec ses adresses MAC et IP. | [`custom:network-center-infrastructure-card`](cartes.md#yaml-infrastructure) | Admin |
-| <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Arbre des équipements" width="145"></a> | [Arbre des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
-| <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Diagramme" width="145"></a> | [Diagramme](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
+| <a href="../screenshots/list-fr.jpg"><img src="../screenshots/list-fr.jpg" alt="Liste des équipements" width="145"></a> | [Liste des équipements](cartes.md#list) | Retrouver un appareil dans sa branche physique. | [`custom:network-center-tree-card`](cartes.md#yaml-list) | Admin |
+| <a href="../screenshots/diagram-card-fr.jpg"><img src="../screenshots/diagram-card-fr.jpg" alt="Schéma" width="145"></a> | [Schéma](cartes.md#diagram) | Suivre une liaison ou localiser une panne. | [`custom:network-center-diagram-card`](cartes.md#yaml-diagram) | Admin |
 | <a href="../screenshots/network-map-fr.png"><img src="../screenshots/network-map-fr.png" alt="Constellation du réseau" width="145"></a> | [Constellation du réseau](cartes.md#network-map) | Voir tout le réseau, chaque appareil autour de son concentrateur. | [`custom:network-center-constellation-card`](cartes.md#yaml-network-map) | Admin |
 | <a href="../screenshots/network-graph-fr.png"><img src="../screenshots/network-graph-fr.png" alt="Carte du réseau" width="145"></a> | [Carte du réseau](cartes.md#network-graph) | Déplacer et zoomer tout le réseau du doigt. | [`custom:network-center-map-card`](cartes.md#yaml-network-graph) | Admin |
 | <a href="../screenshots/explorer-fr.png"><img src="../screenshots/explorer-fr.png" alt="Explorateur réseau" width="145"></a> | [Explorateur réseau](cartes.md#network-explorer) | Suivre une branche, du routeur au client. | [`custom:network-center-explorer-card`](cartes.md#yaml-network-explorer) | Admin |
@@ -118,14 +119,14 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
 | **Vue d’ensemble** | L’état du réseau, les sources d’information et si chacune répond, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
-| **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, et le plan d’adressage de chaque réseau. |
+| **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, le plan d’adressage de chaque réseau et les points faibles : ce qui s’arrête avec chaque équipement. |
 | **Réseau** | Toute la topologie en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
-| **Wi-Fi** | Les clients par borne et par bande, avec leur signal. |
+| **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
-| **Journal** | Ce qui s’est passé sur le réseau, jour par jour. |
+| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
 | **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
-| **Administration** | **À faire**, **Équipements**, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
+| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
 | **Configuration** | **Fonctionnement**, **Supervision**, **Alertes**, **Seuils**, **Découverte**, **Sources réseau** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
@@ -167,7 +168,7 @@ L’**observateur** est la fiche qui représente Home Assistant : les états son
 
 1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
 2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Sources réseau**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
-3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte Diagramme du Centre réseau à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
+3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte **Centre réseau · Schéma du réseau** à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
 4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
 ## Intégrations prises en charge
@@ -307,7 +308,7 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 | La carte Vue d’ensemble | Format étroit en thème sombre |
 | --- | --- |
-| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec les bornes Wi-Fi et ce qui demande votre attention" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Diagramme vertical sur une carte étroite en thème sombre" width="235"></a> |
+| <a href="../screenshots/card-fr.jpg"><img src="../screenshots/card-fr.jpg" alt="Carte Vue d’ensemble avec les bornes Wi-Fi et ce qui demande votre attention" width="470"></a> | <a href="../screenshots/card-fr-dark.jpg"><img src="../screenshots/card-fr-dark.jpg" alt="Schéma vertical sur une carte étroite en thème sombre" width="235"></a> |
 
 | Groupes Wi-Fi | Liste filtrée |
 | --- | --- |
