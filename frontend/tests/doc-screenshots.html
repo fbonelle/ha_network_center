@@ -415,7 +415,12 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   callWS: async message => {
     switch (message.type) {
       case "ha_network_center/network_quality": return quality;
-      case "ha_network_center/wifi_advice": (window.adviceAsked ??= []).push(1); return structuredClone(demoAdvice);
+      case "ha_network_center/wifi_advice": {
+        (window.adviceAsked ??= []).push(1);
+        const read = structuredClone(demoAdvice);
+        if (window.holdAdvice) await window.holdAdvice;
+        return read;
+      }
       case "ha_network_center/set_aside_wifi_advice": {
         (window.sent ??= []).push(message);
         if (window.refuseAdvice) throw {code: "not_found", message: "refused"};
@@ -1504,6 +1509,22 @@ if (cardViews[view]) {
     back.click();
     await settle(200);
     if (kinds() !== "wide,weak,shared,idle" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
+    let release;
+    const asked = window.adviceAsked.length;
+    window.holdAdvice = new Promise(done => { release = done; });
+    publishDelta({}, {ap: {heard_radios: []}});
+    await settle(200);
+    if (window.adviceAsked.length !== asked + 1) throw new Error("A radio that changed did not ask the advice again");
+    view().querySelector('[data-advice-token="00000000000000a1"]').click();
+    await settle(200);
+    window.holdAdvice = undefined;
+    release();
+    await settle(300);
+    if (kinds() !== "weak,shared,idle" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
+    view().querySelector(".advice-aside").open = true;
+    view().querySelector('.advice-aside [data-advice-token="00000000000000a1"]').click();
+    await settle(200);
     view().querySelector('[data-advice-device="client9"]').click();
     await settle(400);
     if (![...view().querySelectorAll("h3")].some(title => title.textContent.endsWith("9") && title.getClientRects().length) || root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi" || !mode("advice")) throw new Error("A device of the advice did not open its record here");

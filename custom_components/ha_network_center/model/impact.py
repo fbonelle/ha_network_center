@@ -156,8 +156,10 @@ class ImpactMap:
         if (not place.wireless or place.parent is None or self.rows[key].get("node_type") in RADIO_NODES
                 or self.children.get(key) or self.rows[place.parent].get("node_type") not in RADIO_NODES):
             return []
+        if (network := self.owner(place.parent)) is None:
+            # Without a router above, nothing says that another access point extends the same network.
+            return []
         names, bands = self._names(key)
-        network = self.owner(place.parent)
         found: list[str] = []
         for name in names:
             able = [item for item, band in self.broadcasts.get(name, ())

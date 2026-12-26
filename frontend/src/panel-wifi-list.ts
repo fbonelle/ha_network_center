@@ -17,18 +17,22 @@ LanTopologyView.prototype.askAnalysis = lanTopologyAskAnalysis;
 /** Asks for the advice when what it is worked out from changed; the former answer stays until the new one. */
 function lanTopologyReadWifiAdvice(this: LanTopologyView) {
   const hass = this.current;
-  if (!hass || !this.snapshot) return;
+  // Setting one aside answers with the advice too: nothing is read until it has.
+  if (!hass || !this.snapshot || this.advice.saving) return;
   const key = this.feed.epoch + "|" + adviceSignature(this.snapshot);
   if (this.advice.key === key) return;
+  const reading = this.advice.reading = {};
   this.advice.key = key;
   this.advice.failed = false;
   hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice"}).then(answer => {
-    if (this.advice.key !== key) return;
+    if (this.advice.reading !== reading) return;
+    this.advice.reading = undefined;
     this.advice.answer = answer;
     if (this.view === "wifi") this.render();
   }).catch((error: unknown) => {
     console.debug("[ha_network_center] Wi-Fi advice unavailable: code=%s", requestErrorCode(error));
-    if (this.advice.key !== key) return;
+    if (this.advice.reading !== reading) return;
+    this.advice.reading = undefined;
     this.advice.failed = true;
     this.advice.answer = undefined;
     if (this.view === "wifi") this.render();
@@ -66,6 +70,8 @@ async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, a
   if (!hass || this.advice.saving) return;
   this.advice.saving = true;
   this.advice.refused = false;
+  // A reading still under way does not know this answer: it is given up, and made again once this one is saved.
+  if (this.advice.reading) this.advice.key = this.advice.reading = undefined;
   try {
     this.advice.answer = await hass.callWS<WifiAdvice>({type: "ha_network_center/set_aside_wifi_advice", token, aside});
   } catch (error) {

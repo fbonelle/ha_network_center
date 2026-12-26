@@ -272,7 +272,7 @@ class ScheduleTests(unittest.IsolatedAsyncioTestCase):
             end.return_value.assert_called_once()
 
     async def test_a_damaged_store_is_a_first_look(self):
-        for damaged in ([], {"schedule": [6, 18], "told": "yesterday"}, {"told": 5}):
+        for damaged in ([], {"schedule": [6, 18], "told": "yesterday"}, {"told": 5}, *({"schedule": [6, 18], "told": moment} for moment in (True, 1e100, float("inf"), 10**400, -1))):
             self.stored = damaged
             await self.at(2026, 12, 20, 18, 0, 20)
             self.queue.assert_not_called()

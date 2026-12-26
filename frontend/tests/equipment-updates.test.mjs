@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
 
-const {updateGroups, updateSignature} = runInNewContext(bundle + "\n({updateGroups, updateSignature})",
+const {updateGroups, updateSignature, EquipmentUpdates} = runInNewContext(bundle + "\n({updateGroups, updateSignature, EquipmentUpdates})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 const node = name => ({node_id: name.toLowerCase(), name});
 const update = (state, fields = {}) => ({entity_id: "update.demo_" + state, state, ...fields});
@@ -41,4 +41,28 @@ test("a download that goes on asks for nothing again, its end does", () => {
   assert.notEqual(running, states("on", {installed_version: "1", latest_version: "2", in_progress: false}));
   assert.notEqual(running, states("off", {installed_version: "2", latest_version: "2", in_progress: true}));
   assert.equal(updateSignature(undefined, ["update.demo"]), updateSignature({}, ["update.demo"]));
+});
+
+test("a change is asked about once, however many states follow it before the answer", async () => {
+  const waiting = [], states = {"update.demo": {state: "on", attributes: {installed_version: "1", latest_version: "2"}}};
+  const hass = {states, callWS: () => new Promise(answer => waiting.push(answer))};
+  const updates = new EquipmentUpdates({hass: () => hass, snapshot: () => ({nodes: [{node_id: "nas", mac_addresses: []}]})}, () => {});
+  const answer = async state => {
+    waiting.at(-1)({equipment: [{node_id: "nas", updates: [{entity_id: "update.demo", state}]}]});
+    await new Promise(done => setTimeout(done));
+  };
+  updates.read();
+  await answer("available");
+  assert.equal(updates.waiting, 1);
+  states["update.demo"] = {state: "on", attributes: {installed_version: "1", latest_version: "2", in_progress: true}};
+  for (let step = 0; step < 10; step++) updates.follow();
+  assert.equal(waiting.length, 2);
+  // Something else again before the answer is asked about too: the former question no longer holds.
+  states["update.demo"] = {state: "off", attributes: {installed_version: "2", latest_version: "2"}};
+  for (let step = 0; step < 10; step++) updates.follow();
+  assert.equal(waiting.length, 3);
+  await answer("current");
+  assert.equal(updates.waiting, 0);
+  updates.follow();
+  assert.equal(waiting.length, 3);
 });

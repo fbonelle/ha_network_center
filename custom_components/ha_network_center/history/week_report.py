@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 from ..alerts.alert_messages import plain
 from ..alerts.alert_settings import AlertSettings
 from ..const import DOMAIN, SUPERVISION_ENABLED
+from ..model.finite import is_finite
 from .readings import HistoryUnavailable
 from .week_summary import read_week
 
@@ -122,7 +123,8 @@ def schedule_week_report(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[]
             now = dt_util.now()
             moment, schedule = last_moment(now, settings.week_day, settings.week_hour), [settings.week_day, settings.week_hour]
             told = known.get("told")
-            if known.get("schedule") != schedule or not isinstance(told, (int, float)):
+            if known.get("schedule") != schedule or not is_finite(told) or not 0 <= told <= (now + LATE).timestamp():
+                # A first look, another moment chosen, or a store that holds no time a clock can have written.
                 await store.async_save({"schedule": schedule, "told": moment.timestamp()})
                 return
             if told >= moment.timestamp():

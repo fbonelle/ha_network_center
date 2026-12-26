@@ -93,6 +93,12 @@ class ImpactTests(unittest.TestCase):
         rows[1]["wifi_radios"] = []
         self.assertEqual(self.impact("hall", rows)["cut"], ["phone"])
 
+    def test_two_access_points_without_a_known_router_say_nothing_of_one_network(self):
+        rows = [{"node_id": key, "node_type": "access_point", "wifi_radios": radios((5, "Demo"))} for key in ("one", "two")]
+        phone = {"node_id": "phone", "node_type": "device", "parent_id": "one", "link": "wifi", "observed_ssid": "Demo"}
+        found = self.impact("one", [*rows, phone], observer=None)
+        self.assertEqual((found["cut"], found["movable"]), (["phone"], []))
+
     def test_another_radio_counts_only_on_a_band_the_client_uses(self):
         rows = network()
         rows[1]["wifi_radios"] = radios((2.4, "Demo"))

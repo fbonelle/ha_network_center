@@ -99,9 +99,11 @@ class EquipmentUpdates {
     });
   }
 
-  /** A followed entity says something else, such as an installation that ended: the updates are asked again. */
+  /** A followed entity says something else, such as an installation that ended: the updates are asked again, once for what it says. */
   follow() {
-    if (!this.answer || this.seen === updateSignature(this.host.hass()?.states, this.followed())) return;
+    const says = updateSignature(this.host.hass()?.states, this.followed());
+    if (!this.answer || this.seen === says) return;
+    this.seen = says;
     this.asked = {key: "", at: 0};
     this.read();
   }
