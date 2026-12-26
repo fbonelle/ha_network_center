@@ -11,6 +11,7 @@ import errno
 import logging
 import socket
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 
 import ping3
 
@@ -75,6 +76,10 @@ class Presence(Function):
             self._followed = addresses
             self._answers = {ip: answer for ip, answer in self._answers.items() if ip in addresses}
             self._new.set()
+
+    def leave(self, _kept: tuple[IPv4Network, ...]) -> None:
+        """Erase every answer: the same address is another equipment elsewhere, and each one is asked again at once."""
+        self._answers.clear()
 
     async def check(self) -> None:
         """A ping takes a private network, and the right to send one."""

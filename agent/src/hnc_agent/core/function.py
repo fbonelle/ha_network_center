@@ -13,6 +13,7 @@ import contextlib
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from ipaddress import IPv4Network
 
 _LOGGER = logging.getLogger(__name__)
 # Where a function stands: not asked for, being started, at work, or impossible on this host.
@@ -35,8 +36,8 @@ class Function(ABC):
     """One thing the agent can do. A function says only what is its own: the rest has an answer here."""
 
     key: str
-    # Whether it listens on the networks the host had when it started: it starts again when they change.
-    bound = False
+    # Whether it works on the networks of the host: it starts again when they change.
+    networked = True
 
     async def check(self) -> None:  # noqa: B027 - most functions need nothing of the host
         """Look whether this host allows the function, without starting it; Unavailable when it does not."""
@@ -56,6 +57,9 @@ class Function(ABC):
     def forget(self, macs: frozenset[str]) -> None:  # noqa: B027 - a function that keeps nothing has nothing to erase
         """Erase devices: one that is still there is found again."""
 
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:  # noqa: B027 - a function that keeps nothing has nothing to erase
+        """The host left a network: erase what was found on another one than those it is still on."""
+
     def follow(self, addresses: tuple[str, ...]) -> None:  # noqa: B027 - one function follows addresses
         """The addresses Network Center wants followed."""
 
@@ -74,6 +78,8 @@ class Runner:
         self._changed = changed
         self._on = False
         self._told = asyncio.Event()
+        # The networks kept when the host left another one, until the function has stopped working there.
+        self._kept: tuple[IPv4Network, ...] | None = None
 
     @property
     def on(self) -> bool:
@@ -96,9 +102,15 @@ class Runner:
         if self.state == UNAVAILABLE:
             self._told.set()
 
-    def networks_changed(self) -> None:
-        """The host has other networks: a function that listens on those it found starts again, an impossible one looks again."""
-        if self.function.bound or self.state == UNAVAILABLE:
+    def networks_changed(self, kept: tuple[IPv4Network, ...] | None) -> None:
+        """The host has other networks: the function starts again on them, or looks again whether it can work.
+
+        ``kept`` are those it is still on, once it left one: what was found elsewhere is erased.
+        """
+        if kept is not None:
+            self._kept = kept
+            self.function.leave(kept)
+        if self.function.networked or self.state == UNAVAILABLE:
             self._told.set()
 
     async def run(self) -> None:
@@ -106,6 +118,10 @@ class Runner:
         delay = AGAIN_FIRST
         while True:
             self._told.clear()
+            if self._kept is not None:
+                # What was still on its way when the host left is erased too, now that the function has stopped.
+                self.function.leave(self._kept)
+                self._kept = None
             try:
                 await self.function.check()
                 if not self._on:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -40,7 +41,6 @@ class Upnp(Function):
     """What devices announce over UPnP."""
 
     key = "upnp"
-    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
@@ -122,6 +122,14 @@ class Upnp(Function):
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: one that announces itself again is heard again."""
         self._finds.forget(macs)
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase what was found on a network the host left."""
+        self._finds.leave(kept)
+        self._read.clear()
+        # The pages that wait are those of devices of that network.
+        while not self._waiting.empty():
+            self._waiting.get_nowait()
 
 
 def _own_page(location: str, sender: str) -> bool:

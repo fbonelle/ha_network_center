@@ -46,12 +46,14 @@ class AgentWatch:
 
     def __init__(self, hass: HomeAssistant, entry_id: str, publish: Callable[[list[dict[str, Any]]], None], topology: Callable[[], Topology],
                  arrived: Callable[[], None], own_networks: Callable[[], tuple[Sequence[IPv4Network], Mapping[str, str]]],
-                 listener_told: Callable[[], None] = lambda: None) -> None:
+                 listener_told: Callable[[], None] = lambda: None, routers: Callable[[], Mapping[UUID, str]] = dict) -> None:
         self.hass = hass
         self._publish = publish
         self._topology = topology
         # The networks Home Assistant is on, and the MAC address it reads at each address there.
         self._own_networks = own_networks
+        # The router whose network each equipment was on at the last refresh.
+        self._routers = routers
         # Called when a Wi-Fi listener reached directly says what it applies.
         self._listener_told = listener_told
         self.left: list[str] = []
@@ -222,9 +224,47 @@ class AgentWatch:
                 node = nodes.get(UUID(key))
             except ValueError:
                 continue
-            if node is not None and node.ip is not None:
+            if node is not None and self._can_ping(agent, node):
                 found.append(str(node.ip))
         return tuple(dict.fromkeys(found))
+
+    def _routers_of(self, node: Node) -> tuple[str, ...]:
+        """What an equipment lies behind, the nearest first: as its record says, else as the last refresh read it."""
+        topology, router = self._topology(), node.assigned_router_id or node.parent_id
+        if router is None:
+            router = UUID(read) if (read := self._routers().get(node.node_id)) else node.tracker_router_id
+        if router is None or router not in topology.nodes:
+            return ()
+        return tuple(str(hub) for hub in topology.path(router, topology.roots[router]))
+
+    def _can_ping(self, agent: Agent, node: Node) -> bool:
+        """Whether an equipment stands on a network of an agent: its address is there, and nothing says that it is on another network of the same addresses."""
+        if node.ip is None or agent.info is None:
+            return False
+        address = IPv4Address(str(node.ip))
+        on = [self.place(agent.agent_id, network) for network in agent.info.networks if address in network.network]
+        others = {found.router_id for (_, network), found in self.places().items() if found.site is not None and address in network.network}
+        if not on or not others:
+            return bool(on)
+        # The router of another network that holds this address, when the equipment is that router or lies behind it.
+        behind = (str(node.node_id), *self._routers_of(node))
+        site = next((router for router in behind if router in others), None)
+        if site is not None:
+            return any(found.site is not None and found.router_id == site for found in on)
+        if len(behind) == 1 and (seen := self.elsewhere(node.mac_addresses)) is not None:
+            # Its record names nothing: it is where an agent saw it last.
+            return any(found.site == seen.site for found in on)
+        # Behind any other router, or at an address of Home Assistant's own networks, it is an equipment of here until its record says otherwise.
+        here = len(behind) > 1 or any(address in network for network in self.own_networks())
+        return any((found.site is None) == here for found in on)
+
+    def _same_addresses(self, agent: Agent) -> list[str]:
+        """The equipment that has an address of the networks of an agent while it stands on another one: the ping of that agent cannot follow it."""
+        if agent.info is None or all(found.site is None for found in self.places().values()):
+            return []
+        networks = [network.network for network in agent.info.networks]
+        there = [node for node in self._topology().nodes.values() if node.ip is not None and any(IPv4Address(str(node.ip)) in network for network in networks)]
+        return [str(node.node_id) for node in there if not self._can_ping(agent, node)]
 
     # What a refresh reads -----------------------------------------------------------------------------
 
@@ -298,6 +338,9 @@ class AgentWatch:
         for agent in self.hub.agents.values() if node.ip is not None else ():
             if str(node.node_id) not in self.settings.get(agent.agent_id, {}).get("followed", ()) or PING not in self.functions(agent):
                 continue
+            if not self._can_ping(agent, node):
+                # What answers at this address there is another equipment.
+                continue
             said = next((device for device in agent.found.get(PING, ()) if device.ip == str(node.ip)), None)
             found.append({"agent": agent.agent_id, "online": agent.works(PING), **({"at": said.at, "alive": bool(said.alive)} if said else {})})
         return found
@@ -355,7 +398,8 @@ class AgentWatch:
             if (state := info.functions.get(key)) is not None:
                 row["functions"][key] = {"on": key in asked, "state": state.state, **({"reason": state.reason} if state.reason else {}), **state.figures}
         for key, value in (("version", info.version), ("listener", info.listener), ("interface", info.interface),
-                           ("gone_at", None if agent.online else agent.gone_at), ("followed", self.settings.get(agent.agent_id, {}).get("followed"))):
+                           ("gone_at", None if agent.online else agent.gone_at), ("followed", self.settings.get(agent.agent_id, {}).get("followed")),
+                           ("same_addresses", self._same_addresses(agent) or None)):
             if value is not None:
                 row[key] = value
         if isinstance(agent.link, DirectLink):

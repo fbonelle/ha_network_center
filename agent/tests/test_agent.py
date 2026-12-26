@@ -29,6 +29,7 @@ from hnc_agent.functions.upnp import Upnp
 from hnc_agent.service import Service
 from hnc_agent.wifi import check, listener
 from hnc_agent.wifi.capture import CaptureError
+from hnc_agent.wifi.function import WifiFunction
 from hnc_agent.wifi.radio import RadioError
 
 WIFI = json.dumps({"functions": ["wifi"]})
@@ -110,33 +111,37 @@ class Itself(Bench):
             with mock.patch.object(host_module, "_read", lambda: Host("eth0", HOST.uplink_mac, (), frozenset({"eth0"}))):
                 await until(lambda: self.info()["networks"] == [], "the network that left")
 
-    async def test_what_listens_on_the_networks_of_the_host_follows_them(self) -> None:
-        """An address that changes: Bonjour, UPnP and the arrivals listen on the new one, and nothing else starts again."""
-        started: dict[str, list[tuple[str, ...]]] = {"mdns": [], "upnp": [], "dhcp": [], "ping": []}
-        moved = replace(HOST, networks=tuple(replace(network, address=IPv4Interface("192.168.9.5/24")) for network in HOST.networks[:1]))
-        named = replace(HOST, networks=tuple(replace(network, router_mac="02:00:5e:00:00:99") for network in HOST.networks))
+    async def test_what_works_on_the_networks_of_the_host_follows_them(self) -> None:
+        """An address that changes: every function of the network starts again on the new one, and the Wi-Fi listening goes on."""
+        started: dict[str, list[tuple[str, ...]]] = {"mdns": [], "upnp": [], "dhcp": [], "ping": [], "wifi": []}
+        silent = replace(HOST, networks=tuple(replace(network, router_mac=None) for network in HOST.networks))
+        moved = replace(HOST, networks=tuple(replace(network, address=IPv4Interface("192.168.9.5/24")) for network in HOST.networks))
 
-        def listen(key: str) -> Any:
+        def work(key: str) -> Any:
             async def run(function: Any, working: Any) -> None:
                 started[key].append(tuple(str(network.address) for network in getattr(function, "_host", HOST).networks))
                 working()
                 await asyncio.Event().wait()
             return run
 
-        with mock.patch("hnc_agent.agent.HOST_EVERY", 0.01), mock.patch.object(Bonjour, "run", listen("mdns")), mock.patch.object(Upnp, "run", listen("upnp")), \
-                mock.patch.object(Arrivals, "run", listen("dhcp")), mock.patch.object(arrivals, "holds", lambda _right: True), \
-                mock.patch.object(presence.Presence, "run", listen("ping")), mock.patch.object(presence, "_may_ping", lambda: True):
+        async def allowed(_function: Any) -> None:
+            return None
+
+        with mock.patch("hnc_agent.agent.HOST_EVERY", 0.01), mock.patch.object(Bonjour, "run", work("mdns")), mock.patch.object(Upnp, "run", work("upnp")), \
+                mock.patch.object(Arrivals, "run", work("dhcp")), mock.patch.object(arrivals, "holds", lambda _right: True), \
+                mock.patch.object(presence.Presence, "run", work("ping")), mock.patch.object(presence, "_may_ping", lambda: True), \
+                mock.patch.object(WifiFunction, "run", work("wifi")), mock.patch.object(WifiFunction, "check", allowed):
             self.own.kept[f"{AGENT_BASE}/config"] = json.dumps({"functions": list(started), "followed": []})
-            await self.start()
-            await until(lambda: all(started.values()), "every function at work")
-            with mock.patch.object(host_module, "_read", lambda: named):
-                await until(lambda: self.info()["networks"][0].get("router_mac") == "02:00:5e:00:00:99", "a router heard at last")
-                await asyncio.sleep(0.05)
-                self.assertEqual({key: len(times) for key, times in started.items()}, dict.fromkeys(started, 1), "nothing starts again for it")
+            with mock.patch.object(host_module, "_read", lambda: silent):
+                await self.start()
+                await until(lambda: all(started.values()), "every function at work")
+            await until(lambda: self.info()["networks"][0].get("router_mac"), "a router heard at last")
+            await asyncio.sleep(0.05)
+            self.assertEqual({key: len(times) for key, times in started.items()}, dict.fromkeys(started, 1), "nothing starts again for it")
             with mock.patch.object(host_module, "_read", lambda: moved):
                 await until(lambda: all(started[key][-1] == ("192.168.9.5/24",) for key in ("mdns", "upnp", "dhcp")), "the new address")
                 await asyncio.sleep(0.05)
-        self.assertEqual({key: len(times) for key, times in started.items()}, {"mdns": 2, "upnp": 2, "dhcp": 2, "ping": 1})
+        self.assertEqual({key: len(times) for key, times in started.items()}, {"mdns": 2, "upnp": 2, "dhcp": 2, "ping": 2, "wifi": 1})
 
     async def test_nothing_is_said_twice(self) -> None:
         with mock.patch("hnc_agent.agent.HOST_EVERY", 0.005):
@@ -335,6 +340,26 @@ class Found(Bench):
         self.own.send(f"{AGENT_BASE}/forget/set", json.dumps(["02:00:5e:00:00:10"]))
         await until(lambda: json.loads(self.own.kept[topic]) == {"devices": []}, "the device erased")
         self.assertTrue(found.agent.runners["sweep"].on, "the function goes on")
+
+    async def test_a_host_carried_to_another_home_leaves_there_what_it_found(self) -> None:
+        """Two homes of the same addresses: what was found in one is taken back before the router of the other is told."""
+        topic, elsewhere = f"{AGENT_BASE}/found/sweep", "02:00:5e:00:00:20"
+        other = replace(HOST, networks=tuple(replace(network, router_mac="02:00:5e:00:bb:09") for network in HOST.networks))
+        await self.start()
+        self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["sweep"]}))
+        await until(lambda: "192.168.1.10" in self.own.kept.get(topic, ""), "the device found")
+        self.own.published.clear()
+        with mock.patch("hnc_agent.agent.HOST_EVERY", 0.01), mock.patch.object(host_module, "_read", lambda: other), \
+                mock.patch.object(host_module, "_read_neighbours", lambda: [Neighbour(elsewhere, "192.168.1.10", 0.0)]):
+            # The next look at the host is a quarter of a minute away: a sweep reads it as well.
+            self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": []}))
+            self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["sweep"]}))
+            await until(lambda: elsewhere in self.own.kept.get(topic, ""), "the device of the other home")
+        self.assertEqual([item["mac"] for item in json.loads(self.own.kept[topic])["devices"]], [elsewhere])
+        said = [(name.rpartition("/")[2], payload) for name, payload in self.own.published if name in (topic, f"{AGENT_BASE}/info")]
+        told = next(index for index, (what, payload) in enumerate(said) if what == "info" and "02:00:5e:00:bb:09" in payload)
+        self.assertIn(("sweep", ""), said[:told], "taken back first")
+        self.assertFalse(any(elsewhere in payload for _what, payload in said[:told]), "nothing of the new one is told as standing on the former")
 
     async def test_the_addresses_to_follow_reach_the_ping(self) -> None:
         with mock.patch.object(presence, "_may_ping", lambda: True), mock.patch.object(presence.ping3, "ping", return_value=1.0) as asked:

@@ -138,16 +138,18 @@ class AgentSettings {
   // What the commands of a card do ---------------------------------------------------------------
 
   private commands(): AgentCardHandlers {
+    // A card stays as it is while nothing it shows changed: a window opens on the agent as it is now.
+    const now = (agent: AgentRow) => this.agents().find(one => one.id === agent.id) ?? agent;
     return {
       nameOf: id => this.host.snapshot()?.nodes.find(node => node.node_id === id)?.name,
       turn: (agent, key, on) => void this.ask(agent.id + ":" + key,
         {type: "ha_network_center/set_agent_function", agent_id: agent.id, function: key, on}, "Agent function"),
       check: (agent, key) => void this.ask(agent.id + ":" + key + ":check",
         {type: "ha_network_center/check_agent_function", agent_id: agent.id, function: key}, "Agent check"),
-      settings: agent => this.showListener(agent),
-      choose: agent => this.showFollowed(agent),
-      remove: agent => this.showRemoval(agent),
-      connect: agent => this.showLink(agent),
+      settings: agent => this.showListener(now(agent)),
+      choose: agent => this.showFollowed(now(agent)),
+      remove: agent => this.showRemoval(now(agent)),
+      connect: agent => this.showLink(now(agent)),
     };
   }
 

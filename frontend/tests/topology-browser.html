@@ -3727,10 +3727,11 @@
               dhcp:{state:"unavailable", reason:"no_rights"}})},
           {id:"02005e00aa02", name:"Garage agent", mode:"direct", online:false, encrypted:true, trouble:"refused", version:snapshot.version, devices:0, address:"192.168.50.20", port:28473,
             networks:[{network:"192.168.50.0/24", address:"192.168.50.20", router:"192.168.50.1", router_mac:"02:00:5e:10:00:50", elsewhere:true, unknown:true, devices:12}], functions:{}}];
-        // One equipment has an address on the network of the first agent, another one lies elsewhere.
+        // One equipment has an address on the network of the first agent, another one lies elsewhere, and a third one has the address of the first on another network.
         const nodesBefore = snapshot.nodes;
         const publishAgents = () => publishAll(Object.assign(snapshot, {agents:shownAgents.map(agent => ({...agent})), revision:snapshot.revision+1,
-          nodes:nodesBefore.map((node, index) => index===0 ? {...node, ip:"192.0.2.42"} : index===1 ? {...node, ip:"198.51.100.7"} : node)}));
+          nodes:nodesBefore.map((node, index) => index===0 ? {...node, ip:"192.0.2.42"} : index===1 ? {...node, ip:"198.51.100.7"} : index===2 ? {...node, ip:"192.0.2.42"} : node)}));
+        shownAgents[0].same_addresses = [nodesBefore[2].node_id];
         publishAgents(); await settle();
         const agentControl = key => agentsPage.querySelector('[data-agent-key="'+key+'"]'), office = "02005e00aa01:";
         assert(agentsPage.querySelectorAll(".agent-card").length===2 && agentControl(office+"sweep").checked && !agentControl(office+"mdns").checked,
@@ -3764,6 +3765,18 @@
         delete window.agentRefusal;
         agentButton("Enregistrer").click(); await settle();
         assert(!agentWindow() && window.agentCalls.length===2, "A saved choice must close the window");
+        // One chosen before that is no longer on the network of the agent stays in the list, which says so and lets it go.
+        window.agentCalls = [];
+        shownAgents[0].followed = [nodesBefore[1].node_id, nodesBefore[2].node_id];
+        publishAgents(); await settle();
+        agentControl(office+"ping:choose").click(); await settle();
+        const followRows = [...agentWindow().querySelectorAll("li")].map(row => [row.querySelector("input").checked, row.querySelector("small").textContent].join());
+        assert(followRows.join("|")==="false,192.0.2.42|true,Absent du réseau de cet agent\u00a0: pas de ping|true,Absent du réseau de cet agent\u00a0: pas de ping",
+          "What the ping no longer reaches must be told, and stay ticked: "+followRows.join("|"));
+        for (const tick of [...agentWindow().querySelectorAll("input:checked")]) tick.click();
+        agentButton("Enregistrer").click(); await settle();
+        assert(!agentWindow() && window.agentCalls[0].node_ids.length===0 && window.agentCalls[0].previous.length===2, "What is out of reach must be given up: "+JSON.stringify(window.agentCalls));
+        shownAgents[0].followed = [];
         // An agent whose key is refused can take another one, or be removed.
         window.agentCalls = [];
         agentControl("02005e00aa02:connect").click(); await settle();

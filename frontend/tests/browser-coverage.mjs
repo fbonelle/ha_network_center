@@ -625,13 +625,19 @@ try {
         window.place = element => { const box = element?.getBoundingClientRect(); return box && [box.left,box.top,box.width,box.height].map(Math.round); };`);
       const seen = {};
       for (const view of ["diagram","network_map","network_graph"]) seen[view] = await run(`deep(document,'.view-switch [data-view-mode="${view}"]').click(); await new Promise(done => setTimeout(done,900));
+        // The menu of the display settings holds in the window, whatever the width of the letters.
+        const title = deep(document,".subview-bar .view-settings > summary"); title.click(); await new Promise(done => setTimeout(done,150));
+        const menu = title.nextElementSibling.getBoundingClientRect(), held = title.parentElement.open && menu.width > 60 && menu.left >= 0 && menu.right <= innerWidth;
+        title.click();
         const bar = deep(document,".subview-bar"), stage = deep(document,".graph-stage,.constellation-view,.diagram-viewport"), notice = deep(document,".drawing-notice");
         const controls = [...bar.querySelectorAll(".drawing-bar button")].filter(button => button.getClientRects().length);
         return {search:place(bar.querySelector('input[type="search"]')),settings:place(bar.querySelector(".view-settings")),bars:document.querySelectorAll(".drawing-bar").length,
           zoom:Object.fromEntries(controls.filter(button => button.closest(".drawing-zoom")).map(button => [button.dataset.mapKey ?? "full",[place(button),button.getAttribute("aria-label").split(" · ")[0]]])),
           own:controls.filter(button => button.closest(".drawing-own")).map(place),top:place(stage)[1],notice:[place(notice)[0],place(notice)[3],notice.textContent,!!notice.closest(".subview-bar")],
-          beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.getClientRects().length && control.getBoundingClientRect().right > innerWidth).length,
-          named:controls.every(button => button.title && button.getAttribute("aria-label"))};`);
+          // The views are a strip that scrolls where they have no room: the one in view stands in sight there.
+          beyond:[...bar.querySelectorAll("button,input,summary")].filter(control => control.checkVisibility() && (!control.closest(".view-switch") || control.ariaPressed === "true"))
+            .filter(control => control.getBoundingClientRect().right > innerWidth || control.getBoundingClientRect().left < 0).map(control => control.textContent || control.className),
+          held,named:controls.every(button => button.title && button.getAttribute("aria-label"))};`);
       const where = `Bar of the drawings (${width} px)`, {diagram,network_map,network_graph} = seen;
       for (const [name,other] of [["constellation",network_map],["map",network_graph]]) {
         assert.deepEqual([other.search,other.settings,other.zoom,other.own.at(-1)],[diagram.search,diagram.settings,diagram.zoom,diagram.own.at(-1)],`${where}: a control changes place on the ${name}`);
@@ -643,7 +649,7 @@ try {
       const steps = width > 700 && await run(`return matchMedia("(hover:hover)").matches`);
       assert.deepEqual(Object.keys(diagram.zoom),steps ? ["zoom-out","fit","zoom-in","full"] : ["fit","full"],`${where}: the controls offered`);
       assert.equal(diagram.notice[3],width > 700,`${where}: the notice stands ${width > 700 ? "on the line of the views" : "at the foot of the drawing"}`);
-      assert.ok(Object.values(seen).every(view => !view.beyond && view.named && view.own.length === 1),`${where}: ${JSON.stringify(seen)}`);
+      assert.ok(Object.values(seen).every(view => !view.beyond.length && view.held && view.named && view.own.length === 1),`${where}: ${JSON.stringify(seen)}`);
       const moving = await run(`const card = deep(document,".graph-stage").getRootNode().host, root = card.shadowRoot;
         const live = () => root.getAnimations().map(animation => animation.effect.target).filter(target => target.closest?.(".graph-stage")).map(target => target.getAttribute("class"));
         const wires = [...root.querySelectorAll(".graph-wire")], glows = [...root.querySelectorAll(".wire-glow")];

@@ -55,6 +55,8 @@ interface AgentRow {
   interface?: string;
   /** The equipment its ping follows. */
   followed?: string[];
+  /** The equipment that has an address of its networks while it stands on another one: its ping cannot follow them. */
+  same_addresses?: string[];
   /** The port of a direct connection. */
   port?: number;
 }

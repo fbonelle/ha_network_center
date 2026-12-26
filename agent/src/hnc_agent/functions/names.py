@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 
 from ..core.clock import Clock
 from ..core.function import Function, Unavailable
@@ -108,3 +109,8 @@ class Names(Function):
         """Erase devices: each is asked again as soon as it is seen."""
         self._finds.forget(macs)
         self._asked = {mac: at for mac, at in self._asked.items() if mac not in macs}
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase what was found on a network the host left."""
+        self._finds.leave(kept)
+        self._asked.clear()

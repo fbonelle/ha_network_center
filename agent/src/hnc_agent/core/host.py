@@ -50,10 +50,15 @@ class Host:
     addressed: frozenset[str]
 
     def holds(self, address: str) -> Network | None:
-        """The network of the host an address belongs to, or None when it belongs to none of them."""
+        """The network of the host an address belongs to; None when it belongs to none of them, or is not private.
+
+        A network set too wide reaches beyond the private blocks: nothing there is asked nor read.
+        """
         try:
             wanted = IPv4Address(address)
         except ValueError:
+            return None
+        if not is_private(wanted):
             return None
         return next((network for network in self.networks if wanted in network.address.network), None)
 
@@ -87,8 +92,8 @@ def describe(links: Iterable[Mapping[str, Any]], addresses: Iterable[Mapping[str
             uplink = int(item["index"])
         if is_private(found.ip) and _MAC.fullmatch(mac):
             router = routers.get(int(item["index"]))
-            # A router outside the network is reached through a tunnel or a point to point link.
-            if router is not None and IPv4Address(router) not in found.network:
+            # A router outside the network is reached through a tunnel or a point to point link; one that is not private is asked nothing.
+            if router is not None and (IPv4Address(router) not in found.network or not is_private(router)):
                 router = None
             networks.append(Network(name, mac, found, router, resolved.get(router) if router else None))
     name, mac = names.get(uplink, ("", "")) if uplink is not None else ("", "")

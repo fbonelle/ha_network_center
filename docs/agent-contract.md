@@ -105,7 +105,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 | `name` | The name an administrator gave the agent, else that of its host. |
 | `clock` | The time of the agent when it writes this message, in seconds since the epoch. Network Center reads by it the times of an agent whose machine is not on time; it is no news by itself. |
 | `encrypted` | Whether what the agent sends is encrypted up to the broker, or up to Network Center. |
-| `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. They are read again every minute: a function that listens on them starts again when an address or an interface changes. |
+| `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. They are read again every fifteen seconds: every function but `wifi` starts again when an address, an interface or a router changes. A network is known by its range and by its router: an agent whose host left one takes back what it found there (its `found/<function>` messages) before it tells the new one, since two networks often use the same addresses. |
 | `functions` | Where each function stands. |
 
 A function says its `state` (`off`, `starting`, `on`, or `unavailable` when this host does not

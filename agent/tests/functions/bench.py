@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import unittest
 from collections.abc import Callable
-from ipaddress import IPv4Interface
+from ipaddress import IPv4Address, IPv4Interface
 from typing import Any
+from unittest import mock
 
 from harness import HOST, follows_contract, until
+from hnc_agent.core import host as host_module
 from hnc_agent.core.clock import Clock
 from hnc_agent.core.function import Function, Unavailable
 from hnc_agent.core.host import Host, Neighbour, Network
@@ -28,6 +31,11 @@ class Bench(unittest.IsolatedAsyncioTestCase):
         self.host = HOST
         self.neighbours: list[Neighbour] = []
         self.changes = 0
+
+    def on_loopback(self) -> None:
+        """The loopback stands for the network of the host: what is asked there is really asked."""
+        self.host = dataclasses.replace(HOST, networks=(dataclasses.replace(HOST.networks[0], address=IPv4Interface("127.0.0.1/8")),))
+        self.enterContext(mock.patch.object(host_module, "is_private", lambda address: IPv4Address(address).is_loopback))
 
     def changed(self) -> None:
         self.changes += 1

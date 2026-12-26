@@ -107,6 +107,14 @@ class Asked(Bench):
         self.host = NOWHERE
         await self.refused(self.names, "no_network")
 
+    async def test_a_host_that_left_a_network_asks_again_whoever_is_on_the_next(self) -> None:
+        self.neighbours = [Neighbour(PRINTER, "192.168.1.10", 5.0)]
+        await self.working(self.names)
+        await self.finds(self.names, lambda devices: devices, "the printer")
+        self.names.leave(())
+        self.assertEqual(self.devices(self.names), [])
+        await self.finds(self.names, lambda devices: devices, "the same machine, asked again")
+
     async def test_a_device_erased_is_asked_again_at_once(self) -> None:
         self.neighbours = [Neighbour(PRINTER, "192.168.1.10", 5.0)]
         await self.working(self.names)

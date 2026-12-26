@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 
 from ..core.clock import Clock
 from ..core.function import Function, Unavailable
@@ -90,3 +91,7 @@ class Sweep(Function):
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: the next sweep finds those that are still there."""
         self._finds.forget(macs)
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase what was found on a network the host left."""
+        self._finds.leave(kept)

@@ -286,8 +286,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.channel_watch.paused = lambda: self.paused_since is not None
         # The agents: what each one found, what it is asked, and the rows the panel shows.
         self.agents: list[dict[str, Any]] = []
+        # The router whose network each equipment was on at the last refresh.
+        self.network_routers: Mapping[UUID, str] = {}
         self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks,
-                                      self.listener_clearing.told)
+                                      self.listener_clearing.told, lambda: self.network_routers)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -681,6 +683,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # network name per refresh, shared by the deductions and the published records.
         self._candidate_memo = {}
         readings = self._read_sources(entities, now, trace)
+        self.network_routers = readings.network_routers
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self._track_radios(readings, now)

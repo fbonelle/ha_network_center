@@ -350,7 +350,7 @@ async def check(key: str, arrive: Callable[[str], None], watched: Watched) -> No
             mac("phone"): {"ip": ip("phone"), "hostname": "Demo-phone"}})
         compare(watched)
         arrive("player")
-        # Its machine reads its networks again every minute.
+        # Its machine reads its networks again every fifteen seconds.
         await expect("A network its machine joins is listened to", 90, lambda: center.found("mdns").get(mac("phone")), {
             "ip": ip("phone", JOINED), "name": "player", "model": "Player 2", "services": ["_airplay._tcp · 7000"]})
         listening.cancel()

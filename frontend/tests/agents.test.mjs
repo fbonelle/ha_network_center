@@ -68,12 +68,13 @@ test("an agent is placed by its network, and an absence says what it changes", (
   assert.equal(agentAwayText(m, "en", agent({online: false, devices: 0})), "Offline. Its settings are kept for it.");
 });
 
-test("an agent pings the equipment of its own network only, even when two networks use the same addresses", () => {
+test("an agent pings the equipment of its own networks, but those Home Assistant places on another network of the same addresses", () => {
   assert.deepEqual([ipv4Number("192.168.7.1"), ipv4Number("192.168.7.256"), ipv4Number("x"), ipv4Number(undefined)], [3232237313, undefined, undefined, undefined]);
   assert.deepEqual([inNetwork("192.168.7.255", here.network), inNetwork("192.168.8.0", here.network), inNetwork(undefined, here.network)], [true, false, false]);
-  const nodes = [{node_id: "b", name: "Bulb", ip: "192.168.50.9", network_router_id: "box"}, {node_id: "box", name: "Box", node_type: "router", ip: "192.168.50.1"},
-    {node_id: "home", name: "Home printer", ip: "192.168.50.9", network_router_id: "router"}, {node_id: "none", name: "No address"}, {node_id: "a", name: "Alarm", ip: "192.168.50.8", network_router_id: "box"}];
-  const reach = values => [...agentReach(agent({networks: [{...garage, router_id: "box"}], ...values}), nodes, "en")].map(node => node.node_id);
+  const nodes = [{node_id: "b", name: "Bulb", ip: "192.168.50.9"}, {node_id: "box", name: "Box", node_type: "router", ip: "192.168.50.1"},
+    {node_id: "home", name: "Home printer", ip: "192.168.50.9"}, {node_id: "none", name: "No address"}, {node_id: "a", name: "Alarm", ip: "192.168.50.8"},
+    {node_id: "far", name: "Elsewhere", ip: "192.168.51.8"}];
+  const reach = values => [...agentReach(agent({networks: [garage], same_addresses: ["home"], ...values}), nodes, "en")].map(node => node.node_id);
   assert.deepEqual(reach(), ["box", "a", "b"]);
   assert.deepEqual(reach({followed: ["b"]}), ["b", "box", "a"], "what was chosen comes first");
 });

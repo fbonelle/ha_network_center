@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
-from ipaddress import IPv4Interface
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -12,7 +10,7 @@ from unittest import mock
 from aiohttp import web
 from async_upnp_client.const import SsdpSource
 from functions.bench import BOTH, BOX, NOWHERE, Bench
-from harness import HOST, until
+from harness import until
 from hnc_agent.core.host import Neighbour
 from hnc_agent.functions import upnp
 from hnc_agent.functions.upnp import ROOT_DEVICES, Upnp
@@ -20,8 +18,6 @@ from hnc_agent.functions.upnp import ROOT_DEVICES, Upnp
 PAGE = """<?xml version="1.0"?><root xmlns="urn:schemas-upnp-org:device-1-0"><device>
 <deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType><friendlyName> Demo box </friendlyName>
 <manufacturer>Acme</manufacturer><modelName>Box 7</modelName></device></root>"""
-# The loopback stands for the network of the host: the page is really read there.
-LOOP = dataclasses.replace(HOST, networks=(dataclasses.replace(HOST.networks[0], address=IPv4Interface("127.0.0.1/8")),))
 
 
 class Listener:
@@ -50,7 +46,7 @@ class Listener:
 
 class Announced(Bench):
     async def asyncSetUp(self) -> None:
-        self.host = LOOP
+        self.on_loopback()
         self.page, self.status, self.read = PAGE, 200, 0
         Listener.all = []
 
@@ -133,6 +129,14 @@ class Announced(Bench):
                 self.upnp._hear(SimpleNamespace(location=self.url(f"{index}.xml"), combined_headers=lambda kind: {"_host": "127.0.0.1"}),  # type: ignore[arg-type]
                                 ROOT_DEVICES, SsdpSource.SEARCH_ALIVE)
         self.assertEqual(self.upnp._waiting.qsize(), upnp.WAITING_LIMIT)
+
+    async def test_a_page_that_waits_is_not_read_on_the_next_network(self) -> None:
+        await self.upnp.check()
+        self.upnp._hear(SimpleNamespace(location=self.url("root.xml"), combined_headers=lambda kind: {"_host": "127.0.0.1"}),  # type: ignore[arg-type]
+                        ROOT_DEVICES, SsdpSource.SEARCH_ALIVE)
+        self.assertEqual((len(self.devices(self.upnp)), self.upnp._waiting.qsize()), (1, 1))
+        self.upnp.leave(())
+        self.assertEqual((self.devices(self.upnp), self.upnp._waiting.qsize(), self.upnp._read), ([], 0, {}))
 
     async def test_one_listener_for_each_network_and_a_reason_without_any(self) -> None:
         self.host = BOTH

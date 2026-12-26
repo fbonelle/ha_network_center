@@ -238,6 +238,7 @@ const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", rou
 const demoAgents = view === "agentadd" ? [] : [
   {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0",
     networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
+    ...(view === "agentfollow" ? {followed: ["nas", "printer", "phone1"], same_addresses: ["phone1"]} : {}),
     functions: agentFunctionsOf({sweep: on({every: 300, count: 23}), dhcp: on({}), mdns: on({count: 11}), upnp: on({count: 5}),
       ...(view === "agentfollow" ? {ping: on({every: 60, count: 2, answering: 1})} : {}),
       wifi: troubledAgents ? {on: true, state: "unavailable", reason: "no_monitor"} : on({})})},

@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
-from ipaddress import IPv4Interface, ip_address
+from ipaddress import ip_address
 from typing import Any
 from unittest import mock
 
 from functions.bench import NOWHERE, PRINTER, Bench
-from harness import HOST, until
+from harness import until
 from hnc_agent.core.host import Neighbour
 from hnc_agent.functions import bonjour
 from hnc_agent.functions.bonjour import Bonjour
@@ -126,7 +125,7 @@ class Heard(Bench):
 class ForReal(Bench):
     async def test_a_real_responder_is_heard_without_being_answered(self) -> None:
         # Two instances of the library on the loopback: one announces a printer, the function listens.
-        self.host = dataclasses.replace(HOST, networks=(dataclasses.replace(HOST.networks[0], address=IPv4Interface("127.0.0.1/8")),))
+        self.on_loopback()
         responder = AsyncZeroconf(interfaces=["127.0.0.1"], ip_version=IPVersion.V4Only)
         self.addAsyncCleanup(responder.async_close)
         service = ServiceInfo(KIND, "Demo printer." + KIND, port=631, addresses=[ip_address("127.0.0.9").packed], server=HOSTNAME, properties={"ty": "Demo 1"})

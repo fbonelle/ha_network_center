@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 from typing import Any
 
 from pyroute2.dhcp.dhcp4socket import AsyncDHCP4Socket
@@ -31,7 +32,6 @@ class Arrivals(Function):
     """The devices that asked for an address."""
 
     key = "dhcp"
-    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  open_socket: Callable[[str], Any] = lambda interface: AsyncDHCP4Socket(interface, port=SERVER_PORT)) -> None:
@@ -98,6 +98,10 @@ class Arrivals(Function):
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: one that asks for an address again is seen again."""
         self._finds.forget(macs)
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase what was found on a network the host left."""
+        self._finds.leave(kept)
 
 
 def _decoded(value: Any) -> str | None:

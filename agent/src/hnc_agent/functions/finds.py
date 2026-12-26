@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable, Iterable
+from ipaddress import IPv4Address, IPv4Network
 from typing import Any
 
 from ..core.clock import Clock
@@ -99,6 +100,12 @@ class Finds:
         """Erase devices by their MAC address."""
         for ip in [ip for ip, (facts, _seen) in self._devices.items() if facts.get("mac") in macs]:
             del self._devices[ip]
+        self.say()
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase the devices that stand on none of these networks, and those whose address is not known: nothing tells where they were."""
+        for held in [held for held in self._devices if ":" in held or not any(IPv4Address(held) in network for network in kept)]:
+            del self._devices[held]
         self.say()
 
     def devices(self) -> list[dict[str, Any]]:

@@ -73,7 +73,7 @@ The agent in `agent/` is a separate program, not part of the integration package
 
 | Folder of `agent/src/hnc_agent/` | What it holds |
 | --- | --- |
-| `core/` | What every other folder rests on: the settings read from the environment (`config.py`), what a function is (`function.py`), the networks of the host (`host.py`), the rights of the container (`rights.py`), the clock, the texts it publishes in each language, the log and the container's check. |
+| `core/` | What every other folder rests on: the settings read from the environment (`config.py`), what a function is (`function.py`), the networks of the host (`host.py`) and what moved since the last reading (`networks.py`), the rights of the container (`rights.py`), the clock, the texts it publishes in each language, the log and the container's check. |
 | `probes/` | The questions asked of a network: a link to the folder of the integration, copied into the image. |
 | `functions/` | One module per function: `sweep.py`, `arrivals.py` (DHCP), `bonjour.py`, `upnp.py`, `names.py`, `presence.py` (ping), and `finds.py`, what they share to keep and tell the devices they found. |
 | `wifi/` | The Wi-Fi listening, below. |

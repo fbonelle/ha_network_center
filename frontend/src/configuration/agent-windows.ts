@@ -14,12 +14,11 @@ function inNetwork(address: string | undefined | null, network: string): boolean
   return first !== undefined && value !== undefined && value >= first && value < first + size;
 }
 
-/** The equipment an agent can ping: an address on one of its networks, and, on another network than Home Assistant's, on the network of that router. */
+/** The equipment an agent can ping: an address on one of its networks, but those that have it on another network of the same addresses. */
 function agentReach(agent: AgentRow, nodes: TopologyNode[], language: string): TopologyNode[] {
-  const chosen = new Set(agent.followed ?? []);
+  const chosen = new Set(agent.followed ?? []), others = new Set(agent.same_addresses ?? []);
   const weight = (node: TopologyNode) => chosen.has(node.node_id) ? 0 : ["gateway", "router", "switch", "access_point", "server"].includes(node.node_type ?? "") ? 1 : 2;
-  return nodes.filter(node => agent.networks.some(network => inNetwork(node.ip, network.network)
-    && (!network.elsewhere || !network.router_id || node.node_id === network.router_id || node.network_router_id === network.router_id)))
+  return nodes.filter(node => !others.has(node.node_id) && agent.networks.some(network => inNetwork(node.ip, network.network)))
     // What was chosen before comes first, then what carries the network: they are what a ping is for.
     .sort((a, b) => weight(a) - weight(b) || a.name.localeCompare(b.name, language, {numeric: true}) || a.node_id.localeCompare(b.node_id));
 }
@@ -33,13 +32,15 @@ class FollowedWindow {
               private readonly agent: AgentRow, snapshot: Snapshot) {
     const words = messages.agents, reach = agentReach(agent, snapshot.nodes, language);
     this.chosen = new Set(agent.followed ?? []);
+    // What was chosen and is no longer on a network of the agent stays in view, so that it can be given up.
+    const lost = snapshot.nodes.filter(node => this.chosen.has(node.node_id) && !reach.includes(node));
     this.window = new DeclarationWindow("agent-window", {icon: "mdi:access-point-check", title: fillText(words.follow_title, {name: agent.name})},
       messages, () => [...this.chosen].sort().join(" "));
     const note = document.createElement("p"), list = document.createElement("ul");
     note.className = "nc-field-help";
     note.textContent = words.follow_text;
     list.className = "nc-stale-list";
-    for (const node of reach) {
+    for (const node of [...reach, ...lost]) {
       const item = document.createElement("li"), label = document.createElement("label"), tick = document.createElement("input");
       const name = document.createElement("span"), detail = document.createElement("small");
       tick.type = "checkbox";
@@ -49,14 +50,14 @@ class FollowedWindow {
         this.footer();
       };
       writeName(name, node.name);
-      detail.textContent = node.ip ?? "";
+      detail.textContent = lost.includes(node) ? words.follow_lost : node.ip ?? "";
       label.append(tick, name, detail);
       item.append(label);
       list.append(item);
     }
     const none = document.createElement("p");
     none.textContent = words.follow_none;
-    this.window.shell.body.replaceChildren(note, reach.length ? list : none);
+    this.window.shell.body.replaceChildren(note, list.childElementCount ? list : none);
     this.footer();
   }
 

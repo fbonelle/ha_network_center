@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import dataclasses
 import errno
 import threading
 import unittest
+from ipaddress import IPv4Interface
 from unittest import mock
 
 from functions.bench import NOWHERE, Bench
-from harness import until
+from harness import HOST, until
 from hnc_agent.functions import presence
 from hnc_agent.functions.presence import AT_ONCE, TRIES, Presence, ping
 
@@ -37,6 +39,20 @@ class Followed(Bench):
         self.presence.follow(("192.168.1.12",))
         found = await self.finds(self.presence, lambda devices: [item["ip"] for item in devices] == ["192.168.1.12"], "the new one, without waiting")
         self.assertEqual(self.presence.report(), {"every": 60, "count": 1, "answering": 0})
+
+    async def test_no_address_of_the_internet_is_asked_whatever_the_network_and_the_order(self) -> None:
+        self.host = dataclasses.replace(HOST, networks=(dataclasses.replace(HOST.networks[0], address=IPv4Interface("192.168.1.5/8")),))
+        self.presence.follow(("192.0.2.7", "192.168.9.9"))
+        await self.working(self.presence)
+        await self.finds(self.presence, lambda devices: devices, "the answer")
+        self.assertEqual((self.asked, self.presence.report()["outside"]), (["192.168.9.9"], 1))
+
+    async def test_the_answers_of_a_network_the_host_left_go_with_it(self) -> None:
+        self.presence.follow(("192.168.1.10",))
+        await self.working(self.presence)
+        await self.finds(self.presence, lambda devices: devices, "the answer")
+        self.presence.leave(())
+        self.assertEqual(self.devices(self.presence), [])
 
     async def test_it_goes_on_every_minute(self) -> None:
         self.presence.follow(("192.168.1.10",))

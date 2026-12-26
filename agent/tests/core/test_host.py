@@ -43,6 +43,11 @@ class Described(unittest.TestCase):
         found = describe(LINKS, ADDRESSES, [{"oif": 2, "gateway": "10.1.1.1"}], [])
         self.assertIsNone(found.networks[0].router)
 
+    def test_a_network_set_too_wide_holds_nothing_of_the_internet(self) -> None:
+        found = describe(LINKS, [{"index": 2, "address": "192.168.1.5", "prefixlen": 8}], [{"oif": 2, "gateway": "192.1.1.1"}], [])
+        self.assertIsNone(found.networks[0].router, "a router that is not private is asked nothing")
+        self.assertEqual([found.holds(ip) is not None for ip in ("192.168.200.7", "192.0.2.7", "192.1.1.1")], [True, False, False])
+
     def test_a_public_address_makes_no_network(self) -> None:
         found = describe(LINKS, [{"index": 2, "address": "203.0.113.5", "prefixlen": 24}], ROUTES, [])
         self.assertEqual((found.networks, found.addressed), ((), frozenset({"eth0"})))

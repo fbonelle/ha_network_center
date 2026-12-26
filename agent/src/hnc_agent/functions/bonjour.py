@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from ipaddress import IPv4Network
 from typing import Any
 
 from zeroconf import DNSAddress, DNSOutgoing, DNSPointer, DNSQuestion, DNSService, DNSText, IPVersion, RecordUpdate, RecordUpdateListener, Zeroconf
@@ -63,7 +64,6 @@ class Bonjour(Function):
     """What devices announce over mDNS."""
 
     key = "mdns"
-    bound = True
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
@@ -127,6 +127,10 @@ class Bonjour(Function):
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: one that announces itself again is heard again."""
         self._finds.forget(macs)
+
+    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
+        """Erase what was found on a network the host left."""
+        self._finds.leave(kept)
 
 
 def _question(names: list[str]) -> DNSOutgoing:

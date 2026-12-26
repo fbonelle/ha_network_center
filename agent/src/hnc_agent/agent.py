@@ -17,12 +17,14 @@ from typing import Any
 from .core.config import Config
 from .core.function import UNAVAILABLE, Function, Runner
 from .core.host import Host
+from .core.networks import Networks
 from .links.link import Identity, Link, Order, Session
 from .links.messages import Asked, Topics, dump, info_message, read_asked, read_forgotten
 
+ReadHost = Callable[[], Awaitable[Host]]
 _LOGGER = logging.getLogger(__name__)
 # How often the networks of the host are read again.
-HOST_EVERY = 60.0
+HOST_EVERY = 15.0
 # Changes that come together make one message.
 GATHER = 0.2
 # The least time between two messages about what changes all the time: the first one leaves at once.
@@ -32,16 +34,21 @@ SPACED = 3.0
 class Agent:
     """One agent: its functions, and what it says of them."""
 
-    def __init__(self, config: Config, link: Link, functions: Callable[[Callable[[], None]], Iterable[Function]], read_host: Callable[[], Awaitable[Host]],
+    def __init__(self, config: Config, link: Link, functions: Callable[[ReadHost, Callable[[], None]], Iterable[Function]], read_host: ReadHost,
                  clock: Callable[[], float] = time.time) -> None:
         self._config = config
         self._link = link
         self._read_host = read_host
         self._clock = clock
         self._changed = asyncio.Event()
-        self.runners = {function.key: Runner(function, self._changed.set) for function in functions(self._changed.set)}
+        self.runners = {function.key: Runner(function, self._changed.set) for function in functions(self.read_host, self._changed.set)}
         self.asked = Asked()
         self.host = Host(None, None, (), frozenset())
+        self._networks = Networks()
+        # One reading after the other: an older one never comes after a newer one.
+        self._reading = asyncio.Lock()
+        # Whether what was found before is to be taken back before the networks are told: at the start, and once the host left one.
+        self._moved = True
         self.topics: Topics | None = None
         self._restored = False
         # What each topic was last told, so that nothing is published twice.
@@ -51,13 +58,29 @@ class Agent:
 
     async def introduce(self) -> Topics | None:
         """Name the agent after the interface that carries its network; None while the host has none."""
-        self.host = await self._read_host()
+        await self.read_host()
         identifier = self._config.identifier or (self.host.uplink_mac or "").replace(":", "")
         if not identifier:
             return None
         self.topics = topics = Topics(identifier)
         self._link.introduce(Identity(f"hnc_agent_{identifier}", topics.status))
         return topics
+
+    async def read_host(self) -> Host:
+        """Read the networks of the host, whoever asks: nothing works on them before what was found elsewhere is erased."""
+        async with self._reading:
+            found = await self._read_host()
+            change = self._networks.read(found)
+            if found != self.host:
+                self.host = found
+                self._changed.set()
+            if change.moved:
+                _LOGGER.info("The networks of this host changed: networks=%d%s", len(found.networks),
+                             "; what was found on the one it left is erased" if change.kept is not None else "")
+                self._moved = self._moved or change.kept is not None
+                for runner in self.runners.values():
+                    runner.networks_changed(change.kept)
+            return found
 
     def _require_topics(self) -> Topics:
         if self.topics is None:
@@ -143,16 +166,7 @@ class Agent:
         """Read the networks of the host again now and then: a cable moved, a router replaced."""
         while True:
             await asyncio.sleep(HOST_EVERY)
-            found = await self._read_host()
-            if found == self.host:
-                continue
-            before, self.host = self.host, found
-            self._changed.set()
-            # A router heard for the first time changes nothing for who listens.
-            if _held(found) != _held(before):
-                _LOGGER.info("The networks of this host changed: networks=%d", len(found.networks))
-                for runner in self.runners.values():
-                    runner.networks_changed()
+            await self.read_host()
 
     async def _follow_changes(self) -> None:
         """Say what changed, a moment after it did, so that changes that come together are one message."""
@@ -166,6 +180,9 @@ class Agent:
 
     async def _tell_all(self) -> None:
         topics = self._require_topics()
+        if self._moved:
+            # It is never read as standing on the networks told next.
+            self._moved = not all([await self._tell(topics.found(key), "") for key in self.runners])
         functions = {key: {"state": runner.state, **({"reason": runner.reason} if runner.reason else {}), **runner.function.report()}
                      for key, runner in self.runners.items()}
         info = info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions)
@@ -176,18 +193,18 @@ class Agent:
             # A function that is off leaves nothing behind it on the broker.
             await self._tell(topics.found(key), "" if found is None else dump(found))
 
-    async def _tell(self, topic: str, payload: str, news: str | None = None, *, always: bool = False) -> None:
-        """Publish a message that says something new (``news``, all of it by default); an empty one clears what the broker kept."""
+    async def _tell(self, topic: str, payload: str, news: str | None = None, *, always: bool = False) -> bool:
+        """Publish a message that says something new (``news``, all of it by default); an empty one clears what the broker kept.
+
+        Returns whether Network Center has it.
+        """
         news = payload if news is None else news
         if not always and self._told.get(topic) == news:
-            return
+            return True
         if await self._link.publish(topic, payload):
             self._told[topic] = news
-
-
-def _held(host: Host) -> set[tuple[str, str]]:
-    """The interfaces of a host with the address each one holds."""
-    return {(network.interface, str(network.address)) for network in host.networks}
+            return True
+        return False
 
 
 def _names(functions: Iterable[str]) -> str:

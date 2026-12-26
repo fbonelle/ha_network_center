@@ -28,6 +28,8 @@ class WifiFunction(Function):
     """The Wi-Fi listener, started and stopped like any other function."""
 
     key = "wifi"
+    # It listens to the air, whatever the networks of the host.
+    networked = False
 
     def __init__(self, config: WifiConfig | None, new_link: Callable[[], Link], clock: Clock,
                  read_host: Callable[[], Awaitable[Host]], card: Card | None = None) -> None:

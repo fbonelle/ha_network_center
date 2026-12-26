@@ -17,6 +17,7 @@ from custom_components.ha_network_center.agents.mqtt_link import MqttLink
 from custom_components.ha_network_center.agents.places import Place
 from custom_components.ha_network_center.agents.settings import AGENTS_LIMIT, read_settings, with_settings, without_agent
 from custom_components.ha_network_center.model.models import Node
+from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.panel import agent_commands
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
@@ -54,8 +55,9 @@ class WatchCase(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(hub_module, "async_track_time_interval"))
         self.store = AsyncMock(async_load=AsyncMock(return_value=None), async_delay_save=MagicMock())
         self.enterContext(patch.object(agent_watch, "direct_store", return_value=self.store))
-        self.host, self.neighbours = (), {}
-        self.watch = AgentWatch(hass, "test", self.published.append, lambda: self.topology, self.arrived, lambda: (self.host, self.neighbours))
+        self.host, self.neighbours, self.routers = (), {}, {}
+        self.watch = AgentWatch(hass, "test", self.published.append, lambda: self.topology, self.arrived, lambda: (self.host, self.neighbours),
+                                routers=lambda: self.routers)
 
     async def asyncSetUp(self):
         await self.watch.start({})
@@ -123,6 +125,54 @@ class Watch(WatchCase):
         self.watch.settings = {OFFICE: {"followed": [str(SERVER)], "functions": ["sweep"]}}
         self.assertEqual(self.watch.ping(node), [], "its ping was turned off")
         await self.settle()
+
+    async def test_two_homes_of_the_same_addresses_keep_each_its_ping(self):
+        """The agent of here and the one of a second home both have 192.168.7.0/24: neither follows what stands on the network of the other."""
+        there = "02:00:5e:00:bb:09"
+        far, bulb, lamp, plug, probe = (UUID(int=number) for number in range(10, 15))
+        nodes = (Node(ROUTER, "Demo router", node_type="router", mac_addresses=(BOX,), ip=ip_address("192.168.7.1")),
+                 Node(SERVER, "Demo server", ip=ip_address("192.168.7.20"), parent_id=ROUTER),
+                 Node(far, "Second home", node_type="router", mac_addresses=(there,), ip=ip_address("192.168.7.1")),
+                 # Its access point stands between it and its router.
+                 Node(bulb, "Bulb", ip=ip_address("192.168.7.20"), parent_id=UUID(int=15)),
+                 Node(UUID(int=15), "Access point", node_type="router", parent_id=far),
+                 Node(lamp, "Lamp", ip=ip_address("192.168.7.21"), assigned_router_id=far),
+                 Node(plug, "Plug", ip=ip_address("192.168.7.22")), Node(probe, "Probe", ip=ip_address("192.168.7.23"), mac_addresses=(PHONE,)))
+        self.topology = Topology(nodes)
+        self.host, self.neighbours = (ip_network("192.168.7.0/24"),), {"192.168.7.1": BOX}
+        remote = FakeLink()
+        network = {"interface": "eth0", "network": "192.168.7.0/24", "address": "192.168.7.5", "router": "192.168.7.1", "router_mac": there}
+        introduce(self.watch.hub, self.link, OFFICE, on=("ping",))
+        introduce(self.watch.hub, remote, GARAGE, on=("ping",), name="Garage", networks=[network])
+        everybody = {node.node_id: str(node.node_id) for node in nodes}
+        self.watch.settings = {key: {"followed": list(everybody.values()), "functions": ["ping"]} for key in (OFFICE, GARAGE)}
+
+        def reached() -> dict[str, set[UUID]]:
+            rows = {row["id"]: set(row.get("same_addresses", ())) for row in self.watch.rows()}
+            return {key: {node.node_id for node in nodes if node.ip and str(node.node_id) not in same} for key, same in rows.items()}
+
+        # One that says nothing of itself has an address of here.
+        self.assertEqual(reached(), {OFFICE: {ROUTER, SERVER, plug, probe}, GARAGE: {far, bulb, lamp}})
+        orders = [self.watch.followed(self.watch.hub.agents[key]) for key in (OFFICE, GARAGE)]
+        self.assertEqual(orders, [("192.168.7.1", "192.168.7.20", "192.168.7.22", "192.168.7.23"), ("192.168.7.1", "192.168.7.20", "192.168.7.21")])
+        # The agent of the second home saw one of them, and the last refresh read the network of another.
+        self.watch.hub.take(remote, GARAGE, "found/sweep", found(device(23, PHONE)))
+        self.routers[plug] = str(far)
+        self.assertEqual(reached(), {OFFICE: {ROUTER, SERVER}, GARAGE: {far, bulb, lamp, plug, probe}})
+        # What answers at the same address there is no answer of the server of here.
+        self.watch.hub.take(remote, GARAGE, "found/ping", found({"ip": "192.168.7.20", "alive": True, "at": NOW}))
+        self.assertEqual(self.watch.ping(self.topology.nodes[SERVER]), [{"agent": OFFICE, "online": True}])
+        self.assertEqual(self.watch.ping(self.topology.nodes[bulb]), [{"agent": GARAGE, "online": True, "at": NOW, "alive": True}])
+
+    async def test_an_agent_on_a_network_nobody_knows_follows_nothing_of_here(self):
+        self.host, self.neighbours = (ip_network("192.168.7.0/24"),), {"192.168.7.1": BOX}
+        self.topology = Topology((Node(ROUTER, "Demo router", node_type="router", mac_addresses=(BOX,)), Node(SERVER, "Demo server", ip=ip_address("192.168.7.20"))))
+        introduce(self.watch.hub, self.link, networks=[{"interface": "eth0", "network": "192.168.7.0/24", "address": "192.168.7.5", "router": "192.168.7.1",
+                                                        "router_mac": "02:00:5e:00:bb:09"}])
+        self.assertEqual(self.watch.rows()[0]["same_addresses"], [str(SERVER)])
+        # The addresses of that network are none of here: a record at one of them stands there.
+        self.host = (ip_network("192.168.1.0/24"),)
+        self.assertNotIn("same_addresses", self.watch.rows()[0])
 
     async def test_what_the_agents_found_is_read_once_until_something_changes(self):
         introduce(self.watch.hub, self.link, on=("sweep",))

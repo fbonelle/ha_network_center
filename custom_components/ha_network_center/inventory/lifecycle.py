@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+    from homeassistant.util.event_type import EventType
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -506,8 +507,9 @@ class RegistryLifecycle:
 
     @callback
     def start(self) -> None:
-        for topic in (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED,
-                      ar.EVENT_AREA_REGISTRY_UPDATED, lr.EVENT_LABEL_REGISTRY_UPDATED):
+        topics: tuple[EventType[Any], ...] = (er.EVENT_ENTITY_REGISTRY_UPDATED, dr.EVENT_DEVICE_REGISTRY_UPDATED,
+                                              ar.EVENT_AREA_REGISTRY_UPDATED, lr.EVENT_LABEL_REGISTRY_UPDATED)
+        for topic in topics:
             self.entry.async_on_unload(self.hass.bus.async_listen(topic, self.changed))
         self.entry.async_on_unload(self.stop)
 
