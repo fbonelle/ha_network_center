@@ -30,7 +30,7 @@ def connection():
 
 def setup(**runtime_fields):
     """A loaded entry with one configured equipment and a runtime holding the given fields."""
-    runtime = SimpleNamespace(revision=4, topology=SimpleNamespace(nodes={NODE: object()}),
+    runtime = SimpleNamespace(revision=4, topology=SimpleNamespace(nodes={NODE: object()}), agent_watch=SimpleNamespace(elsewhere=lambda macs: None),
                               get_snapshot=lambda: {"revision": 4}, **runtime_fields)
     entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="synthetic",
                             data={"nodes": [{"node_id": str(NODE), "name": "Synthetic router"}]}, options={})
@@ -308,9 +308,9 @@ class NodeDetailTests(unittest.IsolatedAsyncioTestCase):
         await request(hass, target, {"id": 1, "node_id": str(OTHER), "include_network_info": False})
         self.assertEqual(errors(target), [(1, "not_found")])
         # The graph is replaced while its network details are read: the answer would be stale.
-        runtime.topology = SimpleNamespace(nodes={NODE: object()})
+        runtime.topology = SimpleNamespace(nodes={NODE: SimpleNamespace(mac_addresses=())})
 
-        async def replace(*args):
+        async def replace(*args, elsewhere):
             runtime.topology = SimpleNamespace(nodes={NODE: object()})
             return {}
         target = connection()

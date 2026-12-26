@@ -100,13 +100,16 @@ async def add_vendors(rows: Iterable[dict[str, Any]], disabled: Collection[str])
             row["vendor"] = found[0][:160]
 
 
-async def network_info(hass: HomeAssistant, topology: Topology, node: Node, disabled: Collection[str] = ()) -> Any:
-    """Keep each source optional and fail independently of supervision and details."""
+async def network_info(hass: HomeAssistant, topology: Topology, node: Node, disabled: Collection[str] = (), *, elsewhere: bool = False) -> Any:
+    """Keep each source optional and fail independently of supervision and details.
+
+    The address of an equipment ``elsewhere``, on another network, names another device here.
+    """
     device = dr.async_get(hass).async_get(node.device_id) if node.device_id else None
     macs = {dr.format_mac(mac) for mac in node.mac_addresses}
     if device and not device.disabled_by and (not disabled or device_enabled(hass, device, disabled)):
         macs.update(device_macs(device, hass, disabled))
-    ip = node.ip if node.ip and sum(item.ip == node.ip for item in topology.nodes.values()) == 1 else None
+    ip = node.ip if node.ip and not elsewhere and sum(item.ip == node.ip for item in topology.nodes.values()) == 1 else None
     return await describe_network_identity(hass, macs, ip, disabled)
 
 

@@ -22,7 +22,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.start import async_at_started
 
 from .addresses.monitor import AddressMonitor, address_store
-from .agents.settings import read_settings
 from .alerts.absence_alerts import absence_store
 from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
@@ -179,8 +178,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.runtime_data.channel_watch.schedule(entry))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     # The agents answer whether supervision runs or is paused.
-    entry.runtime_data.agent_watch.settings = read_settings(entry.options)
-    await entry.runtime_data.agent_watch.start()
+    await entry.runtime_data.agent_watch.start(entry.options)
     frontend.add_extra_js_url(hass, ASSET_URL)
     _LOGGER.info("Network Center loaded: nodes=%d, observer_configured=%s", len(topology.nodes), observer_id is not None)
     return True

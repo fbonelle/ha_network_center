@@ -13,6 +13,7 @@ import probatio as vol
 import yaml
 
 from ..agents.messages import FUNCTIONS
+from ..agents.places import AGENT_NETWORKS_LEFT, MAX_NETWORKS_LEFT
 from ..agents.settings import AGENTS, AGENTS_LIMIT
 from ..alerts.alert_settings import ALERT_SCHEMA
 from ..const import (
@@ -125,6 +126,8 @@ CARRIED_OPTIONS: dict[str, Any] = {
     # What each agent is asked: the functions to run, and the equipment its ping follows.
     AGENTS: vol.All({vol.Match(r"^[0-9a-f]{12}$"): {vol.Optional("functions"): [vol.In(FUNCTIONS)], vol.Optional("followed"): [vol.All(str, _uuid)]}},
                     vol.Length(max=AGENTS_LIMIT)),
+    # The networks an agent stands on that nobody knows.
+    AGENT_NETWORKS_LEFT: vol.All([vol.All(str, vol.Length(min=1, max=48))], vol.Length(max=MAX_NETWORKS_LEFT)),
     # The versions of a listener an administrator asked not to hear of any more.
     LISTENER_VERSIONS_SEEN: vol.All({vol.Match(r"^[0-9a-f]{12}$"): vol.Match(SEEN_PATTERN)}, vol.Length(max=MAX_VERSIONS_SEEN)),
     # The findings about the protection of the Wi-Fi networks marked as seen.

@@ -118,6 +118,7 @@ OPTIONS: dict[str, Any] = {
     "known_refused": {CLIENT: ["02:00:00:00:b0:0c", "02:00:00:00:b0:0d"]},
     "listener_radios": {"020000000001": "02:00:00:00:b0:24"},
     "agents": {"02005e00aa01": {"functions": ["sweep", "mdns", "ping"], "followed": [GATEWAY]}, "02005e00aa02": {"functions": []}},
+    "agent_networks_left": ["02:00:5e:00:bb:09", "02005e00aa01/10.30.0.0/24"],
     "listener_versions_seen": {"020000000001": "older:2026.12.3.9", "020000000002": "newer:2027.1.0.0"},
     "week_report": True,
     "channel_analysis_hourly": True,

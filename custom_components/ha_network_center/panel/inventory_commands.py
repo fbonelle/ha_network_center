@@ -344,7 +344,9 @@ async def diagnose_equipment(hass: HomeAssistant, connection: ActiveConnection, 
         connection.send_error(msg["id"], "busy", "Diagnostic in progress")
         return
     async with runtime.diagnostic_lock:
-        checks = await diagnose(node, nodes, PING.domain not in entry.options.get(DISABLED_SOURCES, ()))
+        # An address of another network names another device here: it is not asked from here.
+        away = runtime.agent_watch.elsewhere(node.get("mac_addresses", ())) is not None
+        checks = await diagnose({**node, "ip": None} if away else node, nodes, PING.domain not in entry.options.get(DISABLED_SOURCES, ()))
     connection.send_result(msg["id"], {"checks": checks})
 
 

@@ -203,7 +203,7 @@ def set_address_ranges(hass: HomeAssistant, connection: ActiveConnection, msg: d
     monitor = getattr(entry.runtime_data, "address_monitor", None)
     # Two routers of one network: its ranges belong to the one the plan is drawn for.
     if record is None or record.get("node_type") not in NETWORK_OWNERS or in_another_network(
-            current["nodes"], monitor.networks if monitor else (), record):
+            current["nodes"], monitor.networks if monitor else (), record, entry.runtime_data.agent_watch.routers_elsewhere()):
         _LOGGER.debug("Range declaration rejected: the record is absent or owns no network")
         connection.send_error(request["id"], "not_found", "Router does not exist")
         return

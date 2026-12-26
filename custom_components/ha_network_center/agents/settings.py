@@ -16,6 +16,8 @@ from .messages import FUNCTIONS, is_agent_id
 AGENTS = "agents"
 # Agents kept at most: beyond, an identifier is no agent of a home.
 AGENTS_LIMIT = 32
+# Equipment the ping of one agent follows at most, as the contract bounds it.
+FOLLOWED_LIMIT = 64
 
 
 class AgentSettings(TypedDict, total=False):

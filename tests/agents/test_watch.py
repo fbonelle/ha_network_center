@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,7 +17,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.panel import agent_commands
 from custom_components.ha_network_center.runtime import agent_watch
 from custom_components.ha_network_center.runtime.agent_watch import AgentWatch
-from tests.agents.bench import BOX, CARD, GARAGE, OFFICE, PHONE, FakeLink, device, found, info, introduce
+from tests.agents.bench import BOX, CARD, GARAGE, NOW, OFFICE, PHONE, FakeLink, device, found, info, introduce
 
 ROUTER, SERVER = UUID(int=1), UUID(int=2)
 
@@ -50,10 +50,11 @@ class WatchCase(IsolatedAsyncioTestCase):
         self.link = FakeLink()
         self.enterContext(patch.object(agent_watch, "MqttLink", return_value=self.link))
         self.enterContext(patch.object(hub_module, "async_track_time_interval"))
-        self.watch = AgentWatch(hass, self.published.append, lambda: self.topology, self.arrived)
+        self.host, self.neighbours = (), {}
+        self.watch = AgentWatch(hass, self.published.append, lambda: self.topology, self.arrived, lambda: (self.host, self.neighbours))
 
     async def asyncSetUp(self):
-        await self.watch.start()
+        await self.watch.start({})
 
     async def settle(self):
         while self.tasks:
@@ -66,7 +67,8 @@ class Watch(WatchCase):
                   "wifi": {"state": "unavailable", "reason": "no_monitor", "listener": CARD, "interface": "wl0"}})
         self.watch.hub.take(self.link, OFFICE, "found/sweep", found(device(10), device(11, PHONE), device(12, None)))
         row = self.published[-1][0]
-        self.assertEqual(row["networks"], [{"network": "192.168.7.0/24", "address": "192.168.7.5", "router": "192.168.7.1", "router_id": str(ROUTER)}])
+        self.assertEqual(row["networks"], [{"network": "192.168.7.0/24", "address": "192.168.7.5", "router": "192.168.7.1", "router_mac": BOX,
+                                            "router_id": str(ROUTER), "devices": 3}])
         self.assertEqual(row["functions"], {"sweep": {"on": True, "state": "on", "every": 300, "count": 1},
                                             "wifi": {"on": False, "state": "unavailable", "reason": "no_monitor"}})
         self.assertEqual({key: row[key] for key in ("id", "name", "mode", "online", "encrypted", "devices", "listener", "interface", "version")},
@@ -96,6 +98,28 @@ class Watch(WatchCase):
         await self.watch.apply(with_settings({}, OFFICE, followed=[str(SERVER), str(UUID(int=9)), "x"]))
         self.assertEqual(len(self.link.sent), sent, "the same settings again")
 
+    async def test_a_listener_its_agent_answers_for_is_not_to_check(self):
+        introduce(self.watch.hub, self.link, on=("wifi",))
+        self.assertEqual(self.watch.quiet_listeners(), frozenset(), "it listens: what its listener says is what counts")
+        introduce(self.watch.hub, self.link)
+        self.assertEqual(self.watch.quiet_listeners(), {CARD}, "its listening is off")
+        introduce(self.watch.hub, self.link, on=("wifi",))
+        self.watch.hub.take(self.link, OFFICE, "status", b"offline")
+        self.assertEqual(self.watch.quiet_listeners(), {CARD})
+        await self.settle()
+
+    async def test_a_ping_is_read_for_the_equipment_chosen_and_at_its_address(self):
+        introduce(self.watch.hub, self.link, on=("ping",))
+        node = self.topology.nodes[SERVER]
+        self.assertEqual(self.watch.ping(node), [], "nobody chose it")
+        self.watch.settings = {OFFICE: {"followed": [str(SERVER)]}}
+        self.assertEqual(self.watch.ping(node), [{"agent": OFFICE, "online": True}], "not asked yet")
+        self.watch.hub.take(self.link, OFFICE, "found/ping", found({"ip": "192.168.7.20", "at": NOW, "alive": False}, {"ip": "192.168.7.21", "at": NOW, "alive": True}))
+        self.assertEqual(self.watch.ping(node), [{"agent": OFFICE, "online": True, "at": NOW, "alive": False}])
+        self.watch.settings = {OFFICE: {"followed": [str(SERVER)], "functions": ["sweep"]}}
+        self.assertEqual(self.watch.ping(node), [], "its ping was turned off")
+        await self.settle()
+
     async def test_nothing_is_published_after_the_end(self):
         await self.watch.close()
         count = len(self.published)
@@ -106,14 +130,23 @@ class Watch(WatchCase):
 class Commands(WatchCase):
     def setUp(self):
         super().setUp()
-        self.entry = Obj(entry_id="test", options={}, runtime_data=Obj(agent_watch=self.watch), state=ConfigEntryState.LOADED)
+        nodes = [{"node_id": str(node.node_id), "name": node.name, "node_type": node.node_type, "mac_addresses": list(node.mac_addresses),
+                  **({"ip": str(node.ip)} if node.ip else {})} for node in self.topology.nodes.values()]
+        self.entry = Obj(entry_id="test", options={}, data={"nodes": nodes, "observer_id": None}, state=ConfigEntryState.LOADED,
+                         runtime_data=Obj(agent_watch=self.watch, topology=self.topology, observer_id=None, last_answer={SERVER: 5.0}))
+        self.entry.runtime_data.update_topology = self.take
 
-        def save(entry, *, options):
-            entry.options = options
+        def save(entry, *, options=None, data=None):
+            entry.options = entry.options if options is None else options
+            entry.data = entry.data if data is None else data
 
         self.hass = Obj(config_entries=Obj(async_entries=lambda _domain: [self.entry], async_update_entry=save))
         self.target = MagicMock()
         self.target.user.is_admin = True
+
+    def take(self, topology, _observer):
+        """The tree of the runtime, once a command changed it."""
+        self.topology = self.entry.runtime_data.topology = topology
 
     async def ask(self, command, **message):
         self.target.reset_mock()
@@ -157,6 +190,86 @@ class Commands(WatchCase):
         self.link.error = None
         self.assertEqual(await self.ask(agent_commands.remove_agent, agent_id=OFFICE), [])
         self.assertEqual((self.entry.options, self.link.cleared), ({"other": 1}, [OFFICE]))
+        await self.settle()
+
+
+    async def test_the_equipment_a_ping_follows_is_chosen_once_for_two_windows(self):
+        introduce(self.watch.hub, self.link, on=("ping",))
+        chosen = [str(SERVER)]
+        self.assertEqual(await self.ask(agent_commands.set_agent_followed, agent_id=OFFICE, node_ids=chosen, previous=[]), [])
+        self.assertEqual(self.entry.options, {"agents": {OFFICE: {"followed": chosen}}})
+        self.assertEqual(self.link.sent[-1], (OFFICE, "config", '{"functions":["ping"],"followed":["192.168.7.20"]}'))
+        self.assertEqual(self.entry.runtime_data.last_answer, {}, "what another source answered says nothing of a ping")
+        for refused, message in (("settings_changed", {"node_ids": [], "previous": []}), ("not_found", {"node_ids": [str(UUID(int=9))], "previous": chosen}),
+                                 ("not_found", {"agent_id": GARAGE, "node_ids": [], "previous": []})):
+            self.assertEqual(await self.ask(agent_commands.set_agent_followed, **{"agent_id": OFFICE, **message}), [refused])
+        self.entry.runtime_data.last_answer = {SERVER: 5.0}
+        self.assertEqual(await self.ask(agent_commands.set_agent_followed, agent_id=OFFICE, node_ids=chosen, previous=chosen), [])
+        self.assertEqual(self.entry.runtime_data.last_answer, {SERVER: 5.0}, "one already followed keeps what its ping answered")
+        await self.settle()
+
+    async def elsewhere(self, **given):
+        """An agent on a network of the same addresses as Home Assistant's, behind another router."""
+        self.topology.nodes[ROUTER] = Node(ROUTER, "Demo router", node_type="router", mac_addresses=(PHONE,))
+        self.entry.data["nodes"][0]["mac_addresses"] = [PHONE]
+        self.host = (ip_network("192.168.7.0/24"),) if given.pop("same", True) else (ip_network("10.7.0.0/24"),)
+        self.neighbours = {"192.168.7.1": PHONE}
+        introduce(self.watch.hub, self.link, **given)
+        await self.settle()
+
+    async def test_a_new_router_takes_the_network_of_the_agent(self):
+        await self.elsewhere()
+        self.watch.hub.take(self.link, OFFICE, "found/upnp", found(device(1, BOX, model="Demo Box 5")))
+        self.assertTrue(self.watch.rows()[0]["networks"][0]["unknown"])
+        with patch.object(agent_commands, "record_change") as told:
+            self.assertEqual(await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="router"), [])
+        record = self.entry.data["nodes"][-1]
+        self.assertEqual({key: record.get(key) for key in ("name", "node_type", "importance", "ip", "mac_addresses", "lan_subnets", "is_root")},
+                         {"name": "Demo Box 5", "node_type": "router", "importance": "ignored", "ip": "192.168.7.1", "mac_addresses": [BOX],
+                          "lan_subnets": None, "is_root": None}, "the same addresses as here stay with the agent")
+        self.assertEqual(told.call_args.args[2], "equipment_added")
+        self.assertEqual(self.target.send_result.call_args.args[1], {"node_id": record["node_id"], "name": "Demo Box 5"})
+        network = self.watch.rows()[0]["networks"][0]
+        self.assertEqual((network["router_id"], network["elsewhere"], network.get("unknown")), (record["node_id"], True, None))
+        self.assertEqual(await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="skip"), ["not_found"],
+                         "the question no longer stands")
+
+    async def test_another_place_is_a_gateway_at_the_top_and_its_own_addresses_are_declared(self):
+        await self.elsewhere(same=False)
+        with patch.object(agent_commands, "record_change"):
+            await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="place", name="Holiday home")
+        record = self.entry.data["nodes"][-1]
+        self.assertEqual((record["name"], record["node_type"], record["is_root"], record["lan_subnets"]), ("Holiday home", "gateway", True, "192.168.7.0/24"))
+
+    async def test_a_known_router_gets_the_address_the_agent_reads(self):
+        await self.elsewhere()
+        ask = {"agent_id": OFFICE, "network": "192.168.7.0/24", "answer": "known"}
+        self.assertEqual(await self.ask(agent_commands.answer_agent_network, **ask), ["not_found"])
+        self.assertEqual(await self.ask(agent_commands.answer_agent_network, **ask, node_id=str(SERVER)), ["not_found"], "a server owns no network")
+        self.assertEqual(await self.ask(agent_commands.answer_agent_network, **ask, node_id=str(ROUTER)), [])
+        self.assertEqual(self.entry.data["nodes"][0]["mac_addresses"], [PHONE, BOX])
+        self.assertEqual(len(self.entry.data["nodes"]), 2)
+
+    async def test_what_the_tree_refuses_or_another_record_holds_writes_nothing(self):
+        await self.elsewhere()
+        ask = {"agent_id": OFFICE, "network": "192.168.7.0/24", "answer": "router"}
+        before = dict(self.entry.data)
+        self.entry.data["nodes"][1]["mac_addresses"] = [BOX]
+        self.assertEqual(await self.ask(agent_commands.answer_agent_network, **ask), ["in_use"])
+        self.entry.data["nodes"][1]["mac_addresses"] = []
+        with patch.object(agent_commands, "parse_nodes", side_effect=ValueError("private")), self.assertLogs(agent_commands.__name__, "WARNING") as logs:
+            self.assertEqual(await self.ask(agent_commands.answer_agent_network, **ask), ["invalid_topology"])
+        self.assertNotIn("private", "".join(logs.output))
+        self.assertEqual(self.entry.data, before)
+        for changed in ({"agent_id": GARAGE}, {"network": "10.1.0.0/24"}):
+            self.assertEqual(await self.ask(agent_commands.answer_agent_network, **{**ask, **changed}), ["not_found"])
+
+    async def test_a_network_nobody_knows_is_asked_no_more(self):
+        await self.elsewhere()
+        await self.ask(agent_commands.answer_agent_network, agent_id=OFFICE, network="192.168.7.0/24", answer="skip")
+        self.assertEqual(self.entry.options, {"agent_networks_left": [BOX]})
+        network = self.watch.rows()[0]["networks"][0]
+        self.assertEqual((network["elsewhere"], network.get("unknown"), network.get("router_id")), (True, None, None))
         await self.settle()
 
 

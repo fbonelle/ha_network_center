@@ -23,6 +23,7 @@ from custom_components.ha_network_center.model.equipment_edits import edited_rec
 from custom_components.ha_network_center.model.document import NODE, export_yaml, parse_import_yaml
 
 ROUTER, GATEWAY, NAS, PRINTER, PHONE, CAMERA, OLD, SWITCH = (str(UUID(int=n)) for n in range(1, 9))
+AWAY, AWAY_TV, AWAY_PHONE = (str(UUID(int=n)) for n in range(21, 24))
 LAN = IPv4Network("192.168.1.0/24")
 
 
@@ -53,6 +54,41 @@ def tracking_of(nodes):
 def plan(nodes=None, unknown=(), changes=None, networks=(LAN,)):
     nodes = nodes if nodes is not None else records()
     return address_plans(nodes, networks, list(unknown), changes or {}, tracking_of(nodes))
+
+
+class TwoNetworksOfTheSameAddressesTests(TestCase):
+    """A second home behind its own router, on the addresses of the first: an agent stands there."""
+
+    def setUp(self):
+        self.nodes = [*records(), {"node_id": AWAY, "name": "Second router", "node_type": "router", "ip": "192.168.1.1"},
+                      {"node_id": AWAY_TV, "name": "Away TV", "ip": "192.168.1.88", "assigned_router_id": AWAY},
+                      {"node_id": AWAY_PHONE, "name": "Away phone", "ip": "192.168.1.94"}]
+        self.unknown = [{"ip": "192.168.1.200", "name": "here"}, {"ip": "192.168.1.200", "name": "there", "site": AWAY},
+                        {"ip": "192.168.1.201", "name": "somewhere", "site": "02:00:00:00:00:99"}]
+
+    def plans(self, elsewhere, routers=None):
+        found = address_plans(self.nodes, (LAN,), self.unknown, {}, tracking_of(self.nodes), elsewhere, {AWAY_PHONE: AWAY} if routers is None else routers)
+        return {item["node_id"]: {entry["ip"]: entry.get("node_id") or entry.get("name") for entry in item["addresses"]} for item in found}
+
+    def test_each_keeps_its_own_devices(self):
+        plans = self.plans({AWAY: LAN})
+        self.assertEqual(plans[AWAY], {"192.168.1.1": AWAY, "192.168.1.88": AWAY_TV, "192.168.1.94": AWAY_PHONE, "192.168.1.200": "there"})
+        self.assertEqual({ip: plans[ROUTER][ip] for ip in ("192.168.1.1", "192.168.1.88", "192.168.1.94", "192.168.1.200")},
+                         {"192.168.1.1": ROUTER, "192.168.1.88": PRINTER, "192.168.1.94": PHONE, "192.168.1.200": "here"})
+        self.assertNotIn("192.168.1.201", {**plans[ROUTER], **plans[AWAY]}, "a device of a network nobody declared is in no plan")
+
+    def test_the_owner_of_a_network_an_agent_stands_on_declares_its_ranges(self):
+        away = next(record for record in self.nodes if record["node_id"] == AWAY)
+        self.assertTrue(in_another_network(self.nodes, (LAN,), away), "without the agent it would stand on the network of here")
+        self.assertFalse(in_another_network(self.nodes, (LAN,), away, {AWAY: LAN}))
+        home = next(record for record in self.nodes if record["node_id"] == ROUTER)
+        self.assertFalse(in_another_network(self.nodes, (LAN,), home, {AWAY: LAN}))
+
+    def test_a_network_of_other_addresses_is_drawn_from_what_the_agent_reads(self):
+        other = IPv4Network("10.30.0.0/24")
+        self.nodes[-2]["ip"] = "10.30.0.20"
+        self.unknown = [{"ip": "10.30.0.21", "name": "there", "site": AWAY}]
+        self.assertEqual(self.plans({AWAY: other})[AWAY], {"10.30.0.20": AWAY_TV, "10.30.0.21": "there"})
 
 
 class ValidationTests(TestCase):
@@ -340,7 +376,7 @@ class CommandTests(TestCase):
     def setup(self):
         from homeassistant.config_entries import ConfigEntryState
 
-        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None)
+        runtime = SimpleNamespace(update_topology=MagicMock(), observer_id=None, agent_watch=SimpleNamespace(routers_elsewhere=dict))
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=runtime, entry_id="entry",
                                      data={"nodes": records(), "observer_node_id": None})
         self.hass = MagicMock()

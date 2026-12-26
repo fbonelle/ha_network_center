@@ -3,22 +3,28 @@
 from __future__ import annotations
 
 import time
+from ipaddress import ip_network
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from custom_components.ha_network_center.addresses.address_readings import followed_addresses, released_addresses
+from custom_components.ha_network_center.addresses.address_sweep import unknown_devices
 from custom_components.ha_network_center.addresses.probe_runner import ProbeRunner, probe_key
 from custom_components.ha_network_center.agents.findings import Findings
 from custom_components.ha_network_center.agents.hub import AgentHub
-from custom_components.ha_network_center.inventory.network_inventory import LAST_KNOWN, inventory_rows, preview
+from custom_components.ha_network_center.agents.places import Place
+from custom_components.ha_network_center.inventory.network_inventory import (
+    LAST_KNOWN, NETWORK, fill_from_evidence, inventory_rows, preview,
+)
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.runtime import inventory_monitor
 from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
-from custom_components.ha_network_center.sources.presence import read_trackers, silence, tracker_silence
-from tests.agents.bench import GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
+from custom_components.ha_network_center.sources.presence import read_agent_ping, read_trackers, silence, tracker_silence
+from tests.agents.bench import BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
 
-NODE = UUID(int=1)
+NODE, ROUTER = UUID(int=1), UUID(int=2)
 
 
 class ReadingCase(TestCase):
@@ -73,6 +79,50 @@ class Inventory(ReadingCase):
         self.assertEqual(rows["mac:" + PHONE]["agents"], [OFFICE, GARAGE])
         self.assertEqual(rows["mac:" + PHONE]["seen_now"], ["agent"])
 
+    def elsewhere(self, router_id=None):
+        """The network of an agent is another one, of the same addresses."""
+        site = Place(router_id or BOX, router_id, router_id is None)
+        self.watch.findings = lambda: Findings(self.hub.agents.values(), self.now, lambda _agent, _network: site)
+        introduce(self.hub, self.link, on=("sweep",), at=self.now)
+
+    def test_two_devices_at_one_address_of_two_networks_are_no_conflict(self):
+        self.elsewhere(str(ROUTER))
+        self.says(sweep=[device(10, PHONE, self.now)])
+        neighbors = [(PRINTER, "192.168.7.10")]
+        rows = {row["key"]: row for row in preview(self.hass, self.entry, neighbors)["rows"]}
+        printer, phone = rows[str(NODE)], rows["mac:" + PHONE]
+        self.assertEqual((printer["ips"], printer["ip_conflict"], phone["ips"], phone["ip_conflict"]), (["192.168.7.10"], False, ["192.168.7.10"], False))
+        self.assertEqual((printer["ip_sites"], phone["ip_sites"], phone["network_router"]), ({}, {"192.168.7.10": str(ROUTER)}, str(ROUTER)))
+        records = {str(NODE): {"ip": "192.168.7.10", "mac_addresses": [PRINTER]}}
+        self.assertEqual(followed_addresses([printer, {**phone, "node": "other", "policy": "monitor"}], {**records, "other": {}}),
+                         {str(NODE): ("192.168.7.10", NETWORK, ["arp"]), "other": ("192.168.7.10", NETWORK, ["agent"])}, "each follows its own")
+        printer["ips"], printer["ip_rank"], printer["ip_sources"] = [], {}, {}
+        self.assertEqual(released_addresses([printer, phone], records), {}, "a device of another network does not take the address of this one")
+        self.assertEqual(unknown_devices([phone]), [{"ip": "192.168.7.10", "name": phone["name"], "site": str(ROUTER)}])
+        record = {"node_id": "new"}
+        fill_from_evidence(self.hass, self.entry, phone, record)
+        self.assertEqual((record["assigned_router_id"], record["ip"]), (str(ROUTER), "192.168.7.10"))
+        kept = {"node_id": "new", "parent_id": "switch"}
+        fill_from_evidence(self.hass, self.entry, phone, kept)
+        self.assertNotIn("assigned_router_id", kept, "a declared place is not replaced")
+
+    def test_a_device_seen_on_both_networks_keeps_the_address_of_here(self):
+        self.elsewhere()
+        self.says(sweep=[device(10, PRINTER, self.now), device(12, PRINTER, self.now - 9)])
+        row = inventory_rows(self.hass, self.entry, [(PRINTER, "192.168.7.10")])[str(NODE)]
+        self.assertEqual((row["ip_sites"], row.get("network_router")), ({}, None))
+
+    def test_a_probe_and_a_name_server_ask_nothing_of_an_address_of_another_network(self):
+        self.elsewhere()
+        self.says(sweep=[device(10, PRINTER, self.now)])
+        self.assertEqual(self.watch.findings().elsewhere([PRINTER]), Place(BOX, None, True))
+        self.assertIsNone(self.watch.findings().elsewhere([PHONE]))
+        row = inventory_rows(self.hass, self.entry)[str(NODE)]
+        asked = {"node_id": "printer"}, [ip_network("192.168.7.0/24")], {"printer": ("192.168.7.10", NETWORK, ["agent"])}
+        self.assertIsNone(ProbeRunner.address(row, *asked))
+        row["ip_sites"] = {}
+        self.assertEqual(ProbeRunner.address(row, *asked), "192.168.7.10")
+
     def test_an_agent_that_is_away_gives_no_address_of_now(self):
         introduce(self.hub, self.link, networks=[])
         self.says(sweep=[device(10, at=self.now)])
@@ -115,7 +165,7 @@ class Presence(ReadingCase):
         self.hub.take(self.link, OFFICE, "status", b"offline")
         observation, listed = self.read()
         self.assertIsNone(observation)
-        self.assertEqual(silence(tracker_silence(listed, self.now)), {"cause": "agent", "provider": "agent"})
+        self.assertEqual(silence(tracker_silence(listed, self.now)), {"cause": "agent", "provider": "agent", "source": f"agent:{OFFICE}"})
 
     def test_an_equipment_with_a_presence_of_its_own_is_not_judged_by_an_agent(self):
         introduce(self.hub, self.link, networks=[], on=("sweep",), at=self.now)
@@ -144,3 +194,28 @@ class Soon(IsolatedAsyncioTestCase):
                 self.assertFalse(await monitor.forget_heard({PRINTER}), "one agent is still to be told")
             listeners.assert_awaited_once()
             entry.runtime_data.agent_watch.forget.assert_awaited_once_with({PRINTER})
+
+
+class Ping(TestCase):
+    """The ping of an agent stands for the presence entity of a record that has none."""
+
+    def judge(self, *said, before=True, **node):
+        record = Node(NODE, "Demo printer", mac_addresses=(PRINTER,), **node)
+        observation, diagnostic = read_agent_ping(record, said, before, NOW, 300)
+        return None if observation is None else observation.reachable, (diagnostic or {}).get("quality")
+
+    def test_an_answer_is_a_proof_and_a_silence_one_once_the_device_has_answered(self):
+        alive, silent = ({"agent": OFFICE, "online": True, "at": NOW - 20, "alive": answers} for answers in (True, False))
+        self.assertEqual(self.judge(alive, before=False), (True, "observed"))
+        self.assertEqual(self.judge(silent), (False, "observed"))
+        self.assertEqual(self.judge(silent, before=False), (None, None), "many devices never answer a ping")
+        self.assertEqual(self.judge(silent, {**alive, "agent": GARAGE, "at": NOW - 60}), (True, "observed"), "one agent that reaches it is enough")
+
+    def test_nothing_is_said_without_a_recent_reading(self):
+        old = {"agent": OFFICE, "online": True, "at": NOW - 900, "alive": True}
+        self.assertEqual(self.judge(), (None, None))
+        self.assertEqual(self.judge(old), (None, None))
+        self.assertEqual(self.judge({"agent": OFFICE, "online": True}), (None, None), "not asked yet")
+        self.assertEqual(self.judge({**old, "online": False, "at": NOW}), (None, "agent_offline"))
+        self.assertEqual(self.judge({**old, "online": False}, before=False), (None, None))
+        self.assertEqual(self.judge({**old, "at": NOW}, state_entity="binary_sensor.printer"), (None, None), "its own presence entity decides")

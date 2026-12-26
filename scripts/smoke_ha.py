@@ -791,6 +791,7 @@ async def verify_agents(request, hass, entry):
         assert (found["policy"], found["sources"], found["ips"]) == ("review", ["agent"], ["192.168.7.77"]), found
         assert (await request("check_agent_function", agent_id=agent, function="wifi"))["success"] and said[-1] == ("check/set", "wifi", False)
         assert (await request("remove_agent", agent_id=agent))["error"]["code"] == "in_use"
+        await verify_agent_network(request, hass, entry, agent, tell, info("on"))
         tell("status", "offline")
         assert not runtime.get_snapshot()["agents"][0]["online"]
         assert (await request("remove_agent", agent_id=agent))["success"]
@@ -804,6 +805,48 @@ async def verify_agents(request, hass, entry):
         hass.services.async_remove("mqtt", "publish")
         hub.agents.clear()
     print("Agents verified: listed, asked, their devices in the inventory, and nothing left once removed", flush=True)
+
+
+async def verify_agent_network(request, hass, entry, agent, tell, said):
+    """The network of an agent behind a router nobody declared: asked once, declared, its devices on it, then followed by ping."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    runtime, before, box, camera = entry.runtime_data, dict(entry.data), "02:00:5e:00:bb:07", "02:00:5e:00:00:78"
+    home = runtime.address_monitor.networks
+    assert home, "the networks of this host are read by the address monitor"
+    said["networks"] = [{"interface": "eth0", "network": "10.77.7.0/24", "address": "10.77.7.5", "router": "10.77.7.1", "router_mac": box}]
+    said["functions"]["ping"] = {"state": "on", "every": 30}
+    tell("info", said)
+    now = dt_util.utcnow().timestamp()
+    tell("found/sweep", {"devices": [{"ip": "10.77.7.20", "mac": camera, "at": now}]})
+    await hass.async_block_till_done()
+
+    def network():
+        return runtime.get_snapshot()["agents"][0]["networks"][0]
+
+    assert network()["unknown"] and network()["elsewhere"], network()
+    ask = {"agent_id": agent, "network": "10.77.7.0/24", "answer": "router", "name": "Synthetic annex"}
+    answer = await request("answer_agent_network", **ask)
+    await hass.async_block_till_done()
+    router = answer["result"]["node_id"]
+    assert network().get("router_id") == router and "unknown" not in network(), network()
+    assert (await request("answer_agent_network", **ask))["error"]["code"] == "not_found"
+    listed = (await request("network_inventory"))["result"]
+    row = next(item for item in listed["rows"] if camera in item["macs"])
+    listed = await request("network_inventory", decision={"key": row["key"], "token": listed["token"], "policy": "supervise", "publish": []})
+    assert listed["success"], listed
+    await hass.async_block_till_done()
+    node = next(item for item in runtime.get_snapshot()["nodes"] if camera in item.get("mac_addresses", ()))
+    assert (node["network_router_id"], node["ip"], node["own_status"]) == (router, "10.77.7.20", "online"), node
+    plan = next(item for item in runtime.get_snapshot()["address_plans"] if item["node_id"] == router)
+    assert (plan["network"], [item["ip"] for item in plan["addresses"]]) == ("10.77.7.0/24", ["10.77.7.1", "10.77.7.20"]), plan
+    follow = {"agent_id": agent, "node_ids": [node["node_id"]], "previous": []}
+    assert (await request("set_agent_followed", **follow))["success"]
+    assert (await request("set_agent_followed", **follow))["error"]["code"] == "settings_changed"
+    assert (await request("set_agent_function", agent_id=agent, function="ping", on=True))["success"]
+    hass.config_entries.async_update_entry(entry, data=before)
+    runtime.update_topology(parse_nodes(before["nodes"]), runtime.observer_id)
+    await hass.async_block_till_done()
+    print("Agent network verified: asked, declared, its devices and its addresses apart, and followed by ping", flush=True)
 
 
 async def verify_source_health(request, hass, entry):

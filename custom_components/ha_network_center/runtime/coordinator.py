@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 from asyncio import Future, Handle, Lock, Task
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from ipaddress import IPv4Network
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -284,7 +285,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.channel_watch.paused = lambda: self.paused_since is not None
         # The agents: what each one found, what it is asked, and the rows the panel shows.
         self.agents: list[dict[str, Any]] = []
-        self.agent_watch = AgentWatch(hass, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found)
+        self.agent_watch = AgentWatch(hass, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
         self._ports: dict[UUID, dict[str, Any]] = {}
@@ -788,13 +789,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             alert_settings=self.read_alert_settings(), alerts_unreached=self.alerts_unreached, storage_failed_at=self.storage_failed_at,
             network_controls=self.network_controls, address_sweep=self.address_sweep,
             reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
-            address_plans=self._address_plans(), address_findings=self.address_findings,
+            address_plans=self._address_plans(rows), address_findings=self.address_findings,
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             unknown_access_points=readings.ap_questions,
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
-                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now),
+                LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
             agents=self.agent_watch.rows(),
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
@@ -883,7 +884,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if (monitor := getattr(self, "inventory_monitor", None)) is not None:
             monitor.look_soon()
 
-    def _address_plans(self) -> list[dict[str, Any]] | None:
+    def _own_networks(self) -> tuple[Sequence[IPv4Network], Mapping[str, str]]:
+        """The networks Home Assistant is on, and the MAC address it last read at each address there."""
+        monitor = self.address_monitor
+        return (monitor.networks, monitor.neighbours) if monitor is not None else ((), {})
+
+    def _address_plans(self, rows: Sequence[Mapping[str, Any]] = ()) -> list[dict[str, Any]] | None:
         """The address plan of each network, computed again when the records or the address readings changed.
 
         None until the first address reading: nothing is known of the networks before it.
@@ -892,12 +898,15 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if monitor is None or not monitor.readings:
             return None
         records = monitor.entry.data.get("nodes", [])
-        key = (id(records), monitor.readings, monitor.networks)
+        # The network each record is on tells two networks of the same addresses apart, once an agent stands on another one.
+        elsewhere = self.agent_watch.routers_elsewhere()
+        routers = {row["node_id"]: row["network_router_id"] for row in rows if row.get("network_router_id")} if elsewhere else {}
+        key = (id(records), monitor.readings, monitor.networks, tuple(sorted(elsewhere.items())), tuple(sorted(routers.items())))
         if self._plan_cache[0] != key:
             changes = {node: state["fixed_change"] for node, state in monitor.nodes.items()
                        if isinstance(state.get("fixed_change"), dict)}
             plans = address_plans(records, monitor.networks, monitor.unknown, changes,
-                                  {record["node_id"]: tracking(record) for record in records})
+                                  {record["node_id"]: tracking(record) for record in records}, elsewhere, routers)
             # The records are kept with the key: a list of the same identity is the same list.
             self._plan_cache = (key, plans, records)
             _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),

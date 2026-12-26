@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers import device_registry as dr
 
 from ..agents.findings import AGENT
-from ..inventory.network_inventory import NETWORK, handed_out
+from ..inventory.network_inventory import NETWORK, handed_out, placed_address
 from ..probes.names import readable
 from ..model.models import meaningful_hostname
 from ..sources.registry import hardware_identity
@@ -77,6 +77,8 @@ def followed_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, 
     the readings are equally direct nobody takes it.
     """
     wanted: dict[str, tuple[str, int, list[str]]] = {}
+    # Two networks can use the same addresses: an address is claimed on its own network only.
+    sites: dict[str, str | None] = {}
     for row in rows:
         key = row.get("node")
         if not key or key not in records or row["policy"] == "ignore":
@@ -84,9 +86,10 @@ def followed_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, 
         readings = address_readings(row)
         if ip := _preferred(readings, records[key].get("ip")):
             wanted[key] = (ip, *readings[ip])
+            sites[key] = placed_address(row, ip)[0]
     claims = defaultdict(list)
     for key, (ip, rank, _) in wanted.items():
-        claims[ip].append((rank, key))
+        claims[sites[key], ip].append((rank, key))
     for claimants in claims.values():
         if len(claimants) > 1:
             best = min(rank for rank, _ in claimants)
@@ -107,19 +110,19 @@ def released_addresses(rows: Iterable[Mapping[str, Any]], records: Mapping[str, 
     (see ``handed_out``).
     """
     rows = list(rows)
-    held: dict[str, list[frozenset[str]]] = defaultdict(list)
+    held: dict[tuple[str | None, str], list[frozenset[str]]] = defaultdict(list)
     for row in rows:
         for source in (row, *row.get("reports", ())):
             for ip in source["ips"]:
                 if source.get("ip_rank", {}).get(ip, NETWORK) == NETWORK:
-                    held[ip].append(frozenset(source.get("macs", ())))
+                    held[placed_address(source, ip)].append(frozenset(source.get("macs", ())))
     released: dict[str, str] = {}
     for row in rows:
         key = row.get("node")
         if not key or key not in records or row["policy"] == "ignore" or not (ip := records[key].get("ip")):
             continue
         own = {*row["macs"], *records[key].get("mac_addresses", ())}
-        if own and ip not in address_readings(row) and any(handed_out(macs, own, row) for macs in held.get(ip, ())):
+        if own and ip not in address_readings(row) and any(handed_out(macs, own, row) for macs in held.get(placed_address(row, ip), ())):
             released[key] = ip
     return released
 

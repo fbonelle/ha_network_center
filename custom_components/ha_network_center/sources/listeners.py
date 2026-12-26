@@ -940,18 +940,19 @@ def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topol
 
 def listeners_to_check(hass: HomeAssistant, index: ListenerIndex, devices: Any, enabled: bool,
                        topology: Topology | None = None, chosen: Mapping[str, str] | None = None,
-                       now: float | None = None) -> list[dict[str, Any]]:
-    """The listeners that need attention, each with its name and what is wrong.
+                       now: float | None = None, quiet: Collection[str] = ()) -> list[dict[str, Any]]:
+    """The listeners that need attention, each with its identifier, its name and what is wrong.
 
     One that is offline (``offline``), one whose capture stopped (``error``), and one that no
     longer hears the radio it follows (``silent``), in the order of their identifiers.
     Nothing while the source is off, and nothing without a listener: a listener is optional.
+    Nor of one whose agent says itself why it does not listen (``quiet``).
     """
     if not enabled:
         return []
     found = []
     for row in listener_rows(hass, index, devices, topology, chosen, now):
         state = row["state"] if row["state"] in ("offline", "error") else "silent" if row.get("follow_state") == "silent" else None
-        if state:
-            found.append({"name": row["name"], "state": state})
+        if state and row["id"] not in quiet:
+            found.append({"id": row["id"], "name": row["name"], "state": state})
     return found

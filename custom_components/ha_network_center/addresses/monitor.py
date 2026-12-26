@@ -171,6 +171,8 @@ class AddressMonitor(Interruptible):
         # The IPv4 networks the host is directly attached to: an address outside them is
         # routed, and its MAC address cannot be read from here.
         self.networks: tuple[IPv4Network, ...] = ()
+        # The MAC address last read at each address of these networks, which tells one network from another of the same addresses.
+        self.neighbours: Mapping[str, str] = {}
         # What the readings find beyond the addresses, published only when it changes.
         self.findings: dict[str, list[dict[str, Any]]] = {"address_gaps": [], "stale_ignored": [], "backbone_changes": [],
                                                          "dead_links": []}
@@ -347,7 +349,7 @@ class AddressMonitor(Interruptible):
             # Without the ARP reader a sweep would have no effect to read.
             return [], "unavailable"
         records = self.entry.data.get("nodes", [])
-        known = [*(record["ip"] for record in records if record.get("ip")), *(device["ip"] for device in self.unknown)]
+        known = [*(record["ip"] for record in records if record.get("ip")), *(device["ip"] for device in self.unknown if "site" not in device)]
         targets, state, self.sweep_limited = sweep_plan(adapters, sweep_scope(records, self.networks, known))
         if targets:
             sent = await resolve_addresses(targets)
@@ -372,6 +374,8 @@ class AddressMonitor(Interruptible):
             runtime = getattr(self.entry, "runtime_data", None)
             if self.closed or runtime is None:
                 return
+            if neighbors is not None:
+                self.neighbours = {ip: mac for mac, ip in neighbors}
             self.stage = "inventory"
             inventory = preview(self.hass, self.entry, neighbors)
             await runtime.inventory_monitor.follow_removed(inventory)
@@ -466,6 +470,11 @@ class AddressMonitor(Interruptible):
         host = await host_network(name_servers=True)
         return private_resolver([*host.get("name_servers", ()), host.get("gateway")], self.networks)
 
+    def _elsewhere(self, record: Mapping[str, Any]) -> bool:
+        """Whether an equipment stands on another network than Home Assistant's: an address there names another device here."""
+        watch = getattr(getattr(self.entry, "runtime_data", None), "agent_watch", None)
+        return watch is not None and watch.elsewhere(record.get("mac_addresses", ())) is not None
+
     async def _ask_names(self, now: float) -> bool:
         """Ask the network's name server for the name of equipment known only by its MAC address.
 
@@ -497,7 +506,7 @@ class AddressMonitor(Interruptible):
                 continue
             self.unnamed += 1
             address = record.get("ip")
-            if address and is_private(address) and due(state.get("reverse_at"), now, hours, hour, self.probes.forced_at):
+            if address and is_private(address) and not self._elsewhere(record) and due(state.get("reverse_at"), now, hours, hour, self.probes.forced_at):
                 waiting.append((key, address))
         self.reverse_waiting = bool(waiting)
         if waiting or self.reverse["state"] == "off":

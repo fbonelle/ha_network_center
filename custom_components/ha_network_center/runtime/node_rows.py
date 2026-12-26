@@ -32,6 +32,7 @@ from ..sources.link_quality import LinkSources
 from ..sources.organization import organization
 from ..sources.presence import read_services
 from ..sources.provider_settings import SourceStates
+from .agent_watch import AgentWatch
 from .node_entities import NodeEntities
 from .radio_changes import radio_load
 
@@ -56,6 +57,7 @@ class NodeRows:
     _wired_without_candidate: int
     absences: dict[UUID, Absence]
     address_monitor: Any
+    agent_watch: AgentWatch
     branches: dict[UUID, Any]
     hass: HomeAssistant
     health: dict[UUID, Any]
@@ -214,13 +216,15 @@ class NodeRows:
         holds. Read once for a tree and the networks of the host.
         """
         networks = self.address_monitor.networks if self.address_monitor else ()
-        read_for = (self.topology, networks, self.observer_id)
+        # An agent on the network of a router reads the addresses there.
+        reached = tuple(sorted(self.agent_watch.routers_elsewhere()))
+        read_for = (self.topology, networks, self.observer_id, reached)
         if self._unseen[0] != read_for:
             observer = self.topology.nodes.get(self.observer_id) if self.observer_id else None
             own = observer if observer is not None and observer.node_type in NETWORK_OWNERS else self._router_above(observer)
             found = set()
             for node in self.topology.nodes.values() if networks else ():
-                if node.node_type in NETWORK_OWNERS and node is not own:
+                if node.node_type in NETWORK_OWNERS and node is not own and str(node.node_id) not in reached:
                     lans = [IPv4Network(value) for value in node.lan_subnets.split()] or ([IPv4Network(node.ip)] if node.ip else [])
                     if lans and not any(lan.overlaps(network) for lan in lans for network in networks):
                         found.add(node.node_id)
@@ -266,7 +270,7 @@ class NodeRows:
         # An address outside the networks Home Assistant is attached to is routed: no source
         # here can read the MAC address behind it, which has to be typed.
         networks = self.address_monitor.networks if self.address_monitor else ()
-        off_link = bool("mac" in missing and ip and networks and not any(IPv4Address(ip) in network for network in networks))
+        off_link = bool("mac" in missing and ip and networks and not any(IPv4Address(ip) in network for network in networks) and not self.agent_watch.reads(ip))
         # A host name a source reports always wins over a name the identification probes obtained
         # (mDNS, NetBIOS, then SNMP), and those over the name the reverse DNS probe obtained.
         probed: dict[str, Any] = seen["probe_name"] if isinstance(seen.get("probe_name"), dict) else {}

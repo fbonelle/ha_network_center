@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -123,6 +123,28 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
     ), diagnostic
 
 
+def read_agent_ping(node: Node, said: Sequence[Mapping[str, Any]], answered_before: bool, now: float,
+                    default_max_age: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> tuple[Observation | None, dict[str, Any] | None]:
+    """What the ping of the agents that follow an equipment proves: its host answers, or no longer does.
+
+    It stands for the presence entity of a record that has none. A device that never answered
+    a ping is not judged by it (``answered_before``): many are set not to answer. An agent that
+    is away says nothing, and one that answers wins over another that gets no answer.
+    """
+    if node.state_entity or not said:
+        return None, None
+    age = max_age(node, default_max_age)
+    fresh = [item for item in said if item["online"] and "at" in item and now - item["at"] < age]
+    if not fresh:
+        away = not any(item["online"] for item in said)
+        return None, {"provider": "agent", "quality": "agent_offline", "agent": said[0]["agent"]} if away and answered_before else None
+    latest = max(fresh, key=lambda item: (item["alive"], item["at"]))
+    if not latest["alive"] and not answered_before:
+        return None, None
+    return Observation(f"agent:{latest['agent']}", "agent_ping", node.node_id, Source.CONNECTIVITY_ENTITY, latest["at"], latest["at"] + age,
+                       latest["alive"]), {"provider": "agent", "quality": "observed", "agent": latest["agent"], "max_age": age}
+
+
 def _pushed_absence(state: State, now: float, max_age: float, started_at: float | None) -> tuple[str, bool | None]:
     """Read an unavailable entity of a local integration that publishes on change.
 
@@ -233,6 +255,9 @@ def silence(diagnostic: Mapping[str, Any]) -> dict[str, Any]:
     found: dict[str, Any] = {"cause": cause}
     if diagnostic.get("provider") and cause != "none":
         found["provider"] = diagnostic["provider"]
+    if cause == "agent" and diagnostic.get("agent"):
+        # The agent by the name the panel gives it among the sources: its own failure explains the silence.
+        found["source"] = f"agent:{diagnostic['agent']}"
     if cause == "stale" and diagnostic.get("reported_at") is not None:
         found["since"] = diagnostic["reported_at"]
     if diagnostic.get("seen_at") is not None:
@@ -372,7 +397,8 @@ def tracker_silence(listed: Collection[Mapping[str, Any]], started_at: float | N
     qualities = {item["quality"] for item in listed}
     if qualities <= {"agent_offline", "disabled"} and "agent_offline" in qualities:
         # Known through agents alone, and none of them is there to say anything.
-        return {"provider": "agent", "quality": "agent_offline"}
+        latest = max((item for item in listed if item["quality"] == "agent_offline"), key=lambda item: item["at"])
+        return {"provider": "agent", "quality": "agent_offline", "agent": latest["agent"]}
     quality = "stale" if "stale" in qualities else "disabled" if qualities == {"disabled"} else "unavailable"
     found: dict[str, Any] = {"provider": "tracker", "quality": quality}
     if quality == "stale":

@@ -37,6 +37,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             {"node_id": self.ignored, "name": "02:00:00:00:00:04", "ip": "192.168.1.44", "inventory_hidden": True},
             {"node_id": self.public, "name": "02:00:00:00:00:05", "ip": "203.0.113.5"}]})
         self.runtime = MagicMock()
+        self.runtime.agent_watch.elsewhere.return_value = None
         self.entry.runtime_data = self.runtime
         self.enterContext(patch.object(addresses, "address_store", return_value=AsyncMock()))
         self.monitor = AddressMonitor(MagicMock(), self.entry)

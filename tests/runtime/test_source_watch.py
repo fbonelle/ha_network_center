@@ -52,7 +52,8 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         self.entry = self.connection(DOMAIN, nodes=[{"node_id": NAS, "name": "Demo NAS", "is_root": True}])
         self.runtime = SimpleNamespace(
             sources=None, source_failures={}, failing_connections={}, snapshot={"nodes": []}, topology=parse_nodes(self.entry.data["nodes"]),
-            source_states=SourceStates(hass, set()), save_kept=MagicMock(), request_refresh=MagicMock())
+            source_states=SourceStates(hass, set()), save_kept=MagicMock(), request_refresh=MagicMock(),
+            agent_watch=SimpleNamespace(quiet_listeners=frozenset))
         self.runtime.source_states.started_at = 0.0
         self.runtime.publish_fields = lambda **fields: self.runtime.__dict__.update(fields)
         self.entry.runtime_data = self.runtime
@@ -281,6 +282,13 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         row = self.read(HOLD_SECONDS)["wifi_listener"]
         self.assertEqual((row["state"], row["reason"], row["failing"], row["total"]), ("partial", "listener", 1, 2))
         self.assertEqual(self.runtime.failing_connections, {"02005e30ff02": "wifi_listener"})
+        # An agent says itself that its listening is off, or that it is away: its listener is no failure.
+        self.runtime.agent_watch.quiet_listeners = lambda: {"02005e30ff02"}
+        self.assertEqual(self.read()["wifi_listener"], {"state": "active"})
+        self.assertEqual(self.runtime.failing_connections, {})
+        self.runtime.agent_watch.quiet_listeners = lambda: {"02005e30ff02", LISTENER}
+        self.assertNotIn("wifi_listener", self.read(), "none is left to listen")
+        self.runtime.agent_watch.quiet_listeners = frozenset
 
     async def test_an_equipment_without_news_names_the_source_at_fault(self):
         router, monitor = self.connection("demo_router"), self.connection("demo_monitor")

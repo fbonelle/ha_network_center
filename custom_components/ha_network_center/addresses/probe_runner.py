@@ -184,7 +184,8 @@ class ProbeRunner(Interruptible):
         else:
             candidates = [ip for ip in row.get("ips", ()) if row.get("ip_rank", {}).get(ip, NETWORK) == NETWORK]
         for ip in candidates:
-            if is_private(ip) and any(IPv4Address(ip) in network for network in networks):
+            # An address of another network, which an agent found, names another device here.
+            if ip not in row.get("ip_sites", {}) and is_private(ip) and any(IPv4Address(ip) in network for network in networks):
                 return ip
         return None
 

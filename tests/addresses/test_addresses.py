@@ -267,13 +267,13 @@ class HandedOutAgainTests(TestCase):
     def test_a_statement_another_device_holds_on_the_network_is_set_aside(self):
         def declared(macs, *entries):
             return {"macs": list(macs), "ips": [], "ip_rank": {}, "ip_sources": {}, "declared": list(entries)}
-        held = {"192.168.1.129": [frozenset({OTHER})]}
+        held = {(None, "192.168.1.129"): [frozenset({OTHER})]}
         absent = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"), (PAGE, "192.168.1.170", "configuration_url"))
         network_inventory._settle_declared(absent, held)
         self.assertEqual((absent["ips"], absent["ip_rank"]), (["192.168.1.170"], {"192.168.1.170": PAGE}),
                          "the address another device holds is set aside, the next statement stands")
         same = declared([MAC], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
-        network_inventory._settle_declared(same, {"192.168.1.129": [frozenset({MAC, OTHER})]})
+        network_inventory._settle_declared(same, {(None, "192.168.1.129"): [frozenset({MAC, OTHER})]})
         self.assertEqual(same["ips"], ["192.168.1.129"], "a device of the same MAC address is the equipment itself")
         unknown = declared([], (LAST_KNOWN, "192.168.1.129", "tplink_router"))
         network_inventory._settle_declared(unknown, held)

@@ -97,5 +97,7 @@ def unknown_devices(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
         ranks = row.get("ip_rank", {})
         for address in row.get("ips", ()):
             if ranks.get(address, NETWORK) == NETWORK:
-                found.append({"ip": str(address), "name": str(row.get("name") or "")})
+                # On another network than Home Assistant's, the router whose network it is, when one is known.
+                site = row.get("ip_sites", {}).get(address)
+                found.append({"ip": str(address), "name": str(row.get("name") or ""), **({"site": str(row.get("network_router") or site)} if site else {})})
     return sorted(found, key=lambda item: item["ip"])

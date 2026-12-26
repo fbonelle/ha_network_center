@@ -8,13 +8,18 @@ that address elsewhere; without one it says nothing, since an address alone name
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
+from ipaddress import IPv4Address
 from typing import Any
 
 from ..probes.names import usable_name
 from .hub import Agent
-from .messages import DHCP, MDNS, NAMES, PING, SWEEP, UPNP, Device
+from .messages import DHCP, MDNS, NAMES, PING, SWEEP, UPNP, AgentNetwork, Device
+from .places import Place
+
+# Where each network of an agent lies.
+Places = Callable[[str, AgentNetwork], Place]
 
 # The name the sources of a device give the agents by.
 AGENT = "agent"
@@ -41,6 +46,8 @@ class Finding:
     at: float
     ip: str | None = None
     ip_at: float = 0.0
+    # Where the network of that address lies.
+    place: Place = field(default_factory=Place)
     # Whether it is there now: yes, no once a sweep that works no longer finds it, or nothing to say.
     home: bool | None = None
     # Whether the agent itself is there to say it.
@@ -72,9 +79,10 @@ def _around(agent: Agent, now: float) -> Iterable[tuple[str, Device]]:
                 yield SWEEP, Device(now, ip, mac)
 
 
-def findings(agent: Agent, now: float) -> dict[str, Finding]:
+def findings(agent: Agent, now: float, places: Places) -> dict[str, Finding]:
     """What one agent knows of each device, by MAC address."""
     by_ip = _known_macs(agent)
+    networks = [(network.network, places(agent.agent_id, network)) for network in agent.info.networks] if agent.info is not None else []
     found: dict[str, Finding] = {}
     reported = [(function, device) for function, devices in agent.found.items() if function != PING for device in devices]
     for function, device in (*reported, *_around(agent, now)):
@@ -88,6 +96,9 @@ def findings(agent: Agent, now: float) -> dict[str, Finding]:
         _describe(item, function, device)
     swept = agent.info.functions[SWEEP].figures.get("at") if agent.works(SWEEP) and agent.info is not None else None
     for item in found.values():
+        if item.ip:
+            address = IPv4Address(item.ip)
+            item.place = next((place for network, place in networks if address in network), item.place)
         if agent.online and now - item.at <= THERE_SECONDS:
             item.home = True
         elif swept is not None and now - swept <= SWEEP_SECONDS and item.at < swept:
@@ -118,11 +129,11 @@ def _describe(item: Finding, function: str, device: Device) -> None:
 class Findings:
     """What every agent found, read once for a refresh or a reading."""
 
-    def __init__(self, agents: Collection[Agent], now: float) -> None:
+    def __init__(self, agents: Collection[Agent], now: float, places: Places = lambda _agent, _network: Place()) -> None:
         self.now = now
         self.by_mac: dict[str, list[Finding]] = defaultdict(list)
         for agent in agents:
-            for mac, item in findings(agent, now).items():
+            for mac, item in findings(agent, now, places).items():
                 self.by_mac[mac].append(item)
         for items in self.by_mac.values():
             items.sort(key=lambda item: -item.at)
@@ -146,6 +157,11 @@ class Findings:
                 entry.update(quality="observed", home=item.home, current=True)
             said[item.agent_id] = entry
         return list(said.values())
+
+    def elsewhere(self, macs: Collection[str]) -> Place | None:
+        """The other network a device was last seen on, when the latest agent that saw it stands on another one than Home Assistant's."""
+        latest = next(iter(self.of(macs)), None)
+        return latest.place if latest is not None and latest.place.site is not None else None
 
     def announced(self, macs: Collection[str]) -> dict[str, dict[str, Any]]:
         """What a device announced to the agents, by the probe it answers to: the latest of each."""

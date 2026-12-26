@@ -145,9 +145,14 @@ class SourceWatch:
         failing: dict[tuple[str, str], Failure] = {}
         for held in catalog:
             row = listener_source(self.hass, self.entry) if held["key"] == LISTENER_SOURCE else held
-            if row["key"] == LISTENER_SOURCE and not row["listeners"]:
-                # A listener is optional: without one there is no source to speak of.
-                continue
+            if row["key"] == LISTENER_SOURCE:
+                if row["enabled"]:
+                    # An agent says itself that it is away, or why it does not listen.
+                    quiet = self.runtime.agent_watch.quiet_listeners()
+                    row["listeners"] = [item for item in row["listeners"] if item["id"] not in quiet]
+                if not row["listeners"]:
+                    # A listener is optional: without one there is no source to speak of.
+                    continue
             health, failures, lasting = self._health(row, known.get(row["key"]), now, started)
             failing.update({(row["key"], connection): failure for connection, failure in failures.items()})
             at_fault.update(dict.fromkeys(lasting, row["key"]))
