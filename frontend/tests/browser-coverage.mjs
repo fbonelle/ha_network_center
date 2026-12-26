@@ -252,6 +252,10 @@ try {
     const script = coverage.result.find(s=>s.url.endsWith("/frontend/ha_network_center.js"));
     reports.push({language,view:"explorer",width,functions:script.functions});
   }
+  // Chrome counts the functions for the readings above only. While it counts, it keeps what it
+  // learnt of every page it opened: over the rest of the run that filled the memory of a runner.
+  await command("Profiler.stopPreciseCoverage");
+  await command("Profiler.disable");
 
   // Served over HTTP, the Quality tab loads its ECharts module and draws with it.
   const served = await serveRepository();
