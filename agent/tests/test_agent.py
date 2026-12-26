@@ -31,8 +31,10 @@ class Bench(unittest.IsolatedAsyncioTestCase):
         self.own, self.listening = KeepingBroker(), Broker()
         connect(self, self.listening, self.own)
 
-    async def start(self, card: Any = None, **given: str) -> Service:
-        """Run an agent until the end of the test."""
+    async def start(self, card: Any = None, *, listening: bool = False, **given: str) -> Service:
+        """Run an agent until the end of the test; ``listening`` is one that was asked to listen before it restarted."""
+        if listening:
+            self.own.kept[f"{AGENT_BASE}/config"] = WIFI
         config = load({"MQTT_HOST": "broker.test", "HEALTH_FILE": "/nonexistent/health", **given})
         found, stop = Service(config, card=card), asyncio.Event()
         run = asyncio.create_task(found.run(stop))
@@ -125,15 +127,6 @@ class Asked(Bench):
         await self.becomes("on")
         await until(lambda: self.listening.sessions == 2, "the listener again")
 
-    async def test_a_listener_whose_image_changes_goes_on_listening(self) -> None:
-        await self.start(FakeCard(), LISTENER_INTERFACE="wl0")
-        await self.becomes("on")
-
-    async def test_what_the_broker_kept_wins_over_the_start(self) -> None:
-        self.own.kept[f"{AGENT_BASE}/config"] = json.dumps({"functions": []})
-        await self.start(FakeCard(), LISTENER_INTERFACE="wl0")
-        await self.becomes("off")
-
     async def test_an_agent_that_restarts_goes_on_without_being_asked_again(self) -> None:
         self.own.kept[f"{AGENT_BASE}/config"] = WIFI
         await self.start(FakeCard(), WIFI_INTERFACE="wl0")
@@ -173,7 +166,7 @@ class UnfitCard(Bench):
     """A card that cannot listen stops the listener alone, says why, and is looked at again."""
 
     async def refused(self, card: FakeCard, reason: str) -> None:
-        await self.start(card, LISTENER_INTERFACE="wl0")
+        await self.start(card, WIFI_INTERFACE="wl0", listening=True)
         await self.becomes("unavailable", reason)
         self.assertEqual((card.monitor, self.listening.sessions), ([], 0), "the card is left as it was")
 
@@ -209,7 +202,7 @@ class UnfitCard(Bench):
                 raise RadioError("monitor mode: iw failed with status 237")
 
         with self.assertLogs("hnc_agent", "WARNING") as logs:
-            found = await self.start(Refusing(), LISTENER_INTERFACE="wl0")
+            found = await self.start(Refusing(), WIFI_INTERFACE="wl0", listening=True)
             await self.becomes("unavailable", "refused")
         self.assertIn("refused", " ".join(logs.output))
         self.assertTrue(found.agent.runners["wifi"].healthy, "a card that does not fit makes nobody unwell")
@@ -221,14 +214,14 @@ class UnfitCard(Bench):
 
         card = FakeCard()
         with mock.patch.object(listener, "Capture", Closed):
-            await self.start(card, LISTENER_INTERFACE="wl0")
+            await self.start(card, WIFI_INTERFACE="wl0", listening=True)
             await self.becomes("unavailable", "no_rights")
         self.assertEqual(card.monitor[:2], ["enter", "leave"], "the card is given back")
 
     async def test_a_card_that_fits_at_last_listens_without_a_restart(self) -> None:
         card = FakeCard()
         with mock.patch.object(card, "exists", return_value=False):
-            await self.start(card, LISTENER_INTERFACE="wl0")
+            await self.start(card, WIFI_INTERFACE="wl0", listening=True)
             await self.becomes("unavailable", "missing")
         await self.becomes("on")
 
@@ -241,7 +234,7 @@ class UnfitCard(Bench):
 
         with mock.patch.object(card, "exists", side_effect=missing), mock.patch("hnc_agent.core.function.AGAIN_FIRST", 0.05), \
                 mock.patch("hnc_agent.core.function.AGAIN_LONGEST", 3600.0):
-            await self.start(card, LISTENER_INTERFACE="wl0")
+            await self.start(card, WIFI_INTERFACE="wl0", listening=True)
             await until(lambda: len(looked) == 4, "three more looks")
             waits = [after - before for before, after in zip(looked, looked[1:], strict=False)]
             self.assertTrue(waits[0] < waits[1] < waits[2], waits)
@@ -256,7 +249,7 @@ class UnfitCard(Bench):
     async def test_a_function_that_fails_unforeseen_is_tried_again_and_its_error_named_by_type(self) -> None:
         card = FakeCard()
         with mock.patch.object(card, "blocked", side_effect=ValueError("02:00:5e:00:ff:01")), self.assertLogs("hnc_agent", "ERROR") as logs:
-            await self.start(card, LISTENER_INTERFACE="wl0")
+            await self.start(card, WIFI_INTERFACE="wl0", listening=True)
             await self.becomes("unavailable", "failed")
         self.assertIn("ValueError", logs.output[0])
         self.assertNotIn("02:00:5e", " ".join(logs.output))

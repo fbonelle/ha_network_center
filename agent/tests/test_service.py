@@ -440,7 +440,7 @@ class Health(unittest.TestCase):
                 stack.enter_context(mock.patch.object(commands.Service, "__init__", lambda self, config: None))
                 return await commands._serve()
 
-        valid = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
+        valid = {"WIFI_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
         with self.assertLogs("hnc_agent", "ERROR"):
             self.assertEqual(asyncio.run(serve({})), 2)
         self.assertEqual(asyncio.run(serve(valid)), 0)

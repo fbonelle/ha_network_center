@@ -60,9 +60,6 @@ class Config:
     broker: Broker
     # None without a Wi-Fi card: listening is optional.
     wifi: WifiConfig | None
-    # Whether to listen until Network Center says otherwise: a listener installed before the
-    # agent existed goes on working when only the name of its image changes.
-    wifi_from_start: bool
     health_file: Path
 
 
@@ -85,14 +82,14 @@ def _password(given: str | None, password_file: str | None) -> str | None:
 
 
 class _Settings:
-    """The variables of the container, each under its name, or under the one it had before the agent."""
+    """The variables of the container, read by name."""
 
     def __init__(self, source: Mapping[str, str]) -> None:
         self._source = source
 
-    def text(self, key: str, *former: str) -> str | None:
+    def text(self, key: str) -> str | None:
         """A value without the spaces around it; None when it is not given."""
-        return next((value for name in (key, *former) if (value := self._source.get(name, "").strip())), None)
+        return self._source.get(key, "").strip() or None
 
     def raw(self, key: str) -> str | None:
         """A value as it is given, spaces included."""
@@ -127,12 +124,12 @@ class _Settings:
 def load(env: Mapping[str, str] | None = None) -> Config:
     """The settings of ``env`` (the process environment by default)."""
     given = _Settings(os.environ if env is None else env)
-    wanted = (given.text("AGENT_LANGUAGE", "LISTENER_LANGUAGE") or "en").lower()
+    wanted = (given.text("AGENT_LANGUAGE") or "en").lower()
     # A code is recognised whatever its case: pt-br is pt-BR.
     language = next((code for code in LANGUAGES if code.lower() == wanted), None)
     if language is None:
         raise ConfigError(f"AGENT_LANGUAGE must be one of {', '.join(LANGUAGES)}")
-    name = given.text("AGENT_NAME", "LISTENER_NAME") or ""
+    name = given.text("AGENT_NAME") or ""
     if len(name) > 64:
         raise ConfigError("AGENT_NAME must hold at most 64 characters")
     identifier = given.text("AGENT_ID")
@@ -144,7 +141,6 @@ def load(env: Mapping[str, str] | None = None) -> Config:
         identifier=identifier,
         broker=_broker(given),
         wifi=_wifi(given, name, language),
-        wifi_from_start=given.text("WIFI_INTERFACE") is None,
         health_file=Path(given.text("HEALTH_FILE") or DEFAULT_HEALTH_FILE),
     )
 
@@ -166,7 +162,7 @@ def _broker(given: _Settings) -> Broker:
 
 def _wifi(given: _Settings, name: str, language: str) -> WifiConfig | None:
     """The Wi-Fi card and how to listen with it; None when no card is declared."""
-    interface = given.text("WIFI_INTERFACE", "LISTENER_INTERFACE")
+    interface = given.text("WIFI_INTERFACE")
     if interface is None:
         return None
     if not _INTERFACE.match(interface):

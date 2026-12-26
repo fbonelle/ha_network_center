@@ -327,7 +327,7 @@ class StillCapture:
 
 def settings(**given: str) -> Config:
     """The settings of an agent with a card, whose waits on each channel are short."""
-    config = load({"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "HEALTH_FILE": "/nonexistent/health", **given})
+    config = load({"WIFI_INTERFACE": "wl0", "MQTT_HOST": "broker.test", "HEALTH_FILE": "/nonexistent/health", **given})
     assert config.wifi is not None
     return dataclasses.replace(config, wifi=dataclasses.replace(config.wifi, dwell=0.001))
 
@@ -365,7 +365,8 @@ def start(case: unittest.TestCase, broker: Broker, card: Any, config: Config, *,
     assert config.wifi is not None
     changed = {name: value for name, value in (("dwell", dwell), ("forget_after", forget_after)) if value is not None}
     found = Service(dataclasses.replace(config, wifi=dataclasses.replace(config.wifi, **changed)), card=card, **clocks)
-    own, stop = connect(case, broker), asyncio.Event()
+    # It was asked to listen before this start, and its broker kept that.
+    own, stop = connect(case, broker, KeepingBroker({f"{AGENT_BASE}/config": '{"functions":["wifi"]}'})), asyncio.Event()
     return RunningAgent(found, own), stop, asyncio.create_task(found.run(stop))
 
 

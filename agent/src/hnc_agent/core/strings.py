@@ -1,6 +1,6 @@
 """The names the listener gives its entities in Home Assistant, in the languages of
 Network Center. MQTT discovery carries a name, not a translation key, so the language is
-chosen once for the listener (``LISTENER_LANGUAGE``); English is the fallback.
+chosen once for the agent (``AGENT_LANGUAGE``); English is the fallback.
 """
 
 from __future__ import annotations

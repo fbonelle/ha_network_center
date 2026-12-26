@@ -75,7 +75,7 @@ that Home Assistant can graph it and keep its statistics; what describes a radio
 name, width, standard, protection, aids to roaming) stays in the attributes of its sensor.
 
 Entity names follow the listener's language, one of those Network Center speaks (the Docker
-service lists them under `LISTENER_LANGUAGE` in its [README](../agent/README.md)).
+service lists them under `AGENT_LANGUAGE` in its [README](../agent/README.md)).
 
 ## BSSID slots
 

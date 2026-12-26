@@ -38,7 +38,7 @@ class Agent:
         self._read_host = read_host
         self._changed = asyncio.Event()
         self.runners = {function.key: Runner(function, self._changed.set) for function in functions(self._changed.set)}
-        self.asked = Asked(frozenset({"wifi"}) if config.wifi_from_start and config.wifi is not None else frozenset())
+        self.asked = Asked()
         self.host = Host(None, None, (), frozenset())
         self.topics: Topics | None = None
         self._restored = False

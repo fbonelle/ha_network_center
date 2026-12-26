@@ -64,9 +64,10 @@ celui des conteneurs.
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
 à la place (`2026.12.3.18`), celui de l'intégration.
 
-**Vous aviez l'écouteur Wi-Fi.** Changez une ligne, le nom de l'image. Votre ancien fichier continue
-de marcher : les variables `LISTENER_…` sont encore lues, l'agent continue d'écouter le Wi-Fi, et les
-entités gardent leur nom et leur historique. L'ancienne image reste à la 2026.12.3.17.
+**Vous aviez l'écouteur Wi-Fi.** L'agent le remplace. Dans votre fichier compose, mettez la nouvelle
+image et renommez trois variables : `LISTENER_INTERFACE` devient `WIFI_INTERFACE`, `LISTENER_NAME`
+devient `AGENT_NAME` et `LISTENER_LANGUAGE` devient `AGENT_LANGUAGE`. Allumez ensuite **Écoute
+Wi-Fi** : ses entités gardent leur nom et leur historique. L'ancienne image reste à la 2026.12.3.17.
 
 ## Réglages
 

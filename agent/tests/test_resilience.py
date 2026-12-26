@@ -684,7 +684,7 @@ class Removal(Bench):
         self.assertIn((orphan, ""), broker.published, "it asks the broker for its own discovery")
 
     def test_the_entry_point_names_the_removal_and_what_kept_it_from_running(self) -> None:
-        environment = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
+        environment = {"WIFI_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
         with mock.patch.dict("os.environ", environment, clear=True), mock.patch.object(entry.sys, "argv", ["hnc-agent", "remove"]):
             with mock.patch.object(Service, "withdraw", mock.AsyncMock(return_value=3)):
                 self.assertEqual(entry.main(), 0)
@@ -699,7 +699,7 @@ class Removal(Bench):
 
 class LastWords(unittest.TestCase):
     def serve(self, failure: BaseException) -> tuple[int, list[str]]:
-        environment = {"LISTENER_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
+        environment = {"WIFI_INTERFACE": "wl0", "MQTT_HOST": "broker.test"}
         with mock.patch.dict("os.environ", environment, clear=True), mock.patch.object(entry.sys, "argv", ["hnc-agent"]), \
                 mock.patch.object(Service, "run", mock.AsyncMock(side_effect=failure)), \
                 mock.patch.object(logging, "basicConfig"), self.assertLogs("hnc_agent", "ERROR") as logs:

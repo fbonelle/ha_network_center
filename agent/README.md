@@ -64,9 +64,10 @@ network of the containers.
 `latest` follows the highest version released. To stay on a version you chose, put its number
 instead (`2026.12.3.18`), the one of the integration.
 
-**Coming from the Wi-Fi listener.** Change one line, the name of the image. Your former file goes
-on working: the `LISTENER_…` variables are still read, the agent goes on listening to the Wi-Fi,
-and the entities keep their names and their history. The former image stays at 2026.12.3.17.
+**Coming from the Wi-Fi listener.** The agent replaces it. In your compose file, put the new image
+and rename three variables: `LISTENER_INTERFACE` becomes `WIFI_INTERFACE`, `LISTENER_NAME` becomes
+`AGENT_NAME` and `LISTENER_LANGUAGE` becomes `AGENT_LANGUAGE`. Then turn on **Wi-Fi listening**: its
+entities keep their names and their history. The former image stays at 2026.12.3.17.
 
 ## Settings
 
