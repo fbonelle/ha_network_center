@@ -95,7 +95,7 @@ change). **N'ouvrez jamais ce port sur votre box.** Pour joindre un agent dans u
 par un VPN comme WireGuard ou Tailscale, et donnez à Centre réseau l'adresse que l'agent y porte.
 
 Ce qui protège cette connexion : TLS 1.3 avec la clé que les deux partagent, donc rien ne circule en
-clair et personne ne répond sans la clé ; les appels venus d'Internet coupés avant tout échange ;
+clair et rien n'est dit à qui n'a pas la clé ; les appels venus d'Internet coupés avant tout échange ;
 chaque essai raté d'un appelant fait attendre le suivant ; une seule connexion à la fois. Avec une
 clé, l'agent n'utilise aucun serveur MQTT, quoi que disent les variables MQTT.
 
