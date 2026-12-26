@@ -66,10 +66,10 @@ class Finds:
         if before is None and "mac" not in found:
             self.unnamed.set()
         if before is None or before[0] != found or now - self._told_at >= TIMES_EVERY:
-            self._say()
+            self.say()
 
-    def _say(self) -> None:
-        """What was told is no longer what is known."""
+    def say(self) -> None:
+        """What was told is no longer what is known: it is told again, times included."""
         self._told = None
         self._changed()
 
@@ -88,7 +88,7 @@ class Finds:
         """A device that just took an address, or asks for one, holds no other: what was kept of it elsewhere goes."""
         for other in [other for other, (facts, _seen) in self._devices.items() if other != held and facts.get("mac") == mac]:
             del self._devices[other]
-            self._say()
+            self.say()
 
     def without_mac(self, lately: float) -> list[str]:
         """The addresses seen in the last ``lately`` seconds whose MAC address nobody gave yet."""
@@ -99,7 +99,7 @@ class Finds:
         """Erase devices by their MAC address."""
         for ip in [ip for ip, (facts, _seen) in self._devices.items() if facts.get("mac") in macs]:
             del self._devices[ip]
-        self._say()
+        self.say()
 
     def devices(self) -> list[dict[str, Any]]:
         """Every device, as the contract writes it: its address, what was found, and when it was last seen."""

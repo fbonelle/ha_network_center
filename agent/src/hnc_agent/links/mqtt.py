@@ -182,12 +182,14 @@ class MqttLink:
         await speaker.prepare(MqttSession(client))
         self.client = client
         self.down_since = None
-        await speaker.announce(first=True)
-        await client.publish(identity.status_topic, ONLINE, qos=1, retain=True)
+        # Listened to before the agent says that it is there: it may be told something at that very moment,
+        # and a broker keeps no order for later.
         orders = speaker.orders()
         for topic in (*orders, *([identity.birth_topic] if identity.birth_topic else [])):
             await client.subscribe(topic, qos=1)
         self._commanded = True
+        await speaker.announce(first=True)
+        await client.publish(identity.status_topic, ONLINE, qos=1, retain=True)
         speaker.answering()
         async for message in client.messages:
             payload = message.payload.decode("utf-8", errors="replace") if isinstance(message.payload, bytes) else str(message.payload or "")

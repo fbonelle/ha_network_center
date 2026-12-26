@@ -44,7 +44,8 @@ from scapy.layers.inet import ICMP, IP, TCP, UDP
 from scapy.layers.l2 import ARP, Ether
 from zeroconf import ServiceInfo, Zeroconf
 
-NETWORK = IPv4Network("192.168.50.0/24")
+# The largest network a sweep covers.
+NETWORK = IPv4Network("192.168.50.0/23")
 AGENT_ID, PORT = "02005e00aa01", 28473
 FUNCTIONS = ["dhcp", "mdns", "names", "ping", "sweep", "upnp"]
 # Every machine of the network, by the last number of its addresses; the phone has none until it arrives.

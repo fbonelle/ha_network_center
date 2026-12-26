@@ -74,6 +74,8 @@ class Sweep(Function):
                 answered += 1
                 self._finds.see(item.ip, {}, item.age, mac=item.mac)
         self._swept, self._answered = now, answered
+        # Who is there rests on these times: they are told with each sweep, whatever was told meanwhile.
+        self._finds.say()
         _LOGGER.debug("Sweep done: asked=%d sent=%d answered=%d in %.0f s", len(targets), sent, answered, now - started)
 
     def report(self) -> dict[str, object]:

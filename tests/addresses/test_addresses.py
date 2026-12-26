@@ -1,6 +1,7 @@
 """Address following, address sources, the address sweep and the reported hardware identity."""
 import unittest
 from datetime import timedelta
+from ipaddress import ip_network
 from types import SimpleNamespace as Obj
 from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -78,6 +79,32 @@ class SweepTargetTests(TestCase):
 
 
 class SweepSendTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_last_addresses_of_a_large_network_are_asked_too(self):
+        # The kernel holds a datagram until its address is resolved: a socket has room for a few hundred of them.
+        class Held:
+            def __init__(self, *_kind):
+                self.room = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_raised):
+                return None
+
+            def setblocking(self, _blocking):
+                return None
+
+            def sendto(self, _nothing, address):
+                if not self.room:
+                    raise BlockingIOError
+                self.room -= 1
+                asked.append(address[0])
+
+        asked, targets = [], [str(host) for host in ip_network("192.168.6.0/23").hosts()]
+        with patch.object(sweep.socket, "socket", Held), patch.multiple(sweep, BURST_PAUSE=0, SWEEP_SETTLE=0):
+            self.assertEqual(await resolve_addresses(targets), len(targets))
+        self.assertEqual(asked, targets)
+
     async def test_one_empty_datagram_per_address_and_a_refusal_does_not_stop_the_sweep(self):
         sock = MagicMock()
         sock.__enter__.return_value = sock

@@ -47,6 +47,16 @@ class TheSweep(Bench):
         await self.working(self.sweep)
         self.assertEqual([item["ip"] for item in await self.finds(self.sweep, bool, "the first sweep")], ["192.168.1.10"])
 
+    async def test_each_sweep_tells_when_it_saw_who_is_there(self) -> None:
+        # Another function that has something to tell just before a sweep must not hold the new times back.
+        self.neighbours = [Neighbour(PRINTER, "192.168.1.10", 0.0)]
+        await self.working(self.sweep)
+        await self.finds(self.sweep, bool, "the first sweep")
+        for _ in range(3):
+            told = self.sweep.report()["at"]
+            await until(lambda told=told: self.sweep.report()["at"] != told, "the next sweep")
+            self.assertEqual(self.devices(self.sweep)[0]["at"], self.sweep.report()["at"])
+
     async def test_a_network_too_large_or_none_is_said(self) -> None:
         self.host = NOWHERE
         await self.refused(self.sweep, "no_network")

@@ -19,6 +19,8 @@ from .networks import is_private
 SWEEP_LIMIT = 510
 # The discard service: the datagram only has to leave the host for the address to be resolved.
 SWEEP_PORT = 9
+# How many addresses are asked in a row, and the pause after them, in seconds.
+BURST, BURST_PAUSE = 32, 0.05
 # How long the neighbours are given to answer before the table is read.
 SWEEP_SETTLE = 1.5
 
@@ -49,20 +51,24 @@ def whole_networks(networks: Collection[IPv4Network], own: Collection[IPv4Addres
 async def resolve_addresses(targets: Sequence[str]) -> int:
     """Make the host resolve each address: one empty datagram, sent in small bursts.
 
+    Each burst has a socket of its own. The kernel holds a datagram until its address is
+    resolved, seconds for one that nobody has, and counts it against its socket: a single one
+    would have no room left for the last addresses of a network, at every sweep.
+
     Returns how many datagrams the network stack accepted. The answers are not read here:
     they land in the neighbour table of the host.
     """
     sent = 0
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setblocking(False)
-        for index, target in enumerate(targets):
-            try:
-                sock.sendto(b"", (target, SWEEP_PORT))
-                sent += 1
-            except OSError:
-                # A full queue or an unreachable network: the next sweep tries again.
-                pass
-            if index % 32 == 31:
-                await asyncio.sleep(0.05)
+    for start in range(0, len(targets), BURST):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
+            for target in targets[start:start + BURST]:
+                try:
+                    sock.sendto(b"", (target, SWEEP_PORT))
+                    sent += 1
+                except OSError:
+                    # A full table or an unreachable network: the next sweep tries again.
+                    pass
+        await asyncio.sleep(BURST_PAUSE)
     await asyncio.sleep(SWEEP_SETTLE)
     return sent
