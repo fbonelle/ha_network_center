@@ -323,9 +323,7 @@ class AdminWorkshop {
     }
     const links: Record<string, string> = m.link_options;
     const link = links[node.link ?? "unknown"] ?? links.unknown;
-    const speed = node.link === "wired" && node.speed_mbps
-      ? (node.speed_mbps >= 1000 ? (node.speed_mbps / 1000).toLocaleString(language) + " Gbit/s"
-        : node.speed_mbps.toLocaleString(language) + " Mbit/s") : "";
+    const speed = node.link === "wired" && node.speed_mbps ? rateText(language, node.speed_mbps) : "";
     return {text: [names.get(node.parent_id), [node.link === "wired" ? link.toLocaleLowerCase(language) : link, speed].filter(Boolean).join(" ")].join(" · "), warning: false};
   }
 

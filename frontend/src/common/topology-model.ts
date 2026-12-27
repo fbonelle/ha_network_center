@@ -537,10 +537,15 @@ function deviceWifiText(messages: TopologyMessages, language: string, said: {sta
   return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
 }
 
-/** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
+/** A measured figure, no more precise than it is worth reading: one decimal at most, "138,7", two under 1 so that "0,04" is not read as nothing. */
+function measureText(language: string, value: number, unit = ""): string {
+  return value.toLocaleString(language, {maximumFractionDigits: Math.abs(value) < 1 ? 2 : 1}) + (unit && " " + unit);
+}
+
+/** A capacity or a negotiated rate in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
 function rateText(language: string, mbps: number): string {
   return mbps >= 1000 ? (mbps / 1000).toLocaleString(language, {maximumFractionDigits: 2}) + " Gbit/s"
-    : mbps.toLocaleString(language) + " Mbit/s";
+    : measureText(language, mbps, "Mbit/s");
 }
 
 /** The newest Wi-Fi standard among the radios of an equipment, and its bands in order: "Wi-Fi 6E · 2,4 / 5 / 6 GHz". */

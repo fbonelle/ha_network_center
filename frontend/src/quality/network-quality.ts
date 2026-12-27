@@ -208,7 +208,7 @@ class NetworkQuality {
     const zone=hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
     const counted=(count:number, forms:PluralForms)=>formatTopologyMessage(pluralText(forms, language, count),language,{count});
     const duration=(seconds:number)=>formatQualityDuration(seconds,language);
-    const amount=(value:number, digits=1)=>value.toLocaleString(language,{maximumFractionDigits:digits});
+    const amount=(value:number)=>measureText(language,value);
     const percent=(share:number)=>share.toLocaleString(language,{style:"percent",maximumFractionDigits:2});
     const equipmentName=this.equipment.selectedOptions[0]?.textContent || "";
     const networkName=(role:QualityRole)=>role==="wan" ? "Internet" : role==="device" ? equipmentName : q.local_network;
@@ -266,7 +266,7 @@ class NetworkQuality {
         counted(r.outages.length,pluralForms(q, "bucket_outages"))+(r.down ? " · "+duration(r.down) : ""),
         // Degraded time is part of the availability above: say so next to its duration.
         r.degraded ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
-      const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : amount(share*100,2), share===undefined ? "" : "%",
+      const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : (share*100).toLocaleString(language,{maximumFractionDigits:2}), share===undefined ? "" : "%",
         lines, share===undefined ? undefined : tone(share));
       if (role==="device") box.dataset.role="device";
       tiles.append(box);

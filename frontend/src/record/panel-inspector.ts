@@ -556,7 +556,7 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
   const wifi = deviceWifiText(this.messages, this.locale.language, node.wifi_capabilities);
   if (wifi) facts.add(this.messages.radios.device_wifi, wifi,
     this.format(this.messages.radios.device_wifi_note, {ago: agoText(this.locale.language, node.wifi_capabilities?.at ?? 0)}));
-  facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  facts.add(this.messages.power, node.power_watts == null ? null : measureText(this.locale.language, node.power_watts, "W"));
   this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }
 
@@ -564,7 +564,7 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
 function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, activeIncidents: number) {
   facts.group(this.messages.record.group_state);
   facts.add(this.messages.measured_link_rate,
-    node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
+    node.traffic_mbps == null ? null : measureText(this.locale.language, node.traffic_mbps, "Mbit/s"));
   if (node.maintenance_inherited) facts.add(this.messages.maintenance, this.messages.inherited);
   // A branch that supervises nothing has no coverage to give.
   if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
@@ -784,7 +784,7 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   for (const [role, label] of Object.entries(metricLabels)) {
     if (!wan.quality[role] || wan.quality[role] === "not_configured") continue;
     const metric = wan.metrics[role];
-    add(label, metric ? metric.value.toLocaleString(this.locale.language) + " " + metric.unit
+    add(label, metric ? measureText(this.locale.language, metric.value, metric.unit)
       : wan.quality[role] === "failed_measurement" ? this.messages.failed_measurement : this.messages.no_measurement);
   }
   for (const [id, state] of lines) {

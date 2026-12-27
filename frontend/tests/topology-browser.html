@@ -4789,7 +4789,7 @@
           editor.remove();
         }
         const statusSnapshot={...snapshot,lan:{status:"ok",counts:{}},wan:{status:"online",access:"xgs-pon",line_entities:[],
-          metrics:{download:{value:24,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"},latency:{value:12,unit:"ms"}},
+          metrics:{download:{value:138.678,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"},latency:{value:12,unit:"ms"}},
           quality:{download:"valid",upload:"valid",latency:"valid"}}};
         const statusHass={...hass,connection:{async subscribeMessage(cb){cb(statusSnapshot);return ()=>{};}}};
         for(const {type} of window.customCards.filter(c=>c.type.startsWith("network-center-") && c.type!=="network-center-summary-card")){
@@ -4801,6 +4801,7 @@
           assert(!status.hidden && tiles.length===4 && tiles[0].dataset.health==="online" && tiles[3].textContent.includes("12") &&
             tiles[3].textContent.includes("ms") && status.textContent.includes("XGS-PON") &&
             !header.querySelector(".card-summary").hidden,"missing header data: "+type);
+          assert(/138[.,]7/.test(tiles[1].textContent) && !tiles[1].textContent.includes("678"),"A measured rate keeps one decimal: "+tiles[1].textContent);
           const titleBox=header.querySelector(".card-title").getBoundingClientRect(),infoBox=status.getBoundingClientRect();
           if(header.clientWidth>560)assert(infoBox.left>=titleBox.right-1 && infoBox.top<titleBox.bottom,"status did not fit beside title: "+type);
           c.setConfig({show_network_status:false});

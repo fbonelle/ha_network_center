@@ -113,7 +113,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     // A reading the integration rejects as a failed measurement (a latency over ten seconds)
     // says so rather than showing the probe's timeout as a round trip.
     const reading = metric
-      ? tile(name, metric.value.toLocaleString(this.locale.language), metric.unit)
+      ? tile(name, measureText(this.locale.language, metric.value), metric.unit)
       : tile(name, wan.quality[role] === "failed_measurement" ? this.messages.failed_measurement : this.messages.no_measurement);
     const hint = headerLabels[role + "_hint"];
     if (hint) reading.title = hint;

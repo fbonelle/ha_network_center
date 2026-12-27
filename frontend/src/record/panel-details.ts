@@ -212,9 +212,7 @@ function lanTopologyBandLabel(this: LanTopologyView, node: TopologyNode) {
 
 function lanTopologyLinkSpeed(this: LanTopologyView, node: TopologyNode) {
   if (node.link !== "wired" || !node.speed_mbps) return null;
-  const giga = node.speed_mbps >= 1000;
-  const speed = giga ? node.speed_mbps / 1000 : node.speed_mbps;
-  return speed.toLocaleString(this.locale.language) + (giga ? " Gbit/s" : " Mbit/s");
+  return rateText(this.locale.language, node.speed_mbps);
 }
 
 // The root of the tree is where the network meets the Internet: without a declared
@@ -385,7 +383,7 @@ function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, 
   const negotiated = negotiatedText(language, quality);
   if (negotiated) add(words.rate, negotiated, words.rate_note);
   if (quality.response_ms != null) {
-    const ms = quality.response_ms.toLocaleString(language, {maximumFractionDigits: 1});
+    const ms = measureText(language, quality.response_ms);
     // The level, and under it what the levels mean with the thresholds in force.
     add(words.response, quality.response_level
       ? this.format(words.response_value_level, {ms, level: words.response_levels[quality.response_level]})
@@ -398,8 +396,8 @@ function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, 
     if (history && history.entity_id === quality.response_entity) {
       const values = history.points.map(point => point[1]).filter((value): value is number => value != null);
       const chart = values.length < 2 ? null : responseSparkline(history, this.format(words.history_label, {
-        min: Math.min(...values).toLocaleString(language, {maximumFractionDigits: 1}),
-        max: Math.max(...values).toLocaleString(language, {maximumFractionDigits: 1})}));
+        min: measureText(language, Math.min(...values)),
+        max: measureText(language, Math.max(...values))}));
       if (chart) {
         const figure = document.createElement("span");
         figure.className = "response-history";

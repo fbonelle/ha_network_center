@@ -465,9 +465,7 @@ class NetworkMap {
       return element;
     };
     const speedText = (node: TopologyNode) => {
-      if (config.show_link_speed === false || node.link !== "wired" || !node.speed_mbps) return "";
-      const giga = node.speed_mbps >= 1000;
-      return (giga ? node.speed_mbps / 1000 : node.speed_mbps).toLocaleString(locale.language) + (giga ? " Gbit/s" : " Mbit/s");
+      return config.show_link_speed === false || node.link !== "wired" || !node.speed_mbps ? "" : rateText(locale.language, node.speed_mbps);
     };
 
     // The line of an uplink, drawn again while a hub is moved.
