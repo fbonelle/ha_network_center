@@ -284,6 +284,11 @@ class WifiRefresh:
         The access point a Wi-Fi listener hears a client with is kept the same way. While it is
         heard its time follows the refresh; once it is not, the listener gives the time of the
         last frame, which replaces it.
+
+        Nothing is offered for a client a reading places now, whether a source names its access
+        point or a listener hears it: that reading is the current one, and a last known access
+        point dated from the refresh would give its row another time at every refresh, each one a
+        revision that says nothing new.
         """
         # The time is kept exact in memory, so the record dates the last observation to the
         # refresh; the store is written when an access point changes, or hourly otherwise.
@@ -309,7 +314,7 @@ class WifiRefresh:
         for node_id, (ap, at) in self.last_radio.items():
             node = self.topology.nodes.get(node_id)
             access_point = UUID(ap)
-            if (node is None or node_id in readings.observed_wifi or node.parent_id or node.is_root
+            if (node is None or node_id in readings.observed_wifi or node_id in placed or node.parent_id or node.is_root
                     or node.link == "wired" or access_point not in self.topology.nodes or now - at >= self.thresholds[LAST_RADIO_DAYS] * 86400):
                 continue
             router = readings.network_routers.get(node_id)

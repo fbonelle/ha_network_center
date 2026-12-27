@@ -13,7 +13,7 @@ Agents**. All are off when you install it.
 | --- | --- | --- |
 | **Address sweep** | Who is there, with IP and MAC addresses | One empty packet per address, every 5 minutes, 510 addresses at most |
 | **Arrivals on the network (DHCP)** | A device that joins is seen at once, with the name it gives | Nothing, it listens |
-| **Bonjour (mDNS)** | The names and services devices announce | One question a day, sent twice, then it listens; one empty packet to a device whose MAC address is unknown |
+| **Bonjour (mDNS)** | The names and services devices announce | One question a day, sent twice, then it listens; one empty packet to a device heard at an address the machine does not know, to learn its MAC address |
 | **UPnP** | Boxes, televisions, loudspeakers, with their maker and model | One question a day, sent twice, then it listens; it reads the page of each device that announces itself; the same empty packet |
 | **Device names** | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day, and one empty packet per address once a day |
 | **Ping** | Whether the equipment you chose answers | One ping a minute per equipment |

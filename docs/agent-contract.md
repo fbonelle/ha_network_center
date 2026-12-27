@@ -207,6 +207,11 @@ device that takes one, on a network of the agent. Several devices of one `mac` i
 machine with several addresses. An address that did not leave the agent (its own network is down)
 is left out of `ping`: that says nothing of the equipment.
 
+An address changes hands, and a device is known by its `mac`: what `mdns` hears at an address is
+kept once the host says who holds that address now, so that what a newcomer announces at an address
+another device left is told under its own `mac`, with nothing of the former one. What is heard at
+an address where nobody answers, while a device is known there by its `mac`, is left aside.
+
 The `model` and the `type` are those of the device itself. Left out: the Wi-Fi button service of an
 access point (`WFADevice`), whose maker alone is told, the icon a file server borrows from a Mac, and
 the accessories a bridge offers to Apple Home. A device with several UPnP descriptions is told by one

@@ -129,6 +129,23 @@ class ImportantTests(Bench):
         self.assertEqual(self.sent[1:], [(MOBILE, "NAS answers again", "Away for 6 min, from 12:00 to 12:05")])
         self.assertEqual((self.lines[1:], self.runtime.outages), ([("absence_recovered", "NAS")], []))
 
+    async def test_the_store_is_written_each_minute_only_while_an_absence_counts_towards_its_alert(self):
+        self.options(alert_targets=[MOBILE])
+        saves = self.runtime.absence_store.async_delay_save
+        await self.tick(down={NAS})
+        saves.reset_mock()
+        await self.through(240, down={NAS})
+        self.assertEqual(saves.call_count, 4, "the time it has lasted is kept for a restart, minute after minute")
+        await self.through(120, down={NAS})
+        self.assertEqual(len(self.sent), 1, "its alert left")
+        saves.reset_mock()
+        await self.through(3 * 3600, step=30, down={NAS})
+        self.assertEqual(saves.call_count, 0, "nothing of it moves any more: hours of refreshes write nothing")
+        write = self.runtime.absence_payload()[str(NAS)]
+        self.assertEqual((write["started"], write["notified"]), (NOON, NOON + 300), "and what a restart needs was saved with the alert")
+        await self.tick(30)
+        self.assertEqual(saves.call_count, 1, "its return is written")
+
     async def test_an_equipment_whose_silence_is_normal_is_told_only_when_somebody_chose_it(self):
         for fields, told in (({"sleepy": True}, False), ({"sleepy": True, "expected_checkin_interval": 3600}, True), ({}, True)):
             with self.subTest(fields=fields):

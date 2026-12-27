@@ -218,7 +218,10 @@ class AlertQueue:
         self._drop_orphans()
         self._advance_internet(now)
         signature = {key: episode.snapshot() for key, episode in self.absences.items()}
-        if signature != self.absence_signature or (signature and now - self.absence_saved_at >= 60):
+        # The time an absence has lasted is saved each minute, for a restart, while it still counts towards its alert.
+        # Once the alert has left, or while the absence waits for evidence, nothing of it moves: the store is left alone.
+        counting = any(item["due"] is not None for item in signature.values())
+        if signature != self.absence_signature or (counting and now - self.absence_saved_at >= 60):
             self.absence_signature = signature
             self.absence_saved_at = now
             self.absence_store.async_delay_save(self.absence_payload, 1)

@@ -153,11 +153,16 @@ class RunLogTests(unittest.IsolatedAsyncioTestCase):
             log.add("addresses", at + 60, {"runs": 1}, {"sweep_addresses": 200})
         self.assertEqual(log.day("2026-12-19"), {"discovery": {"runs": 4, "last": at, "new": 2},
                                                  "addresses": {"runs": 2, "sweep_addresses": 200, "last": at + 60}})
-        store.async_delay_save.assert_called()
+        store.async_delay_save.assert_called_once_with(log.payload, 3600)
         self.assertEqual(log.day("2026-12-01"), {})
-        self.assertTrue(log.pending, "counters wait for their delayed write")
+        self.assertTrue(log.pending, "counters wait for their grouped write: one an hour, never pushed back by the passes that follow")
+        # Home Assistant makes the write: it reads the counters as they are then, those of every pass since included.
         self.assertEqual(log.payload(), {"days": log.days})
         self.assertFalse(log.pending, "once written, nothing waits")
+        with patch.object(run_log.dt_util, "DEFAULT_TIME_ZONE", run_log.dt_util.UTC):
+            log.add("discovery", at + 3700, {"runs": 1})
+            log.add("addresses", at + 3760, {"runs": 1})
+        self.assertEqual(store.async_delay_save.call_count, 2, "the next pass asks for the next write, once")
 
 
 class DayLineTests(unittest.TestCase):

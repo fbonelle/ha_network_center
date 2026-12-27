@@ -13,7 +13,7 @@ Agents**. Toutes sont coupées à l'installation.
 | --- | --- | --- |
 | **Balayage des adresses** | Qui est là, avec son adresse IP et son adresse MAC | Un paquet vide par adresse, toutes les 5 minutes, 510 adresses au plus |
 | **Arrivées sur le réseau (DHCP)** | Un appareil qui se connecte est vu tout de suite, avec le nom qu'il donne | Rien, elle écoute |
-| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, envoyée deux fois, puis elle écoute ; un paquet vide à un appareil dont elle ignore l'adresse MAC |
+| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, envoyée deux fois, puis elle écoute ; un paquet vide à un appareil entendu à une adresse que la machine ne connaît pas, pour avoir son adresse MAC |
 | **UPnP** | Box, téléviseurs, enceintes, avec leur fabricant et leur modèle | Une question par jour, envoyée deux fois, puis elle écoute ; elle lit la page de chaque appareil qui s'annonce ; le même paquet vide |
 | **Noms des appareils** | Ce qu'un appareil répond quand on lui demande qui il est : NetBIOS, SNMP, DNS inverse | Une question de chaque sorte par appareil et par jour, et un paquet vide par adresse une fois par jour |
 | **Ping** | Si les équipements choisis répondent | Un ping par minute et par équipement |

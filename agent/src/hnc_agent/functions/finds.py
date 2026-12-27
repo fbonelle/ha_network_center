@@ -151,6 +151,24 @@ class Finds:
         return self._told
 
 
+async def holders(addresses: Iterable[str], read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> dict[str, str]:
+    """The MAC address of the device that holds each of these addresses now; an address nobody answers at is left out.
+
+    The kernel follows an address that changes hands: a device that takes one says so to the whole network
+    (ARP), which replaces what the kernel held of it. An address the kernel holds nothing for gets one empty
+    packet, as in a sweep, and the time the kernel needs to ask who is there.
+    """
+    wanted = sorted(set(addresses))
+    if not wanted:
+        return {}
+    found = {item.ip: item.mac for item in await read_neighbours()}
+    if unknown := [ip for ip in wanted if ip not in found]:
+        await resolve_addresses(unknown)
+        await asyncio.sleep(RESOLVED_AFTER)
+        found = {item.ip: item.mac for item in await read_neighbours()}
+    return {ip: found[ip] for ip in wanted if ip in found}
+
+
 async def name_macs(finds: Finds, read_neighbours: Callable[[], Awaitable[list[Neighbour]]], lately: float) -> None:
     """Give each device the MAC address of its address: Network Center knows a device by it.
 

@@ -51,6 +51,27 @@ class PresenceTests(TestCase):
         registry = Registry(entry("sensor.heat_pump_signal", "Wifi - Signal"))
         return read_connectivity(self.NODE, states, registry, None, False, now)
 
+    def test_an_intermittent_mqtt_device_checks_in_with_each_message(self):
+        """Whatever entity is bound as its presence, its last message dates the check-in."""
+        node = Node(UUID(int=1), "Synthetic probe", state_entity="sensor.heat_pump_signal", connectivity_max_age=300,
+                    sleepy=True, expected_checkin_interval=3600, checkin_tolerance=300)
+        registry = Registry(entry("sensor.heat_pump_signal", "Wifi - Signal"))
+
+        def read(value, reported_at, now=10_000):
+            moment = utc_from_timestamp(reported_at)
+            held = State("sensor.heat_pump_signal", value, {}, last_changed=moment, last_reported=moment)
+            return read_connectivity(node, States({"sensor.heat_pump_signal": held}), registry, None, False, now)
+
+        observation, diagnostic = read("-63", 9_970)
+        self.assertTrue(observation.reachable)
+        self.assertEqual(diagnostic["last_checkin"], 9_970)
+        observation, diagnostic = read("-63", 8_800)
+        self.assertIsNone(observation, "an old message proves nothing about now")
+        self.assertEqual((diagnostic["quality"], diagnostic["last_checkin"]), ("stale", 8_800), "it still dates the last check-in")
+        observation, diagnostic = read("unavailable", 9_970)
+        self.assertFalse(observation.reachable)
+        self.assertNotIn("last_checkin", diagnostic, "the last will of a device is no check-in")
+
     def test_a_recent_message_proves_presence(self):
         observation, diagnostic = self.read(States({"sensor.heat_pump_signal": state("sensor.heat_pump_signal", "-63")}))
         self.assertTrue(observation.reachable)

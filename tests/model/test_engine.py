@@ -80,6 +80,33 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(recovered[CLIENT].own, Status.ONLINE)
         self.assertEqual(recovered[CLIENT].last_checkin, 81)
 
+    def test_an_intermittent_equipment_that_answers_now_has_checked_in_now(self):
+        """The check-in is the newest proof that the equipment was there, never an older one.
+
+        An integration that publishes on change writes "on" once: the state it keeps is
+        hours old while the device stays connected, and its reading is a proof of now.
+        """
+        topology = Topology((Node(CLIENT, "Synthetic display", sleepy=True,
+                                  expected_checkin_interval=60, checkin_tolerance=10),))
+
+        def proof(at):
+            return Observation(str(CLIENT), "status", CLIENT, Source.CONNECTIVITY_ENTITY, at, at + 500, True)
+
+        # The source dates its state two hours ago; the proof at hand is of this moment.
+        answering = evaluate(topology, [proof(7_300)], now=7_300, checkins={CLIENT: 100})
+        self.assertEqual((answering[CLIENT].own, answering[CLIENT].reason), (Status.ONLINE, "reachable"))
+        self.assertEqual(answering[CLIENT].last_checkin, 7_300)
+        # Once it no longer answers, it sleeps from that last proof, then misses its check-in.
+        asleep = evaluate(topology, [], now=7_369, checkins={CLIENT: 100}, previous=answering)
+        self.assertEqual((asleep[CLIENT].own, asleep[CLIENT].last_checkin), (Status.SLEEPING, 7_300),
+                         "an older date from the source never takes the check-in back")
+        overdue = evaluate(topology, [], now=7_370, checkins={CLIENT: 100}, previous=asleep)
+        self.assertEqual(overdue[CLIENT].reason, "checkin_overdue")
+        # An answer the grace of a new failure only keeps is no proof of now.
+        failing = Observation(str(CLIENT), "status", CLIENT, Source.CONNECTIVITY_ENTITY, 7_310, 7_810, False)
+        kept = evaluate(topology, [failing], now=7_310, previous=answering, grace_period=120)
+        self.assertEqual((kept[CLIENT].own, kept[CLIENT].last_checkin), (Status.ONLINE, 7_300))
+
     def test_graph_validation(self):
         for nodes in (
             (Node(ROOT, "a", parent_id=CLIENT),),

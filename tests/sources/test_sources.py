@@ -72,6 +72,34 @@ class ConnectivitySourceTests(unittest.TestCase):
         self.assertIsNone(evidence, "a cloud integration's unavailable entity is not an absence")
         self.assertEqual(diagnostic["quality"], "unavailable")
 
+    def test_an_intermittent_equipment_on_a_push_integration_checks_in_while_it_answers(self):
+        """An "on" written once, hours ago, is a check-in of now: the device is still connected."""
+        node = Node(NODE_ID, "Synthetic display", state_entity="binary_sensor.synthetic_display_status",
+                    state_source=Source.CONNECTIVITY_ENTITY, sleepy=True, expected_checkin_interval=3600, checkin_tolerance=300)
+        entry = SimpleNamespace(platform="esphome", domain="binary_sensor", translation_key=None, disabled_by=None)
+        registry = SimpleNamespace(async_get=lambda _: entry)
+
+        class States(dict):
+            started_at = 1_000.0
+
+            def __init__(self, pushing, *args):
+                super().__init__(*args)
+                self.pushing = pushing
+
+            def push_class(self, platform):
+                return self.pushing
+
+        def checkin(value, pushing, *, changed_at=2_000, now=9_200):
+            moment = datetime.fromtimestamp(changed_at, UTC)
+            state = State(node.state_entity, value, {"device_class": "connectivity"}, last_changed=moment, last_reported=moment)
+            return read_connectivity(node, States(pushing, {node.state_entity: state}), registry, None, True, now)[1].get("last_checkin")
+
+        self.assertEqual(checkin("on", "local"), 9_200, "connected since two hours: it checks in now")
+        self.assertEqual(checkin("on", "cloud"), 9_200)
+        self.assertEqual(checkin("on", None, changed_at=9_100), 9_100, "a polled integration dates the check-in by its last report")
+        self.assertEqual(checkin("on", None), 2_000, "an old report of a polled integration is the last check-in known")
+        self.assertIsNone(checkin("off", "local"), "a device that left has not checked in")
+
     def test_native_kuma_defaults_to_service_and_only_reports_positive_evidence(self):
         node = Node(NODE_ID, "Synthetic device", state_entity=SENSOR)
         evidence, diagnostic = self.read(node, "up")

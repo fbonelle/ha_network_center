@@ -106,8 +106,14 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
         if push and reachable is not None:
             observed_at = now
     if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
+        # When the equipment last checked in: the moment its source last proved it there. A
+        # reading that holds now (an integration that publishes on change keeps "on" for as
+        # long as the device is connected) is a check-in of now. An MQTT device checks in
+        # with each message of the entity bound as its presence, whatever that entity is.
         if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
                 or native_monitor and not service and _monitor_answers(entry, state)):
+            diagnostic["last_checkin"] = observed_at if reachable else state.last_reported.timestamp()
+        elif provider == Source.MQTT and not _is_connectivity(state) and reachable is not False:
             diagnostic["last_checkin"] = state.last_reported.timestamp()
     diagnostic["quality"] = "service_down" if service and reachable is False else quality
     if quality == "stale" and state is not None:

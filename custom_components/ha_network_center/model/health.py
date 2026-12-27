@@ -91,7 +91,15 @@ def evaluate(
         seen_now = evidence.get(node_id, _NO_EVIDENCE)
         state = _direct(node, seen_now, earlier, now, grace_period, reread and node_id in settled)
         if node.sleepy and node.expected_checkin_interval:
-            last = (checkins or {}).get(node_id, earlier.last_checkin)
+            # The last check-in is the newest proof that the equipment was there: what its
+            # presence source dates, what was known, and the proof this evaluation rests on.
+            # An equipment that answers now has checked in now, whatever the age of the
+            # state its source keeps: an integration that publishes on change writes "on"
+            # once, and that state holds for as long as the device stays connected.
+            answers = state.own == Status.ONLINE and state.pending_since is None
+            proofs = [item.observed_at for item in seen_now if item.reachable] if answers else []
+            dated = (checkins or {}).get(node_id)
+            last = max((moment for moment in (dated, earlier.last_checkin, *proofs) if moment is not None), default=None)
             if last is not None:
                 deadline = last + node.expected_checkin_interval + node.checkin_tolerance
                 if now >= deadline:
