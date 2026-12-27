@@ -183,29 +183,38 @@ class Agent:
             await self.read_host()
 
     async def _follow_changes(self) -> None:
-        """Say what changed, a moment after it did, so that changes that come together are one message."""
+        """Say what changed, a moment after it did, so that changes that come together are one message.
+
+        A message the link did not take while the session stays open (a broker that is slow to
+        acknowledge) is said again a little later: nothing waits for the next change to be told.
+        """
         while True:
             await self._changed.wait()
             await asyncio.sleep(GATHER)
             self._changed.clear()
-            if self._link.connected:
-                await self._tell_all()
+            if self._link.connected and not await self._tell_all():
+                _LOGGER.debug("A message was not received; what changed is said again")
+                self._changed.set()
             await asyncio.sleep(SPACED)
 
-    async def _tell_all(self) -> None:
+    async def _tell_all(self) -> bool:
+        """Say everything that is new; returns whether Network Center has all of it."""
         topics = self._require_topics()
+        received = True
         if self._moved:
             # It is never read as standing on the networks told next.
             self._moved = not all([await self._tell(topics.found(key), "") for key in self.runners])
+            received = not self._moved
         functions = {key: {"state": runner.state, **({"reason": runner.reason} if runner.reason else {}), **runner.function.report()}
                      for key, runner in self.runners.items()}
         info = info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions, self._config.settings.given())
         # The time goes with what is new, and is no news by itself.
-        await self._tell(topics.info, dump({**info, "clock": round(self._clock())}), dump(info))
+        received = await self._tell(topics.info, dump({**info, "clock": round(self._clock())}), dump(info)) and received
         for key, runner in self.runners.items():
             found = runner.function.found() if runner.on else None
             # A function that is off leaves nothing behind it on the broker.
-            await self._tell(topics.found(key), "" if found is None else dump(found))
+            received = await self._tell(topics.found(key), "" if found is None else dump(found)) and received
+        return received
 
     async def _tell(self, topic: str, payload: str, news: str | None = None, *, always: bool = False) -> bool:
         """Publish a message that says something new (``news``, all of it by default); an empty one clears what the broker kept.

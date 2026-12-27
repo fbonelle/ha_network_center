@@ -36,6 +36,8 @@ class AgentInstall {
   private readonly missing = document.createElement("small");
   private readonly password: HTMLElement;
   private mode: "mqtt" | "direct" = "mqtt";
+  /** The identity the file gives the agent: made once, so that the file read again says the same. */
+  private readonly identifier = newAgentIdentifier();
   /** The port on which Home Assistant's own broker is encrypted, when it is. */
   private encrypted: number | null = null;
   private portTyped = false;
@@ -126,7 +128,7 @@ class AgentInstall {
 
   private given(): AgentAnswers {
     return {mode: this.mode, name: this.name.value, language: topologyCatalogLanguage(this.language) ?? "en", host: this.host.value, brokerPort: this.brokerPort.value,
-      user: this.user.value, tls: this.encrypted === Number(this.brokerPort.value), agentPort: this.link.port.value, ...(this.wifi.checked ? {card: this.card.value} : {})};
+      user: this.user.value, tls: this.encrypted === Number(this.brokerPort.value), agentPort: this.link.port.value, identifier: this.identifier, ...(this.wifi.checked ? {card: this.card.value} : {})};
   }
 
   private lines(): ComposePiece[][] {

@@ -247,7 +247,9 @@ for it. A device of `sweep` is away once two sweeps no longer found it, whatever
 
 The agent publishes on the MQTT broker Home Assistant uses, with QoS 1. Everything it says is
 retained; an empty payload takes back what was said, and nothing stays of a function that is off.
-Orders are not retained. `offline` is the last will of the session.
+Orders are not retained. `offline` is the last will of the session. A message the broker did not
+acknowledge while the session stays open is published again a few seconds later, whether or not
+anything else changed meanwhile.
 
 The agent opens the connection. Give it an account limited to its own topics
 ([the broker account](../agent/README.md#the-broker-account)).
@@ -267,8 +269,10 @@ names says nothing.
 **Who is answered.** The agent drops, before the handshake, a caller whose address the Internet can
 reach: private networks (RFC 1918), overlay networks (100.64.0.0/10) and the machine itself are
 answered. After a handshake that failed, the next one of that address waits one second, then twice
-as long each time, up to ten. One session at a time: while one holds, another caller with the key is
-answered HTTP 409.
+as long each time, up to ten. A few callers prove themselves at a time, three from one address and eight in all: beyond
+eight, the next ones wait where the kernel keeps them and are taken as soon as there is room, rather
+than dropped, which a caller with the key would read as its key being refused. One session at a
+time: while one holds, another caller with the key is answered HTTP 409.
 
 **A session** is one WebSocket on the path `/`. Each text frame is one message: the topic, a line
 feed, then the payload. Both ends check that it is alive every 20 seconds.

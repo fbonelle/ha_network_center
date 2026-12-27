@@ -442,6 +442,9 @@ const rules = [
   {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
   {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
   {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
+// The identity the window gives a new agent is drawn at random: the page draws the same one at every run,
+// so that a screenshot of that window says the same from one run to the next.
+Object.defineProperty(crypto, "getRandomValues", {value: bytes => { bytes.set([0x02, 0x00, 0x5e, 0x10, 0xa0, 0x01].slice(0, bytes.length)); return bytes; }});
 // What the backend tells its subscribers: a scenario changes the snapshot, then publishes it.
 const feeds = new Set();
 // What the backend tells between two whole snapshots: the fields that changed, and the rows'.

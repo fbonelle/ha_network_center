@@ -7,10 +7,12 @@ card only listens: monitor mode transmits nothing.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from pathlib import Path
 
 from pyroute2 import IPRoute
+from pyroute2.netlink.exceptions import NetlinkError
 
 from .channels import FALLBACK_FREQUENCIES, enabled_frequencies, monitor_known, survey_times
 
@@ -97,7 +99,9 @@ class Card:
         Another program can still be handling the interface (NetworkManager just told to leave
         it, for instance) and undo a step: the mode actually reached is read back, and the
         steps are tried again a few times before giving up. A card whose radio is blocked is
-        not tried at all: the error says so, which no number of attempts would.
+        not tried at all: the error says so, which no number of attempts would. A card that was
+        tried and did not hold is given back in station mode, down, as the host had it: it is
+        not left half way, in monitor mode with nobody listening.
         """
         blocked = self.blocked()
         if blocked == "hard":
@@ -113,11 +117,18 @@ class Card:
                     return
             except RadioError:
                 if attempt == _MONITOR_ATTEMPTS:
+                    await self._give_back()
                     raise
             if attempt < _MONITOR_ATTEMPTS:
                 _LOGGER.warning("Monitor mode did not hold (attempt %d of %d); trying again", attempt, _MONITOR_ATTEMPTS)
                 await asyncio.sleep(_MONITOR_RETRY)
+        await self._give_back()
         raise RadioError("monitor mode: the interface did not stay in monitor mode")
+
+    async def _give_back(self) -> None:
+        """Give back a card that could not be put in monitor mode; what it refuses now changes nothing to the failure."""
+        with contextlib.suppress(RadioError):
+            await self.leave_monitor()
 
     async def _in_monitor_mode(self) -> bool:
         """Whether the interface is up and in monitor mode now."""
@@ -155,11 +166,18 @@ class Card:
             return None
 
     def _set_state(self, state: str) -> None:
-        with IPRoute() as ipr:
-            indexes = ipr.link_lookup(ifname=self.interface)
-            if not indexes:
-                raise RadioError("the interface does not exist")
-            ipr.link("set", index=indexes[0], state=state)
+        """Bring the interface up or down; RadioError when it does not exist or the kernel refuses."""
+        try:
+            with IPRoute() as ipr:
+                indexes = ipr.link_lookup(ifname=self.interface)
+                if not indexes:
+                    raise RadioError("the interface does not exist")
+                ipr.link("set", index=indexes[0], state=state)
+        except (NetlinkError, OSError) as err:
+            # What the kernel refuses (a card another program holds, a right that lacks) comes as an error of
+            # the netlink library, and a socket that cannot be opened as one of the system: both are the card
+            # refusing a command, tried again and told as such like any other.
+            raise RadioError(f"interface {state}: the kernel refused ({type(err).__name__} {getattr(err, 'code', None) or getattr(err, 'errno', None)})") from None
 
 
 async def _run(operation: str, *command: str) -> str:

@@ -26,8 +26,9 @@ class MonitorMode(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(patcher.stop)
 
     async def run_with(self, types: list[str]) -> list[tuple[str, ...]]:
-        """Enter monitor mode while iw reports ``types`` in turn; returns the commands run."""
+        """Enter monitor mode while iw reports ``types`` in turn; returns the commands run, kept in ``self.commands`` too."""
         commands: list[tuple[str, ...]] = []
+        self.commands = commands
         reported = iter(types)
 
         async def fake_run(operation: str, *command: str) -> str:
@@ -81,6 +82,62 @@ class MonitorMode(unittest.IsolatedAsyncioTestCase):
     async def test_mode_that_never_holds_is_an_error(self) -> None:
         with self.assertRaises(RadioError):
             await self.run_with(["managed"] * 3)
+        # The card is not left half way: it is given back in station mode, as the host had it.
+        self.assertEqual(self.commands[-1][-3:], ("set", "type", "managed"))
+        self.assertEqual(sum(1 for command in self.commands if command[-1] == "managed"), 1, "once, after the last attempt")
+
+    async def test_a_card_that_refuses_every_attempt_is_given_back_and_one_that_was_not_tried_is_left_alone(self) -> None:
+        commands: list[tuple[str, ...]] = []
+
+        async def refuse(operation: str, *command: str) -> str:
+            commands.append(command)
+            if command[-1] == "monitor":
+                raise RadioError("monitor mode: iw failed")
+            return ""
+
+        with mock.patch.object(radio, "_run", refuse), mock.patch.object(Card, "_set_state") as state, self.assertRaises(RadioError):
+            await self.card.enter_monitor()
+        self.assertEqual([command[-1] for command in commands], ["monitor"] * 3 + ["managed"])
+        self.assertEqual(state.call_args_list[-1].args, ("down",))
+        # A blocked card was not touched: nothing is asked of it, not even to go back.
+        self.block("rfkill0", type="wlan", soft="1", hard="0")
+        commands.clear()
+        with mock.patch.object(radio, "_run", refuse), mock.patch.object(Card, "_set_state") as state, self.assertRaises(RadioError):
+            await self.card.enter_monitor()
+        self.assertEqual((commands, state.call_count), ([], 0))
+
+    async def test_what_the_kernel_refuses_is_a_refusal_of_the_card(self) -> None:
+        """The netlink library raises its own error, which escaped the attempts and read as a failure of the function."""
+        from pyroute2.netlink.exceptions import NetlinkError
+
+        class Route:
+            def __init__(self, error: Exception | None, indexes: list[int]) -> None:
+                self.error, self.indexes = error, indexes
+
+            def __enter__(self) -> Route:
+                return self
+
+            def __exit__(self, *raised: object) -> None:
+                return None
+
+            def link_lookup(self, ifname: str) -> list[int]:
+                return self.indexes
+
+            def link(self, *args: object, **kwargs: object) -> None:
+                if self.error is not None:
+                    raise self.error
+
+        for error in (NetlinkError(16, "Device or resource busy"), NetlinkError(1, "Operation not permitted"), OSError(97, "Address family not supported")):
+            with mock.patch.object(radio, "IPRoute", lambda error=error: Route(error, [3])), self.assertRaises(RadioError) as refused:
+                self.card._set_state("up")
+            self.assertNotIn("wl0", str(refused.exception), "the interface is not named")
+        with mock.patch.object(radio, "IPRoute", lambda: Route(None, [])), self.assertRaises(RadioError):
+            self.card._set_state("up")
+        with mock.patch.object(radio, "IPRoute", lambda: Route(None, [3])):
+            self.card._set_state("down")
+        # Leaving monitor mode on a card the kernel refuses is told as a refusal too, which whoever gives the card back sets aside.
+        with mock.patch.object(radio, "IPRoute", lambda: Route(NetlinkError(19, "No such device"), [3])), self.assertRaises(RadioError):
+            await self.card.leave_monitor()
 
     async def test_interface_down_is_not_monitoring(self) -> None:
         (self.root / "wl0" / "flags").write_text("0x1002\n")

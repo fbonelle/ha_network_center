@@ -51,6 +51,7 @@ services:
     read_only: true
     security_opt: [no-new-privileges:true]
     environment:
+      AGENT_ID: "02005e10a001"    # its identity: keep this line
       AGENT_NAME: Office agent
       AGENT_LANGUAGE: en
       MQTT_HOST: homeassistant.local
@@ -86,6 +87,7 @@ Network Center calls the agent, on an encrypted connection that answers one key 
 
    ```yaml
        environment:
+         AGENT_ID: "02005e10a001"    # its identity: keep this line
          AGENT_NAME: Workshop agent
          AGENT_LANGUAGE: en
          AGENT_KEY_FILE: /run/secrets/agent_key
@@ -134,7 +136,7 @@ to them.
 | --- | --- | --- |
 | `AGENT_NAME` | the name of the host | The name of the agent in Network Center. |
 | `AGENT_LANGUAGE` | `en` | Language of the entities of Wi-Fi listening: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Their identifiers stay in English. |
-| `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. Set it only if the host has no address of its own to read. |
+| `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. The file of the window sets one of its own: the agent then stays the same when the network card of its host is replaced, or when the host leaves a cable for Wi-Fi. Keep that line when you install the agent again, so that it finds its settings; without it, the agent takes the address of the card that carries its network. |
 | `AGENT_KEY_FILE`, `AGENT_PORT` | none, `28473` | The direct connection: the file that holds the key Network Center gave, and the port the agent waits on. `AGENT_KEY` is accepted, a secret file is better. Without a key, the agent uses the broker below. |
 | `MQTT_HOST`, `MQTT_PORT` | required without a key, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |

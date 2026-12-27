@@ -31,6 +31,22 @@ test("a way without a secret asks for none, and none is ever in the file", () =>
   assert.ok(!/MQTT/.test(file({mode: "direct"})), "a direct connection has no broker");
 });
 
+test("the file gives the agent an identity of its own, which a new network card does not change", () => {
+  // Quoted, whatever its digits: YAML would read some as a number.
+  assert.match(file({}), /\n {6}AGENT_ID: "02005e10a001" +# its identity: keep this line\n/);
+  assert.match(file({mode: "direct", identifier: "123456789012"}), /\n {6}AGENT_ID: "123456789012" /);
+  // What is no identifier of an agent never reaches the file: the agent then takes the address of its card.
+  for (const wrong of [undefined, "", "02005E10A001", "02005e10a00", "02005e10a0011", "02:00:5e:10:a0:01", "zz005e10a001"])
+    assert.ok(!/AGENT_ID/.test(file({identifier: wrong})), String(wrong));
+  // A new one is 12 lowercase hexadecimal digits that read as a locally administered unicast address.
+  const made = compose.newAgentIdentifier(bytes => { bytes.fill(0xff); });
+  assert.equal(made, "feffffffffff");
+  assert.equal(compose.newAgentIdentifier(bytes => { bytes.fill(0x01); }), "020101010101");
+  assert.equal(compose.newAgentIdentifier(bytes => { bytes.fill(0); }), "020000000000");
+  const agent = read("agent/src/hnc_agent/core/config.py");
+  assert.ok(agent.includes('"AGENT_ID"') && agent.includes("[0-9a-f]{12}"), "the agent takes exactly such an identifier");
+});
+
 test("a port is written only when it is not the usual one", () => {
   assert.ok(!/PORT/.test(file({}) + file({mode: "direct"})));
   assert.match(file({brokerPort: " 8883 ", tls: true}), /\n {6}MQTT_PORT: 8883\n {6}MQTT_TLS: "true"\n/);
@@ -60,7 +76,7 @@ test("the agent knows every variable and every language the file may give", () =
   const config = read("agent/src/hnc_agent/core/config.py"), known = read("agent/src/hnc_agent/core/strings.py");
   const all = [file({tls: true, brokerPort: "8883", card: "wlan0"}), file({mode: "direct", agentPort: "1024"})].join("");
   const variables = new Set([...all.matchAll(/^ {6}([A-Z_]+):/gm)].map(([, name]) => name));
-  assert.deepEqual([...variables].sort(), ["AGENT_KEY_FILE", "AGENT_LANGUAGE", "AGENT_NAME", "AGENT_PORT", "MQTT_HOST", "MQTT_PASSWORD_FILE", "MQTT_PORT", "MQTT_TLS", "MQTT_USERNAME", "WIFI_INTERFACE"]);
+  assert.deepEqual([...variables].sort(), ["AGENT_ID", "AGENT_KEY_FILE", "AGENT_LANGUAGE", "AGENT_NAME", "AGENT_PORT", "MQTT_HOST", "MQTT_PASSWORD_FILE", "MQTT_PORT", "MQTT_TLS", "MQTT_USERNAME", "WIFI_INTERFACE"]);
   for (const name of variables) assert.ok(config.includes(`"${name.replace(/_FILE$/, "")}"`), name);
   for (const language of languages) {
     assert.ok(known.includes(`"${language}"`), language);
@@ -75,6 +91,6 @@ test("the words of the window keep the names of the files and of the command in 
     for (const key of ["file", "secret", "key"]) assert.equal(words[key].split("{file}").length, 2, language + "." + key);
     for (const key of ["start_hint", "check_hint"]) assert.equal(words[key].split("{command}").length, 2, language + "." + key);
     // A comment of the file stays on its line.
-    for (const key of ["network", "rights", "rights_wifi"]) assert.ok(!/[\n#]/.test(words[key]), language + "." + key);
+    for (const key of ["network", "rights", "rights_wifi", "identity"]) assert.ok(!/[\n#]/.test(words[key]), language + "." + key);
   }
 });

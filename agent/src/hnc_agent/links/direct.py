@@ -206,6 +206,8 @@ class DirectServer:
         # The callers that failed to prove themselves: how many times in a row, and until when their next handshake waits.
         self._refused: dict[str, tuple[int, float]] = {}
         self._greeted: Counter[str] = Counter()
+        # Set each time a caller is done proving itself: the next one may then be taken.
+        self._room = asyncio.Event()
 
     def new_link(self) -> DirectLink:
         """A link for one speaker."""
@@ -258,6 +260,11 @@ class DirectServer:
         loop, context = asyncio.get_running_loop(), tls_context(self._direct.key)
         async with asyncio.TaskGroup() as group:
             while True:
+                # While as many callers as may be are proving themselves, the next ones wait where the kernel keeps
+                # them. Dropped, a caller with the right key would read the drop as its key being refused.
+                while self._greeted.total() >= GREETED:
+                    self._room.clear()
+                    await self._room.wait()
                 try:
                     caller, (address, _port) = await loop.sock_accept(waiting)
                 except OSError:
@@ -271,7 +278,11 @@ class DirectServer:
                     caller.close()
 
     def _welcome(self, address: str) -> bool:
-        """Whether a caller is answered: not from the Internet, and a few at a time."""
+        """Whether a caller is answered: not from the Internet, and a few at a time from one address.
+
+        A caller is only taken while there is room for one more in all (see ``_accept``); one address that
+        opens more handshakes at once than it may is the one that is turned away.
+        """
         return is_off_internet(address) and self._greeted[address] < GREETED_EACH and self._greeted.total() < GREETED
 
     async def _greet(self, caller: socket.socket, address: str, context: ssl.SSLContext, server: Callable[[], asyncio.Protocol]) -> None:
@@ -298,6 +309,7 @@ class DirectServer:
         finally:
             self._greeted[address] -= 1
             self._greeted += Counter()
+            self._room.set()
 
     async def _hold(self, request: web.Request) -> web.StreamResponse:
         """One session, for as long as it lasts."""
