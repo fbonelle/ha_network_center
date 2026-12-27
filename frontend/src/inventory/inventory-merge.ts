@@ -23,7 +23,7 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const catalog=mergeFormCatalogs[topologyCatalogLanguage(locale) ?? "en"];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
     wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,...m.plan.fields,
-    device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · LAN"};
+    device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · "+m.alert_rules.kinds.network};
   const ruleFields:Record<string,string>={...catalog.rule,minutes:m.merge_fields.absence_alert_minutes};
   const numbers=new Intl.NumberFormat(locale);
   function value(field:string, raw:unknown):string {
@@ -211,7 +211,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
         const carried=document.createElement("ul");
         carried.className="nc-merge-carried";
         const item=(text:string)=>{ const li=document.createElement("li"); li.textContent=text; carried.append(li); };
-        if (plan.rule_scopes?.length) item(m.quality.rules+" · "+plan.rule_scopes.map(scope=>scope==="device" ? m.inventory.device : "LAN").join(", "));
+        if (plan.rule_scopes?.length) item(m.quality.rules+" · "+plan.rule_scopes.map(scope=>scope==="device" ? m.inventory.device : m.alert_rules.kinds.network).join(", "));
         for (const [label,items] of [[m.workflow.redirect,plan.moved],[m.service_monitors,plan.services],
             [m.workflow.retire,plan.retired_entities]] as const) if (items.length) item(label+" · "+items.join(", "));
         item(g.history);

@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from collections import defaultdict
 from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
@@ -35,6 +36,10 @@ _LOGGER = logging.getLogger(__name__)
 DISCOVERY_PREFIX = "homeassistant"
 # How long the broker has to give the first message it keeps, then each of the next ones, in seconds.
 FIRST_SECONDS, NEXT_SECONDS = 3.0, 0.5
+# What a listener calls one of its entities after its own identifier, as its contract writes them: a topic is built
+# from it, so nothing that could name another topic (a level, a wildcard) is one. Then the two that keep messages of their own.
+_OBJECT = re.compile(r"[a-z0-9_]{1,64}")
+_CLIENT, _RADIO = re.compile(r"client_([0-9a-f]{12})"), re.compile(r"radio_([0-9a-f]{12})")
 
 
 def announced_clients(entities: Any, macs: Collection[str]) -> dict[str, list[str]]:
@@ -69,12 +74,14 @@ def _kept_by(entities: Any, listener: str, prefix: str) -> list[str]:
         if entry.platform != "mqtt" or not isinstance(entry.unique_id, str) or not entry.unique_id.startswith(f"{own}_"):
             continue
         name = entry.unique_id.removeprefix(f"{own}_")
+        if not _OBJECT.fullmatch(name):
+            # No listener that follows the contract announces it: no topic is made of what it is called.
+            continue
         configs.append(f"{prefix}/{entry.entity_id.partition('.')[0]}/{own}/{name}/config")
-        kind, _, address = name.partition("_")
-        if kind == "client" and address:
-            said.extend(f"{base}/client/{address}/{leaf}" for leaf in ("state", "attributes"))
-        elif kind == "radio" and "_" not in address:
-            said.extend(f"{base}/radio/{address}/{leaf}" for leaf in ("state", "attributes", "measures"))
+        if (client := _CLIENT.fullmatch(name)) is not None:
+            said.extend(f"{base}/client/{client[1]}/{leaf}" for leaf in ("state", "attributes"))
+        elif (radio := _RADIO.fullmatch(name)) is not None:
+            said.extend(f"{base}/radio/{radio[1]}/{leaf}" for leaf in ("state", "attributes", "measures"))
     return [*configs, *said, f"{base}/status"]
 
 

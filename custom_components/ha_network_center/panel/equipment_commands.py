@@ -23,7 +23,6 @@ from ..alerts.alert_settings import (
     ALERT_QUIET_START,
     ALERT_SCHEMA,
     ALERT_SETTINGS,
-    ALERT_TARGETS,
     ALERTS_LOCAL_ACCEPTED,
     INTERNET_ALERT,
     INTERNET_ALERT_MINUTES,
@@ -34,7 +33,7 @@ from ..alerts.alert_settings import (
     WEEK_REPORT_HOUR,
     AlertSettings,
 )
-from ..const import BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
+from ..const import ALERT_TARGETS, BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
 from ..inventory.equipment_removal import departing, erase_departed, read_neighbors
 from ..model.document import NODE, configuration
 from ..model.equipment_edits import edited_record, still_referenced, tracking, with_setting
@@ -96,7 +95,7 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
     try:
         topology = parse_nodes(kept)
     except (ValueError, vol.Invalid):
-        connection.send_error(msg["id"], "invalid_topology", "The change would make the topology invalid")
+        connection.send_error(msg["id"], "invalid_topology", "The change would make the tree invalid")
         return
     runtime = entry.runtime_data
     erased, options = departing(hass, entry, selected, kept, neighbors)

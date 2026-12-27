@@ -58,7 +58,8 @@ test("Today rolls over at HA midnight while a manually selected day stays fixed"
 test("durations read in their two largest units",()=>{
   const duration=runInNewContext(bundle+"\njournalDuration",{HTMLElement:class {},customElements:{get(){},define(){}}});
   assert.equal(duration(40,"en"),"40 sec");
-  assert.equal(duration(125,"en"),"2 min");
+  assert.equal(duration(125,"en"),"2 min 5 sec");
+  assert.equal(duration(4312,"en"),"1 hr 12 min","4,312 seconds say nothing; an hour and twelve minutes do");
   assert.equal(duration(3900,"en"),"1 hr 5 min");
   assert.equal(duration(90061,"en"),"1 day 1 hr");
 });
@@ -250,7 +251,7 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"agent.02005e00aa01.ping_every",subject:"Garage",before:30,after:120},{key:"agent.02005e00aa01.name",subject:"Garage",before:null,after:"Garage"}]});
   assert.equal(wording.action(agentSet),"Agents");
   assert.equal(wording.details(agentSet,0).replace(/\s/g," "),"UPnP · Garage : désactivé → activé · Équipements suivis par le ping · Garage : 0 → 3 · "
-    +"Niveau de journal · Garage : par défaut → Détaillé (recherche de panne) · Temps passé sur chaque canal · Garage : 0,25 seconde → par défaut · "
+    +"Niveau de journal · Garage : par défaut → Détaillé (recherche de panne) · Temps passé sur chaque canal · Garage : 250 millisecondes → par défaut · "
     +"Ping des équipements choisis · Garage : 30 secondes → 2 minutes · Nom · Garage : par défaut → Garage · depuis le panneau");
   // A line an earlier version wrote lists the functions together.
   const agentAsked=line("settings_changed",{count:2,sources:["panel"],settings:[{key:"agent_functions.02005e00aa01",subject:"Garage",before:null,after:["sweep","mdns"]},

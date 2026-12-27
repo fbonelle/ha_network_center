@@ -92,7 +92,7 @@ function askingSource(m: TopologyMessages, snapshot: Snapshot, control: NetworkC
   const sweep = snapshot.address_sweep?.state;
   const probe = control.startsWith("probe_") ? snapshot.identity_probes?.[control.slice(6) as ProbeName] : undefined;
   const said = !on ? undefined
-    : control === "address_sweep" ? ({too_large: a.sweep_too_large, no_network: a.sweep_no_network, unavailable: a.sweep_unavailable} as Record<string, string>)[sweep ?? ""]
+    : control === "address_sweep" ? ({too_large: a.sweep_too_large, no_network: a.sweep_no_network, unavailable: a.sweep_unavailable, isolated: a.sweep_isolated} as Record<string, string>)[sweep ?? ""]
     : control === "reverse_dns" ? (snapshot.reverse_dns?.state === "unavailable" ? a.reverse_unavailable : undefined)
     : probe?.state === "unavailable" ? (probe.reason === "library" ? a.probe_unavailable_library : a.probe_unavailable) : undefined;
   return {key: control, name: m.network_controls[control], state: !on ? "off" : said ? "silent" : "active", control, said};

@@ -42,7 +42,10 @@ class FullView {
       if (this.host.isConnected) this.host.showPopover?.();
       window.addEventListener("keydown", this.escape);
     } else {
-      if (this.host.isConnected && this.host.matches(":popover-open")) this.host.hidePopover();
+      // A browser that knows no popover (an iPhone before iOS 17) refuses the very question: it showed none.
+      let open = false;
+      try { open = this.host.isConnected && this.host.matches(":popover-open"); } catch { open = false; }
+      if (open) this.host.hidePopover();
       this.host.removeAttribute("popover");
       window.removeEventListener("keydown", this.escape);
     }

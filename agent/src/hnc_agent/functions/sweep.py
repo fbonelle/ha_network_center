@@ -15,6 +15,7 @@ from ipaddress import IPv4Network
 from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
+from ..core.logs import span
 from ..core.pace import Pace
 from ..core.settings import Settings
 from ..probes.sweep import resolve_addresses, whole_networks
@@ -79,7 +80,7 @@ class Sweep(Function):
         self._swept, self._answered = now, answered
         # Who is there rests on these times: they are told with each sweep, whatever was told meanwhile.
         self._finds.say()
-        _LOGGER.debug("Sweep done: asked=%d sent=%d answered=%d in %.0f s", len(targets), sent, answered, now - started)
+        _LOGGER.debug("Sweep done: asked=%d sent=%d answered=%d in %s", len(targets), sent, answered, span(now - started))
 
     def tune(self, settings: Settings) -> None:
         """How often to sweep."""

@@ -238,6 +238,33 @@ class Refusals(DirectCase):
         self.server._greeted.update({f"192.168.7.{index}": 1 for index in range(20, 20 + direct.GREETED)})
         self.assertFalse(self.server._welcome("192.168.7.10"), "from whatever address")
 
+    async def test_a_caller_that_comes_while_as_many_as_may_be_prove_themselves_waits_and_is_not_dropped(self) -> None:
+        """Dropped, it read the drop as its key being refused, although the agent had not looked at it."""
+        # One caller short of as many as may be, then the one that fills the last place: it is taken, and only then
+        # does the agent see that it has no room left (the bench fills the places itself, without their handshakes).
+        self.server._greeted.update({f"192.168.7.{index}": 1 for index in range(direct.GREETED)})
+        _reader, last = await asyncio.open_connection("127.0.0.1", self.port)
+        last.close()
+        await asyncio.sleep(0.05)
+        talker = Talker("agent")
+        self.speak(talker)
+        opened: list[str] = []
+
+        async def call() -> None:
+            async with self.call() as session:
+                opened.append("open")
+                await session.close()
+
+        calling = asyncio.create_task(call())
+        await asyncio.sleep(0.2)
+        self.assertEqual((opened, calling.done(), self.server._refused), ([], False, {}), "it waits: nothing was answered, nothing refused")
+        # One of the others is done: there is room, and the caller that waited is taken with its key.
+        self.server._greeted.clear()
+        self.server._room.set()
+        await asyncio.wait_for(calling, 3)
+        self.assertEqual(opened, ["open"])
+        await until(lambda: not self.server._greeted, "the end of the call")
+
     async def test_the_callers_kept_in_mind_are_bounded(self) -> None:
         self.server._refused = {f"192.168.7.{index}": (1, 0.0) for index in range(direct.CALLERS)}
         await self.refused(OTHER)

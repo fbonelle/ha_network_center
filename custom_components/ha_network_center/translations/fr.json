@@ -4,11 +4,11 @@
     "step": {
       "user": {
         "title": "Centre réseau",
-        "description": "Configurer la supervision de la topologie du réseau local."
+        "description": "Configurer la supervision du réseau local."
       }
     },
     "abort": {
-      "already_configured": "La topologie réseau est déjà configurée."
+      "already_configured": "Le réseau est déjà configuré."
     }
   },
   "entity": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Équipement déplacé",
               "tracking_changed": "Suivi modifié",
               "equipment_merged": "Fiches fusionnées",
-              "topology_imported": "Topologie importée",
+              "topology_imported": "Réseau importé",
               "switched_off": "Éteint exprès",
               "switched_off_withdrawn": "Déclaration d’extinction retirée",
               "switched_off_ended": "Répond de nouveau après une extinction",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "La configuration enregistrée de la topologie réseau est invalide."
+      "message": "La configuration enregistrée du réseau est invalide."
     },
     "address_alert_dependents": {
       "message": "Équipements qui en dépendent : {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Configuration de la topologie",
+        "title": "Configuration du réseau",
         "menu_options": {
           "equipment": "Équipements",
           "wan": "Configurer Internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Sélectionnez un équipement existant, ou laissez le champ vide pour en créer un. Vérifiez les réglages proposés avant d’enregistrer.",
         "data": {
           "tracker_router_id": "Routeur qui fournit le suivi",
-          "node_id": "Équipement existant dans la topologie"
+          "node_id": "Équipement existant"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Source de connectivité",
               "state_source": "Type de source",
-              "connectivity_max_age": "Âge maximal de la mesure de connectivité (s)",
+              "connectivity_max_age": "Âge maximal de la mesure de connectivité",
               "mac_addresses": "Adresses MAC",
               "ip": "Adresse IPv4",
               "unmanaged": "Sans adresse réseau (switch non manageable)",
               "router_tracker": "Entité de suivi du client sur le routeur",
               "tracker_router_id": "Routeur fournissant ce suivi",
-              "grace_period": "Délai de grâce (s)",
+              "grace_period": "Délai de grâce",
               "sleepy": "Équipement en veille",
-              "expected_checkin_interval": "Intervalle de retour attendu (secondes)",
-              "checkin_tolerance": "Tolérance supplémentaire (secondes)",
+              "expected_checkin_interval": "Intervalle de retour attendu",
+              "checkin_tolerance": "Tolérance supplémentaire",
               "strict": "Source stricte",
               "ip_assignment": "Attribution de l’adresse IP"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Délai en minutes (0 = désactivé). Exemples : NAS 5, tondeuse 1440.",
-              "absence_notify_target": "Laissez vide pour utiliser les destinataires communs (Configuration › Alertes)."
+              "absence_notify_target": "Laissez vide pour utiliser les destinataires communs (Configuration › Notifications)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "SSID diffusés (un par ligne)",
               "radio_bssids": "BSSID des radios (séparés par des espaces)",
               "reported_ap_name": "Nom de la borne indiqué par le routeur (un par ligne)",
-              "network_max_age": "Durée de validité des observations réseau (secondes)",
+              "network_max_age": "Durée de validité des observations réseau",
               "wifi_subnets": "Sous-réseaux des clients Wi-Fi (CIDR IPv4, séparés par des espaces)",
               "lan_subnets": "Sous-réseaux LAN desservis (CIDR IPv4)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Débit descendant",
           "wan_upload_entity": "Débit montant",
           "wan_latency_entity": "Latence",
-          "wan_connectivity_max_age": "Validité de la connectivité (s)",
-          "wan_metrics_max_age": "Validité des mesures (s)",
+          "wan_connectivity_max_age": "Validité de la connectivité",
+          "wan_metrics_max_age": "Validité des mesures",
           "wan_line_entities": "Mesures de la ligne"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Sauvegarder et restaurer",
         "menu_options": {
-          "export_graph": "Exporter la topologie",
+          "export_graph": "Exporter l’arbre du réseau",
           "export_settings": "Exporter la configuration de supervision",
           "previous_backup": "Sauvegarde précédente",
           "restore_settings": "Restaurer depuis le YAML"
@@ -741,8 +741,8 @@
         "title": "Supervision",
         "description": "Réglages de supervision communs. Un équipement peut toujours fixer son propre délai et son propre âge de mesure.",
         "data": {
-          "failure_grace_seconds": "Délai avant de déclarer un équipement absent (secondes)",
-          "connectivity_max_age_default": "Âge maximal par défaut des mesures de connectivité (secondes)",
+          "failure_grace_seconds": "Délai avant de déclarer un équipement absent",
+          "connectivity_max_age_default": "Âge maximal par défaut des mesures de connectivité",
           "incident_retention_days": "Conservation des incidents résolus (jours)",
           "incident_history_limit": "Nombre maximal d’incidents résolus",
           "stale_fault_days": "Jours avant qu’une panne durable soit listée à faire",

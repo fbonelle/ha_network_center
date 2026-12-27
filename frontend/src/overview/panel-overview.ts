@@ -79,7 +79,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     this.cardSignal.querySelector("ha-icon")?.setAttribute("icon", "mdi:pause");
     this.headerSummary.hidden = false;
     this.headerSummary.textContent = this.messages.inventory.paused + " · " +
-      new Date(this.snapshot.paused_since * 1000).toLocaleString(this.locale.language);
+      formatTopologyMoment(this.locale.language, this.snapshot.paused_since * 1000);
   }
   this.overview.replaceChildren();
   this.overview.hidden = !shown || !wan || wan.status === "not_configured";
@@ -101,7 +101,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     return item;
   };
   const access = this.accessLabel(wan.access);
-  this.overview.append(tile("Internet", (wanStatus[wan.status] ?? this.messages.unknown) + (access ? " · " + access : ""),
+  this.overview.append(tile(this.messages.internet, (wanStatus[wan.status] ?? this.messages.unknown) + (access ? " · " + access : ""),
     undefined, wan.status));
   if (this.config.compact) return;
   // The header shows the traffic of the moment, named so it is not read as the line capacity.
@@ -113,7 +113,7 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
     // A reading the integration rejects as a failed measurement (a latency over ten seconds)
     // says so rather than showing the probe's timeout as a round trip.
     const reading = metric
-      ? tile(name, metric.value.toLocaleString(this.locale.language), metric.unit)
+      ? tile(name, measureText(this.locale.language, metric.value), metric.unit)
       : tile(name, wan.quality[role] === "failed_measurement" ? this.messages.failed_measurement : this.messages.no_measurement);
     const hint = headerLabels[role + "_hint"];
     if (hint) reading.title = hint;
@@ -125,7 +125,5 @@ function lanTopologyRenderOverview(this: LanTopologyView) {
 // Elapsed time as days and hours (or hours and minutes under a day), in the reader's language.
 function lanTopologyElapsed(this: LanTopologyView, seconds: number) {
   // The same units and spacing as the quality report, to the minute.
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  return minutes ? formatQualityDuration(minutes * 60, this.locale.language)
-    : (0).toLocaleString(this.locale.language, {style: "unit", unit: "minute", unitDisplay: "short"});
+  return durationText(this.locale.language, seconds, {least: "minute"});
 }

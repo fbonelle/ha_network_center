@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace as Obj
@@ -282,6 +283,19 @@ class Withdrawn(IsolatedAsyncioTestCase):
                     *(contract.radio_topic(UP_5, leaf) for leaf in ("state", "attributes", "measures")), contract.status_topic}
         self.assertEqual({item["topic"] for item in sent}, expected)
         self.assertEqual(sent[-1]["topic"], contract.status_topic)
+
+    async def test_an_entity_named_beside_the_contract_makes_no_topic(self):
+        """A topic is built from what an entity is called: a level, a wildcard or a space written there would name another one."""
+        forged = ("client_+", "client_#", f"client_{CLIENT}/../x", "radio_aa/bb", "status/#", "client_ 0", "Client_0", "x" * 65, "", f"radio_{RADIO}\n")
+        before = self.known
+        self.assertTrue(await withdraw_listener(self.hass, LISTENER))
+        expected = [call.args[2]["topic"] for call in self.hass.services.async_call.await_args_list]
+        self.hass.services.async_call.reset_mock()
+        self.known = registry(*before.entities.values(), *(entry(f"sensor.forged_{number}", name) for number, name in enumerate(forged)))
+        self.assertTrue(await withdraw_listener(self.hass, LISTENER))
+        sent = [call.args[2]["topic"] for call in self.hass.services.async_call.await_args_list]
+        self.assertEqual(sent, expected, "what follows the contract is cleared as before, and nothing else is written")
+        self.assertTrue(all(re.fullmatch(r"[a-z0-9_/]+", topic) for topic in sent))
 
     async def test_without_an_entity_nothing_is_sent_and_a_broker_out_of_reach_is_told(self):
         self.assertTrue(await withdraw_listener(self.hass, "020000000009"))

@@ -33,7 +33,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | Remove a device for good | [Remove equipment](docs/user-guide.md#remove-equipment) |
 | Assemble my own dashboard | [Twelve cards, visual settings and YAML](docs/cards.md) |
 | Understand a branch outage | [Supervision, incidents and maintenance](docs/user-guide.md) |
-| Be told when an important device or the Internet access goes down | [Alerts](docs/user-guide.md#alerts) |
+| Be told when an important device or the Internet access goes down | [Notifications](docs/user-guide.md#notifications) |
 | See a second network, or what my router does not tell | [Agents](docs/user-guide.md#agents) |
 | Know which access point serves a client the router cannot place, and how my Wi-Fi networks are protected | [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners) |
 | Improve my Wi-Fi: channels, widths, weak devices | [Wi-Fi advice](docs/user-guide.md#wi-fi-advice) |
@@ -46,7 +46,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 **Describe your network**
 
-- **Physical topology.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. A link you leave undeclared is detected from what the router and the radio readings say, and kept while the device is away. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
+- **Physical network tree.** Declare gateways, routers, switches, access points, servers and end devices, each with its parent, its wired, Wi-Fi or mesh link and, for a cable, its speed. A link you leave undeclared is detected from what the router and the radio readings say, and kept while the device is away. Link each record to its Home Assistant device and choose the entities that say whether it answers. [Tree YAML reference and tested examples](docs/tree-yaml.md)
 - **Access points and switches.** Declare what an access point broadcasts (radios, bands, Wi-Fi standards, network names and BSSIDs, place in the mesh) and the ports of a switch. The record of an equipment then gives its **end-to-end rate**: the smallest capacity declared on its path. [Radios and Wi-Fi networks](docs/user-guide.md#radios-and-wi-fi-networks-of-an-access-point) · [Switch ports and end-to-end rate](docs/user-guide.md#ports-of-a-switch-and-end-to-end-rate)
 - **Import, export and backup.** Preview a YAML tree before merging it or replacing yours, export it, and download or restore the full settings backup.
 - **Equipment updates.** In one place, which equipment has a newer version, by what Home Assistant's own update entities say. Nothing is installed from here. [Equipment updates](docs/user-guide.md#equipment-updates)
@@ -73,7 +73,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 - **States that say why.** Online, offline, unreachable behind a failed parent, sleeping, under maintenance, switched off on purpose or without news, seen from the observer you choose. A device known through its trackers is present or away according to the most direct of them: the router's client list, then a network scan, then a position. Reachability, power and link traffic come from the entities you select; Internet connectivity, rates and latency have their own sources.
 - **Incidents.** A qualified failure opens one incident for its cause and the branch behind it, with a severity. Browse active and resolved incidents, declare a device switched off on purpose, or pause a device, a branch or the whole network for maintenance.
-- **Alerts.** The backbone, the critical devices and the Internet access alert you with nothing to set: choose your phone, and silent hours if you like. What goes down together makes one message, and a phone out of reach is written to again. Rules by device, label, area or network decide for the others, and add reconnection notices and a daily summary. [Alerts](docs/user-guide.md#alerts)
+- **Alerts.** The backbone, the critical devices and the Internet access alert you with nothing to set: choose your phone, and silent hours if you like. What goes down together makes one message, and a phone out of reach is written to again. Rules by device, label, area or network decide for the others, and add reconnection notices and a daily summary. [Notifications](docs/user-guide.md#notifications)
 - **No surprise from a setting.** Before you save a change in how an equipment is read or tracked, the panel says what it will do: the state the equipment will take and what becomes of its incident.
 - **Thresholds.** What counts as a good signal, a slow response, an unstable device or a degraded period is yours to set in **Configuration → Thresholds**. [Thresholds](docs/user-guide.md#thresholds)
 
@@ -110,7 +110,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 | <a href="docs/screenshots/conflicts-en.jpg"><img src="docs/screenshots/conflicts-en.jpg" alt="Network inconsistencies" width="145"></a> | [Network inconsistencies](docs/cards.md#network-inconsistencies-and-wi-fi-sources) | Compare configured and observed network evidence. | [`custom:network-center-conflicts-card`](docs/cards.md#yaml-conflicts) | Admin |
 | <a href="docs/screenshots/summary-en.jpg"><img src="docs/screenshots/summary-en.jpg" alt="Household summary" width="145"></a> | [Household summary](docs/cards.md#summary) | Check LAN and Internet with a household account. | [`custom:network-center-summary-card`](docs/cards.md#yaml-summary) | Household |
 
-The eleven topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed. [YAML for each card](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
+The eleven network cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator feed of the network. [YAML for each card](docs/cards.md#card-yaml) · [Options and defaults](docs/cards.md#options-and-defaults)
 
 ## Sidebar panel
 
@@ -122,14 +122,14 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | --- | --- |
 | **Overview** | Network health, the information sources and whether each one answers, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
 | **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, the address plan of each network, and the weak points: what stops with each equipment. |
-| **Network** | The whole topology in five views: List, Explorer, Schematic, Constellation and Map. |
+| **Network** | The whole network in five views: List, Explorer, Schematic, Constellation and Map. |
 | **Wi-Fi** | Clients by access point and band, with their signal, and the advice on channels and signals. |
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
 | **Journal** | What happened on the network, day by day, and the week in a page. |
 | **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
 | **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
-| **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Alerts**, **Thresholds** and **Display**. These settings apply to every user. |
+| **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Notifications**, **Thresholds** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
 
@@ -167,7 +167,7 @@ Updating the files of an already loaded integration takes effect after a Core re
 
 The **observer** is the record that stands for Home Assistant: states are evaluated from where it sits. For each supervised device, choose its presence source (a Ping or other connectivity sensor, an Uptime Kuma monitor, an entity of an MQTT device or its router tracker) and, optionally, a power sensor and a traffic sensor for its link. [Integration configuration guide](docs/user-guide.md#configure-the-network)
 
-### Your first topology
+### Your first network tree
 
 1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
 2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Supervision**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
@@ -184,7 +184,7 @@ To add support for another box, router, supervision tool or test, see [Adding a 
 
 The optional **NetworkManager** reader reports the host’s active IPv4 gateway and DHCP server identifier via read-only system D-Bus. Configure its use in **Configuration → Network sources**. [Recurring degradation and infrastructure changes](docs/user-guide.md#recurring-degradation-and-infrastructure-changes)
 
-The inventory brings together topology records, the HA registry, the DHCP cache and the local ARP table. A unique MAC can link observations across sources: the MAC address identifies an equipment and its IP address follows what the sources report for it. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep). You decide which equipment to supervise, observe or ignore. [Walkthrough and limits](docs/network-inventory.md).
+The inventory brings together the records of the tree, the HA registry, the DHCP cache and the local ARP table. A unique MAC can link observations across sources: the MAC address identifies an equipment and its IP address follows what the sources report for it. [How addresses are read](docs/user-guide.md#addresses-mac-ip-and-the-address-sweep). You decide which equipment to supervise, observe or ignore. [Walkthrough and limits](docs/network-inventory.md).
 
 | Source | Contribution | Setup |
 | --- | --- | --- |

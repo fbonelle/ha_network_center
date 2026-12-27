@@ -251,6 +251,13 @@ class Commands(WatchCase):
             else await command.__wrapped__(self.hass, self.target, {"id": 1, **message})
         return [call.args[1] for call in self.target.send_error.call_args_list]
 
+    async def test_the_broker_a_new_agent_is_told_is_read_when_it_is_asked(self):
+        proposed = {"host": "192.0.2.10", "port": 1883, "tls": False}
+        with patch.object(agent_commands, "home_broker", AsyncMock(return_value=proposed)) as read:
+            self.assertEqual(await self.ask(agent_commands.agent_broker), [])
+        read.assert_awaited_once_with(self.hass)
+        self.target.send_result.assert_called_once_with(1, proposed)
+
     async def test_a_function_is_turned_on_and_off_alone(self):
         introduce(self.watch.hub, self.link, on=("sweep",))
         await self.settle()
@@ -285,6 +292,27 @@ class Commands(WatchCase):
         for agent_id, values in ((GARAGE, {}), (OFFICE, {"wifi_dwell_ms": 250})):
             self.assertEqual(await self.ask(agent_commands.set_agent_settings, agent_id=agent_id, values=values), ["not_found"])
         await self.settle()
+
+    async def test_what_is_no_key_calls_nobody_and_is_written_nowhere(self):
+        """Home Assistant logs the value a schema refuses: the schema takes whatever is sent as a key, and the command refuses it."""
+        schema = agent_commands.connect_agent._ws_schema
+        message = {"id": 1, "type": "ha_network_center/connect_agent", "address": "192.168.7.20", "port": 8765}
+        secret = "S3cret-" * 30
+        wrong = (secret, "short", "", "é" * 43, "A" * 42 + "=", 5, None, [secret], {"key": secret}, 1.5, True)
+        self.watch.connect = AsyncMock(return_value=None)
+        with self.assertLogs("custom_components.ha_network_center", "INFO") as logs:
+            for key in wrong:
+                schema({**message, "key": key})
+                self.assertEqual(await self.ask(agent_commands.connect_agent, address="192.168.7.20", port=8765, key=key), ["refused"], repr(key)[:20])
+        self.watch.connect.assert_not_awaited()
+        self.assertEqual({record.getMessage() for record in logs.records}, {"Direct connection refused: reason=refused"})
+        # A key that is one is tried, at an address the Internet cannot reach only.
+        key = agent_commands.new_key()
+        self.assertEqual(await self.ask(agent_commands.connect_agent, address="8.8.8.8", port=8765, key=key), ["invalid_address"])
+        self.watch.connect.assert_not_awaited()
+        self.assertEqual(await self.ask(agent_commands.connect_agent, address="192.168.7.20", port=8765, key=key, agent_id=OFFICE), [])
+        target, agent_id = self.watch.connect.await_args.args
+        self.assertEqual((target.address, target.port, target.key, agent_id, key in repr(target)), ("192.168.7.20", 8765, key, OFFICE, False))
 
     async def test_an_unknown_agent_or_function_is_refused(self):
         self.assertEqual(await self.ask(agent_commands.set_agent_function, agent_id=OFFICE, function="sweep", on=True), ["not_found"])

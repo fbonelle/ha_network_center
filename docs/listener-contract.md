@@ -258,7 +258,10 @@ the device as a whole (its MLD address). Its request to join names that address 
 Multi-Link element): a listener that hears the request publishes the client under it, as
 `mac`, with the link addresses in `links`, and reads a frame on any of those links as a frame
 of that client. A client met under a link address before its request was heard is removed
-when the request names its own address. A listener that did not hear the request (the client
+when the request names its own address. A later request to join from that link address that names
+no device ends the link: the address is a client of its own again, and the device no longer lists
+it. A listener cannot tell who sent a request, so the latest one decides, and a link learnt from a
+request somebody forged does not outlive the next genuine one. A listener that did not hear the request (the client
 joined before the listener started, or on a channel it was not on) knows the link address
 only, until the client joins again. Such a client talks on several links at once, each with
 its own BSSID: its `bssid` and `frequency` are those of the link it was placed with, kept

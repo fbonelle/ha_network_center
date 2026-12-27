@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+_SPAN_UNITS = (("d", 86400), ("h", 3600), ("m", 60), ("s", 1))
 DEFAULT_LEVEL = "INFO"
 _LOGGER = logging.getLogger(__name__)
 # Every logger of the listener is a child of this one.
@@ -38,6 +39,24 @@ LIBRARIES = ("mqtt", "aiomqtt", "paho", "pyroute2", "asyncio")
 SILENT = ("pyroute2.dhcp", "zeroconf", "async_upnp_client", "NMB", "nmb", "ping3", "dns", "aiohttp", "pysnmp")
 # The fact in words, then its counts as key=value: a line reads, and filters.
 _FORMAT = "%(asctime)s %(levelname)-7s %(message)s"
+
+
+def span(seconds: float) -> str:
+    """A duration as a log tells it: ``1h11m52s``, ``5m``, ``42s``, ``250ms``.
+
+    A number of seconds says nothing beyond a minute. Nothing is rounded beyond the second,
+    and what is under one second is told in milliseconds.
+    """
+    if seconds <= 0:
+        return "0s"
+    if seconds < 1:
+        return f"{max(1, round(seconds * 1000))}ms"
+    left, parts = round(seconds), []
+    for unit, size in _SPAN_UNITS:
+        amount, left = divmod(left, size)
+        if amount:
+            parts.append(f"{amount}{unit}")
+    return "".join(parts)
 
 
 def level_of(text: str | None) -> str:

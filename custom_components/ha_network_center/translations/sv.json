@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Nätverkscenter",
-        "description": "Konfigurera övervakning av det lokala nätverkets topologi."
+        "description": "Konfigurera övervakning av det lokala nätverket."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Enhet flyttad",
               "tracking_changed": "Uppföljning ändrad",
               "equipment_merged": "Kort sammanslagna",
-              "topology_imported": "Topologi importerad",
+              "topology_imported": "Nätverk importerat",
               "switched_off": "Avsiktligt avstängd",
               "switched_off_withdrawn": "Uppgift om avstängning tillbakadragen",
               "switched_off_ended": "Svarar igen efter en avstängning",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Den lagrade konfigurationen för LAN-topologin är ogiltig."
+      "message": "Den lagrade konfigurationen för nätverket är ogiltig."
     },
     "address_alert_dependents": {
       "message": "Enheter som är beroende av den: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Konfiguration av topologin",
+        "title": "Konfiguration av nätverket",
         "menu_options": {
           "equipment": "Enheter",
           "wan": "Konfigurera internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Välj en befintlig enhet, eller lämna fältet tomt för att skapa en. Granska de föreslagna inställningarna innan du sparar.",
         "data": {
           "tracker_router_id": "Rapporterande router",
-          "node_id": "Befintlig enhet i topologin"
+          "node_id": "Befintlig enhet"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Källa för anslutning",
               "state_source": "Källtyp",
-              "connectivity_max_age": "Högsta ålder för anslutningsavläsning (s)",
+              "connectivity_max_age": "Högsta ålder för anslutningsavläsning",
               "mac_addresses": "MAC-adresser",
               "ip": "IPv4-adress",
               "unmanaged": "Ingen nätverksadress (ohanterad switch)",
               "router_tracker": "Klientspårare som routern rapporterar",
               "tracker_router_id": "Router som rapporterar spåraren",
-              "grace_period": "Respit (s)",
+              "grace_period": "Respit",
               "sleepy": "Enhet som går i viloläge",
-              "expected_checkin_interval": "Förväntat incheckningsintervall (sekunder)",
-              "checkin_tolerance": "Extra tolerans (sekunder)",
+              "expected_checkin_interval": "Förväntat incheckningsintervall",
+              "checkin_tolerance": "Extra tolerans",
               "strict": "Strikt källa",
               "ip_assignment": "Tilldelning av IP-adress"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Fördröjning i minuter (0 = av). Exempel: NAS 5, gräsklippare 1440.",
-              "absence_notify_target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Larm)."
+              "absence_notify_target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Aviseringar)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Sända SSID (ett per rad)",
               "radio_bssids": "Radiornas BSSID (åtskilda med blanksteg)",
               "reported_ap_name": "Åtkomstpunktens namn som routern rapporterar (ett per rad)",
-              "network_max_age": "Giltighet för en nätverksobservation (sekunder)",
+              "network_max_age": "Giltighet för en nätverksobservation",
               "wifi_subnets": "Wi-Fi-klienternas delnät (IPv4 CIDR, åtskilda med blanksteg)",
               "lan_subnets": "LAN-delnät som enheten routar (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Nedladdningshastighet",
           "wan_upload_entity": "Uppladdningshastighet",
           "wan_latency_entity": "Latens",
-          "wan_connectivity_max_age": "Anslutningens giltighet (s)",
-          "wan_metrics_max_age": "Mätningarnas giltighet (s)",
+          "wan_connectivity_max_age": "Anslutningens giltighet",
+          "wan_metrics_max_age": "Mätningarnas giltighet",
           "wan_line_entities": "Linjemätningar"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Spara och återställ",
         "menu_options": {
-          "export_graph": "Exportera topologin",
+          "export_graph": "Exportera nätverksträdet",
           "export_settings": "Exportera övervakningens konfiguration",
           "previous_backup": "Föregående säkerhetskopia",
           "restore_settings": "Återställ från YAML"
@@ -741,8 +741,8 @@
         "title": "Övervakning",
         "description": "Gemensamma övervakningsinställningar. En enhet kan fortfarande ha sin egen respit och sin egen anslutningsålder.",
         "data": {
-          "failure_grace_seconds": "Respit innan en enhet anses frånvarande (sekunder)",
-          "connectivity_max_age_default": "Standardålder för anslutningsavläsning (sekunder)",
+          "failure_grace_seconds": "Respit innan en enhet anses frånvarande",
+          "connectivity_max_age_default": "Standardålder för anslutningsavläsning",
           "incident_retention_days": "Hur länge lösta incidenter behålls (dagar)",
           "incident_history_limit": "Gräns för historiken över lösta incidenter",
           "stale_fault_days": "Dagar innan ett ihållande fel listas under Att göra",

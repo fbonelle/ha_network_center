@@ -73,8 +73,8 @@ class LastRadioTests(TestCase):
         Runtime._remember_radios(coordinator, heard(), 1000)
         current = heard()
         Runtime._remember_radios(coordinator, current, 1900)
-        self.assertEqual((coordinator.last_radio, current.last_wifi), ({client: (str(LIVING.node_id), 1900)}, {client: (str(LIVING.node_id), 1900)}),
-                         "while it is heard the time follows the refresh")
+        self.assertEqual((coordinator.last_radio, current.last_wifi), ({client: (str(LIVING.node_id), 1900)}, {}),
+                         "while it is heard the memory follows the refresh, and nothing is told as past: a reading places it now")
         # The listener turns it away after its delay, and says when it last heard it.
         left = readings(left_radios={client: (str(LIVING.node_id), 1000, 2.4)})
         Runtime._remember_radios(coordinator, left, 1905)
@@ -84,6 +84,25 @@ class LastRadioTests(TestCase):
         Runtime._remember_radios(coordinator, silent, 5000)
         self.assertEqual(silent.last_wifi, {client: (str(LIVING.node_id), 1000)})
         self.assertEqual(coordinator.maintenance_store.async_delay_save.call_count, 1, "the same access point is not written at each refresh")
+
+    def test_a_client_heard_at_each_refresh_tells_nothing_that_moves_with_the_clock(self):
+        coordinator, client = runtime(), SCREEN.node_id
+        told = []
+        for now in (1000, 1005, 1010, 1015, 4700):
+            current = readings(estimated_wifi={client: str(LIVING.node_id)}, listener_wifi={client})
+            Runtime._remember_radios(coordinator, current, now)
+            told.append(current.last_wifi)
+        self.assertEqual(told, [{}] * 5, "its row would otherwise carry another time, and make another revision, at every refresh")
+        self.assertEqual(coordinator.last_radio, {client: (str(LIVING.node_id), 4700)}, "the memory is exact all the same")
+        self.assertEqual(coordinator.maintenance_store.async_delay_save.call_count, 2, "written when first heard, then an hour later")
+        # The listener goes away without a word: the client keeps the access point of the last refresh that had it heard.
+        gone = readings()
+        Runtime._remember_radios(coordinator, gone, 4705)
+        self.assertEqual(gone.last_wifi, {client: (str(LIVING.node_id), 4700)})
+        # A source that names another access point now is the current reading, and the listener's is not told either.
+        named = readings(observed_wifi={client: str(UPSTAIRS.node_id)}, estimated_wifi={client: str(LIVING.node_id)}, listener_wifi={client})
+        Runtime._remember_radios(coordinator, named, 4710)
+        self.assertEqual(named.last_wifi, {})
 
     def test_the_latest_of_what_a_router_named_and_a_listener_heard_is_kept(self):
         coordinator, client = runtime(), SCREEN.node_id
@@ -97,6 +116,24 @@ class LastRadioTests(TestCase):
         both = readings(observed_wifi={client: str(UPSTAIRS.node_id)}, left_radios={client: (str(LIVING.node_id), 2150, None)})
         Runtime._remember_radios(coordinator, both, 2300)
         self.assertEqual((both.last_wifi, coordinator.last_radio[client]), ({}, (str(UPSTAIRS.node_id), 2300)), "named now")
+
+    def test_an_access_point_attached_below_the_equipment_is_no_longer_its_last_known_one(self):
+        bridge = Node(SCREEN.node_id, "Wi-Fi bridge", link="wifi", bssid_entity="sensor.bridge_bssid")
+        before = runtime(ROUTER, LIVING, bridge)
+        Runtime._remember_radios(before, readings(observed_wifi={bridge.node_id: str(LIVING.node_id)}), 1000)
+        # The access point is then attached under the bridge, by mistake, and a television under it.
+        below = Node(LIVING.node_id, "Living room", node_type="access_point", parent_id=bridge.node_id, link="wifi")
+        after = runtime(ROUTER, below, bridge, Node(UUID(int=9), "Television", parent_id=below.node_id, link="wifi"))
+        after.last_radio = dict(before.last_radio)
+        told = readings()
+        Runtime._remember_radios(after, told, 2000)
+        self.assertEqual(told.last_wifi, {}, "each would hang from the other, and both would leave every view")
+        self.assertEqual(after.last_radio, before.last_radio, "the memory stays, for the day the tree is put right")
+        right = runtime(ROUTER, LIVING, bridge)
+        right.last_radio = dict(after.last_radio)
+        told = readings()
+        Runtime._remember_radios(right, told, 3000)
+        self.assertEqual(told.last_wifi, {bridge.node_id: (str(LIVING.node_id), 1000)})
 
     def test_a_declared_parent_or_a_wired_link_needs_no_memory(self):
         for node in (Node(SCREEN.node_id, "Screen", link="wifi", parent_id=LIVING.node_id),

@@ -280,6 +280,10 @@
         }
         // What is asked about an agent is kept, and refused when a check says so; its key is synthetic.
         if (type === "ha_network_center/new_agent_key") return {key:"k".repeat(43)};
+        if (type === "ha_network_center/agent_broker") {
+          if (window.brokerRefusal) throw {code:window.brokerRefusal, message:"refused"};
+          return window.agentBroker ?? {host:null, port:null, tls:false};
+        }
         if (/^ha_network_center\/(?:set_agent_function|set_agent_settings|check_agent_function|set_agent_followed|remove_agent|answer_agent_network|connect_agent)$/.test(type)) {
           (window.agentCalls ??= []).push(message);
           if (window.agentRefusal) throw {code:window.agentRefusal};
@@ -413,6 +417,7 @@
         }
         if (type === "ha_network_center/set_display" && message.appearance) {
           window.__appearanceCalls = [...(window.__appearanceCalls ?? []), message.appearance];
+          if (window.__refuseAppearance) throw {code: "unavailable"};
           return {animations: true, appearance: message.appearance};
         }
         if (type === "ha_network_center/set_display") {
@@ -507,7 +512,9 @@
         const before = window.qualityRequests ?? 0;
         period(days).click();
         await settle();
-        if(days!=="1") assert(quality.textContent.includes("20:00–24:00") && quality.textContent.includes("15 ms"),"Missing recurring period and reference");
+        // The four hours of a pattern read in the reader's 12 or 24 hours and end at midnight, never at "24:00".
+        if(days!=="1") assert(/20:00–00:00|0?8:00\sPM–12:00\sAM/.test(quality.textContent) && !quality.textContent.includes("24:00") && quality.textContent.includes("15 ms"),
+          "Missing recurring period and reference: "+quality.querySelector(".quality-pattern")?.textContent);
         // A period read a moment ago comes from the session's copy, without a new Recorder read.
         assert((days==="1" ? window.qualityRequests===before : window.qualityDays===Number(days)) && quality.textContent.includes("12 ms") && !quality.textContent.includes("300012"),"Quality period or units lost");
       }
@@ -1555,8 +1562,12 @@
         const joinedOptions = [...joinedSelect().options].map(option => option.textContent);
         assert(joinedOptions.includes(joinedOwner.name + " · " + joinedOwner.ips[0]) && !joinedOptions.some(text => text.startsWith("Ancien téléphone")),
           "Any equipment of the tree can take the device, named with its address: "+joinedOptions.join(" | "));
+        joinedSelect().focus();
         joinedSelect().value = joinedOwner.key;
         joinedSelect().dispatchEvent(new Event("change"));
+        // The question is drawn again with its action named for that equipment: the list just used keeps the focus.
+        assert(panelRoot.activeElement===joinedSelect() && joinedSelect().value===joinedOwner.key,
+          "The list of equipment lost the focus when the question was drawn again: "+panelRoot.activeElement?.outerHTML.slice(0,120));
         window.inventoryDecision = undefined;
         joinedWindow.querySelector('.nc-dialog-footer [data-kind="primary"]').click();
         await settle();
@@ -2814,8 +2825,12 @@
         [...radioDialog.querySelectorAll(".nc-radio-section > button")].find(b=>b.textContent==="Ajouter une radio").click();
         const cards = () => [...radioDialog.querySelectorAll(".nc-radio-card")];
         const added = cards().find(card => card.querySelector("select")?.value==="6");
+        added.querySelector("select").focus();
         added.querySelector("select").value = "5";
         added.querySelector("select").dispatchEvent(new Event("change"));
+        // The window is drawn again with its radios named anew: the list just used keeps the focus.
+        assert(panelRoot.activeElement?.matches("select") && panelRoot.activeElement.closest(".nc-radio-card")===cards()[2] && panelRoot.activeElement.value==="5",
+          "The band list of a radio lost the focus when the window was drawn again: "+panelRoot.activeElement?.outerHTML.slice(0,120));
         const headers = () => [...radioDialog.querySelectorAll(".nc-radio-grid thead th")].map(th=>th.textContent).join("|");
         assert(cards().map(cardHead).join("/")==="5 GHz – 1|canal 36/2,4 GHz/5 GHz – 2/Bande non précisée" &&
           headers()==="Réseau (SSID)|5 GHz – 1|2,4 GHz|5 GHz – 2|Bande non précisée|Usage|" &&
@@ -3501,7 +3516,7 @@
           "Supervision must open on what is watched and from where: "+watching.textContent);
         // Each section states what it holds, in the list.
         assert(/^Active · délai 2\smin · historique 30\sj$/.test(settingsTab("supervision").querySelector("small").textContent)
-          && settingsTab("discovery").querySelector("small").textContent==="À la demande · Destinataires : notification persistante",
+          && settingsTab("discovery").querySelector("small").textContent==="À la demande" && settingsTab("alerts").querySelector("span").textContent==="Notifications",
           "Configuration sections must summarize their state: "+settingsTab("supervision").textContent+" / "+settingsTab("discovery").textContent);
         // Each block says how it saves: the delays with the bar's Save, a rule in its own window.
         assert([...supervision.querySelectorAll("legend .nc-save-mode")].map(label=>label.dataset.mode).join()==="staged,staged"
@@ -3511,10 +3526,12 @@
         const settingsSearch = configPage.querySelector('.nc-settings-nav input[type="search"]');
         settingsSearch.value = "Destinataires";
         settingsSearch.dispatchEvent(new Event("input"));
-        assert(settingsTab("discovery").getAttribute("aria-selected")==="true" && !settingsTab("alerts").hidden && settingsTab("display").hidden,
+        // The recipients are all set in Notifications, those of the notification of new devices included.
+        assert(settingsTab("alerts").getAttribute("aria-selected")==="true" && settingsTab("discovery").hidden && settingsTab("display").hidden,
           "A search must open the section that holds the setting");
         settingsSearch.value = "";
         settingsSearch.dispatchEvent(new Event("input"));
+        settingsTab("discovery").click();
         // A router with two 5 GHz radios and a 6 GHz one, and an access point: the radios a listener may follow.
         // The sources as the backend publishes them: one that fails in part, and the listeners.
         snapshot.sources = publishedSources();
@@ -3695,15 +3712,29 @@
         const agentWindow = () => panelRoot.querySelector(".agent-window[open]"), agentButton = text => [...agentWindow().querySelectorAll("button")].find(button => button.textContent===text);
         const agentWays = () => [...agentWindow().querySelectorAll('input[name="agent-link"]')].map(input => input.value+(input.checked ? "*" : "")).join();
         const typeInto = (field, value) => { field.value = value; field.dispatchEvent(new Event("input")); };
+        // What the window shows of the installation: its steps, its file, and the answer it still needs.
+        const inSight = element => !!element.getClientRects().length;
+        const agentSteps = () => [...agentWindow().querySelectorAll(".agent-steps h3")].filter(inSight).map(step => step.textContent).join("|");
+        const composeFile = () => agentWindow().querySelector(".agent-file").textContent, composeLack = () => agentWindow().querySelector(".agent-steps small:not([hidden])").textContent;
+        const composeCopy = () => agentWindow().querySelector(".agent-step-title button"), answerField = caption => [...agentWindow().querySelectorAll(".agent-answers label")]
+          .find(label => inSight(label) && label.querySelector("span").textContent===caption)?.querySelector("input");
         const plainHass = {...hass, language:"fr-FR"};
         agentsPage.querySelector(".agent-add").click(); await settle();
         assert(agentWays()==="direct*,mqtt" && agentWindow().textContent.includes("Demande un serveur MQTT dans Home Assistant, qui n’en a pas.") &&
-          !agentWindow().querySelector(".agent-link-form").hidden, "Without a broker the direct connection must come first: "+agentWays()+" / "+agentWindow().textContent);
-        const [agentAddress, agentPortField] = agentWindow().querySelectorAll(".agent-link-address input");
+          agentSteps()==="Sur la machine, créez compose.yaml|À côté, créez agent_key avec cette clé|Démarrez l’agent, puis vérifiez",
+          "Without a broker the direct connection must come first: "+agentWays()+" / "+agentSteps()+" / "+agentWindow().textContent);
+        const [agentAddress, agentPortField] = agentWindow().querySelectorAll('[data-mode="direct"] .agent-link-address input');
         assert(!agentWindow().textContent.includes("kkkk") && agentPortField.value==="28473" && agentButton("Vérifier et ajouter").disabled, "The key must not be written in clear, and an address is needed");
         typeInto(agentAddress, "192.168.50.300");
         assert(agentButton("Vérifier et ajouter").disabled, "An address that is none must not be called");
         typeInto(agentAddress, " 192.168.50.20 ");
+        // The file follows the answers, and never holds the key.
+        typeInto(agentPortField, "28480"); typeInto(answerField("Nom de l’agent"), " Agent du garage ");
+        assert(/\n      AGENT_NAME: Agent du garage\n      AGENT_LANGUAGE: fr\n      AGENT_KEY_FILE: \/run\/secrets\/agent_key\n      AGENT_PORT: 28480\n    secrets: \[agent_key\]\n/.test(composeFile()) &&
+          !/kkkk|MQTT|WIFI|NET_ADMIN/.test(composeFile()), "The file must follow the answers: "+composeFile());
+        typeInto(agentPortField, "284800");
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Port" && agentButton("Vérifier et ajouter").disabled, "A port that is none must be told: "+composeLack());
+        typeInto(agentPortField, "28473");
         window.agentRefusal = "refused";
         agentButton("Vérifier et ajouter").click(); await settle();
         assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/connect_agent", address:"192.168.50.20", port:28473, key:"k".repeat(43)}]) &&
@@ -3714,9 +3745,60 @@
         assert(!agentWindow() && window.agentCalls.length===2, "An agent that answered must close the window");
         panel.hass = {...plainHass, config:{...plainHass.config, components:["mqtt"]}}; await settle();
         agentsPage.querySelector(".agent-add").click(); await settle();
-        assert(agentWays()==="mqtt*,direct" && agentWindow().querySelector(".agent-link-form").hidden && agentButton("Installer un agent"), "With a broker MQTT must come first: "+agentWays());
+        assert(agentWays()==="mqtt*,direct" && agentSteps()==="Sur la machine, créez compose.yaml|À côté, créez mqtt_password|Démarrez l’agent" && !agentButton("Vérifier et ajouter"),
+          "With a broker MQTT must come first: "+agentWays()+" / "+agentSteps());
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Adresse du serveur MQTT", "A broker that cannot be placed must be asked for: "+composeLack());
+        agentWindow().close(); await settle();
+        // The broker of Home Assistant is proposed, never over what the reader typed, and its refusal asks for the address.
+        window.brokerRefusal = "unknown_command";
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(composeCopy().disabled && !agentWindow().querySelector(".nc-dialog-banner:not([hidden])"), "An address that cannot be read is typed, without an alarm");
+        agentWindow().close(); await settle();
+        delete window.brokerRefusal;
+        window.agentBroker = {host:"192.0.2.10", port:8883, tls:true};
+        agentsPage.querySelector(".agent-add").click();
+        typeInto(answerField("Adresse du serveur MQTT"), "broker.example.org"); await settle();
+        assert(/MQTT_HOST: broker.example.org\n      MQTT_PORT: 8883\n      MQTT_TLS: "true"\n      MQTT_USERNAME/.test(composeFile()), "What was typed must stay, the port and the encryption being told: "+composeFile());
+        typeInto(answerField("Port"), "1883");
+        assert(/MQTT_HOST: broker.example.org\n      MQTT_USERNAME/.test(composeFile()), "The encryption is the one of the port that has it: "+composeFile());
+        agentWindow().close(); await settle();
+        agentsPage.querySelector(".agent-add").click();
+        typeInto(answerField("Port"), "1884"); await settle();
+        assert(/MQTT_HOST: 192.0.2.10\n      MQTT_PORT: 1884\n      MQTT_USERNAME/.test(composeFile()), "A port that was typed must stay: "+composeFile());
+        agentWindow().close(); await settle();
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(answerField("Port").value==="8883" && /MQTT_HOST: 192.0.2.10\n      MQTT_PORT: 8883\n      MQTT_TLS: "true"\n      MQTT_USERNAME: network-center-agent\n/.test(composeFile()) &&
+          !composeCopy().disabled && !composeLack().includes("manque"), "The broker of Home Assistant must be proposed: "+composeFile());
+        // Wi-Fi listening asks for the card; without an account there is no password to write.
+        const listeningBox = agentWindow().querySelector(".agent-listening input");
+        assert(!answerField("Nom de la carte") && !/NET_ADMIN/.test(composeFile()), "The card is asked for with Wi-Fi listening only");
+        listeningBox.click();
+        assert(/cap_add: \[NET_RAW, NET_ADMIN\]/.test(composeFile()) && /WIFI_INTERFACE: wlan0\n/.test(composeFile()), "Wi-Fi listening must add its lines: "+composeFile());
+        typeInto(answerField("Nom de la carte"), "wlan 0");
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Nom de la carte", "A name that is no card must be told");
+        typeInto(answerField("Nom de la carte"), "wlp2s0"); typeInto(answerField("Utilisateur MQTT"), "");
+        assert(agentSteps()==="Sur la machine, créez compose.yaml|Démarrez l’agent" && !/USERNAME|secrets/.test(composeFile()), "A broker without accounts needs no password: "+agentSteps());
+        // Copied, the file is told; refused by the browser, it is selected for the reader.
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard"), command = document.execCommand;
+        let copiedFile;
+        Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText:async text => { copiedFile = text; }}});
+        composeCopy().click(); await settle();
+        assert(copiedFile===composeFile()+"\n" && agentWindow().querySelector(".nc-dialog-result").textContent.includes("Fichier copié."), "The whole file must be copied: "+copiedFile);
+        Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText:async () => { throw new Error("refused"); }}});
+        document.execCommand = () => false;
+        composeCopy().click(); await settle();
+        assert(agentWindow().getRootNode().activeElement===agentWindow().querySelector(".agent-file"), "A file that cannot be copied must be left under the reader’s hand");
         agentWindow().querySelector('input[value="direct"]').click(); await settle();
-        assert(!agentWindow().querySelector(".agent-link-form").hidden && agentButton("Vérifier et ajouter"), "The other way must be one press away");
+        const shownKey = agentWindow().querySelector(".agent-link-secret output");
+        shownKey.nextElementSibling.click(); await settle();
+        assert(shownKey.textContent==="k".repeat(43) && shownKey.scrollWidth<=shownKey.clientWidth+1, "A key that cannot be copied must be shown whole: "+shownKey.textContent);
+        agentWindow().querySelector('input[value="mqtt"]').click(); await settle();
+        document.execCommand = command;
+        if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else delete navigator.clipboard;
+        delete window.agentBroker;
+        agentWindow().querySelector('input[value="direct"]').click(); await settle();
+        assert(agentButton("Vérifier et ajouter") && agentSteps().includes("agent_key") && agentWindow().getRootNode().activeElement!==document.body, "The other way must be one press away");
+        assert([...agentWindow().querySelectorAll("a")].filter(inSight).map(link => link.dataset.external===""&&/agent\/README\.fr\.md/.test(link.href)).join()==="true", "The guide must stay within reach");
         agentWindow().close(); await settle();
         panel.hass = plainHass;
         // The cards: each function with its switch, applied at once.
@@ -3833,7 +3915,7 @@
         agentControl(office+"wifi:settings").click(); await settle();
         await panel.refreshSources(); await settle();
         assert([...agentWindow().querySelectorAll(".agent-setting b")].map(name => name.textContent).join("|")==="Radio à suivre|Temps passé sur chaque canal|Dire un appareil parti après" &&
-          chosenText("wifi_dwell_ms")==="1 seconde (par défaut)" && setting("wifi_dwell_ms").options[0].textContent.replace(/\s/g, " ")==="0,25 seconde" &&
+          chosenText("wifi_dwell_ms")==="1 seconde (par défaut)" && setting("wifi_dwell_ms").options[0].textContent.replace(/\s/g, " ")==="250 millisecondes" &&
           setting("wifi_away_after").value==="700" && setting("wifi_away_after").options.length===6 && agentWindow().querySelector('select[data-listener]').value==="",
           "The listening of an agent must have its three settings: "+agentWindow().textContent);
         const figuresRead = window.sourceReads;
@@ -3893,13 +3975,14 @@
         snapshot.supervision = {...snapshot.supervision, address_sweep_minutes:5};
         publishAll({...snapshot, revision:++snapshot.revision});
         await settle();
-        // Nine switches, each with its subject: supervision, the three of the discovery, then among the sources
-        // the sweep, reverse DNS and the three identification probes, all off until an administrator turns them on.
+        // Nine switches, each with its subject: supervision, the two of the discovery, the notification of new devices
+        // with everything else that is sent, then among the sources the sweep, reverse DNS and the three
+        // identification probes, all off until an administrator turns them on.
         const questions = ["address_sweep", "probe_mdns", "probe_netbios", "probe_snmp", "reverse_dns"];
         const switches = () => [configPage.querySelector('[data-control="supervision_enabled"]'), ...discovery.querySelectorAll("[data-control]"),
-          ...questions.map(key=>sourceLine(key).querySelector("input"))];
-        assert(switches().length === 9 && [...discovery.querySelectorAll("[data-control]")].map(input=>input.dataset.control).join() ===
-          "automatic_discovery,discovery_notifications,discovery_events","Wrong control grouping: "+switches().map(input=>input?.dataset.control ?? input?.dataset.source));
+          settingsPanel("alerts").querySelector('[data-control="discovery"]'), ...questions.map(key=>sourceLine(key).querySelector("input"))];
+        assert(switches().every(Boolean) && switches().length === 9 && [...discovery.querySelectorAll("[data-control]")].map(input=>input.dataset.control).join() ===
+          "automatic_discovery,discovery_events","Wrong control grouping: "+switches().map(input=>input?.dataset.control ?? input?.dataset.source));
         // #55: the discovery window holds the same settings as the Discovery section, in the same
         // order and with one state; a refusal is told in the window, and the switch keeps the focus.
         const writesBeforeWindow = window.controlWrites ?? 0;
@@ -3968,24 +4051,96 @@
         await settle();
         settingsTab("discovery").click();
         await settle();
-        // The recipients read on their line; the list to choose from opens under it.
-        const chooseRecipients = discovery.querySelector(".source-setting button"), recipients = () => discovery.querySelector(".recipient-editor");
-        assert(recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="false" && discovery.textContent.includes("Par défaut : notification persistante dans Home Assistant"),
-          "The recipients must read on their line: "+discovery.textContent);
-        chooseRecipients.click();
-        assert(!recipients().hidden && chooseRecipients.getAttribute("aria-expanded")==="true", "The recipients must open under their line");
-        choose(recipients().querySelector("select"),"notify.demo");
-        await settle();
+        // Who is told of a new device is set with the other notifications: Discovery recalls it on one
+        // line, with the name of its switch, its state and whom it goes to, and leads to where it is set.
+        const reminder = root => root.querySelector('.source-setting:has([data-open="notifications"])');
+        const lead = root => reminder(root).querySelector('[data-open="notifications"]');
+        assert(!discovery.querySelector(".recipient-editor") && reminder(discovery).querySelector("span > span").textContent==="Notifications de nouveaux équipements"
+          && reminder(discovery).querySelector("small").textContent===(snapshot.network_controls.discovery_notifications ? "Activées · envoyées à Home Assistant" : "Désactivées")
+          && lead(discovery).textContent==="Régler dans Notifications", "Discovery must recall the notification of new devices on one line: "+reminder(discovery)?.textContent);
         const containers = [...discovery.querySelectorAll(".display-switch")].find(item=>item.textContent.includes("Réseaux de conteneurs"));
         assert(containers.querySelector("small").textContent==="Leurs appareils ne sont pas proposés", "The scope must say what it leaves out: "+containers.textContent);
         containers.querySelector("input").click();
         await settle();
-        assert(snapshot.discovery_settings.targets.join()==="notify.demo" && snapshot.discovery_settings.virtual_neighbors,"Discovery preferences not saved");
-        assert(discovery.querySelector(".recipient-chip")?.textContent.startsWith("Demo") && recipients().querySelector("select").hidden && discovery.querySelector(".source-setting small").textContent==="Demo" && containers.querySelector("small").textContent==="Leurs appareils sont proposés",
-          "A chosen recipient must appear as a chip and leave the list of choices");
-        discovery.querySelector(".recipient-chip button").click();
+        assert(snapshot.discovery_settings.virtual_neighbors && containers.querySelector("small").textContent==="Leurs appareils sont proposés","The scope of the discovery was not saved");
+        // From the section, the line opens Notifications in the same tab, and the focus goes to its place in the list.
+        lead(discovery).click();
         await settle();
-        assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors,"Clearing recipients overwrote ARP");
+        const noticePage = settingsPanel("alerts"), told = name => noticePage.querySelector('[data-control="'+name+'"]');
+        assert(panel.view==="configuration" && !noticePage.hidden && settingsTab("alerts").getAttribute("aria-selected")==="true"
+          && configPage.getRootNode().activeElement===settingsTab("alerts") && configPage.querySelector(".nc-settings-heading h3").textContent==="Notifications",
+          "The line of Discovery must open Notifications in the same tab, with the focus on its place in the list");
+        // There the new device is a line among what is notified: its switch, which is the Home Assistant
+        // one, and its own recipients, opened under the line.
+        const newDevice = () => told("discovery").closest(".nc-switch-row");
+        assert([...noticePage.querySelectorAll(".nc-settings-block h4")].some(title=>title.textContent.startsWith("Ce qui est notifié"))
+          && newDevice().querySelector(".nc-switch-text span").textContent==="Un nouvel appareil est découvert"
+          && newDevice().querySelector("small").textContent==="Une notification par découverte qui trouve un nouvel appareil, avec ce qu’on sait de lui. Envoyée à Home Assistant."
+          && told("discovery").getAttribute("aria-checked")===String(snapshot.network_controls.discovery_notifications)
+          && told("discovery-recipients").getAttribute("aria-expanded")==="false" && !noticePage.querySelector(".recipient-editor")
+          && noticePage.textContent.includes("Aussi notifié, sans réglage\u00a0: un agent ou un écouteur Wi-Fi qui n’a pas la même version que l’intégration."),
+          "Notifications must hold the notification of new devices and say what is notified with nothing to set: "+newDevice()?.textContent);
+        const noticeWas = snapshot.network_controls.discovery_notifications, noticeWrites = window.controlWrites ?? 0;
+        told("discovery").focus();
+        told("discovery").click();
+        await settle();
+        await settle();
+        assert(snapshot.network_controls.discovery_notifications===!noticeWas && told("discovery").getAttribute("aria-checked")===String(!noticeWas)
+          && (window.controlWrites ?? 0)===noticeWrites+1 && configPage.getRootNode().activeElement===told("discovery"),
+          "The notification of new devices must be saved as the switch it is, and keep the focus");
+        window.refuseControls = true;
+        told("discovery").click();
+        await settle();
+        await settle();
+        assert(snapshot.network_controls.discovery_notifications===!noticeWas && told("discovery").getAttribute("aria-checked")===String(!noticeWas)
+          && panelRoot.querySelector(".nc-toast")?.textContent.includes("Le réglage n’a pas pu être enregistré."),
+          "A refused notification switch must be told and show the state in force again");
+        window.refuseControls = false;
+        told("discovery").click();
+        await settle();
+        await settle();
+        assert(snapshot.network_controls.discovery_notifications===noticeWas, "The notification of new devices must go back to its first state");
+        window.controlWrites = noticeWrites;
+        told("discovery-recipients").focus();
+        told("discovery-recipients").click();
+        await settle();
+        const editor = () => noticePage.querySelector(".recipient-editor");
+        assert(editor() && told("discovery-recipients").getAttribute("aria-expanded")==="true" && configPage.getRootNode().activeElement===told("discovery-recipients")
+          && editor().textContent.includes("Cette notification a ses propres destinataires") && editor().previousElementSibling===newDevice(),
+          "The recipients of the notification must open under its line, the button keeping the focus");
+        told("discovery-add").focus();
+        choose(told("discovery-add"),"notify.demo");
+        await settle();
+        assert(snapshot.discovery_settings.targets.join()==="notify.demo" && snapshot.discovery_settings.virtual_neighbors
+          && editor().querySelector(".recipient-chip")?.textContent.startsWith("Demo") && told("discovery-add").hidden
+          && newDevice().querySelector("small").textContent.endsWith("Envoyée à Demo."),
+          "A recipient chosen for the notification must be saved alone, appear as a chip and be named on the line: "+newDevice().textContent);
+        editor().querySelector(".recipient-chip button").focus();
+        editor().querySelector(".recipient-chip button").click();
+        await settle();
+        assert(snapshot.discovery_settings.targets.length===0 && snapshot.discovery_settings.virtual_neighbors && !editor().querySelector(".recipient-chip")
+          && configPage.getRootNode().activeElement===told("discovery-add"),
+          "A recipient taken out must leave the scope alone and give the focus to the list that adds one");
+        told("discovery-recipients").click();
+        await settle();
+        assert(!editor() && told("discovery-recipients").getAttribute("aria-expanded")==="false", "The recipients must fold again");
+        // From the window over the inventory, the same line opens Notifications in that window's place:
+        // one window at a time, in the tab in view still.
+        const tabBefore = panel.view;
+        panel.showDiscoveryWindow();
+        await settle();
+        const windowsOpen = () => [...panelRoot.querySelectorAll("dialog")].filter(dialog => dialog.open);
+        lead(windowsOpen().find(dialog => dialog.querySelector(".discovery-settings"))).click();
+        await settle();
+        await settle();
+        assert(windowsOpen().length===1 && windowsOpen()[0].querySelector(".nc-alerts") && !panelRoot.querySelector("dialog .discovery-settings")
+          && windowsOpen()[0].querySelector(".nc-dialog-title").textContent==="Notifications" && panel.view===tabBefore,
+          "From the discovery window, Notifications must open in its place, in the same tab: "+windowsOpen().map(dialog => dialog.querySelector(".nc-dialog-title")?.textContent).join());
+        windowsOpen()[0].querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(!windowsOpen().length && settingsPanel("alerts").querySelector(".nc-alerts"), "The Notifications section must go back to its place once its window closes");
+        settingsTab("discovery").click();
+        await settle();
         const wan = [...configPage.querySelectorAll("button")].find(b=>b.getAttribute("aria-label")==="Modifier… Accès Internet (WAN)");
         settingsTab("sources").click();
         wan.closest("details").open = true;
@@ -4009,11 +4164,14 @@
         flowDialog.querySelector("footer button:last-child").click();
         await settle();
         assert(!flowDialog.open && window.ruleReads===readsBefore+1,"Saving a rule must refresh the list");
-        assert(switches().map(el=>el.checked).join() === "true,false,false,false,false,false,false,false,false","Network defaults: "+switches().map(el=>el.checked));
+        // The notification of new devices is drawn as the lines around it: a button that says whether it is on.
+        const turnedOn = el => el.matches("input") ? el.checked : el.getAttribute("aria-checked") === "true";
+        assert(switches().map(turnedOn).join() === "true,false,false,false,false,false,false,false,false","Network defaults: "+switches().map(turnedOn));
         for (const index of switches().keys()) {
           switches()[index].click();
           await settle();
-          assert(!switches()[index].disabled && switches()[index].checked === (index > 0), "Control state was not confirmed: "+index);
+          await settle();
+          assert(!switches()[index].disabled && turnedOn(switches()[index]) === (index > 0), "Control state was not confirmed: "+index);
         }
         assert(window.controlWrites === 9, "Expected nine independent writes");
         // Once on, each identification probe says what it asked and how many answered, or why it asks nothing.
@@ -4063,7 +4221,7 @@
           "A changed value must say so and wait for the save bar");
         [...saveBar.querySelectorAll("button")].find(b=>b.textContent==="Enregistrer").click();
         await settle();
-        assert(!(window.__supervisionCalls ?? []).length && /60\smin/.test(supervision.querySelector('[role="status"]').textContent),
+        assert(!(window.__supervisionCalls ?? []).length && /1\sh/.test(supervision.querySelector('[role="status"]').textContent),
           "Out-of-range grace period must be refused before saving");
         grace.value = "5";
         grace.dispatchEvent(new Event("input"));
@@ -4099,7 +4257,7 @@
         const limit = name => thresholds.querySelector('input[data-threshold="'+name+'"]');
         const limitBar = thresholds.querySelector(".nc-save-bar");
         const limitStatus = () => thresholds.querySelector('[role="status"]').textContent;
-        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===23 &&
+        assert(panel.view==="configuration" && thresholds.querySelectorAll("fieldset").length===4 && thresholds.querySelectorAll("input").length===24 &&
           limit("signal_good_dbm").value==="-60" && limit("signal_good_dbm").min==="-90" && limitBar.hidden &&
           configPage.querySelector(".nc-settings-heading small").textContent==="Pour tous les utilisateurs" &&
           settingsTab("thresholds").querySelector("small").textContent==="ce qui compte comme bon, lent, instable…",
@@ -4226,6 +4384,16 @@
         await settle();
         assert(panel.getAttribute("data-appearance")==="home_assistant" && panel.style.getPropertyValue("--nc-on-accent"),
           "The Home Assistant theme colours must apply with a readable text colour");
+        // A refused choice is not told as saved, and the choice shows the colours in force again.
+        const choice = value => settingsPanel("display").querySelector('.nc-settings-block .nc-segmented [data-value="' + value + '"]');
+        window.__refuseAppearance = true;
+        choice("integration").click();
+        await settle();
+        const refusal = panelRoot.querySelector(".nc-toast")?.textContent ?? "";
+        assert(window.__appearanceCalls.join()==="home_assistant,integration" && choice("home_assistant").getAttribute("aria-checked")==="true"
+          && choice("integration").getAttribute("aria-checked")==="false" && refusal && !/Annuler|Undo/.test(refusal),
+          "A refused colour change must say so and give the colours in force back: " + refusal);
+        window.__refuseAppearance = false;
         // Open incidents mark the Incidents tab with a red count named for assistive technology.
         const incidentsTab = panelRoot.querySelector('nav button[data-view="incidents"]');
         publishAll({ ...snapshot, revision: 40 });
@@ -4789,7 +4957,7 @@
           editor.remove();
         }
         const statusSnapshot={...snapshot,lan:{status:"ok",counts:{}},wan:{status:"online",access:"xgs-pon",line_entities:[],
-          metrics:{download:{value:24,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"},latency:{value:12,unit:"ms"}},
+          metrics:{download:{value:138.678,unit:"Mbit/s"},upload:{value:8,unit:"Mbit/s"},latency:{value:12,unit:"ms"}},
           quality:{download:"valid",upload:"valid",latency:"valid"}}};
         const statusHass={...hass,connection:{async subscribeMessage(cb){cb(statusSnapshot);return ()=>{};}}};
         for(const {type} of window.customCards.filter(c=>c.type.startsWith("network-center-") && c.type!=="network-center-summary-card")){
@@ -4801,6 +4969,7 @@
           assert(!status.hidden && tiles.length===4 && tiles[0].dataset.health==="online" && tiles[3].textContent.includes("12") &&
             tiles[3].textContent.includes("ms") && status.textContent.includes("XGS-PON") &&
             !header.querySelector(".card-summary").hidden,"missing header data: "+type);
+          assert(/138[.,]7/.test(tiles[1].textContent) && !tiles[1].textContent.includes("678"),"A measured rate keeps one decimal: "+tiles[1].textContent);
           const titleBox=header.querySelector(".card-title").getBoundingClientRect(),infoBox=status.getBoundingClientRect();
           if(header.clientWidth>560)assert(infoBox.left>=titleBox.right-1 && infoBox.top<titleBox.bottom,"status did not fit beside title: "+type);
           c.setConfig({show_network_status:false});

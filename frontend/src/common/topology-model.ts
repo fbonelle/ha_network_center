@@ -6,15 +6,77 @@ interface SummaryCounts {
 }
 /** The thresholds in force (Configuration › Thresholds), by name. */
 type ThresholdValues = Record<string, number>;
-/** A number of hours or days in the reader's language, as "7 days" or "36 hours". */
-function periodText(language: string, value: number, unit: "hour" | "day") {
-  return value.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"});
+// ── Durations: the one place that writes a time with its unit ───────────────────────────────────
+//
+// A duration reads in its largest unit and the next one, never more: "5 min", "1 min 30 s", "2 h",
+// "1 d 4 h"; under a second, in milliseconds. No view writes a number of seconds, minutes or
+// milliseconds by itself: 604,800 seconds says nothing, 7 days does (a test holds it).
+
+type TimeUnit = "millisecond" | "second" | "minute" | "hour" | "day";
+type UnitDisplay = "short" | "long";
+const durationUnits: readonly [Exclude<TimeUnit, "millisecond">, number][] = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+
+/** A number with a unit of time, in the reader's language. */
+function timeAmount(language: string, value: number, unit: TimeUnit, unitDisplay: UnitDisplay, fraction = 0) {
+  return value.toLocaleString(language, {style: "unit", unit, unitDisplay, maximumFractionDigits: fraction});
 }
-/** A duration in its largest whole unit: "30 seconds", "5 minutes", "7 days"; under a second, in fractions of one. */
-function spanText(language: string, seconds: number, unitDisplay: "long" | "short" = "long") {
-  const [size, unit] = ([[86400, "day"], [3600, "hour"], [60, "minute"]] as const).find(([length]) => seconds >= length && seconds % length === 0) ?? [1, "second"];
-  return (seconds / size).toLocaleString(language, {style: "unit", unit, unitDisplay});
+
+/**
+ * A duration as people read it.
+ *
+ * By default, what was observed or measured: two units at most, rounded to the second one, a
+ * tenth of a second under ten seconds and milliseconds under one. `exact` is for what somebody
+ * set: every unit that is not zero, never rounded, so that 90 s reads "1 min 30 s" and 86,400 s
+ * "1 d". `least: "minute"` is for a time that still runs, told to the minute ("0 min" at first).
+ */
+function durationText(language: string, seconds: number,
+  {unitDisplay = "short", exact = false, least = "second"}: {unitDisplay?: UnitDisplay; exact?: boolean; least?: "second" | "minute"} = {}): string {
+  let left = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  if (least === "minute") {
+    left = Math.floor(left / 60) * 60;
+    if (!left) return timeAmount(language, 0, "minute", unitDisplay);
+  } else if (!exact) {
+    if (left < 1) return left ? timeAmount(language, Math.max(1, Math.round(left * 1000)), "millisecond", unitDisplay) : timeAmount(language, 0, "second", unitDisplay);
+    if (left < 10 && Math.round(left * 10) % 10) return timeAmount(language, Math.round(left * 10) / 10, "second", unitDisplay, 1);
+    left = Math.round(left);
+    // Two units at most: the second one is rounded, and takes what stood under it.
+    if (left >= 86400) left = Math.round(left / 3600) * 3600;
+    else if (left >= 3600) left = Math.round(left / 60) * 60;
+  }
+  const parts: string[] = [];
+  // What was set keeps its milliseconds: a wait of 250 ms is no wait of zero seconds.
+  const milliseconds = exact ? Math.round((left % 1) * 1000) : 0;
+  left = Math.floor(left + 1e-9);
+  for (const [unit, size] of durationUnits) {
+    const amount = Math.floor(left / size);
+    left -= amount * size;
+    if (amount) parts.push(timeAmount(language, amount, unit, unitDisplay));
+  }
+  if (milliseconds) parts.push(timeAmount(language, milliseconds, "millisecond", unitDisplay));
+  return parts.join(" ") || timeAmount(language, 0, "second", unitDisplay);
 }
+
+/** A duration as Home Assistant's own field holds it (days, hours, minutes, seconds), in whole seconds. */
+function typedDurationSeconds(value: Record<string, unknown>): number {
+  const part = (name: string) => Number(value[name]) || 0;
+  return Math.round(part("days") * 86400 + part("hours") * 3600 + part("minutes") * 60 + part("seconds") + part("milliseconds") / 1000);
+}
+
+/** A number of hours or days in the reader's language, as "7 days" or "36 hours": a period counted in that unit. */
+function periodText(language: string, value: number, unit: "hour" | "day", unitDisplay: UnitDisplay = "long") {
+  return timeAmount(language, value, unit, unitDisplay);
+}
+
+/** The name of a unit of time beside a field typed in it: "min", "days". */
+function timeUnitName(language: string, unit: Exclude<TimeUnit, "millisecond">, unitDisplay: UnitDisplay = "short") {
+  return timeAmount(language, unitDisplay === "long" ? 2 : 1, unit, unitDisplay).replace(/^[\d\s\u00a0\u202f]+/u, "");
+}
+
+/** A value in the unit its field is typed in, for the bounds of that field: "1,440 min". */
+function typedAmount(language: string, value: number, unit: Exclude<TimeUnit, "millisecond">) {
+  return timeAmount(language, value, unit, "short");
+}
+
 /** How long ago a moment was, in the largest unit that fits: "2 minutes ago", "3 hours ago". */
 function agoText(language: string, at: number, bare = false) {
   const age = Math.max(0, Date.now() / 1000 - at);
@@ -22,7 +84,7 @@ function agoText(language: string, at: number, bare = false) {
     : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
   const whole = Math.floor(amount);
   // Bare, the duration alone ("40 minutes"), for sentences that already say "for" or "since".
-  return bare ? whole.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"})
+  return bare ? timeAmount(language, whole, unit, "long")
     : new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(-whole, unit);
 }
 // Snapshot, node and card option types shared by every Network Center element.
@@ -318,7 +380,7 @@ interface Snapshot {
   // What the address sweep covers: its state and how many addresses one sweep resolves.
   // `answered` counts the addresses that answered, `unknown` the devices among them that
   // the inventory neither configures nor ignores.
-  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
+  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable" | "isolated"; addresses: number;
     answered?: number; unknown?: number; limited?: boolean};
   /** The address plan of each network: declared ranges, occupancy and what the declarations contradict. */
   // Null until the first address reading: nothing is known of the networks before it.
@@ -437,10 +499,95 @@ function addressSourceLabel(messages: TopologyMessages, source: string | null | 
   return source ? names[source] ?? names.router : "";
 }
 
-/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place. */
+const focusableControls = "button, a[href], input, select, textarea, summary, [tabindex]";
+
+/** What tells a control from the others of its page, from one drawing to the next: its own key, else its kind and its name. */
+function controlKey(control: Element): string {
+  const kept = (control as HTMLElement).dataset?.kept;
+  if (kept) return "kept:" + kept;
+  const name = control.getAttribute("aria-label") ?? control.getAttribute("name") ?? control.getAttribute("title")
+    ?? (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement ? control.id : control.textContent ?? "");
+  return [control.tagName, control.getAttribute("type") ?? "", control.getAttribute("role") ?? "", name.trim().replace(/\s+/g, " ").slice(0, 80)].join("|");
+}
+
+/** What a form control holds, which no attribute says: a page drawn with other values does not show the same. */
+function controlState(control: Element): string {
+  if (control instanceof HTMLInputElement) return control.value + "|" + control.checked + "|" + control.indeterminate;
+  if (control instanceof HTMLSelectElement) return String(control.selectedIndex);
+  return control instanceof HTMLTextAreaElement ? control.value : "";
+}
+
+/** Whether two drawings show the same: the same elements, texts and attributes, and the same values in their fields. */
+function sameShown(shown: readonly Node[], drawn: readonly Node[]): boolean {
+  if (shown.length !== drawn.length || !shown.every((node, index) => node === drawn[index] || node.isEqualNode(drawn[index]))) return false;
+  const fields = (nodes: readonly Node[]) => nodes.flatMap(node => node instanceof Element
+    ? [...(node.matches("input, select, textarea") ? [node] : []), ...node.querySelectorAll("input, select, textarea")] : []);
+  const before = fields(shown), after = fields(drawn);
+  return before.length === after.length && before.every((field, index) => controlState(field) === controlState(after[index]));
+}
+
+/** The fields a drawing that says the same keeps in place: taken out of the page, an open list would close. */
+const keptFields = "input, select, textarea";
+
+/**
+ * Gives a drawing that says the same as the new one the commands of the new one.
+ *
+ * A command holds what it was drawn with, the devices a button acts on for instance: two drawings
+ * can say the same about different devices, and a command left in place would act on the network
+ * as it was. Every element is therefore taken from the new drawing, but the fields and what holds
+ * them. A field keeps its own handler: it may act on the field itself and on the state of the
+ * view, never on what a revision of the network changes.
+ */
+function adoptCommands(shown: readonly Node[], drawn: readonly Node[]) {
+  shown.forEach((node, index) => {
+    const fresh = drawn[index];
+    if (node === fresh) return;
+    if (!(node instanceof Element) || !(node.matches(keptFields) || node.querySelector(keptFields))) (node as ChildNode).replaceWith(fresh);
+    else if (!node.matches(keptFields)) adoptCommands([...node.childNodes], [...fresh.childNodes]);
+  });
+}
+
+/**
+ * Shows a new drawing of what `host` holds without taking the control in use from under the reader.
+ *
+ * A page is drawn again at each revision of the network. The new drawing takes the place of the one
+ * shown, and the focus goes to the control that stands for the one that had it: the same key, kind
+ * and name, at the same place among those like it. When that control left with what it acted on (a
+ * card that is done), the focus goes to the control that now stands at its place, so that the
+ * keyboard never starts again from the top of the page.
+ *
+ * With `keepSame`, a drawing that says the same as the one shown keeps its fields and what holds
+ * them, so that a list that is open stays open, and takes everything else from the new drawing (see
+ * `adoptCommands`). Only for a drawing nothing else holds: a view that keeps its own elements to
+ * fill them later would fill the ones left aside. Returns whether the whole drawing was replaced.
+ */
+function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = false): boolean {
+  const shown = [...host.childNodes];
+  const same = keepSame && sameShown(shown, drawn);
+  const root = host.getRootNode();
+  const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+  let key: string | undefined, place = 0, position = 0;
+  if (active && active !== host && host.contains(active)) {
+    const controls = [...host.querySelectorAll(focusableControls)];
+    key = controlKey(active);
+    place = controls.filter(control => controlKey(control) === key).indexOf(active);
+    position = controls.indexOf(active);
+  }
+  if (same) adoptCommands(shown, drawn);
+  else host.replaceChildren(...drawn);
+  // A field that stayed in place still has the focus: only a control that left is stood in for.
+  if (key !== undefined && !(active && host.contains(active))) {
+    const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
+    const alike = controls.filter(control => controlKey(control) === key);
+    (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
+  }
+  return !same;
+}
+
+/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
 function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
   const top = host.querySelector(list)?.scrollTop ?? 0;
-  host.replaceChildren(page);
+  replaceShown(host, [page]);
   const drawn = page.querySelector(list);
   if (drawn && top) drawn.scrollTop = top;
 }
@@ -537,10 +684,15 @@ function deviceWifiText(messages: TopologyMessages, language: string, said: {sta
   return [said.standard ? messages.radios.standards[said.standard] : "", listed].filter(Boolean).join(" · ");
 }
 
-/** A declared capacity in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
+/** A measured figure, no more precise than it is worth reading: one decimal at most, "138,7", two under 1 so that "0,04" is not read as nothing. */
+function measureText(language: string, value: number, unit = ""): string {
+  return value.toLocaleString(language, {maximumFractionDigits: Math.abs(value) < 1 ? 2 : 1}) + (unit && " " + unit);
+}
+
+/** A capacity or a negotiated rate in the unit that reads best: "574 Mbit/s", "2,4 Gbit/s". */
 function rateText(language: string, mbps: number): string {
   return mbps >= 1000 ? (mbps / 1000).toLocaleString(language, {maximumFractionDigits: 2}) + " Gbit/s"
-    : mbps.toLocaleString(language) + " Mbit/s";
+    : measureText(language, mbps, "Mbit/s");
 }
 
 /** The newest Wi-Fi standard among the radios of an equipment, and its bands in order: "Wi-Fi 6E · 2,4 / 5 / 6 GHz". */

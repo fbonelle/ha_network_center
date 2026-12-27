@@ -285,10 +285,11 @@ const panelStyleSheet = `
       .supervision-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:10px}
       .options-link:disabled {opacity:.5;cursor:default}
       .options-link:hover {background:color-mix(in srgb,var(--topology-accent) 22%,transparent)}
-      /* Open incidents: a red count on the Incidents tab, pulsing while animations are on. */
+      /* Open incidents: a red count on the Incidents tab, pulsing while animations are on. Its red is
+         darkened: white figures fall under 4.5:1 on the theme's own red. */
       nav button[data-alert] {display:inline-flex;align-items:center;gap:6px}
       .tab-alert {min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;
-        background:var(--error-color,#b94444);color:#fff;font-size:var(--nc-font-s);font-weight:600;line-height:18px;text-align:center}
+        background:color-mix(in srgb,var(--error-color,#b94444) 80%,#000);color:#fff;font-size:var(--nc-font-s);font-weight:600;line-height:18px;text-align:center}
       /* An orange badge carries dark figures: white falls under 4.5:1 on the theme's orange. */
       .tab-alert[data-severity="minor"] {background:var(--warning-color,#b26a00);color:#000}
       @media (prefers-reduced-motion:no-preference) {
@@ -370,7 +371,7 @@ const panelStyleSheet = `
       .diagram-node {z-index:2}
       :host([data-compact]) .diagram-node[data-state="online"] small {display:none}
       :host([data-compact]) .diagram-node[data-state="offline"] small,
-      :host([data-compact]) .diagram-node[data-state="unreachable"] small {color:var(--topology-critical);font-weight:700}
+      :host([data-compact]) .diagram-node[data-state="unreachable"] small {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color,#212121));font-weight:700}
       :host([data-compact]) .diagram-node[data-kind="internet"] {opacity:1}
       :host([data-compact]) .diagram-viewport {border:0}
       section {margin:12px 0; padding:12px; border:1px solid var(--divider-color); border-radius:8px}

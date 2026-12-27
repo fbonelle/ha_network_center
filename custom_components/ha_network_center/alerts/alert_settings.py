@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import probatio as vol
 
 from ..addresses.address_alerts import BACKBONE_ROLES
+from ..const import ALERT_TARGETS
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -23,7 +24,6 @@ if TYPE_CHECKING:
     from ..model.models import Node
     from ..model.topology import Topology
 
-ALERT_TARGETS = "alert_targets"
 ALERT_QUIET_START = "alert_quiet_start"
 ALERT_QUIET_END = "alert_quiet_end"
 OUTAGE_ALERT = "outage_alert"

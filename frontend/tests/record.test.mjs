@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
 const {maintenancePauses, lanTopologyLinkMedium, formatTopologyMoment, JournalWording, topologyLocale, displayNode,
   lanTopologyRecordLinkFact, lanTopologyRecordTrackerFacts, lanTopologyRecordHardwareFacts, suggestedNameNote, formatTopologyMessage,
-  seenWired} = runInNewContext(
+  seenWired, measureText, rateText, lanTopologyRecordStateFacts} = runInNewContext(
   bundle + "\n({maintenancePauses,lanTopologyLinkMedium,formatTopologyMoment,JournalWording,topologyLocale,displayNode,"
     + "lanTopologyRecordLinkFact,lanTopologyRecordTrackerFacts,lanTopologyRecordHardwareFacts,suggestedNameNote,"
-    + "formatTopologyMessage,seenWired})",
+    + "formatTopologyMessage,seenWired,measureText,rateText,lanTopologyRecordStateFacts})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
 
 test("a maintenance pauses something where supervised equipment stands at or below the record", () => {
@@ -134,4 +135,33 @@ test("what SNMP reads is filled at its rank and shown with its origin; its descr
   assert.equal(suggestedNameNote(french.messages, "netbios"), "obtenu par NetBIOS");
   assert.equal(suggestedNameNote(french.messages, "reverse_dns"), "obtenu par DNS inverse");
   assert.equal(suggestedNameNote(french.messages, undefined), "");
+});
+
+test("a measured figure shows one decimal at most, two under 1", () => {
+  const read = text => text.replace(/\s/g, " ");
+  assert.equal(read(measureText("fr", 138.678, "Mbit/s")), "138,7 Mbit/s");
+  assert.equal(measureText("en", 2.674, "ms"), "2.7 ms");
+  assert.equal(measureText("en", 0.043, "Mbit/s"), "0.04 Mbit/s", "a small traffic does not read as none");
+  assert.deepEqual([12, 0, -0.256].map(value => measureText("en", value)), ["12", "0", "-0.26"]);
+  assert.equal(read(measureText("fr", 1234.567)), "1 234,6");
+  assert.deepEqual([866.667, 1000, 2500, 1234].map(rate => rateText("en", rate)),
+    ["866.7 Mbit/s", "1 Gbit/s", "2.5 Gbit/s", "1.23 Gbit/s"]);
+  const told = (facts, node, extra) => {
+    const rows = [];
+    facts.call(view(extra), {node_id: "n", ...node},
+      {group() {}, rows: [], add: (label, value) => value != null && rows.push(read(String(value)))}, []);
+    return rows;
+  };
+  assert.ok(told(lanTopologyRecordHardwareFacts, {power_watts: 41.237}, {linkQualityFacts() {}}).includes("41,2 W"));
+  assert.ok(told(lanTopologyRecordStateFacts, {traffic_mbps: 7.125}, {recordAlertFact() {}, recordTrackerFacts() {}, record: {}}).includes("7,1 Mbit/s"));
+});
+
+test("no rate, power nor Internet reading is written beside the one function that limits its decimals", () => {
+  const root = new URL("../src/", import.meta.url), found = [];
+  for (const file of readdirSync(root, {recursive: true}).filter(name => name.endsWith(".ts"))) {
+    readFileSync(new URL(file, root), "utf8").split("\n").forEach((line, index) => {
+      if (/toLocaleString\([^{]*$/.test(line) && /[ "`](?:[MG]bit\/s|W)["`]|metric\.(?:value|unit)/.test(line)) found.push(file + ":" + (index + 1));
+    });
+  }
+  assert.deepEqual(found, []);
 });

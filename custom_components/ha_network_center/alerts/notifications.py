@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
+from ..model.spans import span
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -131,8 +132,8 @@ async def _send(hass: HomeAssistant, calls: Sequence[tuple[str, dict[str, Any], 
                 if isinstance(outcome, BaseException) and not isinstance(outcome, HomeAssistantError):
                     raise outcome
     except TimeoutError:
-        _LOGGER.warning("Notification delivery timed out; using persistent notification: purpose=%s, timeout_seconds=%d",
-                        purpose, NOTIFY_TIMEOUT_SECONDS)
+        _LOGGER.warning("Notification delivery timed out; using persistent notification: purpose=%s, timeout=%s",
+                        purpose, span(NOTIFY_TIMEOUT_SECONDS))
         _record(hass, purpose, "timeout")
         return False
     if failures := [outcome for outcome in outcomes if isinstance(outcome, HomeAssistantError)]:

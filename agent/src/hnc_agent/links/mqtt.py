@@ -17,6 +17,7 @@ import aiomqtt
 
 from ..core.clock import Clock
 from ..core.config import Broker
+from ..core.logs import span
 from . import OFFLINE, ONLINE
 from .link import Identity, Speaker
 
@@ -159,9 +160,9 @@ class MqttLink:
             if self._commanded:
                 delay = RECONNECT_FIRST
             if foreseen:
-                _LOGGER.warning("The MQTT session ended (%s); next attempt in %.0f s", ended, delay)
+                _LOGGER.warning("The MQTT session ended (%s); next attempt in %s", ended, span(delay))
             else:
-                _LOGGER.error("The MQTT session failed (%s); next attempt in %.0f s", ended, delay)
+                _LOGGER.error("The MQTT session failed (%s); next attempt in %s", ended, span(delay))
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_LONGEST)
 

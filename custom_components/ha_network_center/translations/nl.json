@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Netwerkcentrum",
-        "description": "Stel de bewaking van de lokale netwerktopologie in."
+        "description": "Stel de bewaking van het lokale netwerk in."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Apparaat verplaatst",
               "tracking_changed": "Bewaking gewijzigd",
               "equipment_merged": "Kaarten samengevoegd",
-              "topology_imported": "Topologie geïmporteerd",
+              "topology_imported": "Netwerk geïmporteerd",
               "switched_off": "Bewust uitgeschakeld",
               "switched_off_withdrawn": "Uitschakelopgave ingetrokken",
               "switched_off_ended": "Antwoordt weer na uitschakeling",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "De opgeslagen configuratie van de netwerktopologie is ongeldig."
+      "message": "De opgeslagen configuratie van het netwerk is ongeldig."
     },
     "address_alert_dependents": {
       "message": "Apparaten die ervan afhangen: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Topologie configureren",
+        "title": "Netwerk configureren",
         "menu_options": {
           "equipment": "Apparaten",
           "wan": "Internet (WAN) instellen",
@@ -523,7 +523,7 @@
         "description": "Selecteer een bestaand apparaat of laat het veld leeg om een apparaat te maken. Controleer de instellingen voor het opslaan.",
         "data": {
           "tracker_router_id": "Rapporterende router",
-          "node_id": "Bestaand apparaat in de topologie"
+          "node_id": "Bestaand apparaat"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Verbindingsbron",
               "state_source": "Brontype",
-              "connectivity_max_age": "Maximale leeftijd van de verbindingsmeting (s)",
+              "connectivity_max_age": "Maximale leeftijd van de verbindingsmeting",
               "mac_addresses": "MAC-adressen",
               "ip": "IPv4-adres",
               "unmanaged": "Zonder netwerkadres (onbeheerde switch)",
               "router_tracker": "Clienttracker van de router",
               "tracker_router_id": "Router die de client meldt",
-              "grace_period": "Wachttijd (s)",
+              "grace_period": "Wachttijd",
               "sleepy": "Apparaat met slaapstand",
-              "expected_checkin_interval": "Verwacht meldingsinterval (seconden)",
-              "checkin_tolerance": "Extra tolerantie (seconden)",
+              "expected_checkin_interval": "Verwacht meldingsinterval",
+              "checkin_tolerance": "Extra tolerantie",
               "strict": "Alleen de geselecteerde bron gebruiken",
               "ip_assignment": "Toewijzing van het IP-adres"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Wachttijd in minuten (0 = uit). Voorbeeld: NAS 5, grasmaaier 1440.",
-              "absence_notify_target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Waarschuwingen)."
+              "absence_notify_target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Meldingen)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Uitgezonden SSIDs (één per regel)",
               "radio_bssids": "Radio-BSSID’s (gescheiden door spaties)",
               "reported_ap_name": "Naam van het toegangspunt volgens de router (één per regel)",
-              "network_max_age": "Geldigheid van netwerkwaarnemingen (seconden)",
+              "network_max_age": "Geldigheid van netwerkwaarnemingen",
               "wifi_subnets": "Subnetten van wifi-clients (IPv4-CIDR, gescheiden door spaties)",
               "lan_subnets": "LAN-subnetten van deze router (IPv4-CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Downloadsnelheid",
           "wan_upload_entity": "Uploadsnelheid",
           "wan_latency_entity": "Latentie",
-          "wan_connectivity_max_age": "Geldigheidsduur van de verbindingsmeting (s)",
-          "wan_metrics_max_age": "Geldigheidsduur van de metingen (s)",
+          "wan_connectivity_max_age": "Geldigheidsduur van de verbindingsmeting",
+          "wan_metrics_max_age": "Geldigheidsduur van de metingen",
           "wan_line_entities": "Lijnmetingen"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Opslaan en herstellen",
         "menu_options": {
-          "export_graph": "Topologie exporteren",
+          "export_graph": "Netwerkboom exporteren",
           "export_settings": "Bewakingsconfiguratie exporteren",
           "previous_backup": "Vorige back-up",
           "restore_settings": "Herstellen vanuit YAML"
@@ -741,8 +741,8 @@
         "title": "Bewaking",
         "description": "Gedeelde bewakingsinstellingen. Een apparaat kan nog steeds een eigen termijn en meetleeftijd instellen.",
         "data": {
-          "failure_grace_seconds": "Termijn voordat een apparaat afwezig is (seconden)",
-          "connectivity_max_age_default": "Standaardleeftijd van connectiviteitsmetingen (seconden)",
+          "failure_grace_seconds": "Termijn voordat een apparaat afwezig is",
+          "connectivity_max_age_default": "Standaardleeftijd van connectiviteitsmetingen",
           "incident_retention_days": "Bewaartijd van opgeloste incidenten (dagen)",
           "incident_history_limit": "Maximumaantal opgeloste incidenten",
           "stale_fault_days": "Dagen voordat een aanhoudende storing als taak verschijnt",

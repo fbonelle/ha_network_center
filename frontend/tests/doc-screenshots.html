@@ -38,6 +38,8 @@ async function enlargeText() {
   await new Promise(resolve => setTimeout(resolve, 300));
 }
 const view = params.get("shot") || "overview";
+// The alert rules that cannot be read at first (see the check of that name).
+if (params.get("check") === "rules") window.refuseRules = true;
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
 document.body.dataset.shot = language + ":" + view;
@@ -210,7 +212,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -238,7 +240,9 @@ const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", rou
 // What each agent has of its own. Among the troubles, one was asked for a detailed log and forgotten that way.
 const agentSettings = decided => Object.fromEntries(Object.entries({log_level: "INFO", sweep_every: 300, ping_every: 60, wifi_dwell_ms: 1000, wifi_away_after: 900})
   .map(([key, own]) => [key, {value: decided[key] ?? own, own}]));
-const demoAgents = view === "agentadd" ? [] : [
+// An agent being added, by one way or the other, while none is there yet.
+const addsAgent = ["agentadd", "agentbroker"].includes(view);
+const demoAgents = addsAgent ? [] : [
   {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0", settings: agentSettings(troubledAgents ? {log_level: "DEBUG"} : {}),
     networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
     ...(view === "agentfollow" ? {followed: ["nas", "printer", "phone1"], same_addresses: ["phone1"]} : {}),
@@ -440,6 +444,9 @@ const rules = [
   {scope: "label:cameras", kind: "label", name: fr ? "Caméras" : "Cameras", known: true, minutes: 10, connected: true},
   {scope: "area:cellar", kind: "area", name: fr ? "Cave" : "Cellar", known: true, minutes: 0, digest: true, quiet_start: "22:00", quiet_end: "07:00"},
   {scope: "network:router", kind: "network", name: names[1], known: true, minutes: 30}];
+// The identity the window gives a new agent is drawn at random: the page draws the same one at every run,
+// so that a screenshot of that window says the same from one run to the next.
+Object.defineProperty(crypto, "getRandomValues", {value: bytes => { bytes.set([0x02, 0x00, 0x5e, 0x10, 0xa0, 0x01].slice(0, bytes.length)); return bytes; }});
 // What the backend tells its subscribers: a scenario changes the snapshot, then publishes it.
 const feeds = new Set();
 // What the backend tells between two whole snapshots: the fields that changed, and the rows'.
@@ -447,7 +454,7 @@ const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, c
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
-const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(view === "agentadd" ? {components: ["mqtt"]} : {})},
+const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(addsAgent ? {components: ["mqtt"]} : {})},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
@@ -509,7 +516,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
       // Observing a selection ends the incident of the one that does not answer.
       case "ha_network_center/tracking_preview": return {closes: message.node_ids.filter(id => id === "printer"), opens: []};
-      case "ha_network_center/alert_rules": return {rules};
+      case "ha_network_center/alert_rules": (window.rulesAsked ??= []).push(1); if (window.refuseRules) throw {code: "unavailable"}; return {rules};
       // Each answer to an alert setting comes back through the snapshot, as from the backend.
       case "ha_network_center/set_alerts": {
         (window.sent ??= []).push(message);
@@ -645,6 +652,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
         publishDelta({agents: snapshot.agents.filter(agent => agent.id !== message.agent_id)});
         return {};
+      case "ha_network_center/agent_broker": return {host: "192.168.1.10", port: 1883, tls: false};
       case "ha_network_center/new_agent_key": return {key: "demo-".repeat(9).slice(0, 43)};
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
@@ -884,14 +892,15 @@ if (cardViews[view]) {
     if (view === "agentlistener") card.querySelector('[data-agent-key$=":wifi:settings"]').click();
     if (view === "agentcontrols") card.querySelector('[data-agent-key$=":controls"]').click();
     if (view === "agentfollow") card.querySelector('[data-agent-key$=":ping:choose"]').click();
-    if (view === "agentadd") {
+    if (addsAgent) {
       root.querySelector(".agent-add").click();
       await settle(200);
-      const shown = root.querySelector(".agent-window[open]");
-      shown.querySelector('input[value="direct"]').click();
-      const address = shown.querySelector(".agent-link-address input");
-      address.value = "192.168.50.20";
-      address.dispatchEvent(new Event("input"));
+      const shown = root.querySelector(".agent-window[open]"), type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input")); };
+      type(shown.querySelector(".agent-field input"), agentName("Agent du garage", "Garage agent"));
+      if (view === "agentadd") {
+        shown.querySelector('input[value="direct"]').click();
+        type(shown.querySelector('[data-mode="direct"] .agent-link-address input'), "192.168.50.20");
+      } else shown.querySelector(".agent-listening input").click();
     }
     await settle(300);
   }
@@ -1127,6 +1136,30 @@ if (cardViews[view]) {
     // Who is told and when, what is told without a rule, then the rules.
     root.querySelector('.nc-settings-list [data-section="alerts"]').click();
     await settle(300);
+  }
+  if (view === "alerts" && params.get("check") === "rules") {
+    // Rules that cannot be read are not told as no rule; they are read again each time the list comes into view.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const list = () => root.querySelector(".alert-rules"), lines = () => list().querySelectorAll("li button").length;
+    const section = async name => { root.querySelector('.nc-settings-list [data-section="' + name + '"]').click(); await settle(300); };
+    must(!lines() && !list().querySelector(".alert-rules-empty") && list().querySelector('[role="status"]').textContent.trim(),
+      "Rules that could not be read must say so, and not that there is none: " + list().textContent.slice(0, 160));
+    window.refuseRules = false;
+    await section("supervision");
+    const asked = window.rulesAsked.length;
+    await section("alerts");
+    must(window.rulesAsked.length === asked + 1 && lines() === rules.length && !list().querySelector('[role="status"]').textContent.trim(),
+      "The rules must be read again when their section comes into view: " + lines() + " of " + rules.length);
+    // A rule added elsewhere is there at the next visit; a reading that fails then keeps what was read.
+    rules.push({...rules[0], scope: "device:printer", name: "Printer"});
+    await section("supervision");
+    await section("alerts");
+    must(lines() === rules.length, "A rule added elsewhere must show at the next visit");
+    window.refuseRules = true;
+    await section("supervision");
+    await section("alerts");
+    must(lines() === rules.length && !list().querySelector(".alert-rules-empty") && list().querySelector('[role="status"]').textContent.trim(),
+      "A reading that fails must keep the rules read before and say that it failed");
   }
   if (view === "explorer" && params.get("check") === "tracking") {
     // The record of an equipment opens the tracking window over the Network view, in the
@@ -1590,7 +1623,8 @@ if (cardViews[view]) {
     const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
     const lines = name => [...week().querySelectorAll('[data-week="' + name + '"] li')];
     const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
-    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 ms:warn") throw new Error("The figures read " + figures());
+    // The unit of the latency is the one of the reader's language.
+    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 " + panel.messages.thresholds.units.ms + ":warn") throw new Error("The figures read " + figures());
     if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
     if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
     if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
@@ -1718,6 +1752,9 @@ if (cardViews[view]) {
     view().querySelector(".inspector-close").click();
     await settle(300);
     if (new Set([stood, before[0], opened[0], modes()]).size !== 1) throw new Error("The line of tools moved: " + [stood, before[0], opened[0], modes()].join(" / "));
+    // Whatever the fonts of the machine, the chosen view is written in the weight of the other one: it never changes width.
+    const weights = ["clients", "advice"].map(name => getComputedStyle(mode(name)).fontWeight);
+    if (mode("clients").getAttribute("aria-pressed") !== "true" || weights[0] !== weights[1]) throw new Error("The chosen view is written in another weight: " + weights.join(" / "));
     if (Math.abs(opened[1] - before[1]) > 1 || Math.abs(top() - before[1]) > 1) throw new Error("The client moved under its record: " + [before[1], opened[1], top()].join(" / "));
   }
   if (params.get("check") === "updates") {
@@ -2055,6 +2092,108 @@ if (cardViews[view]) {
       deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
     if (left !== "active 28,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
+  if (params.get("check") === "keepfocus") {
+    // A page is drawn again at each revision of the network: the control in use keeps the focus, in every
+    // place that shows the network, and what says the same is not drawn again, so that an open list stays open.
+    const active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const controls = (scope, found = []) => {
+      for (const element of scope.querySelectorAll("*")) {
+        if (element.matches("button, a[href], input, select, [tabindex='0']") && element.getClientRects().length && !element.disabled
+            && !element.closest("nav, .nc-workshop-nav, header")) found.push(element);
+        if (element.shadowRoot) controls(element.shadowRoot, found);
+      }
+      return found;
+    };
+    const named = element => (element.dataset.kept || element.getAttribute("aria-label") || element.textContent || element.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
+    let flips = 0;
+    // What a refresh most often tells: a signal that moved, then a device that stopped or answered again.
+    const revisions = [() => publishDelta({}, {client1: {link_quality: {signal_dbm: -50 - (snapshot.revision % 20), signal_level: "good", signal_source: "router"}}}),
+      () => { const status = ++flips % 2 ? "offline" : "online"; publishDelta({}, {client3: {effective_status: status, own_status: status}}); }];
+    const probe = async place => {
+      const count = controls(root).length;
+      if (!count) throw new Error(place + " shows no control to try");
+      const step = Math.max(1, Math.floor(count / 12));
+      let tried = 0;
+      for (const revision of revisions) {
+        for (let index = 0; index < count; index += step) {
+          const now = controls(root), target = now[Math.min(index, now.length - 1)];
+          if (!target) break;
+          target.focus();
+          if (active() !== target) continue;
+          const said = named(target);
+          revision();
+          await settle(120);
+          tried++;
+          const held = active();
+          if (!held || held === document.body || held === panel) throw new Error(place + ": the focus was lost from “" + said + "” when the network changed");
+        }
+      }
+      if (tried < 4) throw new Error(place + ": only " + tried + " controls could be tried");
+    };
+    if (view === "administration") {
+      for (const tab of ["todo", "equipment", "maintenance", "attachments"]) {
+        root.querySelector("#nc-workshop-tab-" + tab).click();
+        await settle(250);
+        await probe("Administration, " + tab);
+      }
+      // A section that says the same after a revision is not drawn again: the list of devices is the same element.
+      root.querySelector("#nc-workshop-tab-maintenance").click();
+      await settle(250);
+      const list = () => root.querySelector('.nc-workshop-panel[data-tab="maintenance"] select');
+      const before = list();
+      if (!before) throw new Error("Maintenance offers no list of devices");
+      revisions[0]();
+      await settle(150);
+      if (list() !== before) throw new Error("A revision that changes nothing shown drew the Maintenance section again: an open list would close");
+      // Two drawings can say the same about other devices: one phone is placed while a client starts
+      // waiting. The command that stayed in sight acts on the network as it is, not as it was drawn.
+      root.querySelector("#nc-workshop-tab-attachments").click();
+      await settle(250);
+      const place = () => root.querySelector('.nc-workshop-panel[data-tab="attachments"] .nc-button[data-kind="primary"]');
+      const said = place()?.textContent;
+      if (!said) throw new Error("Attachments offers no device to place");
+      publishDelta({}, {phone1: {parent_id: "ap"}, client8: {parent_id: null, observed_wifi_parent_id: null, network_router_id: "router"}});
+      await settle(200);
+      if (place().textContent !== said) throw new Error("The attachments no longer say the same: this check proves nothing (“" + place().textContent + "”)");
+      place().click();
+      await settle(400);
+      const asked = root.querySelector("dialog[open]")?.textContent ?? "";
+      root.querySelector("dialog[open]")?.close();
+      if (!asked.includes("Client 8") || asked.includes("Phone 1"))
+        throw new Error("The command of a section that says the same acted on the devices it was drawn with");
+      await settle(200);
+      // Ticking a box of the equipment table draws it again: the box keeps the focus.
+      root.querySelector("#nc-workshop-tab-equipment").click();
+      await settle(250);
+      const boxes = () => [...root.querySelectorAll('.nc-workshop-panel[data-tab="equipment"] .nc-row:not(.nc-row-head) input[type="checkbox"]')];
+      boxes()[1].focus();
+      boxes()[1].click();
+      await settle(150);
+      if (!boxes()[1].checked || active() !== boxes()[1]) throw new Error("A ticked box of the equipment table lost the focus");
+    } else await probe(view);
+    if (view === "topology") {
+      // A state that changes in place keeps the name its row was drawn with: the name, its address, then the state.
+      const within = scope => { for (const element of scope.querySelectorAll("*")) {
+        if (element.matches('[data-tree-control^="node:"][aria-label*=" · "]') && element.closest(".device-row")?.dataset.health === "offline") return element;
+        const found = element.shadowRoot && within(element.shadowRoot);
+        if (found) return found;
+      } };
+      const key = within(root)?.dataset.treeControl;
+      if (!key) throw new Error("The list shows no offline row to read aloud");
+      const id = key.slice(5), row = () => controls(root).find(element => element.dataset.treeControl === key);
+      const address = row().querySelector(".device-label-sub")?.textContent ?? "";
+      if (!address) throw new Error("The offline row of the list shows no address: this check proves nothing");
+      // What the row shows, read word by word: its name, its address, then its state.
+      const said = () => { const label = row().getAttribute("aria-label") ?? ""; return label.slice(0, label.lastIndexOf(" · ")); };
+      const shown = row().textContent.replace(address, " " + address).trim();
+      for (const status of ["online", "offline"]) {
+        publishDelta({}, {[id]: {effective_status: status, own_status: status}});
+        await settle(150);
+        if (said() !== shown)
+          throw new Error("A state that changed in place reads “" + row().getAttribute("aria-label") + "”: the row shows “" + shown + "”");
+      }
+    }
+  }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
     // its scrollbar runs along the list only, and it keeps its place when a record closes.
@@ -2193,6 +2332,30 @@ if (cardViews[view]) {
     document.body.dataset.clicks = String(clicks);
     if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
     if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");
+  }
+  if (params.get("check") === "redtext") {
+    // The red texts the screens of the bench do not show by themselves, drawn with the panel's own styles:
+    // the count of a folded group of the schematic, an offline device of the compact schematic, a record an
+    // import removes and the count of open incidents on its tab. Each holds 4.5:1 in the theme in view.
+    const {layoutProblems} = await import("./layout-check.js");
+    const sample = document.createElement("div");
+    sample.style.cssText = "position:fixed;inset:auto 8px 8px auto;display:grid;gap:8px;padding:8px;background:var(--card-background-color,#fff)";
+    sample.innerHTML = '<button class="diagram-node diagram-group" type="button"><strong>12 devices</strong><small>3 offline</small></button>'
+      + '<button class="diagram-node" data-state="offline" type="button"><strong>Printer</strong><small>Offline</small></button>'
+      + '<ul class="yaml-changes"><li data-kind="removed"><span>Removed</span> Printer</li></ul>'
+      + '<nav><button type="button" data-alert><span>Incidents</span><span class="tab-alert">3</span></button></nav>';
+    root.append(sample);
+    panel.setAttribute("data-compact", "");
+    await settle(100);
+    // A mixed colour is told as color(srgb r g b), each from 0 to 1.
+    const red = element => { const [r, g, b] = getComputedStyle(element).color.replace("srgb", "").match(/[\d.]+/g).map(Number); return r > g * 1.5 && r > b * 1.5; };
+    const texts = [sample.querySelector(".diagram-group small"), sample.querySelector('[data-state="offline"] small'), sample.querySelector(".yaml-changes span")];
+    if (!texts.every(red) || getComputedStyle(sample.querySelector(".tab-alert")).backgroundColor === "rgba(0, 0, 0, 0)")
+      throw new Error("The red texts are not drawn with the styles they are checked for");
+    const problems = layoutProblems({contrastOnly: true}).filter(problem => [...sample.querySelectorAll("small, span")].some(element => problem.includes("“" + element.textContent.trim().slice(0, 24) + "”")));
+    panel.removeAttribute("data-compact");
+    sample.remove();
+    if (problems.length) throw new Error("Red text under its contrast: " + problems.join(" ; "));
   }
   if (params.get("check") === "layout") {
     // The screen in view holds in the width of the window: nothing beyond its right edge,

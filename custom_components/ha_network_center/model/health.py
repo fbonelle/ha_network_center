@@ -91,7 +91,17 @@ def evaluate(
         seen_now = evidence.get(node_id, _NO_EVIDENCE)
         state = _direct(node, seen_now, earlier, now, grace_period, reread and node_id in settled)
         if node.sleepy and node.expected_checkin_interval:
-            last = (checkins or {}).get(node_id, earlier.last_checkin)
+            # The last check-in is the newest proof that the equipment was there: what its
+            # presence source dates, what was known, and the proof this evaluation rests on.
+            # An equipment that answers now has checked in now, whatever the age of the
+            # state its source keeps: an integration that publishes on change writes "on"
+            # once, and that state holds for as long as the device stays connected.
+            # For a strict equipment that proof comes from the source or the entity imposed alone:
+            # an answer the decision does not read is no check-in either.
+            answers = state.own == Status.ONLINE and state.pending_since is None
+            proofs = [item.observed_at for item in _answers(node, seen_now, _candidates(node, seen_now))] if answers else []
+            dated = (checkins or {}).get(node_id)
+            last = max((moment for moment in (dated, earlier.last_checkin, *proofs) if moment is not None), default=None)
             if last is not None:
                 deadline = last + node.expected_checkin_interval + node.checkin_tolerance
                 if now >= deadline:
@@ -160,15 +170,25 @@ def evaluate(
     return states
 
 
-def _direct(
-    node: Node, evidence: list[Observation], old: Health, now: float, grace: int, settled: bool = False
-) -> Health:
+def _candidates(node: Node, evidence: list[Observation]) -> list[Observation]:
+    """The observations that decide: those of the source and the entity chosen, else, unless the equipment is strict, all of them."""
     preferred = [
         item for item in evidence
         if (node.state_source is None or node.state_source == item.source)
         and (node.state_entity is None or node.state_entity == item.entity_id)
     ]
-    candidates = preferred or ([] if node.strict else evidence)
+    return preferred or ([] if node.strict else evidence)
+
+
+def _answers(node: Node, evidence: list[Observation], candidates: list[Observation]) -> list[Observation]:
+    """The answers a decision may rest on: every one, or for a strict equipment those of what is imposed alone."""
+    return [item for item in (candidates if node.strict else evidence) if item.reachable]
+
+
+def _direct(
+    node: Node, evidence: list[Observation], old: Health, now: float, grace: int, settled: bool = False
+) -> Health:
+    candidates = _candidates(node, evidence)
     if not candidates:
         return Health(own=Status.SLEEPING, reason="absence_allowed") if (
             node.sleepy and node.expected_checkin_interval is None
@@ -177,7 +197,7 @@ def _direct(
         PRIORITY[item.source], -item.observed_at, item.observation_id
     ))
     best = ordered[0]
-    successes = [item for item in (candidates if node.strict else evidence) if item.reachable]
+    successes = _answers(node, evidence, candidates)
     if successes and (best.reachable or best.source != Source.DEVICE):
         positive = best if best.reachable else min(
             successes, key=lambda item: (PRIORITY[item.source], -item.observed_at)

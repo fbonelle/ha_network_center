@@ -46,3 +46,26 @@ test("a selection carried to another view opens no record here", () => {
   assert.equal(selection.ticket, ticket, "carrying is not opening a record");
   assert.ok(!selection.isCurrent(ticket, "a"), "an answer for the former equipment is no longer shown");
 });
+
+test("a browser that knows no popover still leaves the whole screen", () => {
+  // An iPhone before iOS 17: no showPopover, and the selector itself is a syntax error.
+  const listeners = new Map(), attributes = new Map();
+  const host = {isConnected: true, addEventListener() {}, setAttribute: (name, value) => attributes.set(name, value),
+    removeAttribute: name => attributes.delete(name), toggleAttribute: (name, on) => on ? attributes.set(name, "") : attributes.delete(name),
+    matches(selector) { if (selector === ":popover-open") throw new SyntaxError("unknown pseudo-class"); return false; }};
+  const window = {addEventListener: (type, listener) => listeners.set(type, listener), removeEventListener: type => listeners.delete(type)};
+  const {FullView} = runInNewContext(bundle + "\n({FullView})",
+    {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, window, document: {createElement: () => ({}), fullscreenEnabled: false},
+      console: {debug() {}}});
+  let changes = 0;
+  const view = new FullView(host, () => { changes++; });
+  return view.toggle().then(() => {
+    assert.ok(view.shown, "the element covers the page where the browser gives no full screen");
+    assert.equal(attributes.get("popover"), "manual");
+    view.leave();
+    assert.ok(!view.shown, "leaving does not fail on the selector the browser does not know");
+    assert.ok(!attributes.has("popover") && !attributes.has("data-covering"));
+    assert.ok(!listeners.has("keydown"), "Escape is given back to the page");
+    assert.equal(changes, 2);
+  });
+});

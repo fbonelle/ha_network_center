@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.19";
+  static readonly integrationVersion = "2026.12.3.20";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -191,7 +191,7 @@ class LanTopologyView extends HTMLElement {
   // Who is told and when, what is told without a rule, then the rules.
   alertSettings = new AlertSettingsSection({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,
-    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    timeZone: () => profileTimeZone(this.current),
     openNode: nodeId => { this.showRecord(nodeId); }, showToast: text => this.showToast(text),
   }, this.alertRules);
   // The settings that open a native form: the Internet sensors, set with the sources of the
@@ -207,7 +207,9 @@ class LanTopologyView extends HTMLElement {
     this.networkInventory.localize(this.messages);
     return await this.networkInventory.openEquipment(subject.key) ?? false;
   }, () => this.snapshot?.alert_settings, change => this.alertSettings.save(change));
-  discoverySettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status));
+  // The notification of new devices is set with the others: from Discovery, its line opens that section.
+  discoverySettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status),
+    () => this.settingsLayout.open("alerts"));
   // The discovery settings shown as a window: a second set of the same controls.
   discoveryWindowSettings?: DiscoverySettings;
   // The settings window in view, if any: its controls follow the published settings.
@@ -355,7 +357,7 @@ class LanTopologyView extends HTMLElement {
   settingsLayout = new SettingsLayout({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
-    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    timeZone: () => profileTimeZone(this.current),
     summary: section => this.settingsSummary(section),
     attention: section => section === "sources" ? this.sourcesNeedAttention() : section === "agents" && this.agentsNeedAttention(),
     shown: section => {
@@ -371,7 +373,7 @@ class LanTopologyView extends HTMLElement {
   adminWorkshop = new AdminWorkshop({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
-    timeZone: () => this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined,
+    timeZone: () => profileTimeZone(this.current),
     plural: (forms, count) => this.plural(forms, count),
     openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
     openNode: nodeId => { this.showRecord(nodeId); },
@@ -553,6 +555,7 @@ class LanTopologyView extends HTMLElement {
     if (this.awaitCatalog(value)) return;
     // The 12 or 24 hours of the reader's profile; a change draws the times again.
     followTopologyTimeFormat(value.locale?.time_format);
+    followTopologyTimeZone(value);
     const timeFormatChanged = !!this.current && this.current.locale?.time_format !== value.locale?.time_format;
     const previousLocale = this.locale.language;
     if (value.language !== this.current?.language) this.locale = topologyLocale(value.language);

@@ -1,7 +1,7 @@
 """Shared entity update lifecycle.
 
 Entities follow the runtime's refreshes; their subscriptions are counted in the runtime's
-"Published topology revision" line (listeners) rather than logged one by one.
+"Published network revision" line (listeners) rather than logged one by one.
 """
 
 from __future__ import annotations

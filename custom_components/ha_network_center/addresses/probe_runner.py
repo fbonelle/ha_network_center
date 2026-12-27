@@ -314,9 +314,11 @@ class ProbeRunner(Interruptible):
 
         A device that does not answer says nothing: what it announced before is kept, with the
         time of the question. A new name keeps the former one beside it until the device
-        announces the same name again.
+        announces the same name again. A device removed while it was asked is forgotten: nothing
+        of its answer is kept, and the answers of the others are.
         """
-        entry = self.results[key]
+        if (entry := self.results.get(key)) is None:
+            return
         stored = entry.get(probe)
         before: dict[str, Any] = stored if isinstance(stored, dict) else {}
         result: dict[str, Any] = {field: before[field] for field in ("name", "named_at", "previous", "changed_at",

@@ -236,6 +236,28 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.published()["snmp"], {"state": "unavailable", "reason": "library"})
         self.assertEqual(self.published()["mdns"]["state"], "ok")
 
+    async def test_a_device_removed_while_it_is_asked_keeps_nothing_and_fails_nothing(self):
+        """A question takes seconds, and a device can be removed meanwhile: its answer is dropped, those of the others are kept."""
+        removed = ["02:00:00:00:00:05"]
+
+        async def answer(ip):
+            if ip == "192.168.1.45":
+                self.assertTrue(self.monitor.probes.forget(removed))
+            return "nas-salon", True
+
+        self.mdns.side_effect = answer
+        await self.probe(1000.0)
+        results = self.monitor.probes.results
+        self.assertNotIn(probe_key(removed), results)
+        self.assertEqual(results[probe_key([MAC])]["mdns"]["name"], "nas-salon")
+        self.assertEqual(self.published()["mdns"], {"state": "ok", "asked": 4, "answered": 4, "at": 1000.0})
+        # Found again by a later reading, it is asked like a device never asked.
+        self.mdns.side_effect = None
+        self.mdns.reset_mock()
+        await self.probe(1060.0)
+        self.assertEqual(self.asked(self.mdns), ["192.168.1.45"])
+        self.assertEqual(results[probe_key(removed)]["mdns"]["name"], "nas-salon")
+
     async def test_a_device_not_seen_for_thirty_days_is_forgotten(self):
         await self.probe(1000.0)
         await self.probe(1000.0 + 31 * 86400, self.rows[:1])
@@ -316,15 +338,17 @@ class ResultTests(TestCase):
         self.record = self.entry.data["nodes"][0]
         self.enterContext(patch.object(addresses, "reported_identity", return_value={}))
 
-    def identity(self, state, rows=None, maker=None):
-        return self.monitor._identity(state, rows or row("a", self.key), self.record, maker, "2026-12-20T10:00:00+00:00")
+    def identity(self, state, rows=None, maker=None, now=1_800_000_000.0):
+        return self.monitor._identity(state, rows or row("a", self.key), self.record, maker, now)
 
     def test_snmp_fills_the_identity_and_replaces_a_mac_prefix_vendor_with_a_journal_line(self):
         state = {"manufacturer": {"value": "Chip Maker", "source": "oui"}}
-        line = self.identity(state, maker="Chip Maker")
+        self.assertIsNone(self.identity(state, maker="Chip Maker"), "told once it has held")
         self.assertEqual((state["manufacturer"], state["model"]), ({"value": "Exemplar", "source": "snmp"},
                                                                   {"value": "EP-1", "source": "snmp"}))
-        self.assertEqual((line["kind"], line["sources"]), ("identity_updated", ["snmp"]))
+        line = self.identity(state, maker="Chip Maker", now=1_800_000_000.0 + 601)
+        self.assertEqual((line["kind"], line["sources"], line["before"], line["after"]),
+                         ("identity_updated", ["snmp"], "Chip Maker", "Exemplar EP-1"))
         self.assertEqual(state["probe_name"], {"value": "NAS-SALON", "source": "netbios"})
 
     def test_a_more_precise_source_keeps_its_identity_and_a_reported_name_wins(self):

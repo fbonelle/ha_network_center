@@ -556,7 +556,7 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
   const wifi = deviceWifiText(this.messages, this.locale.language, node.wifi_capabilities);
   if (wifi) facts.add(this.messages.radios.device_wifi, wifi,
     this.format(this.messages.radios.device_wifi_note, {ago: agoText(this.locale.language, node.wifi_capabilities?.at ?? 0)}));
-  facts.add(this.messages.power, node.power_watts == null ? null : `${node.power_watts.toLocaleString(this.locale.language)} W`);
+  facts.add(this.messages.power, node.power_watts == null ? null : measureText(this.locale.language, node.power_watts, "W"));
   this.linkQualityFacts(node, facts.group, facts.add, facts.rows);
 }
 
@@ -564,7 +564,7 @@ function lanTopologyRecordHardwareFacts(this: LanTopologyView, node: TopologyNod
 function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, activeIncidents: number) {
   facts.group(this.messages.record.group_state);
   facts.add(this.messages.measured_link_rate,
-    node.traffic_mbps == null ? null : `${node.traffic_mbps.toLocaleString(this.locale.language)} Mbit/s`);
+    node.traffic_mbps == null ? null : measureText(this.locale.language, node.traffic_mbps, "Mbit/s"));
   if (node.maintenance_inherited) facts.add(this.messages.maintenance, this.messages.inherited);
   // A branch that supervises nothing has no coverage to give.
   if (node.branch?.counts.supervised) facts.add(this.messages.branch_coverage,
@@ -599,7 +599,7 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
     : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
     : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
   facts.add(a.record_label, told ? fillText(a.record_after,
-    {duration: alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}),
+    {duration: durationText(language, alert.minutes * 60, {exact: true}),
     names: recipientNames(this.current, language, alert.targets)}) : a.record_none, reason);
   const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
   if (!open || !note) return;
@@ -629,7 +629,7 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
     facts.add(this.messages.last_checkin, formatTopologyMoment(this.locale.language, node.last_checkin * 1000));
     facts.add(this.messages.checkin_due, formatTopologyMoment(this.locale.language, node.checkin_due * 1000));
     if (node.reason === "checkin_overdue") facts.add(this.messages.reasons.checkin_overdue,
-      Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(this.locale.language, {style:"unit",unit:"second"}));
+      durationText(this.locale.language, Math.max(0, Date.now()/1000-node.checkin_due), {least: "minute"}));
   }
   const services = document.createElement("div");
   services.className = "inspector-services";
@@ -657,7 +657,7 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
       connectivity.scope && scopes[connectivity.scope],
     ].filter(Boolean).join(" · "));
     if (connectivity.max_age) facts.add(this.messages.connectivity_max_age,
-      connectivity.max_age.toLocaleString(this.locale.language, { style: "unit", unit: "second" }));
+      durationText(this.locale.language, connectivity.max_age, {exact: true}));
   }
   for (const [label, entity, quality] of [
     [this.messages.power_sensor, this.record.details?.power_sensor, diagnostics?.power],
@@ -765,7 +765,7 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   const wanStatus: Record<string, string> = this.messages.wan_status;
   const metricLabels: Record<string, string> = this.messages.metric_labels;
   this.moveButton.hidden = true;
-  this.detailTitle.textContent = "Internet";
+  this.detailTitle.textContent = this.messages.internet;
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
   this.detailIdentity.replaceChildren(equipmentIcon("internet"));
@@ -784,7 +784,7 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   for (const [role, label] of Object.entries(metricLabels)) {
     if (!wan.quality[role] || wan.quality[role] === "not_configured") continue;
     const metric = wan.metrics[role];
-    add(label, metric ? metric.value.toLocaleString(this.locale.language) + " " + metric.unit
+    add(label, metric ? measureText(this.locale.language, metric.value, metric.unit)
       : wan.quality[role] === "failed_measurement" ? this.messages.failed_measurement : this.messages.no_measurement);
   }
   for (const [id, state] of lines) {

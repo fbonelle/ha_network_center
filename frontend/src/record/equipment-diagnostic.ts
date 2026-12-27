@@ -65,7 +65,7 @@ class EquipmentDiagnostic {
     }
     group="alerts";
     if (detail.absence_alert_minutes !== undefined) fact(m.diagnosis.absence_alert, detail.absence_alert_minutes
-      ? detail.absence_alert_minutes.toLocaleString(this.hass()?.language,{style:"unit",unit:"minute"}) : m.panel_tasks.off);
+      ? durationText(this.hass()?.language ?? "en",detail.absence_alert_minutes*60,{exact:true}) : m.panel_tasks.off);
     if (detail.alert_scope) fact(m.quality.rules, detail.alert_scope);
     const episode=node.absence;
     if (episode) {
@@ -96,7 +96,7 @@ class EquipmentDiagnostic {
     const wan = snapshot.wan?.status;
     if (wan) {
       const at = detail.hop_times?.wan;
-      path.push("Internet · " + (m.wan_status[wan as keyof typeof m.wan_status] ?? m.unknown) +
+      path.push(m.internet + " · " + (m.wan_status[wan as keyof typeof m.wan_status] ?? m.unknown) +
         (at ? " · " + this.formatTime(at*1000) : ""));
     }
     if (path.length) fact(m.diagnosis.path,path.join(" → "));
@@ -215,7 +215,7 @@ class EquipmentDiagnostic {
       this.results.replaceChildren(m.on_demand.from,...checks.map(check=>{
         const row=document.createElement("p");
         row.textContent=[m.on_demand[check.check],check.target,m.on_demand[check.result],
-          this.formatTime(Date.parse(check.at)),check.target ? check.duration_ms.toLocaleString(hass.language,{style:"unit",unit:"millisecond",unitDisplay:"short"}) : null]
+          this.formatTime(Date.parse(check.at)),check.target ? durationText(hass.language,check.duration_ms/1000) : null]
           .filter(Boolean).join(" · ");
         return row;
       }));

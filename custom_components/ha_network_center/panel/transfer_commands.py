@@ -118,7 +118,7 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
             await backup.async_save(current)
             if await backup.async_load() != current:
                 _LOGGER.error("YAML import stopped: could not verify the recovery backup")
-                connection.send_error(msg["id"], "backup_failed", "Could not save the current topology")
+                connection.send_error(msg["id"], "backup_failed", "Could not save the current tree")
                 return
             if entry.state is not ConfigEntryState.LOADED or configuration(entry.data) != current:
                 _LOGGER.debug("YAML import stopped: configuration changed during backup")

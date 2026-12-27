@@ -80,7 +80,8 @@ def _dbm(value: Any) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):
+        # A text that is no number, or a whole number too large to be a real one: an attribute can hold either.
         return None
     return number if math.isfinite(number) and SIGNAL_FLOOR_DBM <= number < 0 else None
 

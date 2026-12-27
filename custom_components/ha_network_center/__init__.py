@@ -84,7 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         records = keyed(data.get("nodes", []))
         if records != data.get("nodes", []):
             data = {**data, "nodes": records}
-            _LOGGER.info("Assigned stable YAML keys to the stored topology")
+            _LOGGER.info("Assigned stable YAML keys to the stored tree")
         topology = parse_nodes(records)
         if data != entry.data or options != entry.options:
             hass.config_entries.async_update_entry(entry, data=data, options=options)
@@ -137,12 +137,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, save_absences))
 
+    async def language_changed() -> None:
+        # What is written in the language of Home Assistant: the alerts and notices, the device of the
+        # network and the title of the sidebar. The panel and the cards follow each reader's own language.
+        await entry.runtime_data.load_texts()
+        name = await async_display_name(hass)
+        register_network_device(hass, entry.entry_id, name)
+        await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True), renamed=True)
+
     @callback
     def core_configuration_changed(event: Event[Any]) -> None:
         # Journal days and quality buckets are cut at local midnight: another time zone, other days.
         if "time_zone" in event.data:
             _LOGGER.info("Home Assistant time zone changed: assembled Journal days and quality reports dropped")
             entry.runtime_data.forget_assembled_days()
+        if "language" in event.data:
+            _LOGGER.info("Home Assistant language changed: alert texts, network device and sidebar title read again")
+            entry.async_create_background_task(hass, language_changed(), "Read the texts again in the new language")
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, core_configuration_changed))
     entry.async_on_unload(monitor.stop)
@@ -229,15 +240,16 @@ def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
         _LOGGER.info("Settings saved: count=%d, origin=%s", len(changes), origin)
 
 
-async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
+async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool, renamed: bool = False) -> None:
     """Register the panel, in the sidebar or out of it.
 
     The panel always exists while the integration is loaded: the integration's card in
     Settings → Devices & services opens it, and so does its address. The option only decides
-    whether the sidebar lists it; a panel without a sidebar title is not listed.
+    whether the sidebar lists it; a panel without a sidebar title is not listed. ``renamed``
+    registers a listed panel again under its title in the language Home Assistant now has.
     """
     panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_PATH)
-    if panel is not None and (panel.sidebar_title is not None) == enabled:
+    if panel is not None and (panel.sidebar_title is not None) == enabled and not (renamed and enabled):
         return
     if panel is not None:
         frontend.async_remove_panel(hass, PANEL_PATH)
@@ -246,7 +258,7 @@ async def _async_sync_sidebar_panel(hass: HomeAssistant, enabled: bool) -> None:
         sidebar_icon="mdi:lan" if enabled else None, module_url=ASSET_URL, require_admin=True,
         config_panel_domain=DOMAIN,
     )
-    _LOGGER.info("Network Center sidebar panel visibility changed: enabled=%s", enabled)
+    _LOGGER.info("Network Center sidebar panel registered: enabled=%s, renamed=%s", enabled, renamed)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

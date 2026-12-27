@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Hálózati központ",
-        "description": "A helyi hálózat topológiájának felügyelete."
+        "description": "A helyi hálózat felügyelete."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Eszköz áthelyezve",
               "tracking_changed": "Megváltozott a követés",
               "equipment_merged": "Adatlapok egyesítve",
-              "topology_imported": "Topológia importálva",
+              "topology_imported": "Hálózat importálva",
               "switched_off": "Szándékosan kikapcsolva",
               "switched_off_withdrawn": "A kikapcsoltság megadása visszavonva",
               "switched_off_ended": "Kikapcsolás után újra válaszol",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "A tárolt LAN-topológia konfigurációja érvénytelen."
+      "message": "A tárolt hálózati konfiguráció érvénytelen."
     },
     "address_alert_dependents": {
       "message": "Tőle függő eszközök: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "A topológia beállítása",
+        "title": "A hálózat beállítása",
         "menu_options": {
           "equipment": "Eszközök",
           "wan": "Internet (WAN) beállítása",
@@ -523,7 +523,7 @@
         "description": "Válasszon meglévő eszközt, vagy hagyja üresen a mezőt új létrehozásához. Mentés előtt ellenőrizze a javasolt beállításokat.",
         "data": {
           "tracker_router_id": "Jelentő router",
-          "node_id": "A topológia meglévő eszköze"
+          "node_id": "Meglévő eszköz"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Kapcsolódás forrása",
               "state_source": "Forrás típusa",
-              "connectivity_max_age": "A kapcsolódásolvasás legnagyobb kora (s)",
+              "connectivity_max_age": "A kapcsolódásolvasás legnagyobb kora",
               "mac_addresses": "MAC-címek",
               "ip": "IPv4-cím",
               "unmanaged": "Nincs hálózati címe (nem menedzselhető switch)",
               "router_tracker": "A router által jelentett klienskövető",
               "tracker_router_id": "A követőt jelentő router",
-              "grace_period": "Türelmi idő (s)",
+              "grace_period": "Türelmi idő",
               "sleepy": "Alvó eszköz",
-              "expected_checkin_interval": "Várt bejelentkezési időköz (másodperc)",
-              "checkin_tolerance": "További tűrés (másodperc)",
+              "expected_checkin_interval": "Várt bejelentkezési időköz",
+              "checkin_tolerance": "További tűrés",
               "strict": "Szigorú forrás",
               "ip_assignment": "IP-cím kiosztása"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Késleltetés percben (0 = ki). Példa: NAS 5, fűnyíró 1440.",
-              "absence_notify_target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Riasztások)."
+              "absence_notify_target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Értesítések)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Sugárzott SSID-k (soronként egy)",
               "radio_bssids": "A rádiók BSSID-i (szóközzel elválasztva)",
               "reported_ap_name": "A router által jelentett hozzáférésipont-név (soronként egy)",
-              "network_max_age": "Egy hálózati megfigyelés érvényessége (másodperc)",
+              "network_max_age": "Egy hálózati megfigyelés érvényessége",
               "wifi_subnets": "Wi-Fi-kliensek alhálózatai (IPv4 CIDR, szóközzel elválasztva)",
               "lan_subnets": "Az eszköz által irányított LAN-alhálózatok (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Letöltési sebesség",
           "wan_upload_entity": "Feltöltési sebesség",
           "wan_latency_entity": "Késleltetés",
-          "wan_connectivity_max_age": "A kapcsolódás érvényessége (s)",
-          "wan_metrics_max_age": "A mérések érvényessége (s)",
+          "wan_connectivity_max_age": "A kapcsolódás érvényessége",
+          "wan_metrics_max_age": "A mérések érvényessége",
           "wan_line_entities": "Vonalmérések"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Mentés és visszaállítás",
         "menu_options": {
-          "export_graph": "Topológia exportálása",
+          "export_graph": "Hálózati fa exportálása",
           "export_settings": "A felügyeleti konfiguráció exportálása",
           "previous_backup": "Előző biztonsági mentés",
           "restore_settings": "Visszaállítás YAML-ből"
@@ -741,8 +741,8 @@
         "title": "Felügyelet",
         "description": "Közös felügyeleti beállítások. Egy eszköznek továbbra is lehet saját türelmi ideje és saját kapcsolódási kora.",
         "data": {
-          "failure_grace_seconds": "Türelmi idő, mielőtt egy eszköz hiányzónak számít (másodperc)",
-          "connectivity_max_age_default": "A kapcsolódásolvasás alapértelmezett kora (másodperc)",
+          "failure_grace_seconds": "Türelmi idő, mielőtt egy eszköz hiányzónak számít",
+          "connectivity_max_age_default": "A kapcsolódásolvasás alapértelmezett kora",
           "incident_retention_days": "Lezárt incidensek megőrzése (nap)",
           "incident_history_limit": "A lezárt incidensek előzményeinek korlátja",
           "stale_fault_days": "Ennyi nap után lesz egy tartós hiba teendő",

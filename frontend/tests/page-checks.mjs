@@ -12,13 +12,13 @@ export const WINDOWS = 3;
 /** Every screen of the panel and every card a phone shows. */
 const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
   "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentnetwork",
+  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
   // constellation for its contrast, its stage and targets having their own check below).
   "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
 
 /** The languages with the longest words, on the screens where words have the least room. */
-const LONG_WORDS = [["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
+const LONG_WORDS = [["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
   ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**
@@ -62,6 +62,12 @@ export function pageChecks() {
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});
+  // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.
+  for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"],["fr","topology"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
+  // The red texts no screen of the bench shows by itself, in the light and in the dark theme.
+  for (const [language,scheme] of [["en","light"],["fr","dark"]]) pages.push({language,width:1300,height:900,scheme,shot:"diagram",check:"redtext"});
+  // Alert rules that cannot be read, read again when their section comes into view.
+  pages.push({language:"en",width:1300,height:900,shot:"alerts",check:"rules"});
   // A list keeps its place when a device is chosen and when the network changes: the list itself
   // where it scrolls, the whole view on a window too short for it. In the inventory, the list
   // alone scrolls under what stands above it.

@@ -59,7 +59,7 @@ function weekFigures(m: TopologyMessages, language: string, week: WeekSummary): 
     figure("absences", absences.count, pluralForms(w, "absences"), "", lasted(absences.seconds),
       absences.items.length && absences.devices <= 2 ? listText(language, absences.items.map(item => item.name)) : ""),
     figure("discovered", week.discovered, pluralForms(w, "discovered")),
-    ...(week.latency === null ? [] : [{key: "latency", value: week.latency.toLocaleString(language) + " ms", text: w.latency, tone: latency ? "warn" : ""}]),
+    ...(week.latency === null ? [] : [{key: "latency", value: week.latency.toLocaleString(language) + " " + m.thresholds.units.ms, text: w.latency, tone: latency ? "warn" : ""}]),
   ];
 }
 
@@ -78,7 +78,7 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   if (point.kind === "fault_open")
     return {parts: [{node: point.node_id, name: point.name}, " · " + (m.journal.lines as Record<string, string>).fault],
       detail: fillText(m.journal.details.since, {when: new Date(point.since * 1000).toLocaleString(language,
-        timeOptions({timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}))})};
+        momentOptions({timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}))})};
   if (point.kind === "sources") return {parts: [fillText(w.sources, {names: listText(language, point.names)})], detail: ""};
   if (point.kind === "recurring") {
     const clock = (hour: number) => clockText(language, String(hour % 24).padStart(2, "0") + ":00");

@@ -18,6 +18,11 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import importlib
+import inspect
+import math
+import pkgutil
+import re
 import random
 import unittest
 from datetime import UTC, datetime
@@ -30,14 +35,17 @@ from homeassistant.core import CoreState, State
 import probatio as vol
 import yaml
 
-from custom_components.ha_network_center.panel import access_point_commands, declaration_commands, equipment_commands, inventory_commands, known_commands, removal_commands, report_commands, settings_commands, transfer_commands, websocket_api
+from custom_components.ha_network_center import panel
+from custom_components.ha_network_center.connectors import CONNECTORS
+from custom_components.ha_network_center.panel import transfer_commands
+from custom_components.ha_network_center.sources.link_quality import tracker_reading
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 from custom_components.ha_network_center.model.document import export_yaml
 
-COMMAND_MODULES = (websocket_api, inventory_commands, transfer_commands, settings_commands, declaration_commands,
-                   equipment_commands, report_commands, removal_commands, known_commands, access_point_commands)
+# Every module of the panel, read from the package itself: a module added later is tried without being listed here.
+COMMAND_MODULES = tuple(importlib.import_module(f"{panel.__name__}.{found.name}") for found in pkgutil.iter_modules(panel.__path__))
 NODE = str(UUID(int=1))
 OTHER = str(UUID(int=2))
 
@@ -49,10 +57,13 @@ CANDIDATES = (
     1, 7, 0, 1.5, True, False, None, [], [NODE], ["192.168.50.10", "192.168.50.20"], [[NODE, "wifi"]], {}, {NODE: None},
     {NODE: {"parent_id": None, "link": None}}, {"count": 8}, {"key": "synthetic", "owner": NODE, "token": "t", "report_action": "confirm"},
     100, 300, "recipient", "0123456789ab", ["0123456789ab"], {"tracking": "observe"}, {"dhcp_range": None, "static_ranges": []}, {"ports": None},
-    {"ports": None, "assignments": {}}, {"ports": None, "uplink": None},
+    {"ports": None, "assignments": {}}, {"ports": None, "uplink": None}, "skip", ["02:00:00:00:00:21"],
 )
 # Values of a type no field of a command takes.
 WRONG = (object(), {1, 2}, b"bytes", lambda: None)
+# The fields that hold a secret. Home Assistant writes in its log the value a schema refuses, and hides there a
+# password or a token, not these: their schema takes whatever is sent, and their command refuses it by itself.
+SECRETS = {("ha_network_center/connect_agent", "key")}
 
 
 def commands():
@@ -108,7 +119,14 @@ class CommandSchemaTests(unittest.TestCase):
         cls.valid = {command: valid_message(command, schema) for command, schema in cls.commands.items()}
 
     def test_every_command_of_the_namespace_is_tried(self):
-        self.assertGreaterEqual(len(self.commands), 40, sorted(self.commands))
+        self.assertGreaterEqual(len(self.commands), 60, sorted(self.commands))
+        # Every command a module of the panel names is one of them, or takes nothing but its type, which Home Assistant
+        # checks by itself (it then refuses any other field): none is registered beside the schemas tried here.
+        written = {name for module in COMMAND_MODULES for name in re.findall(r'"(ha_network_center/[a-z_]+)"', inspect.getsource(module))}
+        bare = {value._ws_command for module in COMMAND_MODULES for value in vars(module).values()
+                if callable(value) and isinstance(getattr(value, "_ws_command", None), str) and value._ws_schema is False}
+        self.assertEqual((written - set(self.commands) - bare, bare & set(self.commands)), (set(), set()))
+        self.assertGreaterEqual(len(bare), 5)
         self.assertTrue(all(command.startswith("ha_network_center/") for command in self.commands))
         self.assertEqual(sorted(command for command, message in self.valid.items() if message is None), [],
                          "a valid message could be built for every command")
@@ -137,11 +155,23 @@ class CommandSchemaTests(unittest.TestCase):
             for key in fields:
                 for wrong in WRONG:
                     with self.subTest(command=command, field=key, wrong=type(wrong).__name__):
-                        self.assertTrue(refused(schema, {**message, key: wrong}))
+                        self.assertEqual(refused(schema, {**message, key: wrong}), (command, key) not in SECRETS)
                         tried += 1
             with self.subTest(command=command, field="type"):
                 self.assertTrue(refused(schema, {**message, "type": "ha_network_center/another_command"}))
         self.assertGreaterEqual(tried, 300, "every field of every command, required or optional")
+
+    def test_a_secret_is_never_refused_by_a_schema_which_would_have_it_logged(self):
+        for command, key in SECRETS:
+            schema = self.commands[command]
+            self.assertIn(key, required(schema))
+            for value in (*WRONG, *CANDIDATES, "x" * 100_000):
+                with self.subTest(command=command, field=key, value=repr(value)[:20]):
+                    self.assertFalse(refused(schema, {**self.valid[command], key: value}))
+        # Nothing else is named like a secret without being listed here.
+        named = {(command, str(key)) for command, schema in self.commands.items() for key in schema.schema
+                 if any(word in str(key) for word in ("password", "secret", "psk", "credential"))}
+        self.assertEqual(named - SECRETS, set())
 
     def test_the_valid_message_stays_valid_beside_them(self):
         for command, message in self.valid.items():
@@ -400,6 +430,31 @@ class SourceReadingBoundaryTests(unittest.TestCase):
                                  "the equipment whose own source is sound is still read")
                 for band, _origin in readings.wifi_bands.values():
                     self.assertIn(band, (None, 2.4, 5.0, 6.0), "a band is one the radios know, whatever was published")
+
+    def test_any_signal_and_any_rate_of_a_tracker_are_read_without_failing(self):
+        """The link of a client is read from its tracker after the sources: a signal or a rate of any shape says nothing, and stops nothing."""
+        rng = random.Random(20261227)
+        platforms = (None, "an_integration_without_a_connector", *CONNECTORS)
+        for value in (10**400, -(10**400), 10**30, float("nan"), float("inf"), "1e400", True, [3], {"x": 1}, b"-61"):
+            state = self.state("device_tracker.tried", "home", {"signal": value, "rssi": value, "signal_strength": value, "tx_rate": value, "rx_rate": value})
+            for platform in platforms:
+                self.assertEqual(tracker_reading(state, platform, NOW, 300.0), {}, (platform, repr(value)[:20]))
+        told = 0
+        for attempt in range(600):
+            attributes = {name: anything(rng) for name in rng.sample(ATTRIBUTES, rng.randrange(len(ATTRIBUTES) // 2))}
+            attributes[rng.choice(("signal", "rssi", "signal_strength", "tx_rate", "rx_rate"))] = anything(rng)
+            state = self.state("device_tracker.tried", "home", attributes)
+            for platform in platforms:
+                with self.subTest(attempt=attempt, platform=platform):
+                    reading = tracker_reading(state, platform, NOW, 300.0)
+                    self.assertTrue(all(math.isfinite(reading[key]) for key in ("signal_dbm", "rate_down_mbps", "rate_up_mbps") if key in reading))
+                    told += bool(reading)
+        self.assertGreater(told, 20, "and what is a signal is still read")
+        # A sound reading beside them, so that the bounds above do not hide a reader that reads nothing.
+        sound = self.state("device_tracker.tried", "home", {"signal": -61, "tx_rate": 433_000, "rx_rate": 866_000})
+        self.assertEqual(tracker_reading(sound, None, NOW, 300.0)["signal_dbm"], -61.0)
+        self.assertEqual({key: value for key, value in tracker_reading(sound, "tplink_router", NOW, 300.0).items() if key.startswith("rate")},
+                         {"rate_down_mbps": 433.0, "rate_up_mbps": 866.0})
 
 
 if __name__ == "__main__":

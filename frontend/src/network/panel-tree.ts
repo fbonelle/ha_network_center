@@ -99,7 +99,9 @@ function lanTopologyRenderTreeList(this: LanTopologyView, snapshot: Snapshot, st
       const stateLabel = statuses[node.effective_status] ?? this.messages.unknown;
       // The accessible name starts with what the row shows (its name, then its address), so a
       // reader who speaks the visible words to a voice control finds the row; the state follows.
-      label.setAttribute("aria-label", [node.name, subtitle].filter(Boolean).join(" ") + " · " + stateLabel);
+      // What the row says before its state, kept for the state that changes in place (see ``panel-feed.ts``).
+      label.dataset.name = [node.name, subtitle].filter(Boolean).join(" ");
+      label.setAttribute("aria-label", label.dataset.name + " · " + stateLabel);
       row.append(label);
       this.appendBand(row, node);
       row.append(statusPill(node.effective_status, stateLabel));

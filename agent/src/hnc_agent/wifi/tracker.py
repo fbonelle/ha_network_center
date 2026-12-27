@@ -221,6 +221,11 @@ class Tracker:
         merged: list[Change] = []
         if frame.mld is not None:
             merged = self._link(frame.client, frame.mld)
+        elif not frame.present and frame.client in self._links:
+            # A request to join that names no multi-link device: this address joins as itself. Nothing proves
+            # who sent the request that linked it (a listener cannot), so the latest request decides, and a
+            # link learnt from a forged or stale one does not outlive the next genuine one.
+            merged = self._unlink(frame.client)
         if (known := self._links.get(frame.client)) is not None:
             # A frame on one link of a multi-link client is a frame of that client.
             frame = replace(frame, client=known)
@@ -244,6 +249,14 @@ class Tracker:
             client.links = tuple(sorted({*client.links, link}))
             changes.append(Change(Kind.CLIENT, mld, Action.ATTRIBUTES))
         return changes
+
+    def _unlink(self, link: str) -> list[Change]:
+        """Forget that ``link`` is an address of a multi-link client; returns the change of that client's attributes."""
+        mld = self._links.pop(link)
+        if (client := self.clients.get(mld)) is None or link not in client.links:
+            return []
+        client.links = tuple(address for address in client.links if address != link)
+        return [Change(Kind.CLIENT, mld, Action.ATTRIBUTES)]
 
     def _client_frame(self, frame: ClientFrame, now: float) -> list[Change]:
         client = self.clients.get(frame.client)

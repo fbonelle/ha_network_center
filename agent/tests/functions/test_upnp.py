@@ -102,7 +102,7 @@ class Announced(Bench):
         async def read(function: Upnp, listener: Listener, name: str) -> dict[str, Any]:
             before = self.read
             listener.announce(self.url(name))
-            await until(lambda: self.read == before + 1 and self.url(name) in function._pages.get("127.0.0.1", (None, {}))[1], "the page")
+            await until(lambda: self.read == before + 1 and self.url(name) in function._finds._devices["127.0.0.1"].voices, "the page")
             return {key: value for key, value in self.devices(function)[0].items() if key not in ("ip", "at")}
 
         box = {"type": "InternetGatewayDevice", "manufacturer": "Acme", "model": "Box 7", "name": "InternetGatewayDevice"}
@@ -120,7 +120,7 @@ class Announced(Bench):
         self.assertEqual(await read(function, Listener.all[-1], "a.xml"), {"manufacturer": "Acme"})
         for index in range(2 * upnp.PAGES_LIMIT):
             function._whole("127.0.0.1", f"{index}.xml", {"type": "Basic"})
-        self.assertEqual(len(function._pages["127.0.0.1"][1]), upnp.PAGES_LIMIT)
+        self.assertEqual(len(function._finds._devices["127.0.0.1"].voices), upnp.PAGES_LIMIT)
         # Another device takes the address: the pages of the former one say nothing of it.
         self.neighbours = [Neighbour(BOX, "127.0.0.1", 1.0)]
         await read(function, Listener.all[-1], "c.xml")
@@ -129,7 +129,7 @@ class Announced(Bench):
         said = await read(function, Listener.all[-1], "b.xml")
         self.assertEqual((said["mac"], said["model"], said["type"]), ("02:00:5e:00:aa:77", "Demo media", "MediaServer"))
         function.leave(())
-        self.assertEqual(function._pages, {})
+        self.assertEqual(self.devices(function), [])
 
     async def test_nobody_heard_is_told_once_it_has_asked(self) -> None:
         with mock.patch.object(upnp, "ASKED_AGAIN_AFTER", 0.05):

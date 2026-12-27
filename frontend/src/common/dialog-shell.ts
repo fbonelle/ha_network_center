@@ -551,7 +551,7 @@ const dialogShellStyles = `
   .yaml-changes {display:grid;gap:4px;margin:8px 0;padding:0;list-style:none;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
   .yaml-changes li {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:var(--nc-font-m)}
   .yaml-changes li > span {min-width:6.5em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .yaml-changes li[data-kind=removed] > span {color:var(--error-color)}
+  .yaml-changes li[data-kind=removed] > span {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color,#212121))}
   .yaml-changes small {flex-basis:100%;padding-inline-start:calc(6.5em + 8px);color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   /* In its own window the list scrolls with the window. */
   .yaml-confirm .yaml-changes {max-height:none;overflow:visible}
@@ -708,7 +708,7 @@ const dialogShellStyles = `
   :is(.agent-link-address span,.agent-link-key > span) {font-size:var(--nc-font-s)}
   .agent-link-address input {box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:0 14px;font:inherit;color:var(--primary-text-color);
     background:transparent;border:1px solid var(--divider-color);border-radius:10px}
-  .agent-link-key {display:grid;gap:6px}
+  .agent-link-key {display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
   .agent-link-key small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .agent-link-secret {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:44px;padding:0 14px;border:1px solid var(--divider-color);border-radius:10px;overflow-wrap:anywhere}
   .agent-link-note {display:flex;gap:12px;margin:0;padding:12px 14px;border-radius:12px;font-size:var(--nc-font-s);line-height:1.45;
@@ -720,6 +720,48 @@ const dialogShellStyles = `
     .agent-setting {grid-template-columns:minmax(0,1fr)}
     .agent-setting-fixed {justify-self:start}
     .agent-window .nc-stale-list small {grid-column:2}
+  }
+  /* A new agent: what is given of it on one side, the steps that install it on the other, one under the other on a narrow window. */
+  @media (min-width:601px) {.nc-dialog.agent-install-window {width:min(68rem,calc(100vw - 2rem));max-height:min(94dvh,60rem)}}
+  .agent-install-window .nc-dialog-body {container-type:inline-size}
+  .agent-install {display:grid;grid-template-columns:minmax(0,21rem) minmax(0,1fr);align-items:start;gap:24px}
+  .agent-answers {display:grid;gap:14px;min-width:0}
+  .agent-answers .nc-assign-choices {margin:0}
+  .agent-answers .agent-link-address {grid-template-columns:minmax(0,1fr) min(6rem,30%)}
+  .agent-field {display:grid;gap:6px;min-width:0}
+  .agent-field > span {font-size:var(--nc-font-s)}
+  .agent-install small {font-size:var(--nc-font-s);line-height:1.45;color:var(--secondary-text-color);overflow-wrap:anywhere}
+  .agent-link-address + small {margin-top:-8px}
+  .agent-field input {box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0;padding:0 14px;font:inherit;color:var(--primary-text-color);
+    background:transparent;border:1px solid var(--divider-color);border-radius:10px}
+  .agent-install :is(input,pre):focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
+  .agent-listening {display:grid;gap:10px;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px}
+  .agent-listening > label:first-child {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 10px;cursor:pointer}
+  .agent-listening input[type=checkbox] {width:20px;height:20px;margin:2px;accent-color:var(--topology-accent)}
+  .agent-listening > label > small {grid-column:2}
+  .agent-listening > .agent-field {margin-inline-start:34px}
+  .agent-steps {display:grid;gap:18px;min-width:0;margin:0;padding:0;list-style:none;counter-reset:agent-step}
+  .agent-steps > li {display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 12px;counter-increment:agent-step}
+  .agent-steps > li::before {content:counter(agent-step);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font-size:var(--nc-font-m);font-weight:500;
+    color:var(--lt-accent-ink,var(--topology-accent));background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
+  .agent-steps > li > div {display:grid;gap:8px;min-width:0}
+  .agent-step-title {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:28px}
+  .agent-step-title h3 {margin:0;font-size:var(--nc-font-m);font-weight:500;line-height:20px;overflow-wrap:anywhere}
+  .agent-steps :is(code,pre) {font-family:var(--ha-font-family-code,ui-monospace,monospace)}
+  .agent-steps small code {color:var(--primary-text-color)}
+  .agent-steps a {justify-self:start;display:inline-flex;align-items:center;min-height:32px;font-size:var(--nc-font-m);color:var(--lt-accent-ink,var(--topology-accent))}
+  .agent-steps .agent-link-secret {flex-wrap:nowrap}
+  .agent-steps .agent-link-secret output {flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
+  .agent-steps .agent-link-secret output[data-clear] {overflow-wrap:anywhere;white-space:normal}
+  .agent-steps .agent-link-secret button {flex:none}
+  .agent-file {box-sizing:border-box;margin:0;padding:12px 14px;overflow-x:auto;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-s);line-height:18px;
+    background:color-mix(in srgb,var(--primary-text-color,#212121) 5%,transparent)}
+  .agent-file i {font-style:normal;color:var(--secondary-text-color)}
+  .agent-file b {font-weight:600;color:var(--lt-accent-ink,var(--topology-accent))}
+  .agent-command:disabled {opacity:.5;cursor:default;text-decoration:none}
+  @container (max-width:720px) {
+    .agent-install {grid-template-columns:minmax(0,1fr)}
+    .agent-steps > li > div > :not(.agent-step-title) {margin-inline-start:-40px}
   }
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
   .nc-assign-choices legend {padding:0;margin-block-end:4px;font-weight:500}

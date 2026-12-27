@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Centru de rețea",
-        "description": "Configurați supravegherea topologiei rețelei locale."
+        "description": "Configurați supravegherea rețelei locale."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Dispozitiv mutat",
               "tracking_changed": "Urmărire schimbată",
               "equipment_merged": "Fișe îmbinate",
-              "topology_imported": "Topologie importată",
+              "topology_imported": "Rețea importată",
               "switched_off": "Oprit intenționat",
               "switched_off_withdrawn": "Declarația de oprire retrasă",
               "switched_off_ended": "Răspunde din nou după o oprire",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Configurația stocată a topologiei LAN nu este validă."
+      "message": "Configurația stocată a rețelei nu este validă."
     },
     "address_alert_dependents": {
       "message": "Dispozitive care depind de el: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Configurarea topologiei",
+        "title": "Configurarea rețelei",
         "menu_options": {
           "equipment": "Dispozitive",
           "wan": "Configurați Internetul (WAN)",
@@ -523,7 +523,7 @@
         "description": "Selectați un dispozitiv existent sau lăsați câmpul gol pentru a crea unul. Verificați setările propuse înainte de a salva.",
         "data": {
           "tracker_router_id": "Routerul care raportează",
-          "node_id": "Dispozitiv existent al topologiei"
+          "node_id": "Dispozitiv existent"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Sursa conectivității",
               "state_source": "Tipul sursei",
-              "connectivity_max_age": "Vechimea maximă a citirii de conectivitate (s)",
+              "connectivity_max_age": "Vechimea maximă a citirii de conectivitate",
               "mac_addresses": "Adrese MAC",
               "ip": "Adresă IPv4",
               "unmanaged": "Fără adresă de rețea (switch neadministrabil)",
               "router_tracker": "Trackerul clientului raportat de router",
               "tracker_router_id": "Routerul care raportează acest tracker",
-              "grace_period": "Răgaz (s)",
+              "grace_period": "Răgaz",
               "sleepy": "Dispozitiv care intră în repaus",
-              "expected_checkin_interval": "Intervalul așteptat între contacte (secunde)",
-              "checkin_tolerance": "Toleranță suplimentară (secunde)",
+              "expected_checkin_interval": "Intervalul așteptat între contacte",
+              "checkin_tolerance": "Toleranță suplimentară",
               "strict": "Sursă strictă",
               "ip_assignment": "Atribuirea adresei IP"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Întârziere în minute (0 = dezactivat). Exemplu: NAS 5, mașină de tuns iarba 1440.",
-              "absence_notify_target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Alerte)."
+              "absence_notify_target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Notificări)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "SSID-uri difuzate (câte unul pe linie)",
               "radio_bssids": "BSSID-urile radiourilor (separate prin spații)",
               "reported_ap_name": "Numele punctului de acces raportat de router (câte unul pe linie)",
-              "network_max_age": "Valabilitatea unei observații de rețea (secunde)",
+              "network_max_age": "Valabilitatea unei observații de rețea",
               "wifi_subnets": "Subrețelele clienților Wi-Fi (IPv4 CIDR, separate prin spații)",
               "lan_subnets": "Subrețelele LAN rutate de acest dispozitiv (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Viteză de descărcare",
           "wan_upload_entity": "Viteză de încărcare",
           "wan_latency_entity": "Latență",
-          "wan_connectivity_max_age": "Valabilitatea conectivității (s)",
-          "wan_metrics_max_age": "Valabilitatea măsurărilor (s)",
+          "wan_connectivity_max_age": "Valabilitatea conectivității",
+          "wan_metrics_max_age": "Valabilitatea măsurărilor",
           "wan_line_entities": "Măsurări ale liniei"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Salvați și restaurați",
         "menu_options": {
-          "export_graph": "Exportați topologia",
+          "export_graph": "Exportați arborele rețelei",
           "export_settings": "Exportați configurația supravegherii",
           "previous_backup": "Copia de rezervă anterioară",
           "restore_settings": "Restaurați din YAML"
@@ -741,8 +741,8 @@
         "title": "Supraveghere",
         "description": "Setări comune ale supravegherii. Un dispozitiv își poate seta în continuare propriul răgaz și propria vechime a conectivității.",
         "data": {
-          "failure_grace_seconds": "Răgaz înainte ca un dispozitiv să fie declarat absent (secunde)",
-          "connectivity_max_age_default": "Vechimea implicită a citirii de conectivitate (secunde)",
+          "failure_grace_seconds": "Răgaz înainte ca un dispozitiv să fie declarat absent",
+          "connectivity_max_age_default": "Vechimea implicită a citirii de conectivitate",
           "incident_retention_days": "Păstrarea incidentelor rezolvate (zile)",
           "incident_history_limit": "Limita istoricului de incidente rezolvate",
           "stale_fault_days": "Zile până când o defecțiune persistentă trece la De făcut",

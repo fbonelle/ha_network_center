@@ -488,6 +488,35 @@ class Lost(Bench):
         lossy.drop()
         await self.becomes("on")
 
+    async def test_a_message_a_slow_broker_did_not_take_is_said_again_in_the_session_that_stays_open(self) -> None:
+        """The agent waited for the next change to say it again: with nothing else to tell, Network Center never knew."""
+        class Slow(KeepingBroker):
+            slow = False
+            refused = 0
+
+            async def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+                if self.slow and topic == f"{AGENT_BASE}/info":
+                    self.refused += 1
+                    raise aiomqtt.MqttError("Operation timed out")
+                await super().publish(topic, payload, qos, retain)
+
+        self.own = slow = Slow()
+        connect(self, self.listening, slow)
+        await self.start(FakeCard(), WIFI_INTERFACE="wl0")
+        await self.becomes("off")
+        sessions = slow.sessions
+        slow.slow = True
+        slow.send(f"{AGENT_BASE}/config/set", WIFI)
+        await until(lambda: in_session(self.listening), "the listener")
+        await until(lambda: slow.refused >= 2, "the message said again while the broker is slow")
+        self.assertEqual(self.wifi().get("state"), "off", "the broker still holds what it was told before")
+        slow.slow = False
+        await self.becomes("on")
+        self.assertEqual(slow.sessions, sessions, "in the same session: nothing had to change for it to be said")
+        refused = slow.refused
+        await asyncio.sleep(0.05)
+        self.assertEqual(slow.refused, refused, "and once it is received, it is not said again")
+
 
 if __name__ == "__main__":
     unittest.main()

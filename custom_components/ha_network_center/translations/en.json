@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Network Center",
-        "description": "Configure local network topology supervision."
+        "description": "Set up the supervision of your local network."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Equipment moved",
               "tracking_changed": "Tracking changed",
               "equipment_merged": "Records merged",
-              "topology_imported": "Topology imported",
+              "topology_imported": "Network imported",
               "switched_off": "Switched off on purpose",
               "switched_off_withdrawn": "Switch-off declaration withdrawn",
               "switched_off_ended": "Answering again after a switch-off",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "The stored LAN topology configuration is invalid."
+      "message": "The stored configuration of the network is invalid."
     },
     "address_alert_dependents": {
       "message": "Devices that depend on it: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Topology configuration",
+        "title": "Network configuration",
         "menu_options": {
           "equipment": "Equipment",
           "wan": "Configure Internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Select an existing device, or leave the field empty to create one. Review the proposed settings before saving.",
         "data": {
           "tracker_router_id": "Reporting router",
-          "node_id": "Existing topology device"
+          "node_id": "Existing equipment"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Connectivity source",
               "state_source": "Source type",
-              "connectivity_max_age": "Maximum connectivity reading age (s)",
+              "connectivity_max_age": "Maximum connectivity reading age",
               "mac_addresses": "MAC addresses",
               "ip": "IPv4 address",
               "unmanaged": "No network address (unmanaged switch)",
               "router_tracker": "Client tracker reported by the router",
               "tracker_router_id": "Router reporting this tracker",
-              "grace_period": "Grace period (s)",
+              "grace_period": "Grace period",
               "sleepy": "Sleeping device",
-              "expected_checkin_interval": "Expected check-in interval (seconds)",
-              "checkin_tolerance": "Additional tolerance (seconds)",
+              "expected_checkin_interval": "Expected check-in interval",
+              "checkin_tolerance": "Additional tolerance",
               "strict": "Strict source",
               "ip_assignment": "IP address assignment"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Delay in minutes (0 = off). Example: NAS 5, mower 1440.",
-              "absence_notify_target": "Leave empty to use the common recipients (Configuration › Alerts)."
+              "absence_notify_target": "Leave empty to use the common recipients (Configuration › Notifications)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Broadcast SSIDs (one per line)",
               "radio_bssids": "Radio BSSIDs (space-separated)",
               "reported_ap_name": "Access point name reported by the router (one per line)",
-              "network_max_age": "Network observation lifetime (seconds)",
+              "network_max_age": "Network observation lifetime",
               "wifi_subnets": "Wi-Fi client subnets (IPv4 CIDR, space-separated)",
               "lan_subnets": "LAN subnets routed by this device (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Download rate",
           "wan_upload_entity": "Upload rate",
           "wan_latency_entity": "Latency",
-          "wan_connectivity_max_age": "Connectivity validity (s)",
-          "wan_metrics_max_age": "Measurement validity (s)",
+          "wan_connectivity_max_age": "Connectivity validity",
+          "wan_metrics_max_age": "Measurement validity",
           "wan_line_entities": "Line measurements"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Save and restore",
         "menu_options": {
-          "export_graph": "Export topology",
+          "export_graph": "Export the network tree",
           "export_settings": "Export supervision configuration",
           "previous_backup": "Previous backup",
           "restore_settings": "Restore from YAML"
@@ -741,8 +741,8 @@
         "title": "Supervision",
         "description": "Shared supervision settings. An equipment can still set its own grace period and connectivity age.",
         "data": {
-          "failure_grace_seconds": "Grace period before an equipment is declared absent (seconds)",
-          "connectivity_max_age_default": "Default connectivity reading age (seconds)",
+          "failure_grace_seconds": "Grace period before an equipment is declared absent",
+          "connectivity_max_age_default": "Default connectivity reading age",
           "incident_retention_days": "Resolved incident retention (days)",
           "incident_history_limit": "Resolved incident history limit",
           "stale_fault_days": "Days before a persistent fault is listed to do",

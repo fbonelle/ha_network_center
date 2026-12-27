@@ -10,6 +10,11 @@ declared BSSID (``listeners.heard_radios``) and the declared radios, and receive
   restarts, so a start is not a change.
 - The same change made by several equipment at about the same moment (the radios of one
   mesh that move to another channel together) is one change, which names them all.
+- A radio that keeps changing channel never holds one long enough to be told. Every change
+  of channel heard is counted per radio and per local day (``moves``), with those that
+  held: the Journal reads these counts and gives one line a day to a radio that changed
+  many times without settling. The counts are kept across restarts, as long as the Journal
+  keeps its days, and nothing is written to the Recorder for them.
 - A network broadcast without a password, and a network whose access points do not protect
   it the same way, are findings an administrator reviews; a finding marked as seen stays
   seen while what it says holds.
@@ -18,6 +23,7 @@ declared BSSID (``listeners.heard_radios``) and the declared radios, and receive
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping
+from datetime import date
 from hashlib import sha256
 from json import dumps
 from typing import Any, NamedTuple
@@ -34,6 +40,10 @@ _SIX_GHZ = 6.0
 # The findings an administrator marked as seen: at most this many are remembered.
 MAX_SEEN = 128
 _TOKEN_LENGTH = 16
+# Days the changes of channel are counted for, the day in progress included: as long as the Journal keeps its days.
+KEPT_DAYS = 40
+# The channels a radio went through on one day, in the order it first took them: at most this many are kept.
+MAX_CHANNELS = 8
 
 
 class Reading(NamedTuple):
@@ -107,11 +117,33 @@ def declared_subjects(nodes: Iterable[Any]) -> set[tuple[str, str, str]]:
     return found
 
 
+class Moves:
+    """The changes of channel one radio made on one local day."""
+
+    __slots__ = ("band", "place", "count", "held", "first", "last", "channels")
+
+    def __init__(self, band: Any, place: int | None, at: float) -> None:
+        self.band, self.place = band, place
+        # Every change of channel heard, and those that held long enough to have their own Journal line.
+        self.count = self.held = 0
+        self.first = self.last = at
+        self.channels: list[int] = []
+
+
 class RadioChangeTracker:
     """The value each reading held, and the value seen since that may replace it."""
 
     def __init__(self) -> None:
         self.held: dict[tuple[str, str, str], Any] = {}
+        # Local day (YYYY-MM-DD) → radio (equipment, first BSSID) → its changes of channel that day.
+        self.moves: dict[str, dict[tuple[str, str], Moves]] = {}
+        # The local day of the readings observed last.
+        self._day: str | None = None
+        # The local day the change that began each candidate was counted on: a change that holds
+        # after midnight is one of the day it was heard, not of the day it settled.
+        self._began: dict[tuple[str, str, str], str] = {}
+        # Set when only the counts of ``moves`` changed since they were last saved: they wait for the grouped write.
+        self.counted = False
         # The value seen since, when it was first seen and when it was last seen.
         self.candidate: dict[tuple[str, str, str], tuple[Any, float, float]] = {}
         # How each reading is told, as of its last refresh.
@@ -121,18 +153,34 @@ class RadioChangeTracker:
         # Set when what ``export`` returns has changed since it was last saved.
         self.dirty = False
 
-    def observe(self, readings: Iterable[Reading], now: float) -> None:
-        """Take the readings of one refresh. A reading that is missing says nothing."""
+    def observe(self, readings: Iterable[Reading], now: float, day: str | None = None) -> None:
+        """Take the readings of one refresh. A reading that is missing says nothing.
+
+        ``day`` is the local day of ``now``: the changes of channel are counted on it.
+        """
+        if day is not None and day != self._day:
+            self._day = day
+            # Only the days the Journal still keeps are of use.
+            for stale in sorted(self.moves)[:-(KEPT_DAYS - 1)]:
+                del self.moves[stale]
         for reading in readings:
             key = (reading.field, reading.node_id, reading.subject)
+            if reading.field == CHANNEL and day is not None:
+                # After a restart nothing was read yet: the channel last held stands for the one read before.
+                before = self._readings[key].value if key in self._readings else self.held.get(key)
+                if before is not None and before != reading.value:
+                    self._count(day, reading, before, now)
             self._readings[key] = reading
             if key not in self.held:
                 self.held[key] = reading.value
                 self.dirty = True
             elif reading.value == self.held[key]:
                 self.candidate.pop(key, None)
+                self._began.pop(key, None)
             elif key not in self.candidate or self.candidate[key][0] != reading.value:
                 self.candidate[key] = (reading.value, now, now)
+                if day is not None:
+                    self._began[key] = day
             else:
                 self.candidate[key] = (reading.value, self.candidate[key][1], now)
 
@@ -159,6 +207,11 @@ class RadioChangeTracker:
             for other in together:
                 since = min(since, self.candidate.pop(other)[1])
                 self.held[other] = after
+                began = self._began.pop(other, None) or self._day or ""
+                if (moved := self.moves.get(began, {}).get(other[1:])) is not None and other[0] == CHANNEL:
+                    # This change held: it has its own Journal line, and is not one of an unsettled radio.
+                    # It is credited to the day it was counted on, which a wait over midnight has left.
+                    moved.held = min(moved.held + 1, moved.count)
                 reading = self._readings.get(other)
                 # An equipment whose two radios of one band changed together is named once, without a place.
                 members[other[1]] = None if other[1] in members else reading.place if reading else None
@@ -169,6 +222,28 @@ class RadioChangeTracker:
     def _label(self, key: tuple[str, str, str]) -> Any:
         reading = self._readings.get(key)
         return reading.label if reading is not None else None
+
+    def _count(self, day: str, reading: Reading, before: int, now: float) -> None:
+        """Count one change of channel of a radio on its local day."""
+        moved = self.moves.setdefault(day, {}).setdefault((reading.node_id, reading.subject), Moves(reading.label, reading.place, now))
+        moved.band, moved.place = reading.label, reading.place
+        moved.count += 1
+        moved.last = now
+        for channel in (before, reading.value):
+            if channel not in moved.channels and len(moved.channels) < MAX_CHANNELS:
+                moved.channels.append(channel)
+        self.counted = True
+
+    def unsettled(self, days: Iterable[str]) -> list[dict[str, Any]]:
+        """The changes of channel counted on these local days, per radio, as the Journal reads them.
+
+        ``count`` is every change heard and ``unheld`` those that did not hold long enough to
+        be told on their own: the Journal decides from which number a radio is unsettled.
+        """
+        return [{"node_id": node_id, "band_ghz": moved.band, "index": moved.place, "count": moved.count,
+                 "unheld": max(moved.count - moved.held, 0), "first": moved.first, "last": moved.last,
+                 "channels": list(moved.channels)}
+                for day in days for (node_id, _), moved in sorted(self.moves.get(day, {}).items())]
 
     def tell(self, node_id: str, now: float, limit: float) -> bool:
         """Whether one more change of this equipment may be told today (at most ``limit`` a day)."""
@@ -187,6 +262,12 @@ class RadioChangeTracker:
             for key in [key for key in store if key not in declared]:
                 del store[key]
                 self.dirty = True
+        for key in [key for key in self._began if key not in self.candidate]:
+            del self._began[key]
+        for radios in self.moves.values():
+            for radio in [radio for radio in radios if (CHANNEL, *radio) not in declared]:
+                del radios[radio]
+                self.dirty = True
 
     def export(self) -> list[list[Any]]:
         """The values held, in their stored form: field, equipment, subject, value."""
@@ -203,11 +284,64 @@ class RadioChangeTracker:
                 rejected += 1
         return rejected
 
+    def export_moves(self) -> dict[str, list[list[Any]]]:
+        """The changes of channel counted per local day, in their stored form.
+
+        Each radio is a list: equipment, first BSSID, band, place, changes, those that held,
+        first and last time, channels.
+        """
+        return {day: [[node_id, subject, moved.band, moved.place, moved.count, moved.held, moved.first, moved.last, list(moved.channels)]
+                      for (node_id, subject), moved in sorted(radios.items())]
+                for day, radios in sorted(self.moves.items()) if radios}
+
+    def restore_moves(self, stored: Any) -> int:
+        """Take back the counts kept before a restart, radio by radio; returns the entries set aside."""
+        rejected = 0
+        for day, radios in (stored.items() if isinstance(stored, dict) else ()):
+            if not (isinstance(day, str) and _is_day(day) and isinstance(radios, list)):
+                rejected += 1
+                continue
+            for item in radios:
+                if not _sound_moves(item):
+                    rejected += 1
+                    continue
+                node_id, subject, band, place, count, held, first, last, channels = item
+                moved = Moves(band, place, first)
+                moved.count, moved.held, moved.last, moved.channels = count, min(held, count), last, list(channels)
+                self.moves.setdefault(day, {})[node_id, subject] = moved
+        for stale in sorted(self.moves)[:-KEPT_DAYS]:
+            del self.moves[stale]
+        return rejected
+
 
 def _plain(field: str, value: Any) -> bool:
     if field == CHANNEL:
         return type(value) is int and 0 < value < 256
     return isinstance(value, str) and bool(value) and all(part in SECURITIES for part in value.split(SEVERAL))
+
+
+def _is_day(text: str) -> bool:
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return len(text) == 10
+
+
+def _whole(value: Any) -> bool:
+    """A count as this module writes it: a whole number, never a boolean, small enough to compute with."""
+    return type(value) is int and 0 <= value < 10**9
+
+
+def _sound_moves(item: Any) -> bool:
+    """Whether one stored radio of ``export_moves`` can be read as it was written."""
+    if not (isinstance(item, list) and len(item) == 9):
+        return False
+    node_id, subject, band, place, count, held, first, last, channels = item
+    return (isinstance(node_id, str) and isinstance(subject, str) and (band is None or is_finite(band))
+            and (place is None or _whole(place)) and _whole(count) and count > 0 and _whole(held)
+            and is_finite(first) and is_finite(last) and isinstance(channels, list) and len(channels) <= MAX_CHANNELS
+            and all(_plain(CHANNEL, channel) for channel in channels))
 
 
 def radio_load(facts: Mapping[str, Any], loaded_percent: float) -> dict[str, Any]:

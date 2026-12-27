@@ -23,6 +23,7 @@ from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
 from .radio_changes import RadioChangeTracker
 from .source_watch import restore_failures
+from ..model.spans import span
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -151,6 +152,7 @@ class MaintenanceState:
         rejected += self.attachments.restore(data.get("attachments"), {str(node_id): node_id for node_id in self.topology.nodes})
         # The channel and the protection each radio announced before the restart, kept the same way.
         rejected += self.radio_changes.restore(data.get("radio_changes"))
+        rejected += self.radio_changes.restore_moves(data.get("radio_moves"))
         # The failing sources the Journal was told of: a start does not tell them again.
         self.source_failures, damaged = restore_failures(data.get("source_failures"), dt_util.utcnow().timestamp())
         rejected += damaged
@@ -235,6 +237,7 @@ class MaintenanceState:
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
             "radio_changes": self.radio_changes.export(),
+            "radio_moves": self.radio_changes.export_moves(),
             "source_failures": dict(self.source_failures),
         }
 
@@ -299,8 +302,8 @@ class MaintenanceState:
             self.maintenance[node_id] = until
         else:
             self.maintenance.pop(node_id, None)
-        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration_seconds=%s",
-                     "network" if node_id is None else "node", enabled, duration if enabled else None)
+        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration=%s",
+                     "network" if node_id is None else "node", enabled, span(duration if enabled else None))
         self.save_kept(1)
         self.refresh()
 

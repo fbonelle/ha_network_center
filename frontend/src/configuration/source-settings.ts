@@ -165,7 +165,7 @@ class SourceSettings {
     block.names.toggleAttribute("data-attention", failing > 0);
     block.names.textContent = [failing ? formatTopologyMessage(pluralText(pluralForms(words, "failing"), language, failing), language, {count: failing}) : "",
       items.map(item => item.name).join(", "),
-      key === "addresses" && minutes ? formatTopologyMessage(m.source_list.read_every, language, {interval: spanText(language, minutes * 60, "short")}) : "",
+      key === "addresses" && minutes ? formatTopologyMessage(m.source_list.read_every, language, {interval: durationText(language, minutes * 60, {exact: true})}) : "",
     ].filter(Boolean).join(" · ");
     const lines = block.lists.map((_, index) => block.captions.length ? items.filter(item => isAsked(item) === (index === 1)) : items);
     for (const [index, caption] of block.captions.entries()) {
@@ -227,7 +227,7 @@ class SourceSettings {
       // A value typed in the integration options stays among the choices.
       const values = [...new Set([...rhythmChoices[key], current])].sort((x, y) => x - y);
       write(row, m.supervision_fields[key], m.settings.help[key],
-        values.map(value => [String(value), standard(spanText(language, value * (key === "address_sweep_minutes" ? 60 : 3600)), value === supervisionDefaults[key])]), String(current));
+        values.map(value => [String(value), standard(durationText(language, value * (key === "address_sweep_minutes" ? 60 : 3600), {unitDisplay: "long", exact: true}), value === supervisionDefaults[key])]), String(current));
     }
     const hours = Array.from({length: 24}, (_, hour): [string, string] => [String(hour), new Date(2026, 0, 1, hour).toLocaleTimeString(language,
       timeOptions({hour: "2-digit", minute: "2-digit"}))]);

@@ -70,7 +70,8 @@ class SectionedOptions:
 
     The smoke journeys write a record as it is stored; the form groups its fields by
     section, so each value goes to the section that holds it. A value no section holds
-    is an error of the journey, not something to drop.
+    is an error of the journey, not something to drop. A delay the record keeps in seconds
+    is sent as the form's duration field sends it.
     """
 
     def __init__(self, manager):
@@ -94,7 +95,9 @@ class SectionedOptions:
                     continue
                 assert name is not None, f"No section holds {key}"
                 nested[name][key] = value
-            user_input = nested
+            from custom_components.ha_network_center.forms.equipment_form import DURATION_FIELDS
+            from custom_components.ha_network_center.forms.flow_base import with_durations
+            user_input = {name: with_durations(values, DURATION_FIELDS) for name, values in nested.items()}
         return await self.manager.async_configure(flow_id, user_input)
 
 
@@ -108,15 +111,21 @@ async def verify_placements(ws, entry, device_id):
         await ws.send_json({"id": sequence, "type": "ha_network_center/" + command, **fields})
         return await ws.receive_json()
 
+    def place(records):
+        """Sets the stored records as a fixture: no command replaces the whole tree, an administrator imports a document."""
+        from custom_components.ha_network_center.model.topology import parse_nodes
+        entry.runtime_data.hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records})
+        entry.runtime_data.update_topology(parse_nodes(records), entry.runtime_data.observer_id)
+
     original = entry.data["nodes"]
     router = {**original[0], "node_type":"router"}
     target = router["node_id"]
     client = "00000000-0000-0000-0000-000000000035"
     records = [router, {"node_id":client, "name":"Sample client", "ip":"192.0.2.35", "device_id":device_id}]
-    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=records))["success"]
+    place(records)
     # Discover an equipment, associate with an existing node and materialize optional entities.
     unbound = [router, {k: v for k, v in records[1].items() if k != "device_id"}]
-    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=unbound))["success"]
+    place(unbound)
     inventory = (await request("network_inventory", scan=True))["result"]
     assert inventory["scan_status"]["last"] and inventory["scan_status"]["changes"] == 0
     report = (await request("inventory_report"))["result"]
@@ -177,10 +186,10 @@ async def verify_placements(ws, entry, device_id):
     assert (await request("setting_preview", node_id=client, changes={"state_source": "nothing"}))["result"] == {}
     assert (await request("setting_preview", node_id=str(uuid4()), changes={"sleepy": True}))["error"]["code"] == "not_found"
     assert not (await request("setting_preview", node_id=client, changes={"name": "Other"}))["success"]
-    assert (await request("replace_nodes", expected_revision=entry.runtime_data.revision, nodes=original))["success"]
+    place(original)
     # Preview a configured-record merge and exercise the stale confirmation guard.
     shadow = {"node_id": client, "name": "Duplicate fixture", "service_entities": ["sensor.fixture_service"]}
-    assert (await request("replace_nodes", expected_revision=runtime.revision, nodes=[*original, shadow]))["success"]
+    place([*original, shadow])
     merge = {"keep": target, "remove": client}
     plan = (await request("merge_equipment", **merge))["result"]
     assert plan["ready"] and "sensor.fixture_service" in plan["services"]
@@ -189,7 +198,7 @@ async def verify_placements(ws, entry, device_id):
     plan = (await request("merge_equipment", **merge))["result"]
     assert (await request("merge_equipment", **merge, confirmation=plan["token"]))["success"]
     assert (await request("network_inventory"))["result"]["aliases"][client] == target
-    assert (await request("replace_nodes", expected_revision=runtime.revision, nodes=original))["success"]
+    place(original)
     # Independent provider switches, exercised through the real HA command schema.
     for enabled in (False, True):
         reply = await request("network_sources", change={"key": "arp", "enabled": enabled})
@@ -927,6 +936,7 @@ async def verify_direct_agent(request, hass, entry):
     agent, card, told, opened = "02005e00aa03", "02005e00ab03", [], []
     listener, phone, radio = f"ha_network_center/listener/{card}", "02:00:5e:00:ac:03", "02:00:5e:00:ad:03"
     key = (await request("new_agent_key"))["result"]["key"]
+    assert (await request("agent_broker"))["result"] == {"host": None, "port": None, "tls": False}, "no broker here, none to propose"
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version, context.num_tickets = ssl.TLSVersion.TLSv1_3, 0
     context.set_psk_server_callback(lambda _identity: read_key(key), "agent")
@@ -1378,6 +1388,32 @@ async def verify_native_localization(hass):
     print(f"Home Assistant loaded native entity, options, exception and Repairs catalogs for {len(names)} locales")
 
 
+async def verify_language_change(hass, entry):
+    """Another language of Home Assistant is taken without a reload: the alert texts, the device of the network and the sidebar title."""
+    from homeassistant.components.frontend import DATA_PANELS
+    from custom_components.ha_network_center.const import PANEL_PATH
+    runtime, prefix = entry.runtime_data, f"component.{DOMAIN}.exceptions"
+
+    def shown():
+        device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+        return device.name, hass.data[DATA_PANELS][PANEL_PATH].sidebar_title, runtime.address_alert_text["reserve"], runtime.rule_text["connected"]
+
+    english = shown()
+    assert english[:2] == ("Network Center", "Network Center"), english
+    await hass.config.async_update(language="fr")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    french = shown()
+    words = await async_get_translations(hass, "fr", "exceptions", [DOMAIN])
+    assert french[:2] == ("Centre réseau", "Centre réseau"), french
+    assert french[2] == words[f"{prefix}.address_alert_reserve.message"] != english[2], french
+    assert french[3] != english[3], french
+    assert runtime.alert_writer is not None and entry.runtime_data is runtime and entry.state.value == "loaded"
+    await hass.config.async_update(language="en")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert shown() == english, shown()
+    print("Home Assistant language changed: the alert texts, the device of the network and the sidebar title followed without a reload")
+
+
 async def verify_backup_and_removal(hass, entry):
     """Exercise the native settings flows without a sidebar or an external service."""
     import yaml
@@ -1436,7 +1472,8 @@ async def verify_backup_and_removal(hass, entry):
     assert entry.data["nodes"][0].get("parent_id") is None
     # The native supervision form asks once before a lower retention cuts the incident history.
     from unittest.mock import patch
-    answers = {"failure_grace_seconds": 120, "connectivity_max_age_default": 300, "incident_retention_days": 1,
+    # The two delays kept in seconds are typed as durations, as Home Assistant's own field sends them.
+    answers = {"failure_grace_seconds": {"minutes": 2}, "connectivity_max_age_default": {"minutes": 5}, "incident_retention_days": 1,
                "incident_history_limit": 50, "stale_fault_days": 3, "address_sweep_minutes": 5, "backbone_ip_alert": False}
     with patch.object(entry.runtime_data.journal, "would_remove", return_value=3):
         warned = await submit(await open_step("supervision"), answers)
@@ -1732,6 +1769,7 @@ async def main():
             assert entry.state.value == "loaded", entry.state
             stored = watch_stored_settings(hass)
             await verify_native_localization(hass)
+            await verify_language_change(hass, entry)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
             from custom_components.ha_network_center.model.topology import parse_nodes
@@ -1870,17 +1908,12 @@ async def main():
                         await ws.send_json({"id": 2, "type": "ha_network_center/subscribe_topology", "incremental": True})
                         assert (await ws.receive_json())["success"]
                         assert (await ws.receive_json())["event"]["nodes"] == []
-                        await ws.send_json({
-                            "id": 3, "type": "ha_network_center/replace_nodes",
-                            "expected_revision": snapshot["result"]["revision"],
-                            "observer_node_id": "00000000-0000-0000-0000-000000000001",
-                            "nodes": [{
-                                "node_id": "00000000-0000-0000-0000-000000000001",
-                                "name": "Synthetic device", "is_root": True,
-                            }],
-                        })
-                        event, reply = await ws.receive_json(), await ws.receive_json()
-                        assert reply["success"], reply
+                        # The first tree is set as a fixture: no command replaces the whole tree.
+                        from custom_components.ha_network_center.model.topology import parse_nodes
+                        first = [{"node_id": "00000000-0000-0000-0000-000000000001", "name": "Synthetic device", "is_root": True}]
+                        hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": first, "observer_node_id": first[0]["node_id"]})
+                        entry.runtime_data.update_topology(parse_nodes(first), UUID(first[0]["node_id"]))
+                        event = await ws.receive_json()
                         assert event["event"]["nodes"][0]["name"] == "Synthetic device", event
                         assert event["event"]["observer_node_id"] == event["event"]["nodes"][0]["node_id"]
                         initial_revision = event["event"]["revision"]
@@ -2273,7 +2306,7 @@ nodes:
                 "wan_connectivity_entity": "binary_sensor.synthetic_wan",
                 "wan_download_entity": "sensor.synthetic_download",
                 "wan_latency_entity": "sensor.synthetic_latency",
-                "wan_connectivity_max_age": 120,
+                "wan_connectivity_max_age": {"minutes": 2},
             })
             assert result["type"] == FlowResultType.CREATE_ENTRY, result
             await hass.async_block_till_done()
@@ -2800,10 +2833,10 @@ if __name__ == "__main__":
     assert any(record.levelname == "WARNING" for record in captured.records)
     for expected in ("Network Center loaded", "Observation sources changed", "Incident opened",
                      "Maintenance windows ended", "Applied YAML import", "YAML import rejected", "Synchronized node entities", "LAN summary changed", "WAN configuration updated",
-                     "WAN status changed", "Topology configuration form applied", "Prepared discovery form", "Discovery exclusions updated", "Missing supervision sources repair updated",
+                     "WAN status changed", "Equipment form applied", "Prepared discovery form", "Discovery exclusions updated", "Missing supervision sources repair updated",
                      "Missing supervision sources repair resolved", "Source association conflicts repair resolved",
                      "Opened settings from source repair: scope=node", "Opened settings from source repair: scope=wan",
-                     "Topology configuration form rejected: reason=duplicate_device",
+                     "Equipment form rejected: reason=duplicate_device",
                      "Discarded malformed discovery delivery records: count=14", "Set aside unreadable queued alerts: count=14"):
         assert expected in messages, expected
     for private in ("Synthetic device", "Imported device", "binary_sensor.synthetic",

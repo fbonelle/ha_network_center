@@ -19,10 +19,10 @@ const agentSettingChoices: Record<AgentSetting, (string | number)[]> = {
 /** The longest name an agent may be given, as the backend takes it. */
 const agentNameLimit = 64;
 
-/** A value as its list says it: a level in words, a duration in its largest whole unit. */
+/** A value as its list says it: a level in words, a duration as it was set ("5 minutes", "250 milliseconds"). */
 function agentSettingText(m: TopologyMessages, language: string, key: AgentSetting, value: string | number): string {
   if (key === "log_level") return m.agents.log_levels[value as AgentLogLevel] ?? String(value);
-  return spanText(language, key === "wifi_dwell_ms" ? Number(value) / 1000 : Number(value));
+  return durationText(language, key === "wifi_dwell_ms" ? Number(value) / 1000 : Number(value), {unitDisplay: "long", exact: true});
 }
 
 /** A setting on its line: what it is, what it changes, then its field. */
@@ -167,7 +167,7 @@ class AgentControlsWindow extends AgentTuningWindow {
     const log = this.list(agent, "log_level", words.log_label), sweep = this.list(agent, "sweep_every", words.functions.sweep);
     const ping = this.list(agent, "ping_every", words.ping_label), hours = this.host.snapshot()?.probe_cycle?.interval_hours;
     this.loud.textContent = words.log_note;
-    this.cycle.textContent = hours ? spanText(language, hours * 3600) : "";
+    this.cycle.textContent = hours ? durationText(language, hours * 3600, {unitDisplay: "long", exact: true}) : "";
     const loud = agent.settings?.log_level?.value === "DEBUG";
     // Its lines are written once: a list that is open stays open while the agent goes on telling its figures.
     const drawn = JSON.stringify([language, !!log, loud, !!sweep, !!ping, !!hours]);

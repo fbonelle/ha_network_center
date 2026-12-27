@@ -14,6 +14,30 @@ function displayNode(node: TopologyNode): TopologyNode {
   return {...node, parent_id:parent ?? null, mapAssociation, link, linkDetected: !declared && link === node.detected_link};
 }
 
+// Every equipment as the views draw it. A declared tree holds no loop, but a reading may place an equipment under
+// one that hangs from it (an access point attached below the client that was last seen with it): that reading is
+// then no attachment, and is left out. Followed, the loop would take both out of every view and never end.
+function displayNodes(nodes: TopologyNode[]): TopologyNode[] {
+  const shown = nodes.map(displayNode);
+  const byId = new Map(shown.map(node => [node.node_id, node]));
+  nodes.forEach((source, index) => {
+    const node = shown[index];
+    if (!node.parent_id || node.parent_id === source.parent_id) return;
+    const seen = new Set([node.node_id]);
+    for (let above = byId.get(node.parent_id); above; above = byId.get(above.parent_id ?? "")) {
+      if (above.node_id === node.node_id) {
+        node.parent_id = null;
+        node.mapAssociation = undefined;
+        break;
+      }
+      // A loop further up is cut where its own reading stands.
+      if (seen.has(above.node_id)) break;
+      seen.add(above.node_id);
+    }
+  });
+  return shown;
+}
+
 function topologyChildren(nodes: TopologyNode[]) {
   const ids = new Set(nodes.map(node => node.node_id));
   const children = new Map<string | null, TopologyNode[]>();

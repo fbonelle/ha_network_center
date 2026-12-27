@@ -29,13 +29,16 @@ from ..sources.organization import missing_organization
 from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
 from ..storage.journal import record_change
-from .flow_base import FlowBase, entity_field, seconds_field, select_field
+from .flow_base import FlowBase, entity_field, seconds_field, select_field, with_durations
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
+# The fields typed as a duration and kept in seconds.
+DURATION_FIELDS = ("network_max_age", "connectivity_max_age", "expected_checkin_interval", "checkin_tolerance", "grace_period")
 
 # The equipment form in sections, in this order; the first two open. Each field belongs to
 # one section. Wi-Fi radios appear for access points, routers and gateways, for a new record,
@@ -321,16 +324,17 @@ class EquipmentForm(FlowBase):
                 except (ValueError, vol.Invalid):
                     errors["base"] = "invalid_topology"
                 else:
-                    _LOGGER.info("Topology configuration form applied: operation=%s",
+                    _LOGGER.info("Equipment form applied: operation=%s",
                                  "adopt candidate" if self.discovery_id
                                  else "update node" if self.node_id else "add node")
                     self._journal_node(node_id, proposed, data.get("nodes", []))
                     return self.async_create_entry(title="", data=dict(self.config_entry.options))
-            _LOGGER.warning("Topology configuration form rejected: reason=%s", next(iter(errors.values())))
-        suggested = user_input if user_input is not None else {
+            _LOGGER.warning("Equipment form rejected: reason=%s", next(iter(errors.values())))
+        # What is kept, and what a refused answer holds, are seconds: the duration fields show them as durations.
+        suggested = with_durations(user_input if user_input is not None else {
             **self.original, **getattr(self, "tracker_defaults", {}),
             **({"speed_mbps": str(self.original["speed_mbps"])} if "speed_mbps" in self.original else {}),
-        }
+        }, DURATION_FIELDS)
         grouped: dict[str, dict[Any, Any]] = {}
         for marker, validator in fields.items():
             name = next(key for key, names in NODE_SECTIONS.items() if marker.schema in names)

@@ -163,7 +163,9 @@ class PanelOptions {
             Object.assign(flat, field.schema ? data[field.name] as Record<string,unknown> | undefined : {[field.name]: data[field.name]});
           }
           const shown = settingEffectFields.filter(name => names.has(name));
-          return {name: flat.name, values: Object.fromEntries(shown.map(name => [name, flat[name] ?? null]))};
+          // A delay is typed as a duration (days, hours, minutes, seconds) and asked about in seconds, as it is kept.
+          const kept = (value:unknown) => value && typeof value === "object" && !Array.isArray(value) ? typedDurationSeconds(value as Record<string,unknown>) : value;
+          return {name: flat.name, values: Object.fromEntries(shown.map(name => [name, kept(flat[name]) ?? null]))};
         };
         const opened = presence(session.data).values;
         session.changed = flow.step_id !== "node" || /^[a-z_]+$/.test(target) ? undefined : () => {

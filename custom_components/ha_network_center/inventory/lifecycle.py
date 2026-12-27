@@ -18,7 +18,19 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
 from ..agents.settings import AGENTS, with_followed
-from ..const import ACCESS_POINTS_LEFT, DOMAIN, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, SOURCE_FIELDS
+from ..const import (
+    ACCESS_POINTS_LEFT,
+    ALERT_TARGETS,
+    BACKBONE_IP_ALERT_TARGET,
+    DISCOVERY_NOTIFY_TARGETS,
+    DOMAIN,
+    KNOWN_REFUSED,
+    LOST_SOURCES,
+    MERGED_NODES,
+    REFUSED_PROPOSALS,
+    REPORT_REVIEWS,
+    SOURCE_FIELDS,
+)
 from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
 from ..sources.registry import is_own_device
@@ -142,11 +154,26 @@ def replacement_entity(registry: er.EntityRegistry, lost: Mapping[str, Any], dev
     return found[0] if len(found) == 1 else None
 
 
+def _follow_recipients(options: dict[str, Any], recipient: Callable[[str], str]) -> None:
+    """Follow the recipients the options name: those of the alerts, of the discovery and of the backbone address alert."""
+    def recipients(targets: Any) -> Any:
+        if not isinstance(targets, list):
+            return targets
+        return list(dict.fromkeys(recipient(name) if isinstance(name, str) else name for name in targets))
+
+    if ALERT_TARGETS in options:
+        options[ALERT_TARGETS] = recipients(options[ALERT_TARGETS])
+    if DISCOVERY_NOTIFY_TARGETS in options:
+        options[DISCOVERY_NOTIFY_TARGETS] = recipients(options[DISCOVERY_NOTIFY_TARGETS])
+    if isinstance(target := options.get(BACKBONE_IP_ALERT_TARGET), str) and target:
+        options[BACKBONE_IP_ALERT_TARGET] = recipient(target)
+
+
 def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]], entity: Callable[[str], str | None],
                         exists: Callable[[str, str], bool], device_exists: Callable[[str], bool],
                         notes: list[dict[str, Any]] | None = None,
                         remembered: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
-    """Follow renamed WAN entities and drop options that point to removed records or devices.
+    """Follow renamed WAN entities and recipients, and drop options that point to removed records or devices.
 
     An alert rule goes with its record: the rule of a removed equipment, and the network
     rule of an equipment that is no longer a router or a gateway, are removed and noted
@@ -154,6 +181,13 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
     """
     options = dict(current)
     follow_fields(options, WAN_FIELDS.values(), entity)
+
+    def recipient(name: str) -> str:
+        # A recipient renamed in Home Assistant is followed like the entity of a record. One that was deleted stays
+        # as written: its alerts then say that they did not reach it, which nothing would tell once it was dropped.
+        return entity(name) or name
+
+    _follow_recipients(options, recipient)
     if WAN_LINE in options:
         # Follow renamed line entities and drop deleted ones, keeping the chosen order.
         options[WAN_LINE] = list(dict.fromkeys(value for old in options[WAN_LINE] if (value := entity(old))))
@@ -190,6 +224,8 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
                     notes.append({"kind": "alert_rule_removed", "key": key, "name": names.get(key, ""),
                                   "node": key if key in node_ids else None, "facts": {"scope": kind}})
                 continue
+            if isinstance(rule, dict) and isinstance(target := rule.get("target"), str) and target and recipient(target) != target:
+                rule = {**rule, "target": recipient(target)}
             kept[scope] = rule
         options["alert_rules"] = kept
     return options
@@ -547,7 +583,7 @@ class RegistryLifecycle:
     def schedule(self) -> None:
         self.again = True
         if self.pending is None or self.pending.done():
-            self.pending = self.entry.async_create_background_task(self.hass, self.run(), "Reconcile topology registry bindings")
+            self.pending = self.entry.async_create_background_task(self.hass, self.run(), "Reconcile the registry bindings of the tree")
 
     async def run(self) -> None:
         """Reconcile at once, then once for everything that changed within the settle time.

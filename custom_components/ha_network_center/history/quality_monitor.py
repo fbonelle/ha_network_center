@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from ..const import DOMAIN, SUPERVISION_ENABLED
 from ..model.thresholds import LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 from ..storage.journal import journal_committed, record_change
+from ..storage.stored_records import decode_patterns
 from .network_quality import read_quality
 
 if TYPE_CHECKING:
@@ -123,7 +124,12 @@ def schedule_quality(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[], No
 
     async def evaluate(now: datetime, due: bool) -> bool:
         try:
-            prior = await store.async_load() or {}
+            # Read field by field, like every store of the integration: a line that cannot be written is set
+            # aside alone, so that it never holds back the ones behind it, nor the search itself.
+            prior, rejected = decode_patterns(await store.async_load())
+            if rejected:
+                _LOGGER.warning("Recurring patterns set aside: reason=unreadable, count=%d", rejected)
+                await store.async_save(prior)
             day = dt_util.as_local(now).date().isoformat()
             if not await deliver(prior):
                 return False

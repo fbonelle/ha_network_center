@@ -169,7 +169,8 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       if (button && row) {
         row.dataset.health = status;
         this.flashChange(row);
-        button.setAttribute("aria-label", `${button.textContent} · ${label}`);
+        // The name as the row was drawn with it: the text of the button holds the name and its address without a space.
+        button.setAttribute("aria-label", `${button.dataset.name ?? button.textContent} · ${label}`);
         row.querySelector(".status-pill")?.replaceWith(statusPill(status, label));
       }
     } else if (this.view === "wifi" || this.view === "diagram") {
@@ -219,7 +220,7 @@ async function lanTopologyLoadIncidentHistory(this: LanTopologyView) {
       type: "ha_network_center/get_incidents", state: "resolved",
       offset: this.incidentPaging.offset, limit: LanTopologyView.incidentPageSize,
       ...(severity ? { severity } : {}),
-      ...(this.config.root ? {node_ids:branchNodes((this.snapshot?.nodes ?? []).map(displayNode),this.config.root).map(n=>n.node_id)} : {}),
+      ...(this.config.root ? {node_ids:branchNodes(displayNodes(this.snapshot?.nodes ?? []),this.config.root).map(n=>n.node_id)} : {}),
     });
     if (request !== this.incidentPaging.request || generation !== this.feed.epoch) return;
     this.incidentPaging.history = result;

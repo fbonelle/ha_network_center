@@ -6,6 +6,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
+from functools import partial
 from ipaddress import IPv4Address
 from itertools import islice
 from pathlib import Path
@@ -17,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 
 from ..agents.findings import ADDRESS_SECONDS, AGENT, NEW_SECONDS, Address, Finding, Findings
 from ..connectors import connector
-from ..const import DOMAIN, REPORT_REVIEWS
+from ..const import DOMAIN, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
 from ..model.address_plan import private_ipv4
 from ..model.declared_radios import bssid as parse_bssid
 from ..model.document import MAX_NODES, NODE, fingerprint
@@ -26,6 +27,7 @@ from ..model.models import Source, meaningful_hostname
 from ..model.radios import radios_of
 from ..model.tree_yaml import keyed
 from ..probes.names import readable
+from ..sources.host_network import isolated
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners, is_listener_device, is_listener_tracker, listener_object, listener_state
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
@@ -45,6 +47,19 @@ _MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
 _CONTAINER_INTERFACE = re.compile(r"(?:hassio|docker[0-9]+|br-[a-fA-F0-9]{12}|veth[a-fA-F0-9]+)")
+
+
+def neighbor_reader(hass: HomeAssistant, options: Mapping[str, Any]) -> Callable[[], list[tuple[str, str]] | None]:
+    """The reading of the ARP table to run in the executor, as the options and the place of Home Assistant allow it.
+
+    In a container with a network of its own, every neighbour of Home Assistant is another container
+    of its machine, on an interface no name tells apart: they are container networks like the others,
+    read only when the discovery is asked to include those.
+    """
+    include = bool(options.get(VIRTUAL_NEIGHBORS, False))
+    if isolated(hass) and not include:
+        return list
+    return partial(arp_neighbors, include_virtual=include)
 
 
 def arp_neighbors(path: Path = Path("/proc/net/arp"), *, include_virtual: bool = False) -> list[tuple[str, str]] | None:

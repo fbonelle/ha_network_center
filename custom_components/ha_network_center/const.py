@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 DOMAIN = "ha_network_center"
 MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.19"
+VERSION = "2026.12.3.20"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
@@ -82,6 +82,9 @@ NETWORK_CONTROLS = {AUTO_DISCOVERY: False, DISCOVERY_EVENTS: False,
 # it on, sent to one notify entity or, without one, as a Home Assistant persistent notification.
 BACKBONE_IP_ALERT = "backbone_ip_alert"
 BACKBONE_IP_ALERT_TARGET = "backbone_ip_alert_target"
+# The common recipients of the alerts (the other common alert settings are named in ``alerts/alert_settings.py``):
+# named here because what follows a renamed entity reads it before the alerts do.
+ALERT_TARGETS = "alert_targets"
 
 # Networks the clients report for an access point that an administrator refused to declare:
 # each is ``[node_id, ssid, bssid or None]`` and is no longer proposed until the refusal is withdrawn.

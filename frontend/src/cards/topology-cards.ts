@@ -265,6 +265,7 @@ class TopologyCardEditor extends HTMLElement {
   setConfig(config: CardOptions) { this.config = config; this.loadChoices(); this.render(); }
   set hass(hass: TopologyHass) {
     followTopologyTimeFormat(hass.locale?.time_format);
+    followTopologyTimeZone(hass);
     const languageChanged = this.current?.language !== hass.language;
     const first = !this.current;
     this.current = hass;
@@ -280,7 +281,7 @@ class TopologyCardEditor extends HTMLElement {
       this.nodes = [];
       void hass.callWS<Snapshot>({type:"ha_network_center/get_topology"}).then(snapshot => {
         if (generation === this.generation) { this.nodes = snapshot.nodes; this.render(); }
-      }).catch(() => console.debug("[ha_network_center] Editor topology choices unavailable"));
+      }).catch(() => console.debug("[ha_network_center] Editor network choices unavailable"));
     }
   }
   private render() {
@@ -293,7 +294,7 @@ class TopologyCardEditor extends HTMLElement {
     if (type === "custom:network-center-summary-card") {
       this.group(this.scopeForm, m.sources, ["lan_entity","wan_entity"].map(name=>({name,selector:{entity:{filter:{domain:"sensor"}}}})),
         {lan_entity:"sensor.ha_network_center",wan_entity:"sensor.ha_network_center_wan",...this.config},
-        {lan_entity:m.local_network,wan_entity:"Internet"});
+        {lan_entity:m.local_network,wan_entity:m.internet});
       this.group(this.appearanceForm,m.scope,[select("root",choices)],{...this.config},{root:m.branch_root});
       return;
     }
@@ -532,6 +533,7 @@ class HouseholdSummary extends HTMLElement {
   }
   set hass(hass: SummaryHass) {
     followTopologyTimeFormat(hass.locale?.time_format);
+    followTopologyTimeZone(hass);
     const previous = this.current;
     this.current = hass;
     this.syncFeed();
@@ -551,7 +553,7 @@ class HouseholdSummary extends HTMLElement {
     };
     const rows = [
       [m.local_network, this.config.lan_entity, m.lan_status],
-      ["Internet", this.config.wan_entity, m.wan_status],
+      [m.internet, this.config.wan_entity, m.wan_status],
     ] as const;
     const elements = rows.map(([label, key, labels]) => {
       const row = document.createElement("div");

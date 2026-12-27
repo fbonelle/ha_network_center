@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from ..const import DOMAIN
+from ..model.finite import is_finite
 from ..model.models import Source
 from ..model.topology import parse_nodes
 from ..model.tree_yaml import keyed
@@ -34,8 +35,46 @@ def entity_field(domain: str, **filters: Any) -> selector.EntitySelector:
         "selector.EntityWithDeviceFilterSelectorConfig", {"domain": domain, **filters})))
 
 
+def duration_seconds(value: Any) -> int:
+    """A duration as Home Assistant's own field gives it (days, hours, minutes, seconds), in whole seconds."""
+    if not isinstance(value, Mapping):
+        raise ValueError("A duration is typed in days, hours, minutes and seconds")
+    total = sum(float(value.get(unit, 0) or 0) * size for unit, size in _DURATION_UNITS)
+    if not is_finite(total):
+        raise ValueError("A duration is a number")
+    return round(total)
+
+
+_DURATION_UNITS = (("days", 86400), ("hours", 3600), ("minutes", 60), ("seconds", 1))
+
+
+def as_duration(seconds: Any) -> dict[str, int] | None:
+    """A number of seconds as the duration field shows it; None for what is no whole number of seconds."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or seconds < 0:
+        return None
+    shown: dict[str, int] = {}
+    for unit, size in _DURATION_UNITS:
+        shown[unit], seconds = divmod(seconds, size)
+    return shown
+
+
+def with_durations(values: Mapping[str, Any], names: Sequence[str]) -> dict[str, Any]:
+    """Values proposed to a form, the durations among them as their field shows them.
+
+    What is kept and what a refused answer holds are seconds; a value that is already a duration, or
+    that cannot be one, is proposed as it is.
+    """
+    return {key: shown if key in names and (shown := as_duration(value)) is not None else value for key, value in values.items()}
+
+
 def seconds_field(minimum: int, maximum: int) -> Any:
-    return vol.All(vol.Coerce(int), vol.Range(min=minimum, max=maximum))
+    """A duration kept in seconds, typed in Home Assistant's own duration field.
+
+    Nobody reads 604,800 seconds as a week: the field takes days, hours, minutes and seconds, and what
+    is stored stays a number of seconds, as the records and the YAML tree write it.
+    """
+    return vol.All(selector.DurationSelector(selector.DurationSelectorConfig(enable_day=True)),
+                   vol.Coerce(duration_seconds), vol.Range(min=minimum, max=maximum))
 
 
 class FlowBase(config_entries.OptionsFlow):

@@ -90,14 +90,14 @@ class ViewFeed {
     this.latest = undefined;
     this.broken = false;
     const epoch = ++this.era;
-    console.debug("[ha_network_center] Connecting to topology updates", this.label());
+    console.debug("[ha_network_center] Connecting to network updates", this.label());
     // A view that fails to forget still gets its subscription: it is drawn again at the
     // first revision instead of staying without one on this connection.
     this.guard("reset", () => this.handlers.reset());
     void this.subscribe(hass, (snapshot, delta) => {
       if (epoch !== this.era) return;
       if (this.latest?.revision !== snapshot.revision) {
-        console.debug("[ha_network_center] Received topology revision", snapshot.revision,
+        console.debug("[ha_network_center] Received network revision", snapshot.revision,
           "nodes", snapshot.nodes.length, "incidents", snapshot.incidents.length);
       }
       const previous = this.latest;
@@ -124,7 +124,7 @@ class ViewFeed {
         }, delay);
         console.debug("[ha_network_center] Subscription retry scheduled", delay);
       }
-      console.warn("[ha_network_center] Could not subscribe to topology updates");
+      console.warn("[ha_network_center] Could not subscribe to network updates");
       this.broken = true;
       this.guard("failure", () => this.handlers.failure());
     });

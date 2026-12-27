@@ -111,6 +111,27 @@ class Named(unittest.IsolatedAsyncioTestCase):
             await finds.name_macs(found, read, 300)
             self.assertEqual(len(asked), 1)
 
+    async def test_who_holds_an_address_is_asked_of_the_kernel_and_of_the_network_only_when_it_does_not_know(self) -> None:
+        table, asked, reads = {"192.168.1.10": MAC}, list[list[str]](), [0]
+
+        async def read() -> list[Neighbour]:
+            reads[0] += 1
+            return [Neighbour(mac, ip, 3600.0) for ip, mac in table.items()]
+
+        async def resolve(targets: list[str]) -> int:
+            asked.append(targets)
+            table.update({"192.168.1.11": "02:00:5e:00:00:11"})
+            return len(targets)
+
+        with mock.patch.object(finds, "resolve_addresses", resolve), mock.patch.object(finds, "RESOLVED_AFTER", 0):
+            self.assertEqual(await finds.holders([], read), {})
+            self.assertEqual(reads[0], 0, "nothing to ask, nothing read")
+            self.assertEqual(await finds.holders(["192.168.1.10"], read), {"192.168.1.10": MAC})
+            self.assertEqual(asked, [], "the kernel follows an address it knows, however long ago it last heard its device")
+            held = await finds.holders({"192.168.1.12", "192.168.1.11", "192.168.1.10"}, read)
+            self.assertEqual(asked, [["192.168.1.11", "192.168.1.12"]], "one packet to each address it does not know")
+            self.assertEqual(held, {"192.168.1.10": MAC, "192.168.1.11": "02:00:5e:00:00:11"}, "an address nobody answers at is left out")
+
     async def test_a_device_gets_its_mac_address_soon_after_it_is_found(self) -> None:
         found, table = Finds(Clock(lambda: 1000.0, lambda: 1000.0), lambda: None), dict[str, str]()
 

@@ -221,7 +221,7 @@ class NodeEntities:
         for device in obsolete:
             members = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
             if any(entity.platform != DOMAIN or entity.config_entry_id != self.entry_id for entity in members):
-                _LOGGER.warning("Skipped removal of a topology device with entities owned elsewhere")
+                _LOGGER.warning("Skipped removal of an equipment device with entities owned elsewhere")
                 continue
             for entity in members:
                 _forget_entity(entities, entity)

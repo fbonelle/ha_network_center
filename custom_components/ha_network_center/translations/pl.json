@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Centrum sieci",
-        "description": "Skonfiguruj nadzór topologii sieci lokalnej."
+        "description": "Skonfiguruj nadzór sieci lokalnej."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Przeniesiono urządzenie",
               "tracking_changed": "Zmieniono śledzenie",
               "equipment_merged": "Scalono karty",
-              "topology_imported": "Zaimportowano topologię",
+              "topology_imported": "Zaimportowano sieć",
               "switched_off": "Wyłączono celowo",
               "switched_off_withdrawn": "Wycofano deklarację wyłączenia",
               "switched_off_ended": "Znów odpowiada po wyłączeniu",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Zapisana konfiguracja topologii LAN jest nieprawidłowa."
+      "message": "Zapisana konfiguracja sieci jest nieprawidłowa."
     },
     "address_alert_dependents": {
       "message": "Zależne od niego urządzenia: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Konfiguracja topologii",
+        "title": "Konfiguracja sieci",
         "menu_options": {
           "equipment": "Urządzenia",
           "wan": "Skonfiguruj Internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Wybierz istniejące urządzenie albo pozostaw pole puste, aby je utworzyć. Sprawdź proponowane ustawienia przed zapisaniem.",
         "data": {
           "tracker_router_id": "Zgłaszający router",
-          "node_id": "Istniejące urządzenie topologii"
+          "node_id": "Istniejące urządzenie"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Źródło łączności",
               "state_source": "Typ źródła",
-              "connectivity_max_age": "Maksymalny wiek odczytu łączności (s)",
+              "connectivity_max_age": "Maksymalny wiek odczytu łączności",
               "mac_addresses": "Adresy MAC",
               "ip": "Adres IPv4",
               "unmanaged": "Brak adresu sieciowego (niezarządzalny switch)",
               "router_tracker": "Tracker klienta zgłaszany przez router",
               "tracker_router_id": "Router zgłaszający ten tracker",
-              "grace_period": "Okres zwłoki (s)",
+              "grace_period": "Okres zwłoki",
               "sleepy": "Urządzenie usypiane",
-              "expected_checkin_interval": "Oczekiwany odstęp między zgłoszeniami się (sekundy)",
-              "checkin_tolerance": "Dodatkowa tolerancja (sekundy)",
+              "expected_checkin_interval": "Oczekiwany odstęp między zgłoszeniami się",
+              "checkin_tolerance": "Dodatkowa tolerancja",
               "strict": "Ścisłe źródło",
               "ip_assignment": "Przydział adresu IP"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Opóźnienie w minutach (0 = wyłączone). Przykład: NAS 5, kosiarka 1440.",
-              "absence_notify_target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Alerty)."
+              "absence_notify_target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Powiadomienia)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Rozgłaszane SSID (po jednym w wierszu)",
               "radio_bssids": "BSSID radiów (oddzielone spacjami)",
               "reported_ap_name": "Nazwa punktu dostępowego zgłaszana przez router (po jednym w wierszu)",
-              "network_max_age": "Czas ważności obserwacji sieciowej (sekundy)",
+              "network_max_age": "Czas ważności obserwacji sieciowej",
               "wifi_subnets": "Podsieci klientów Wi-Fi (IPv4 CIDR, oddzielone spacjami)",
               "lan_subnets": "Podsieci LAN trasowane przez to urządzenie (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Prędkość pobierania",
           "wan_upload_entity": "Prędkość wysyłania",
           "wan_latency_entity": "Opóźnienie",
-          "wan_connectivity_max_age": "Ważność łączności (s)",
-          "wan_metrics_max_age": "Ważność pomiarów (s)",
+          "wan_connectivity_max_age": "Ważność łączności",
+          "wan_metrics_max_age": "Ważność pomiarów",
           "wan_line_entities": "Pomiary łącza"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Zapisz i przywróć",
         "menu_options": {
-          "export_graph": "Eksportuj topologię",
+          "export_graph": "Eksportuj drzewo sieci",
           "export_settings": "Eksportuj konfigurację nadzoru",
           "previous_backup": "Poprzednia kopia zapasowa",
           "restore_settings": "Przywróć z YAML"
@@ -741,8 +741,8 @@
         "title": "Nadzór",
         "description": "Wspólne ustawienia nadzoru. Urządzenie może nadal mieć własną zwłokę i własny wiek łączności.",
         "data": {
-          "failure_grace_seconds": "Zwłoka, zanim urządzenie zostanie uznane za nieobecne (sekundy)",
-          "connectivity_max_age_default": "Domyślny wiek odczytu łączności (sekundy)",
+          "failure_grace_seconds": "Zwłoka, zanim urządzenie zostanie uznane za nieobecne",
+          "connectivity_max_age_default": "Domyślny wiek odczytu łączności",
           "incident_retention_days": "Przechowywanie zamkniętych incydentów (dni)",
           "incident_history_limit": "Limit historii zamkniętych incydentów",
           "stale_fault_days": "Dni, po których trwała awaria trafia do zrobienia",

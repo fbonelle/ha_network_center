@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Центр мережі",
-        "description": "Налаштуйте нагляд за топологією локальної мережі."
+        "description": "Налаштуйте нагляд за локальною мережею."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Пристрій переміщено",
               "tracking_changed": "Змінено стеження",
               "equipment_merged": "Картки об’єднано",
-              "topology_imported": "Топологію імпортовано",
+              "topology_imported": "Мережу імпортовано",
               "switched_off": "Навмисно вимкнено",
               "switched_off_withdrawn": "Заяву про вимкнення відкликано",
               "switched_off_ended": "Знову відповідає після вимкнення",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Збережена конфігурація топології LAN недійсна."
+      "message": "Збережена конфігурація мережі недійсна."
     },
     "address_alert_dependents": {
       "message": "Пристрої, що від нього залежать: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Налаштування топології",
+        "title": "Налаштування мережі",
         "menu_options": {
           "equipment": "Пристрої",
           "wan": "Налаштувати Інтернет (WAN)",
@@ -523,7 +523,7 @@
         "description": "Виберіть наявний пристрій або залиште поле порожнім, щоб створити новий. Перевірте запропоновані налаштування перед збереженням.",
         "data": {
           "tracker_router_id": "Роутер, що повідомляє",
-          "node_id": "Наявний пристрій топології"
+          "node_id": "Наявний пристрій"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Джерело з’єднання",
               "state_source": "Тип джерела",
-              "connectivity_max_age": "Найбільший вік читання з’єднання (с)",
+              "connectivity_max_age": "Найбільший вік читання з’єднання",
               "mac_addresses": "MAC-адреси",
               "ip": "Адреса IPv4",
               "unmanaged": "Без мережевої адреси (некерований комутатор)",
               "router_tracker": "Трекер клієнта, про який повідомляє роутер",
               "tracker_router_id": "Роутер, що повідомляє про цей трекер",
-              "grace_period": "Відстрочка (с)",
+              "grace_period": "Відстрочка",
               "sleepy": "Пристрій, що засинає",
-              "expected_checkin_interval": "Очікуваний проміжок звернень (секунди)",
-              "checkin_tolerance": "Додатковий допуск (секунди)",
+              "expected_checkin_interval": "Очікуваний проміжок звернень",
+              "checkin_tolerance": "Додатковий допуск",
               "strict": "Суворе джерело",
               "ip_assignment": "Призначення IP-адреси"
             },
@@ -648,7 +648,7 @@
               "broadcast_ssids": "SSID, що транслюються (по одному на рядок)",
               "radio_bssids": "BSSID радіо (через пробіл)",
               "reported_ap_name": "Назва точки доступу, яку повідомляє роутер (по одному на рядок)",
-              "network_max_age": "Дійсність мережевого спостереження (секунди)",
+              "network_max_age": "Дійсність мережевого спостереження",
               "wifi_subnets": "Підмережі клієнтів Wi-Fi (IPv4 CIDR, через пробіл)",
               "lan_subnets": "Підмережі LAN, які маршрутизує цей пристрій (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Швидкість завантаження",
           "wan_upload_entity": "Швидкість вивантаження",
           "wan_latency_entity": "Затримка",
-          "wan_connectivity_max_age": "Дійсність з’єднання (с)",
-          "wan_metrics_max_age": "Дійсність вимірів (с)",
+          "wan_connectivity_max_age": "Дійсність з’єднання",
+          "wan_metrics_max_age": "Дійсність вимірів",
           "wan_line_entities": "Виміри лінії"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Зберегти та відновити",
         "menu_options": {
-          "export_graph": "Експортувати топологію",
+          "export_graph": "Експортувати дерево мережі",
           "export_settings": "Експортувати конфігурацію нагляду",
           "previous_backup": "Попередня резервна копія",
           "restore_settings": "Відновити з YAML"
@@ -741,8 +741,8 @@
         "title": "Нагляд",
         "description": "Спільні налаштування нагляду. Пристрій і далі може мати власну відстрочку та власний вік з’єднання.",
         "data": {
-          "failure_grace_seconds": "Відстрочка, перш ніж пристрій визнають відсутнім (секунди)",
-          "connectivity_max_age_default": "Типовий вік читання з’єднання (секунди)",
+          "failure_grace_seconds": "Відстрочка, перш ніж пристрій визнають відсутнім",
+          "connectivity_max_age_default": "Типовий вік читання з’єднання",
           "incident_retention_days": "Зберігання вирішених інцидентів (дні)",
           "incident_history_limit": "Обмеження історії вирішених інцидентів",
           "stale_fault_days": "Днів до потрапляння тривалого збою до виконання",

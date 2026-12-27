@@ -6,6 +6,11 @@ the Journal shows one routine line per mechanism and per day instead of one line
 (about three hundred a day at the default period). The counters are local operational state,
 kept for 40 days across restarts and removed with the integration; nothing is written to the
 Recorder for a pass. A manual discovery and a failed pass have their own Journal lines.
+
+A pass only moves counters, so they are written like the reading times of the other stores
+(see ``store_writes``): one write an hour at most, with Home Assistant's delayed write, which
+is also made when Home Assistant stops, and at once at an unload. A crash loses at most an
+hour of counts, never a Journal line.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ..model.finite import is_finite
+from .store_writes import GROUPED_WRITE_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,8 +34,6 @@ _LOGGER = logging.getLogger(__name__)
 MECHANISMS = ("discovery", "addresses", "probes", "reverse_dns")
 # Days kept, the day in progress included: as long as the Journal keeps its assembled days.
 KEPT_DAYS = 40
-# The counters are written at most once a minute: a pass every few minutes needs no more.
-SAVE_DELAY_SECONDS = 60
 
 
 def run_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -54,7 +58,7 @@ class RunLog:
         self.store = run_store(hass, entry_id)
         # Local date (YYYY-MM-DD) → mechanism → counter or latest value → number.
         self.days: dict[str, dict[str, dict[str, float]]] = {}
-        # Counters waiting for their delayed write: the unload writes them at once (see ``payload``).
+        # Counters waiting for their grouped write: the unload writes them at once (see ``payload``).
         self.pending = False
 
     async def restore(self) -> None:
@@ -90,8 +94,11 @@ class RunLog:
         bucket.update(latest or {})
         bucket["last"] = at
         self._prune(today)
-        self.pending = True
-        self.store.async_delay_save(self.payload, SAVE_DELAY_SECONDS)
+        if not self.pending:
+            # Scheduled once and never pushed back: the write that is waiting is made at its time, with the
+            # counters of every pass that came meanwhile.
+            self.pending = True
+            self.store.async_delay_save(self.payload, GROUPED_WRITE_SECONDS)
 
     def payload(self) -> dict[str, Any]:
         """What the store holds; reading it for a write means nothing waits any longer."""

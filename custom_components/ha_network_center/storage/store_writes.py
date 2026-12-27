@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from homeassistant.helpers.storage import Store
+from ..model.spans import span
 
 _LOGGER = logging.getLogger(__name__)
 # The longest a change of reading times alone waits before it is written.
@@ -75,7 +76,7 @@ class GroupedWrites:
             # whatever passes come meanwhile.
             self.waiting = True
             self.store.async_delay_save(self._grouped, GROUPED_WRITE_SECONDS)
-            _LOGGER.debug("Store write grouped: store=%s, delay_seconds=%d", self.label, GROUPED_WRITE_SECONDS)
+            _LOGGER.debug("Store write grouped: store=%s, delay=%s", self.label, span(GROUPED_WRITE_SECONDS))
 
     def _grouped(self) -> dict[str, Any]:
         """The payload of a grouped write, read when Home Assistant makes it."""

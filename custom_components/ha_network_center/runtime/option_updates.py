@@ -48,6 +48,7 @@ from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wan import WAN_FIELDS, WAN_LINE, wan_settings
 from .radio_changes import seen_tokens
+from ..model.spans import span
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -251,9 +252,9 @@ class OptionUpdates:
         self.supervision = settings
         self.journal.retention_seconds = settings[INCIDENT_RETENTION] * 86400
         self.journal.max_resolved = settings[INCIDENT_LIMIT]
-        _LOGGER.info("Supervision settings applied: grace_seconds=%d, connectivity_max_age=%d, "
-                     "retention_days=%d, history_limit=%d, stale_fault_days=%d", settings[FAILURE_GRACE],
-                     settings[CONNECTIVITY_DEFAULT_AGE], settings[INCIDENT_RETENTION], settings[INCIDENT_LIMIT],
+        _LOGGER.info("Supervision settings applied: grace=%s, connectivity_max_age=%s, "
+                     "retention_days=%d, history_limit=%d, stale_fault_days=%d", span(settings[FAILURE_GRACE]),
+                     span(settings[CONNECTIVITY_DEFAULT_AGE]), settings[INCIDENT_RETENTION], settings[INCIDENT_LIMIT],
                      settings[STALE_FAULT_DAYS])
         if refresh:
             self.refresh()

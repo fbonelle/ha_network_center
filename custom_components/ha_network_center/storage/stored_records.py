@@ -154,6 +154,17 @@ def _address_gap(value: Any) -> bool:
     return isinstance(value, Mapping) and _text(value.get("source")) and _number(value.get("since"))
 
 
+def _identity_pending(value: Any) -> bool:
+    """An identity that waits to have held before the Journal tells it: the one last told, the new one, since when, and who gave it."""
+    return (isinstance(value, Mapping) and _text(value.get("before")) and _text(value.get("value")) and _number(value.get("since"))
+            and _texts(value.get("sources")))
+
+
+def _told_day(value: Any) -> bool:
+    """How many identity and name lines an equipment told on one day."""
+    return isinstance(value, Mapping) and all(_count(value.get(key)) and _number(value[key]) for key in ("day", "count"))
+
+
 # The facts the address readings keep per equipment, each with the type its writer gives it.
 def _address_times(value: Any) -> bool:
     """When each MAC address of an equipment was last seen."""
@@ -167,7 +178,13 @@ _ADDRESS_FIELDS: dict[str, Callable[[Any], bool]] = {
     "probe_name": _labelled, "manufacturer": _labelled, "model": _labelled,
     "mac_seen": _address_times, "left_out": _texts,
     "backbone_change": _address_change, "fixed_change": _address_change,
+    "identity_pending": _identity_pending, "told_day": _told_day,
 }
+
+
+# The fields this version reads of each fact that is a mapping; the others read a value and its source.
+_MAPPING_FIELDS = {"backbone_change": ("at", "before", "after"), "fixed_change": ("at", "before", "after"), "gap": ("source", "since"),
+                   "identity_pending": ("before", "value", "since", "sources"), "told_day": ("day", "count")}
 
 
 def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
@@ -192,11 +209,54 @@ def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
             state[key] = dict(value)
         elif isinstance(value, Mapping):
             # Only the fields this version reads, copied so that nothing is shared with the stored document.
-            fields = ("at", "before", "after") if key.endswith("_change") else ("source", "since") if key == "gap" else ("value", "source")
-            state[key] = {field: value[field] for field in fields}
+            fields = _MAPPING_FIELDS.get(key, ("value", "source"))
+            state[key] = {field: list(value[field]) if isinstance(value[field], list) else value[field] for field in fields}
         else:
             state[key] = list(value) if isinstance(value, list) else value
     return state, rejected
+
+
+# The Journal lines the daily search for recurring patterns writes.
+PATTERN_KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded")
+
+
+def _pattern_line(raw: Any) -> dict[str, Any] | None:
+    """One Journal line of a recurring pattern as its store keeps it: its kind, then what the Journal is told."""
+    if not isinstance(raw, Mapping) or not isinstance(facts := raw.get("facts"), Mapping):
+        return None
+    line = decode_pending_change({**facts, "kind": raw.get("kind")}, PATTERN_KINDS)
+    return None if line is None else {"kind": line["kind"], "facts": {key: value for key, value in line.items() if key != "kind"}}
+
+
+def decode_patterns(raw: Any) -> tuple[dict[str, Any], int]:
+    """What the daily search for recurring patterns kept, and how many of its parts were set aside.
+
+    The day of the last search, the patterns it found (``keys``), the thresholds it was made
+    with (``limits``) and the Journal lines still to write (``pending``). A line that cannot
+    be written as it is is set aside alone: the ones behind it still leave. A day that cannot
+    be read is none, so the search is made again. Patterns or thresholds that cannot be read
+    leave nothing to compare the next search with: they come back as no pattern under no
+    threshold, which makes that search take what it finds as it is, without a Journal line,
+    rather than tell every pattern as a new one.
+    """
+    if not isinstance(raw, Mapping):
+        return {}, 0 if raw is None else 1
+    kept: dict[str, Any] = {}
+    rejected = 0
+    if "day" in raw:
+        if isinstance(raw["day"], str):
+            kept["day"] = raw["day"]
+        else:
+            rejected += 1
+    keys, limits = raw.get("keys"), raw.get("limits")
+    sound = ("keys" not in raw or _texts(keys)) and ("limits" not in raw or isinstance(limits, list) and all(is_finite(item) for item in limits))
+    if not sound:
+        rejected += 1
+        kept.update(keys=[], limits=[])
+    else:
+        kept.update({name: list(raw[name]) for name in ("keys", "limits") if name in raw})
+    kept["pending"], set_aside = decode_list(raw.get("pending"), _pattern_line)
+    return kept, rejected + set_aside
 
 
 def decode_list[T](raw: Any, decode: Callable[[Any], T | None]) -> tuple[list[T], int]:

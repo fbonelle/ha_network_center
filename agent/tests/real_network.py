@@ -133,11 +133,14 @@ def router() -> None:
 
 
 def printer() -> None:
-    """A printer that announces itself over mDNS, as the library of the agent writes it."""
+    """A printer that announces itself over mDNS, as the library of the agent writes it, and its scanner under a host name of its own."""
     kind = "_ipp._tcp.local."
     announced = Zeroconf(interfaces=[ip("printer")])
     announced.register_service(ServiceInfo(kind, f"Demo printer.{kind}", port=631, addresses=[socket.inet_aton(ip("printer"))],
                                            server="printer.local.", properties={"ty": "Demo 3000", "usb_MFG": "Acme"}))
+    scanner = "_scanner._tcp.local."
+    announced.register_service(ServiceInfo(scanner, f"Demo scanner.{scanner}", port=632, addresses=[socket.inet_aton(ip("printer"))],
+                                           server="0200c0000201fffe.local.", properties={"ty": "Demo scan", "usb_MFG": "Other"}))
     signal.pause()
 
 
@@ -337,7 +340,7 @@ async def check(key: str, arrive: Callable[[str], None], watched: Watched) -> No
         # Seven seconds for the kernel to ask again those it knew already.
         await expect("The sweep finds every machine", 15, lambda: center.found("sweep"), {mac(machine): {"ip": ip(machine)} for machine in there})
         await expect("Bonjour names the printer", 15, lambda: center.found("mdns"), {mac("printer"): {
-            "ip": ip("printer"), "name": "printer", "model": "Demo 3000", "manufacturer": "Acme", "services": ["_ipp._tcp · 631"]}})
+            "ip": ip("printer"), "name": "printer", "model": "Demo 3000", "manufacturer": "Acme", "services": ["_ipp._tcp · 631", "_scanner._tcp · 632"]}})
         await expect("UPnP describes the television", 15, lambda: center.found("upnp"), {mac("television"): {
             "ip": ip("television"), "type": "MediaRenderer", "name": "Demo television", "manufacturer": "Acme", "model": "Vision 55"}})
         await expect("The names are asked", 20, lambda: center.found("names"), {

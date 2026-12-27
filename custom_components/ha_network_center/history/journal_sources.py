@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -35,6 +36,14 @@ class JournalEntities:
 
     def all(self) -> list[str]:
         return [*self.status.values(), *self.switches.values(), *(item for item in (self.wan, self.changes) if item)]
+
+
+def _local_days(start: float, end: float) -> list[str]:
+    """The local days a period touches (YYYY-MM-DD), the oldest first; at most as many as the Journal keeps."""
+    first = dt_util.as_local(dt_util.utc_from_timestamp(start)).date()
+    # The end is not part of the period: a day that stops at midnight does not touch the next one.
+    last = dt_util.as_local(dt_util.utc_from_timestamp(max(start, end - 1))).date()
+    return [(first + timedelta(days=offset)).isoformat() for offset in range(min((last - first).days, 40) + 1)]
 
 
 def journal_entities(registry: Any, entry_id: str, chosen: Iterable[UUID]) -> JournalEntities:
@@ -85,4 +94,6 @@ def journal_inputs(runtime: Runtime, start: float, end: float, history: Mapping[
         now=now,
         # The automatic passes of the day, counted per mechanism; one equipment's history has none.
         runs=runtime.run_log.day(dt_util.as_local(dt_util.utc_from_timestamp(start)).date().isoformat()) if node is None else {},
+        radio_moves=runtime.radio_changes.unsettled(_local_days(start, end)),
+        unsettled=int(runtime.thresholds[FLAPPING_TRANSITIONS]),
     )

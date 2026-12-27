@@ -96,7 +96,7 @@ The rhythms below are the usual ones: [settings](#settings) change them.
 ```json
 {
   "contract": 1,
-  "version": "2026.12.3.19",
+  "version": "2026.12.3.20",
   "name": "Office agent",
   "clock": 1767002435,
   "encrypted": true,
@@ -207,11 +207,23 @@ device that takes one, on a network of the agent. Several devices of one `mac` i
 machine with several addresses. An address that did not leave the agent (its own network is down)
 is left out of `ping`: that says nothing of the equipment.
 
+An address changes hands, and a device is known by its `mac`: what `mdns` hears at an address is
+kept once the host says who holds that address now, so that what a newcomer announces at an address
+another device left is told under its own `mac`, with nothing of the former one. What is heard at
+an address where nobody answers, while a device is known there by its `mac`, is left aside.
+
 The `model` and the `type` are those of the device itself. Left out: the Wi-Fi button service of an
 access point (`WFADevice`), whose maker alone is told, the icon a file server borrows from a Mac, and
 the accessories a bridge offers to Apple Home. A device with several UPnP descriptions is told by one
 of them, the same whatever the order they are read in: one that gives a model first, then the one of
 the router itself, then the first by its address.
+
+Several programs may announce one device over mDNS, each with a model of its own and some under a
+host name of their own. All that was announced at its address is read together, in one order (by kind
+of service, then by name), so that the device does not change its model or its name each time another
+program speaks. The host name that names it best is told: not the one of an Apple Home accessory it
+offers, nor a serial number or a UUID, when it has another. A description or an announcement is kept
+until the device was asked twice without giving it again.
 
 A text is one line of 160 characters at most, without what cannot be printed. A device is kept for
 seven days after it was last seen. The times alone are told again every five minutes at most: a
@@ -235,7 +247,9 @@ for it. A device of `sweep` is away once two sweeps no longer found it, whatever
 
 The agent publishes on the MQTT broker Home Assistant uses, with QoS 1. Everything it says is
 retained; an empty payload takes back what was said, and nothing stays of a function that is off.
-Orders are not retained. `offline` is the last will of the session.
+Orders are not retained. `offline` is the last will of the session. A message the broker did not
+acknowledge while the session stays open is published again a few seconds later, whether or not
+anything else changed meanwhile.
 
 The agent opens the connection. Give it an account limited to its own topics
 ([the broker account](../agent/README.md#the-broker-account)).
@@ -255,8 +269,10 @@ names says nothing.
 **Who is answered.** The agent drops, before the handshake, a caller whose address the Internet can
 reach: private networks (RFC 1918), overlay networks (100.64.0.0/10) and the machine itself are
 answered. After a handshake that failed, the next one of that address waits one second, then twice
-as long each time, up to ten. One session at a time: while one holds, another caller with the key is
-answered HTTP 409.
+as long each time, up to ten. A few callers prove themselves at a time, three from one address and eight in all: beyond
+eight, the next ones wait where the kernel keeps them and are taken as soon as there is room, rather
+than dropped, which a caller with the key would read as its key being refused. One session at a
+time: while one holds, another caller with the key is answered HTTP 409.
 
 **A session** is one WebSocket on the path `/`. Each text frame is one message: the topic, a line
 feed, then the payload. Both ends check that it is alive every 20 seconds.

@@ -20,7 +20,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
         try {
           receive(snapshot, delta);
         } catch (error) {
-          console.warn("[ha_network_center] A view failed on a topology revision: error=%s", errorClass(error));
+          console.warn("[ha_network_center] A view failed on a network revision: error=%s", errorClass(error));
         }
       }
     };
@@ -37,7 +37,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
             return;
           }
         } catch {
-          console.debug("[ha_network_center] Retrying topology synchronization");
+          console.debug("[ha_network_center] Retrying network synchronization");
         }
         await new Promise(resolve => window.setTimeout(resolve, delay));
         delay = Math.min(delay * 2, 5000);
@@ -66,7 +66,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
       newestRevision = Math.max(newestRevision, event.revision);
       if (recovering) return;
       if (!previous || previous.revision !== event.base_revision) {
-        console.debug("[ha_network_center] Recovering a skipped topology revision");
+        console.debug("[ha_network_center] Recovering a skipped network revision");
         void recover(epoch);
         return;
       }
@@ -104,7 +104,7 @@ async function subscribeTopology(hass: TopologyHass, listener: SnapshotListener)
           await open();
           return;
         } catch {
-          console.debug("[ha_network_center] Topology subscription retry scheduled", delay);
+          console.debug("[ha_network_center] Network subscription retry scheduled", delay);
           delay = Math.min(delay * 2, 30000);
         }
       }

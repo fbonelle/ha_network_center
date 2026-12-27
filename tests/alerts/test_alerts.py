@@ -129,6 +129,23 @@ class ImportantTests(Bench):
         self.assertEqual(self.sent[1:], [(MOBILE, "NAS answers again", "Away for 6 min, from 12:00 to 12:05")])
         self.assertEqual((self.lines[1:], self.runtime.outages), ([("absence_recovered", "NAS")], []))
 
+    async def test_the_store_is_written_each_minute_only_while_an_absence_counts_towards_its_alert(self):
+        self.options(alert_targets=[MOBILE])
+        saves = self.runtime.absence_store.async_delay_save
+        await self.tick(down={NAS})
+        saves.reset_mock()
+        await self.through(240, down={NAS})
+        self.assertEqual(saves.call_count, 4, "the time it has lasted is kept for a restart, minute after minute")
+        await self.through(120, down={NAS})
+        self.assertEqual(len(self.sent), 1, "its alert left")
+        saves.reset_mock()
+        await self.through(3 * 3600, step=30, down={NAS})
+        self.assertEqual(saves.call_count, 0, "nothing of it moves any more: hours of refreshes write nothing")
+        write = self.runtime.absence_payload()[str(NAS)]
+        self.assertEqual((write["started"], write["notified"]), (NOON, NOON + 300), "and what a restart needs was saved with the alert")
+        await self.tick(30)
+        self.assertEqual(saves.call_count, 1, "its return is written")
+
     async def test_an_equipment_whose_silence_is_normal_is_told_only_when_somebody_chose_it(self):
         for fields, told in (({"sleepy": True}, False), ({"sleepy": True, "expected_checkin_interval": 3600}, True), ({}, True)):
             with self.subTest(fields=fields):
@@ -155,6 +172,19 @@ class ImportantTests(Bench):
         await self.tick(10)
         self.assertIsNone(self.open_text)
         self.assertEqual(self.runtime.outages, [])
+
+    async def test_what_home_assistant_shows_of_a_return_leaves_with_the_equipment(self):
+        """A removed equipment is no longer named anywhere, the notification of its return included; another one's return stays."""
+        await self.tick(down={NAS})
+        await self.through(310, down={NAS})
+        await self.tick(10)
+        self.assertEqual(self.shown["ha_network_center_returns_entry"][0], "NAS answers again")
+        self.runtime.forget_outages({str(key) for key in NAMES})
+        self.assertIn("ha_network_center_returns_entry", self.shown, "everything it names is still there")
+        self.runtime.forget_outages({str(key) for key in NAMES if key != PHONE})
+        self.assertIn("ha_network_center_returns_entry", self.shown, "another equipment left: it names the NAS alone")
+        self.runtime.forget_outages({str(key) for key in NAMES if key != NAS})
+        self.assertEqual((self.shown, self.runtime.alert_returned), ({}, set()))
 
     async def test_equipment_that_stop_together_make_one_message(self):
         self.options(alert_targets=[MOBILE], outage_alert_minutes=1)
@@ -280,6 +310,20 @@ class ReachTests(Bench):
         super().setUp()
         self.options(alert_targets=[MOBILE, TABLET])
 
+    async def test_an_outage_is_told_to_its_own_recipients_and_to_nobody_else(self):
+        """A rule gives the phone a recipient of its own: what the common recipients are told is none of its business."""
+        other = "notify.demo_watch"
+        self.options(alert_targets=[MOBILE, TABLET], alert_rules={f"device:{PHONE}": {"minutes": 5, "target": other, "recovery": True}})
+        with patch.object(alert_delivery, "organization", return_value={}):
+            await self.tick(down={NAS, PHONE})
+            await self.through(340, down={NAS, PHONE})
+        self.assertEqual(sorted((target, title) for target, title, _ in self.sent),
+                         [(MOBILE, "NAS no longer answers"), (TABLET, "NAS no longer answers"), (other, "Phone no longer answers")])
+        with patch.object(alert_delivery, "organization", return_value={}):
+            await self.through(60)
+        self.assertEqual(sorted((target, title.split(" ")[0]) for target, title, _ in self.sent[3:]), [(MOBILE, "NAS"), (TABLET, "NAS"), (other, "Phone")],
+                         "and each is told the return of what it was told")
+
     async def test_a_recipient_out_of_reach_is_tried_again_and_home_assistant_shows_the_alert(self):
         self.away = {MOBILE}
         await self.tick(down={NAS})
@@ -291,6 +335,11 @@ class ReachTests(Bench):
         self.assertEqual(self.runtime.reaches[MOBILE].failures, 1)
         await self.through(30, down={NAS})
         self.assertEqual(self.runtime.reaches[MOBILE].failures, 2, "tried again after a minute, then after five")
+        self.assertEqual(RETRY_SECONDS, (60, 300, 900, 3600), "then after a quarter of an hour, then every hour")
+        for failures, wait in ((3, 900), (4, 3600), (9, 3600)):
+            reach = Reach(self.clock, failures=failures - 1)
+            reach.failed_at(self.clock)
+            self.assertEqual((reach.failures, reach.next - self.clock), (failures, wait))
         self.away = set()
         await self.through(310, down={NAS})
         self.assertEqual(self.sent[-1], (MOBILE, "NAS no longer answers", "Since 12:00 · under Office switch · sent late"))
@@ -492,6 +541,90 @@ class NoticeTests(Bench):
         await self.deliver()
         self.assertEqual((self.sent[-1], self.runtime.pending_notices), ((TABLET, "Hall", "Connected"), {}))
 
+    async def test_one_that_is_not_due_stays_held_while_another_one_leaves(self):
+        """A notification waiting for its next attempt, or for the end of the silent hours, left with whatever was sent meanwhile."""
+        self.options(alert_targets=[MOBILE], alert_rules={"area:hall": {"minutes": 5, "target": TABLET}})
+        self.away = {TABLET}
+        self.runtime._deliver_group("area:hall", "hall", "Hall", "Connected")
+        await self.deliver()
+        self.assertEqual((self.sent, self.runtime.reaches[TABLET].failures), ([], 1))
+        # The tablet is there again, but its next attempt is a minute away: another notification, due now, does not bring it along.
+        self.away = set()
+        self.clock += 5
+        self.runtime.queue_notification("address", "Media box", "192.0.2.8 → 192.0.2.9", "address", "address")
+        await self.deliver()
+        self.assertEqual(self.sent, [(MOBILE, "Media box", "192.0.2.8 → 192.0.2.9")])
+        self.assertEqual([notice["title"] for notice in self.runtime.pending_notices.values()], ["Hall"])
+        # Held by the silent hours, one waits the same way while one that is not held leaves.
+        with patch.object(self.runtime, "_quiet", side_effect=lambda origin: origin == "address"):
+            self.runtime.queue_notification("second", "Printer", "192.0.2.3 → 192.0.2.4", "address", "address")
+            self.clock += RETRY_SECONDS[0] + 1
+            self.runtime.schedule_delivery(self.clock)
+            await self.deliver()
+        self.assertEqual(self.sent[1:], [(TABLET, "Hall", "Connected")])
+        self.assertEqual([notice["title"] for notice in self.runtime.pending_notices.values()], ["Printer"])
+
+    async def test_a_recipient_reached_at_last_leaves_the_failures_of_its_notification(self):
+        self.options(alert_targets=[MOBILE, TABLET])
+        self.away = {MOBILE, TABLET}
+        self.runtime.queue_notification("week", "Your week", "Text", "week")
+        await self.deliver()
+        notice = next(iter(self.runtime.pending_notices.values()))
+        self.assertEqual((sorted(notice["failed"]), notice["told"], list(self.shown)), ([MOBILE, TABLET], [], ["week"]))
+        # One of the two answers again: it has the notification and is no longer one that failed, while the other still is.
+        self.away = {TABLET}
+        self.clock += RETRY_SECONDS[0] + 1
+        self.runtime.schedule_delivery(self.clock)
+        await self.deliver()
+        self.assertEqual((notice["failed"], notice["told"], self.sent), ([TABLET], [MOBILE], [(MOBILE, "Your week", "Text")]))
+        self.away = set()
+        self.clock += RETRY_SECONDS[1] + 1
+        self.runtime.schedule_delivery(self.clock)
+        await self.deliver()
+        self.assertEqual((self.sent[-1], self.runtime.pending_notices), ((TABLET, "Your week", "Text"), {}))
+
+    async def test_one_written_while_its_recipient_is_out_of_reach_is_shown_at_once(self):
+        """Home Assistant shows meanwhile what a recipient out of reach has not got: also what is written between two attempts."""
+        self.options(alert_targets=[MOBILE])
+        self.away = {MOBILE}
+        self.runtime.queue_notification("first", "First", "Text", "address", "address")
+        await self.deliver()
+        self.assertEqual(list(self.shown), ["first"])
+        self.clock += 5
+        self.runtime.queue_notification("second", "Second", "Text", "address", "address")
+        await self.deliver()
+        self.assertEqual((list(self.shown), self.sent, self.runtime.reaches[MOBILE].failures), (["first", "second"], [], 1),
+                         "shown without waiting for the next attempt, and without another one")
+        with patch.object(self.runtime, "_quiet", return_value=True):
+            self.runtime.queue_notification("third", "Third", "Text", "address", "address")
+            self.runtime.schedule_delivery(self.clock)
+            await self.deliver()
+        self.assertNotIn("third", self.shown, "the silent hours hold it, in Home Assistant too")
+        self.away = set()
+        self.clock += RETRY_SECONDS[0] + 1
+        self.runtime.schedule_delivery(self.clock)
+        await self.deliver()
+        self.assertEqual(([title for _, title, _ in self.sent], self.runtime.pending_notices), (["First", "Second", "Third"], {}))
+
+    async def test_a_name_writes_no_markdown_in_what_home_assistant_shows(self):
+        """The name of a room, of a label or of an equipment is typed by somebody: shown by Home Assistant, it is text and never a link."""
+        name = "[Hall](https://example.invalid) **now** <b>_x_</b>"
+        self.options(alert_targets=[MOBILE], alert_rules={"area:hall": {"minutes": 5, "target": TABLET}})
+        self.away = {TABLET, MOBILE}
+        self.runtime._deliver_group("area:hall", "hall", "Printer", f"Connected · {name}")
+        self.runtime.queue_notification("address", "Media box", f"192.0.2.8 → 192.0.2.9 · {name}", "address", "address")
+        self.runtime.queue_notification("week", "Your week", f"One line\n{name}", "week")
+        await self.deliver()
+        expected = "\\[Hall\\]\\(https://example.invalid\\) \\*\\*now\\*\\* \\<b\\>\\_x\\_\\</b\\>"
+        self.assertEqual(self.shown, {"hall": ("Printer", f"Connected · {expected}"), "address": ("Media box", f"192.0.2.8 → 192.0.2.9 · {expected}"),
+                                      "week": ("Your week", f"One line  \n{expected}")})
+        # A recipient gets the text as it is: its own application decides how to show it.
+        self.away = set()
+        self.clock += RETRY_SECONDS[0] + 1
+        self.runtime.schedule_delivery(self.clock)
+        await self.deliver()
+        self.assertIn((TABLET, "Printer", f"Connected · {name}"), self.sent)
+
     async def test_without_internet_it_waits_and_home_assistant_shows_it(self):
         self.options(alert_targets=[MOBILE])
         self.runtime.wan = {"status": "offline"}
@@ -578,6 +711,12 @@ class StoredTests(TestCase):
         self.assertIsNotNone(decode_outage(Outage(None, "internet", 1.0, 2.0).stored(), ()))
         for field, value in (("since", "x"), ("at", float("nan")), ("until", 10 ** 400), ("lines", {"a": "x"}), ("told", "x"), ("held", 1), ("origin", 3), ("node", 5)):
             self.assertIsNone(decode_outage({**outage.stored(), field: value}, {str(NAS)}), field)
+        # The source of an outage is kept as written; one stored without it, or with an empty one, is the supervision's.
+        told = Outage(str(NAS), None, 10.0, 20.0, "ping")
+        self.assertEqual(decode_outage(told.stored(), {str(NAS)}).source, "ping")
+        for stored in ({key: value for key, value in told.stored().items() if key != "source"}, {**told.stored(), "source": ""}):
+            self.assertEqual(decode_outage(stored, {str(NAS)}).source, "supervision")
+        self.assertIsNone(decode_outage({**told.stored(), "source": 3}, {str(NAS)}))
         self.assertEqual(decode_reach(Reach(1.0, 2, 3.0).stored()), Reach(1.0, 2, 3.0))
         for broken in (None, {}, {"since": 1, "next": 2}, {"since": 1, "next": 2, "failures": True}, {"since": "x", "next": 2, "failures": 1}):
             self.assertIsNone(decode_reach(broken), broken)
@@ -609,6 +748,15 @@ class MessageTests(TestCase):
         self.assertEqual(self.write([Item("down", None, NOON - 60)], NOON, held=True)[0], "Silent hours over: Internet is down")
         self.assertEqual(self.write([Item("down", None, NOON - 60), Item("down", "NAS", NOON)], NOON, held=True)[1].split("\n")[0],
                          "Internet has been down since 11:59.")
+
+    def test_a_name_that_looks_like_a_placeholder_is_written_as_it_is(self):
+        """A name was read again after it was written: ``{duration}`` in it took the duration of the absence."""
+        away = Item("was", "Rack {duration} {start} {count}", NOON - 7500, NOON - 60)
+        self.assertEqual(self.write([away], NOON), ("Rack {duration} {start} {count} was away for 2 h 04 min", "From 09:55 to 11:59"))
+        down = Item("down", "{name} {parent}", NOON - 600, parent="{start}", behind=0)
+        self.assertEqual(self.write([down], NOON), ("{name} {parent} no longer answers", "Since 11:50 · under {start}"))
+        writer = Writer({"minutes": "{minutes} min {unknown}"})
+        self.assertEqual(writer.say("minutes", minutes="{minutes}"), "{minutes} min {unknown}", "a value is never read again, and what no value fills stays")
 
     def test_a_name_is_one_line_and_writes_no_markdown(self):
         self.assertEqual(plain("a\u202e\n" + "b" * 200), "a " + "b" * 78)

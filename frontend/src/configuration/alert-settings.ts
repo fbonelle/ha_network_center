@@ -1,6 +1,7 @@
-// Configuration › Alerts: who is told and when, what is told without anything being set, then
+// Configuration › Notifications: who is told and when, everything that is notified (what stops
+// answering, the Internet access, a backbone address, a new device, the summary of the week), then
 // the rules of the other equipment. Everything but the rules is saved as it changes. The same
-// section opens as a window over Administration or a record, so a click never leaves a tab.
+// section opens as a window over Administration, the inventory or a record, so a click never leaves a tab.
 
 interface AlertValues {
   targets: string[]; quiet_start: string | null; quiet_end: string | null; outage: boolean; outage_minutes: number;
@@ -52,6 +53,8 @@ class AlertSettingsSection {
   private last?: DeliveryRecord;
   private lastRead = false;
   private listed = false;
+  /** Whether the recipients of the notification of new devices are being chosen. */
+  private picking = false;
 
   constructor(private host: AlertSettingsHost, private rules: AlertRulesList) {
     this.element.className = "nc-alerts";
@@ -81,7 +84,8 @@ class AlertSettingsSection {
         .catch(() => console.debug("[ha_network_center] Delivery status unavailable"));
     }
     // Drawn again only when what it shows changed: a refresh never closes an open list nor takes a field from the reader.
-    const shown = JSON.stringify([alerts, snapshot.address_alert, internetWatched(snapshot), this.recipients(), this.last, this.listed, this.host.language()]);
+    const shown = JSON.stringify([alerts, snapshot.address_alert, internetWatched(snapshot), this.recipients(), this.last, this.listed, this.host.language(),
+      snapshot.network_controls?.discovery_notifications, snapshot.discovery_settings?.targets, this.picking]);
     if (shown === this.shown) return;
     const root = this.element.getRootNode() as Document | ShadowRoot;
     const focused = root.activeElement as HTMLElement | null;
@@ -89,8 +93,10 @@ class AlertSettingsSection {
     this.shown = shown;
     this.drawWho(alerts);
     this.drawWhat(alerts);
-    // The control just used keeps the focus through the redraw its own answer causes.
-    if (kept) this.element.querySelector<HTMLElement>(`[data-control="${kept}"]`)?.focus({preventScroll: true});
+    // The control just used keeps the focus through the redraw its own answer causes; a recipient
+    // that was just taken out leaves it to the next one, else to the list that adds one.
+    if (kept) (this.element.querySelector<HTMLElement>(`[data-control="${kept}"]`)
+      ?? this.element.querySelector<HTMLElement>(`[data-control="${kept.replace(/-remove$/, "")}"]`))?.focus({preventScroll: true});
   }
 
   private redraw() {
@@ -155,31 +161,43 @@ class AlertSettingsSection {
     return button;
   }
 
-  private drawWho(alerts: AlertValues) {
-    const m = this.host.messages(), a = m.alerts;
-    const chosen = document.createElement("span");
-    chosen.className = "recipient-chips";
-    const known = this.recipients();
-    for (const id of alerts.targets) {
+  /**
+   * The recipients chosen, as removable chips, and the list of the other notification entities of
+   * Home Assistant: ``change`` is told which one is added or taken out. ``control`` names the list,
+   * so that it keeps the focus through the redraw its own answer causes.
+   */
+  private picker(chosen: string[], control: string, change: (id: string, added: boolean) => void): [HTMLElement, HTMLSelectElement] {
+    const m = this.host.messages();
+    const chips = document.createElement("span");
+    chips.className = "recipient-chips";
+    for (const id of chosen) {
       const chip = document.createElement("span");
       chip.className = "recipient-chip";
       chip.title = id;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "×";
+      remove.dataset.control = control + "-remove";
       const name = recipientName(this.host.hass(), id);
       remove.setAttribute("aria-label", fillText(m.discovery.remove_target, {name}));
-      remove.onclick = () => void this.save({targets: alerts.targets.filter(other => other !== id)});
+      remove.onclick = () => change(id, false);
       chip.append(name, remove);
-      chosen.append(chip);
+      chips.append(chip);
     }
     const add = document.createElement("select");
-    add.dataset.control = "add";
+    add.dataset.control = control;
     add.setAttribute("aria-label", m.discovery.add_target);
     add.add(new Option(m.discovery.add_target, ""));
-    for (const [id, name] of known) if (!alerts.targets.includes(id)) add.add(new Option(name === id ? id : name + " · " + id, id));
+    for (const [id, name] of this.recipients()) if (!chosen.includes(id)) add.add(new Option(name === id ? id : name + " · " + id, id));
     add.hidden = add.options.length === 1;
-    add.onchange = () => { if (add.value) void this.save({targets: [...alerts.targets, add.value]}); };
+    add.onchange = () => { if (add.value) change(add.value, true); };
+    return [chips, add];
+  }
+
+  private drawWho(alerts: AlertValues) {
+    const a = this.host.messages().alerts;
+    const [chosen, add] = this.picker(alerts.targets, "add", (id, added) =>
+      void this.save({targets: added ? [...alerts.targets, id] : alerts.targets.filter(other => other !== id)}));
     const recipients = this.row(a.recipients, a.recipients_hint, chosen, add).row;
 
     this.who.replaceChildren(this.title(a.who_title), recipients, this.quietRow(alerts), this.deliveryRow(alerts));
@@ -282,10 +300,46 @@ class AlertSettingsSection {
     // Without a sensor of the Internet access the switch is on and nothing can come of it: the line says so.
     this.what.append(this.alertRow(a.internet, internetWatched(this.host.snapshot()) ? a.internet_hint
       : fillText(a.internet_none, {section: m.settings.sections.sources}), "internet", alerts.internet, alerts.internet_minutes).row);
-    this.what.append(this.addressRow());
+    this.what.append(this.addressRow(), ...this.discoveryRows());
     // The same setting as under the summary itself, in the Journal.
     this.what.append(weekReportRow(m.journal.system.names.week_report, fillText(m.week.send_hint, {names: recipientNames(this.host.hass(), language, alerts.targets)}),
       m, language, alerts, change => void this.save(change)));
+    // What is notified whatever is set here, so that nothing sent comes as a surprise.
+    const also = document.createElement("div"), text = document.createElement("span");
+    also.className = "nc-alert-row";
+    text.className = "nc-field-help";
+    text.textContent = a.also;
+    also.append(text);
+    this.what.append(also);
+  }
+
+  /**
+   * A new device found by a discovery. Its switch is the one Home Assistant shows among the
+   * controls of the integration; its recipients are its own, which the common ones do not
+   * replace: the list that chooses them opens under the line.
+   */
+  private discoveryRows(): HTMLElement[] {
+    const m = this.host.messages(), a = m.alerts, snapshot = this.host.snapshot();
+    const targets = snapshot?.discovery_settings?.targets ?? [];
+    const row = shellSwitchRow(a.discovery, fillText(a.discovery_hint, {what: m.network_control_hints.discovery_notifications,
+      names: recipientNames(this.host.hass(), this.host.language(), targets)}), snapshot?.network_controls?.discovery_notifications === true,
+      enabled => void this.save({key: "discovery_notifications", enabled} as Record<string, unknown>, "set_network_control"));
+    const toggle = row.querySelector<HTMLElement>(".nc-switch")!;
+    toggle.dataset.control = "discovery";
+    const pick = this.button(a.discovery_recipients, () => { this.picking = !this.picking; this.update(); }, "discovery-recipients");
+    pick.setAttribute("aria-expanded", String(this.picking));
+    const side = document.createElement("span");
+    side.className = "nc-alert-controls";
+    side.append(pick);
+    toggle.before(side);
+    if (!this.picking) return [row];
+    const editor = document.createElement("div"), hint = document.createElement("p");
+    editor.className = "recipient-editor";
+    hint.className = "display-hint";
+    hint.textContent = a.discovery_recipients_hint;
+    editor.append(hint, ...this.picker(targets, "discovery-add", (id, added) =>
+      void this.save({setting: "recipient", entity_id: id, enabled: added} as Record<string, unknown>, "set_discovery_setting")));
+    return [row, editor];
   }
 
   /** The names behind the count of important equipment, each opening its record. */
@@ -335,12 +389,12 @@ class AlertSettingsSection {
     input.setAttribute("aria-label", title + " · " + a.after);
     const unit = document.createElement("span");
     unit.className = "nc-alert-word";
-    unit.textContent = (1).toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}).replace(/^[\d\s ]+/u, "");
+    unit.textContent = timeUnitName(language, "minute");
     delay.append(before, input, unit);
     input.onchange = () => {
       const value = Number(input.value);
       if (!input.value.trim() || !Number.isInteger(value) || value < 1 || value > 1440) {
-        const range = (amount: number) => amount.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"});
+        const range = (amount: number) => typedAmount(language, amount, "minute");
         this.host.showToast(fillText(m.settings.invalid, {low: range(1), high: range(1440)}));
         input.value = String(minutes);
         return;

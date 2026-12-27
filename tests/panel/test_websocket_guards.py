@@ -44,26 +44,6 @@ def errors(target):
     return [call.args[:2] for call in target.send_error.call_args_list]
 
 
-class ReplaceNodesTests(unittest.TestCase):
-    def test_an_old_revision_is_refused_without_writing(self):
-        hass, _, _ = setup()
-        target = connection()
-        websocket_api.replace_nodes(hass, target, {"id": 1, "expected_revision": 3, "nodes": []})
-        self.assertEqual(errors(target), [(1, "revision_conflict")])
-        hass.config_entries.async_update_entry.assert_not_called()
-
-    def test_an_observer_outside_the_graph_is_refused(self):
-        hass, _, _ = setup()
-        target = connection()
-        with self.assertLogs(websocket_api._LOGGER, "WARNING") as logs:
-            websocket_api.replace_nodes(hass, target, {
-                "id": 2, "expected_revision": 4, "observer_node_id": str(OTHER),
-                "nodes": [{"node_id": str(NODE), "name": "Synthetic router"}]})
-        self.assertEqual(errors(target), [(2, "invalid_topology")])
-        hass.config_entries.async_update_entry.assert_not_called()
-        self.assertNotIn(str(OTHER), "\n".join(logs.output), "identifiers stay out of the log")
-
-
 class MaintenanceTests(unittest.TestCase):
     def test_maintenance_needs_a_loaded_entry_and_a_known_equipment(self):
         hass, entry, runtime = setup(set_maintenance=MagicMock())

@@ -12,6 +12,7 @@ from homeassistant.helpers.storage import Store
 
 from ..model.finite import is_finite
 from ..model.models import Status
+from ..model.spans import span
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -105,11 +106,11 @@ def due_alerts(episodes: dict[UUID, Absence], topology: Topology, health: Any, n
             continue
         if episode is None:
             episode = episodes[key] = Absence(now, node.absence_alert_minutes, started=now)
-            _LOGGER.debug("Started equipment absence timer: minutes=%d", episode.minutes)
+            _LOGGER.debug("Started equipment absence timer: delay=%s", span(episode.minutes * 60))
         elif episode.minutes != node.absence_alert_minutes:
             # A changed delay keeps the absence already observed: only the moment of the alert moves.
             episode.minutes = node.absence_alert_minutes
-            _LOGGER.debug("Equipment absence timer follows its new delay: minutes=%d", episode.minutes)
+            _LOGGER.debug("Equipment absence timer follows its new delay: delay=%s", span(episode.minutes * 60))
         if episode.waiting:
             episode.since = now
             episode.waiting = False

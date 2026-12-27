@@ -46,7 +46,7 @@ class SourceRepairFlow(RepairsFlow):
             context = cast("ConfigFlowContext", {REPAIR_TARGET: target})
             result = await self.hass.config_entries.options.async_init(entry.entry_id, context=context)
             if result["type"] is not FlowResultType.FORM:
-                _LOGGER.debug("Source repair could not open: topology options are no longer available")
+                _LOGGER.debug("Source repair could not open: the network settings are no longer available")
                 return self.async_abort(reason="settings_changed")
             _LOGGER.info("Opened settings from source repair: scope=%s", "wan" if target == "wan" else "node")
             return self.async_abort(reason="opening_settings", next_flow=(FlowType.OPTIONS_FLOW, result["flow_id"]))

@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from ..const import VERSION
 from ..model.alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
 from ..model.models import Node
+from ..model.spans import span
 from ..model.topology import Topology
 from ..sources.listener_versions import ListenerVersion
 from ..sources.organization import organization
@@ -218,7 +219,10 @@ class AlertQueue:
         self._drop_orphans()
         self._advance_internet(now)
         signature = {key: episode.snapshot() for key, episode in self.absences.items()}
-        if signature != self.absence_signature or (signature and now - self.absence_saved_at >= 60):
+        # The time an absence has lasted is saved each minute, for a restart, while it still counts towards its alert.
+        # Once the alert has left, or while the absence waits for evidence, nothing of it moves: the store is left alone.
+        counting = any(item["due"] is not None for item in signature.values())
+        if signature != self.absence_signature or (counting and now - self.absence_saved_at >= 60):
             self.absence_signature = signature
             self.absence_saved_at = now
             self.absence_store.async_delay_save(self.absence_payload, 1)
@@ -234,7 +238,7 @@ class AlertQueue:
         outage.line("absence_alert")
         self._news(outage)
         self._count(origin, "minutes")
-        _LOGGER.info("Equipment absence transition: kind=absence_alert, delay_minutes=%d", node.absence_alert_minutes)
+        _LOGGER.info("Equipment absence transition: kind=absence_alert, delay=%s", span(node.absence_alert_minutes * 60))
 
     def _absence_ended(self, node: Node, started: float, now: float) -> None:
         origin = self._origin(node.node_id)
@@ -249,7 +253,7 @@ class AlertQueue:
         outage.line("absence_recovered")
         self._sooner(now)
         self._count(origin, "recovery")
-        _LOGGER.info("Equipment absence transition: kind=absence_recovered, delay_minutes=%d", node.absence_alert_minutes)
+        _LOGGER.info("Equipment absence transition: kind=absence_recovered, delay=%s", span(node.absence_alert_minutes * 60))
 
     def _count(self, origin: str | None, kind: str) -> None:
         if origin and self.alert_rules.get(origin, {}).get("digest"):
@@ -301,12 +305,12 @@ class AlertQueue:
                 self.internet_since = now
             if outage is None and now - self.internet_since >= self.alerts.internet_minutes * 60:
                 self._news(Outage(None, INTERNET_ORIGIN, self.internet_since, now, "wan"))
-                _LOGGER.info("Internet outage to tell: delay_minutes=%d", self.alerts.internet_minutes)
+                _LOGGER.info("Internet outage to tell: delay=%s", span(self.alerts.internet_minutes * 60))
         elif status == "online":
             self.internet_since = None
             if outage is not None:
                 outage.end(now)
-                _LOGGER.info("Internet outage over: seconds=%d", round(now - outage.since))
+                _LOGGER.info("Internet outage over: lasted=%s", span(now - outage.since))
         if status == "online" and any(item.unsure for item in self.outages):
             # Nothing said whether what was sent without the Internet access arrived: it is told
             # again, as things stand now, with the end of the outage.
@@ -363,7 +367,7 @@ class AlertQueue:
 
     def _work(self, now: float) -> bool:
         """Whether there is anything to do: a line to write, a message to send, something to show or to settle."""
-        if self.pending_notices and any(self._notice_due(notice, now) for notice in self.pending_notices.values()):
+        if self.pending_notices and any(self._notice_due(notice, now) or self._notice_to_show(notice) for notice in self.pending_notices.values()):
             return True
         if not self.outages:
             return self.alert_shown is not None
@@ -396,8 +400,12 @@ class AlertQueue:
             for token in list(self.pending_notices):
                 if self.delivery_closing:
                     return
-                if (notice := self.pending_notices.get(token)) is not None and self._notice_due(notice, now):
+                if (notice := self.pending_notices.get(token)) is None:
+                    continue
+                if self._notice_due(notice, now):
                     await self._send_notice(token, notice, now)
+                elif self._notice_to_show(notice):
+                    self._show_notice(notice)
             self._show(now)
             self._settle(now)
             await self._save_alerts()
@@ -578,6 +586,11 @@ class AlertQueue:
             return LOCAL in targets or not notice["shown"]
         return any(target == LOCAL or target not in self.reaches or now >= self.reaches[target].next for target in targets)
 
+    def _notice_to_show(self, notice: Notice) -> bool:
+        """Whether Home Assistant is to show a notification that cannot leave yet: a recipient of it is known to be out of
+        reach until its next attempt, and the silent hours do not hold it."""
+        return not notice["shown"] and not self._quiet(notice["origin"]) and any(target in self.reaches for target in self._notice_targets(notice))
+
     async def _send_notice(self, token: str, notice: Notice, now: float) -> None:
         """Tell each recipient that does not have it; Home Assistant shows it as soon as one is out of reach.
 
@@ -610,9 +623,8 @@ class AlertQueue:
     def _show_notice(self, notice: Notice) -> None:
         if not notice["shown"]:
             notice["shown"] = True
-            # A message about versions, or about the week, names devices, a line each: a name writes no Markdown and each line stays one.
-            text = escaped(notice["message"]) if notice["purpose"] in ("version", "week") else notice["message"]
-            persistent_notification.async_create(self.hass, text, title=notice["title"], notification_id=notice["notification_id"])
+            # Home Assistant renders Markdown: the name of an equipment, of a room or of a label writes none, and each line stays one.
+            persistent_notification.async_create(self.hass, escaped(notice["message"]), title=notice["title"], notification_id=notice["notification_id"])
 
     def scope_name(self, scope: str) -> str:
         from homeassistant.helpers import area_registry as ar

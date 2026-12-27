@@ -80,6 +80,51 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(recovered[CLIENT].own, Status.ONLINE)
         self.assertEqual(recovered[CLIENT].last_checkin, 81)
 
+    def test_an_intermittent_equipment_that_answers_now_has_checked_in_now(self):
+        """The check-in is the newest proof that the equipment was there, never an older one.
+
+        An integration that publishes on change writes "on" once: the state it keeps is
+        hours old while the device stays connected, and its reading is a proof of now.
+        """
+        topology = Topology((Node(CLIENT, "Synthetic display", sleepy=True,
+                                  expected_checkin_interval=60, checkin_tolerance=10),))
+
+        def proof(at):
+            return Observation(str(CLIENT), "status", CLIENT, Source.CONNECTIVITY_ENTITY, at, at + 500, True)
+
+        # The source dates its state two hours ago; the proof at hand is of this moment.
+        answering = evaluate(topology, [proof(7_300)], now=7_300, checkins={CLIENT: 100})
+        self.assertEqual((answering[CLIENT].own, answering[CLIENT].reason), (Status.ONLINE, "reachable"))
+        self.assertEqual(answering[CLIENT].last_checkin, 7_300)
+        # Once it no longer answers, it sleeps from that last proof, then misses its check-in.
+        asleep = evaluate(topology, [], now=7_369, checkins={CLIENT: 100}, previous=answering)
+        self.assertEqual((asleep[CLIENT].own, asleep[CLIENT].last_checkin), (Status.SLEEPING, 7_300),
+                         "an older date from the source never takes the check-in back")
+        overdue = evaluate(topology, [], now=7_370, checkins={CLIENT: 100}, previous=asleep)
+        self.assertEqual(overdue[CLIENT].reason, "checkin_overdue")
+        # An answer the grace of a new failure only keeps is no proof of now.
+        failing = Observation(str(CLIENT), "status", CLIENT, Source.CONNECTIVITY_ENTITY, 7_310, 7_810, False)
+        kept = evaluate(topology, [failing], now=7_310, previous=answering, grace_period=120)
+        self.assertEqual((kept[CLIENT].own, kept[CLIENT].last_checkin), (Status.ONLINE, 7_300))
+
+    def test_a_strict_equipment_checks_in_with_the_imposed_source_alone(self):
+        """An answer the decision does not read is no check-in: a strict equipment that misses its own stays overdue."""
+        selected = "binary_sensor.synthetic_selected"
+        strict = Node(CLIENT, "Synthetic display", sleepy=True, expected_checkin_interval=60,
+                      state_entity=selected, strict=True)
+        imposed = Observation("imposed", "status", CLIENT, Source.CONNECTIVITY_ENTITY, 0, 500, True, entity_id=selected)
+        ping = Observation("ping", "ping", CLIENT, Source.PING_ENTITY, 100, 600, True)
+        overdue = evaluate(Topology((strict,)), [imposed], now=100)
+        self.assertEqual((overdue[CLIENT].own, overdue[CLIENT].reason), (Status.OFFLINE, "checkin_overdue"))
+        ignored = evaluate(Topology((strict,)), [imposed, ping], now=100)
+        self.assertEqual((ignored[CLIENT].own, ignored[CLIENT].reason, ignored[CLIENT].last_checkin),
+                         (Status.OFFLINE, "checkin_overdue", 0), "a ping it was told to ignore checked it in")
+        # The imposed source itself still checks it in, and without strictness the ping counts.
+        fresh = replace(imposed, observed_at=100, expires_at=600)
+        self.assertEqual(evaluate(Topology((strict,)), [fresh, ping], now=100)[CLIENT].last_checkin, 100)
+        loose = evaluate(Topology((replace(strict, strict=False),)), [imposed, ping], now=100)
+        self.assertEqual((loose[CLIENT].own, loose[CLIENT].last_checkin), (Status.ONLINE, 100))
+
     def test_graph_validation(self):
         for nodes in (
             (Node(ROOT, "a", parent_id=CLIENT),),
@@ -185,6 +230,30 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(evaluate(topology, [fallback], now=0)[CLIENT].own, Status.UNKNOWN)
         self.assertEqual(evaluate(topology, [configured, fallback], now=0, grace_period=0)[CLIENT].own,
                          Status.OFFLINE)
+
+    def test_a_strict_equipment_with_an_imposed_source_ignores_every_other_source(self):
+        """The kind of source is imposed, not the entity: what another kind of source says is not read, whatever it says."""
+        target = replace(self.topology.nodes[CLIENT], state_source=Source.KUMA, strict=True)
+        topology = Topology(target if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        other = observation(CLIENT, True, provider="alternate")
+        imposed = replace(observation(CLIENT, False, provider="kuma"), source=Source.KUMA)
+        self.assertEqual(evaluate(topology, [other], now=0)[CLIENT].own, Status.UNKNOWN, "another source alone says nothing")
+        states = evaluate(topology, [other, imposed], now=0, grace_period=0)
+        self.assertEqual((states[CLIENT].own, states[CLIENT].reason), (Status.OFFLINE, evaluate(topology, [imposed], now=0, grace_period=0)[CLIENT].reason),
+                         "the imposed source decides alone, without a contradiction")
+        # Both an entity and a kind imposed: an observation has to be both.
+        both = replace(target, state_entity="binary_sensor.synthetic_selected")
+        topology = Topology(both if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        self.assertEqual(evaluate(topology, [imposed], now=0, grace_period=0)[CLIENT].own, Status.UNKNOWN, "the right kind, another entity")
+        named = replace(other, entity_id="binary_sensor.synthetic_selected")
+        self.assertEqual(evaluate(topology, [named], now=0, grace_period=0)[CLIENT].own, Status.UNKNOWN, "the right entity, another kind")
+        self.assertEqual(evaluate(topology, [replace(imposed, entity_id="binary_sensor.synthetic_selected")], now=0, grace_period=0)[CLIENT].own, Status.OFFLINE)
+        # Without strictness another source is read: alone it decides, and its answer still counts against the imposed one.
+        loose = replace(target, strict=False)
+        topology = Topology(loose if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        self.assertEqual(evaluate(topology, [other], now=0)[CLIENT].own, Status.ONLINE)
+        states = evaluate(topology, [other, imposed], now=0, grace_period=0)
+        self.assertEqual((states[CLIENT].own, states[CLIENT].reason), (Status.ONLINE, "contradictory_observations"))
 
     def test_late_upstream_failure_closes_the_duplicate_downstream_incident(self):
         client_failure = observation(CLIENT, False)

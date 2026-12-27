@@ -75,3 +75,26 @@ class ServerWordsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SupervisionFigureTests(unittest.TestCase):
+    """The defaults and the ranges of the supervision are written in the panel too, which shows them
+    before any answer of the server: the two say the same, or a default restored in the panel would
+    not be the one the server applies."""
+
+    def figures(self, path, name):
+        source = (ROOT / "frontend/src" / path).read_text(encoding="utf-8")
+        body = re.search(r"const " + name + r"\b[^=]*=\s*\{(.*?)\n\};", source, re.S)
+        self.assertIsNotNone(body, f"{name} is no longer written in {path}")
+        return body.group(1)
+
+    def test_the_defaults_of_the_panel_are_those_of_the_server(self):
+        from custom_components.ha_network_center.const import SUPERVISION_DEFAULTS
+        written = {key: int(value) for key, value in re.findall(r"(\w+):\s*(\d+)", self.figures("configuration/supervision-settings.ts", "supervisionDefaults"))}
+        self.assertEqual(written, SUPERVISION_DEFAULTS)
+
+    def test_the_ranges_of_the_panel_are_those_of_the_server(self):
+        from custom_components.ha_network_center.const import SUPERVISION_RANGES
+        written = {key: (int(low), int(high))
+                   for key, low, high in re.findall(r"(\w+):\s*\[(\d+),\s*(\d+)\]", self.figures("common/topology-model.ts", "supervisionRanges"))}
+        self.assertEqual(written, SUPERVISION_RANGES)

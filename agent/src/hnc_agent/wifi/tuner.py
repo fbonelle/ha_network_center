@@ -11,6 +11,7 @@ import contextlib
 import logging
 from collections import Counter
 
+from ..core.logs import span
 from . import delays
 from .analysis import Analysis
 from .channels import WIDTHS, wide_centre
@@ -180,8 +181,8 @@ class Tuner:
         found = frozenset(b for b in declared if (radio := state.tracker.radios.get(b)) is not None and radio.last_beacon >= started)
         plan.swept(ended, declared, found)
         level = logging.DEBUG if self._result_told == (found, declared) else logging.INFO
-        _LOGGER.log(level, "Sweep done: heard=%d of declared=%d on frequencies=%d in %.0f s", len(found), len(declared),
-                    len({state.home_frequency(state.tracker.radios[b]) for b in found}), ended - started)
+        _LOGGER.log(level, "Sweep done: heard=%d of declared=%d on frequencies=%d in %s", len(found), len(declared),
+                    len({state.home_frequency(state.tracker.radios[b]) for b in found}), span(ended - started))
         if len(found) < len(declared):
             _LOGGER.log(level, "Not heard in this sweep: %s", ", ".join(
                 f"radio={place}" for place in sorted(state.place(b) for b in declared - found)))

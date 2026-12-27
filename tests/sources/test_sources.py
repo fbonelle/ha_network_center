@@ -72,6 +72,34 @@ class ConnectivitySourceTests(unittest.TestCase):
         self.assertIsNone(evidence, "a cloud integration's unavailable entity is not an absence")
         self.assertEqual(diagnostic["quality"], "unavailable")
 
+    def test_an_intermittent_equipment_on_a_push_integration_checks_in_while_it_answers(self):
+        """An "on" written once, hours ago, is a check-in of now: the device is still connected."""
+        node = Node(NODE_ID, "Synthetic display", state_entity="binary_sensor.synthetic_display_status",
+                    state_source=Source.CONNECTIVITY_ENTITY, sleepy=True, expected_checkin_interval=3600, checkin_tolerance=300)
+        entry = SimpleNamespace(platform="esphome", domain="binary_sensor", translation_key=None, disabled_by=None)
+        registry = SimpleNamespace(async_get=lambda _: entry)
+
+        class States(dict):
+            started_at = 1_000.0
+
+            def __init__(self, pushing, *args):
+                super().__init__(*args)
+                self.pushing = pushing
+
+            def push_class(self, platform):
+                return self.pushing
+
+        def checkin(value, pushing, *, changed_at=2_000, now=9_200):
+            moment = datetime.fromtimestamp(changed_at, UTC)
+            state = State(node.state_entity, value, {"device_class": "connectivity"}, last_changed=moment, last_reported=moment)
+            return read_connectivity(node, States(pushing, {node.state_entity: state}), registry, None, True, now)[1].get("last_checkin")
+
+        self.assertEqual(checkin("on", "local"), 9_200, "connected since two hours: it checks in now")
+        self.assertEqual(checkin("on", "cloud"), 9_200)
+        self.assertEqual(checkin("on", None, changed_at=9_100), 9_100, "a polled integration dates the check-in by its last report")
+        self.assertEqual(checkin("on", None), 2_000, "an old report of a polled integration is the last check-in known")
+        self.assertIsNone(checkin("off", "local"), "a device that left has not checked in")
+
     def test_native_kuma_defaults_to_service_and_only_reports_positive_evidence(self):
         node = Node(NODE_ID, "Synthetic device", state_entity=SENSOR)
         evidence, diagnostic = self.read(node, "up")
@@ -208,6 +236,12 @@ class PushIntegrationTests(unittest.TestCase):
             self.assertEqual(loaded.call_count, 3, "each integration is looked up once")
             self.assertIsNone(states.push_class(None))
             self.assertIsNone(states.push_class("not_loaded"), "an integration that is not loaded is read as polled")
+            # An entity is read as its integration publishes; one nobody registered is read as polled.
+            registered = {"binary_sensor.wan": SimpleNamespace(platform="esphome"), "binary_sensor.ping": SimpleNamespace(platform="ping")}
+            with patch("custom_components.ha_network_center.sources.provider_settings.er.async_get") as registry:
+                registry.return_value.async_get.side_effect = registered.get
+                self.assertEqual([states.publishes_on_change(name) for name in ("binary_sensor.wan", "binary_sensor.ping", "binary_sensor.file")],
+                                 ["local", None, None])
             # Once it has loaded it is asked again: a refusal is not kept.
             classes["not_loaded"] = "local_push"
             self.assertEqual(states.push_class("not_loaded"), "local")

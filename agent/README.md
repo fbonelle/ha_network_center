@@ -13,7 +13,7 @@ Agents**. All are off when you install it.
 | --- | --- | --- |
 | **Address sweep** | Who is there, with IP and MAC addresses | One empty packet per address, every 5 minutes, 510 addresses at most |
 | **Arrivals on the network (DHCP)** | A device that joins is seen at once, with the name it gives | Nothing, it listens |
-| **Bonjour (mDNS)** | The names and services devices announce | One question a day, sent twice, then it listens; one empty packet to a device whose MAC address is unknown |
+| **Bonjour (mDNS)** | The names and services devices announce | One question a day, sent twice, then it listens; one empty packet to a device heard at an address the machine does not know, to learn its MAC address |
 | **UPnP** | Boxes, televisions, loudspeakers, with their maker and model | One question a day, sent twice, then it listens; it reads the page of each device that announces itself; the same empty packet |
 | **Device names** | What a device answers when asked who it is: NetBIOS, SNMP, reverse DNS | One question of each kind per device and per day, and one empty packet per address once a day |
 | **Ping** | Whether the equipment you chose answers | One ping a minute per equipment |
@@ -36,6 +36,10 @@ nothing on any device. It does not look for open ports.
 
 ## Installation
 
+The shortest way: in Network Center, open **Configuration → Agents → Add an agent…**. From a few answers the
+window writes this file for you, ready to copy, and says what to create beside it. By hand, write it in a
+file named `compose.yaml`:
+
 ```yaml
 services:
   network-center-agent:
@@ -47,6 +51,7 @@ services:
     read_only: true
     security_opt: [no-new-privileges:true]
     environment:
+      AGENT_ID: "02005e10a001"    # its identity: keep this line
       AGENT_NAME: Office agent
       AGENT_LANGUAGE: en
       MQTT_HOST: homeassistant.local
@@ -58,7 +63,10 @@ secrets:
     file: ./mqtt_password
 ```
 
-1. Write the password of the broker user in a file named `mqtt_password`, beside the compose file.
+1. Write the password of the broker user in a file named `mqtt_password`, beside the compose file. To
+   keep it from the other users of the machine, give it to root, as whom the agent runs:
+   `sudo chown root: mqtt_password && sudo chmod 600 mqtt_password`. Readable by another user alone, the
+   agent could not open it: it gives up the right to pass over that.
 2. Run `docker compose up -d`.
 3. Open **Configuration → Agents** in Network Center: the agent is there within seconds. Turn on
    the functions you want.
@@ -67,18 +75,19 @@ secrets:
 network of the containers.
 
 `latest` follows the highest version released. To stay on a version you chose, put its number
-instead (`2026.12.3.19`), the one of the integration.
+instead (`2026.12.3.20`), the one of the integration.
 
 ### Without a broker: the direct connection
 
 Network Center calls the agent, on an encrypted connection that answers one key only.
 
 1. In Network Center, open **Configuration → Agents → Add an agent…**, choose **Network Center
-   calls, direct connection**, and copy the key. Leave the window open: the key is shown once.
-2. Paste the key in a file named `agent_key`, beside the compose file, and replace the MQTT lines:
+   calls, direct connection**, give the address of the machine, and copy the compose file. It differs
+   from the one above from its environment on:
 
    ```yaml
        environment:
+         AGENT_ID: "02005e10a001"    # its identity: keep this line
          AGENT_NAME: Workshop agent
          AGENT_LANGUAGE: en
          AGENT_KEY_FILE: /run/secrets/agent_key
@@ -88,8 +97,10 @@ Network Center calls the agent, on an encrypted connection that answers one key 
        file: ./agent_key
    ```
 
+2. Copy the key of the window in a file named `agent_key`, beside the compose file and with the rights
+   given above. Leave the window open: the key is shown once.
 3. Run `docker compose up -d`.
-4. Back in the window, type the address of the agent, then **Check and add**.
+4. Back in the window, **Check and add**.
 
 If the machine has a firewall, let the Home Assistant host reach TCP port 28473 (`AGENT_PORT`
 changes it). **Never open that port on your router.** To reach an agent in another place, use a VPN
@@ -125,7 +136,7 @@ to them.
 | --- | --- | --- |
 | `AGENT_NAME` | the name of the host | The name of the agent in Network Center. |
 | `AGENT_LANGUAGE` | `en` | Language of the entities of Wi-Fi listening: `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Their identifiers stay in English. |
-| `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. Set it only if the host has no address of its own to read. |
+| `AGENT_ID` | the MAC address of the host | What Network Center knows the agent by, 12 lowercase hexadecimal digits. The file of the window sets one of its own: the agent then stays the same when the network card of its host is replaced, or when the host leaves a cable for Wi-Fi. Keep that line when you install the agent again, so that it finds its settings; without it, the agent takes the address of the card that carries its network. |
 | `AGENT_KEY_FILE`, `AGENT_PORT` | none, `28473` | The direct connection: the file that holds the key Network Center gave, and the port the agent waits on. `AGENT_KEY` is accepted, a secret file is better. Without a key, the agent uses the broker below. |
 | `MQTT_HOST`, `MQTT_PORT` | required without a key, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
@@ -231,7 +242,7 @@ topic, at any level.
 | `DEBUG` | Its decisions: each sweep and each question with its counts, each pass over the Wi-Fi channels. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.19 starting: language=en wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.20 starting: language=en wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on

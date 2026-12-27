@@ -13,7 +13,7 @@ Agents**. Toutes sont coupées à l'installation.
 | --- | --- | --- |
 | **Balayage des adresses** | Qui est là, avec son adresse IP et son adresse MAC | Un paquet vide par adresse, toutes les 5 minutes, 510 adresses au plus |
 | **Arrivées sur le réseau (DHCP)** | Un appareil qui se connecte est vu tout de suite, avec le nom qu'il donne | Rien, elle écoute |
-| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, envoyée deux fois, puis elle écoute ; un paquet vide à un appareil dont elle ignore l'adresse MAC |
+| **Bonjour (mDNS)** | Les noms et les services que les appareils annoncent | Une question par jour, envoyée deux fois, puis elle écoute ; un paquet vide à un appareil entendu à une adresse que la machine ne connaît pas, pour avoir son adresse MAC |
 | **UPnP** | Box, téléviseurs, enceintes, avec leur fabricant et leur modèle | Une question par jour, envoyée deux fois, puis elle écoute ; elle lit la page de chaque appareil qui s'annonce ; le même paquet vide |
 | **Noms des appareils** | Ce qu'un appareil répond quand on lui demande qui il est : NetBIOS, SNMP, DNS inverse | Une question de chaque sorte par appareil et par jour, et un paquet vide par adresse une fois par jour |
 | **Ping** | Si les équipements choisis répondent | Un ping par minute et par équipement |
@@ -36,17 +36,22 @@ modifie aucun appareil. Il ne cherche pas les ports ouverts.
 
 ## Installation
 
+Le plus court : dans Centre réseau, ouvrez **Configuration → Agents → Ajouter un agent…**. À partir de quelques
+réponses, la fenêtre écrit ce fichier pour vous, prêt à copier, et dit quoi créer à côté. À la main,
+écrivez-le dans un fichier `compose.yaml` :
+
 ```yaml
 services:
   network-center-agent:
     image: ghcr.io/fbonelle/ha-network-center-agent:latest
-    network_mode: host            # l'agent voit le réseau de sa machine
+    network_mode: host            # l’agent voit le réseau de sa machine
     restart: unless-stopped
     cap_drop: [ALL]
     cap_add: [NET_RAW]            # le ping, et les appareils qui arrivent
     read_only: true
     security_opt: [no-new-privileges:true]
     environment:
+      AGENT_ID: "02005e10a001"    # son identité : gardez cette ligne
       AGENT_NAME: Agent du bureau
       AGENT_LANGUAGE: fr
       MQTT_HOST: homeassistant.local
@@ -59,6 +64,9 @@ secrets:
 ```
 
 1. Écrivez le mot de passe de l'utilisateur MQTT dans un fichier `mqtt_password`, à côté du fichier compose.
+   Pour le cacher aux autres utilisateurs de la machine, donnez-le à root, sous lequel l'agent tourne :
+   `sudo chown root: mqtt_password && sudo chmod 600 mqtt_password`. Lisible par un autre utilisateur
+   seulement, l'agent ne pourrait pas l'ouvrir : il renonce au droit de passer outre.
 2. Lancez `docker compose up -d`.
 3. Ouvrez **Configuration → Agents** dans Centre réseau : l'agent y est en quelques secondes.
    Allumez les fonctions voulues.
@@ -67,19 +75,19 @@ secrets:
 celui des conteneurs.
 
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
-à la place (`2026.12.3.19`), celui de l'intégration.
+à la place (`2026.12.3.20`), celui de l'intégration.
 
 ### Sans serveur MQTT : la connexion directe
 
 Centre réseau appelle l'agent, par une connexion chiffrée qui ne répond qu'à une clé.
 
 1. Dans Centre réseau, ouvrez **Configuration → Agents → Ajouter un agent…**, choisissez **Centre
-   réseau appelle, connexion directe**, et copiez la clé. Laissez la fenêtre ouverte : la clé n'est
-   montrée qu'une fois.
-2. Collez la clé dans un fichier `agent_key`, à côté du fichier compose, et remplacez les lignes MQTT :
+   réseau appelle, connexion directe**, donnez l'adresse de la machine, et copiez le fichier compose. Il
+   diffère de celui du dessus à partir de son environnement :
 
    ```yaml
        environment:
+         AGENT_ID: "02005e10a001"    # son identité : gardez cette ligne
          AGENT_NAME: Agent de l'atelier
          AGENT_LANGUAGE: fr
          AGENT_KEY_FILE: /run/secrets/agent_key
@@ -89,8 +97,10 @@ Centre réseau appelle l'agent, par une connexion chiffrée qui ne répond qu'à
        file: ./agent_key
    ```
 
+2. Copiez la clé de la fenêtre dans un fichier `agent_key`, à côté du fichier compose et avec les droits
+   donnés plus haut. Laissez la fenêtre ouverte : la clé n'est montrée qu'une fois.
 3. Lancez `docker compose up -d`.
-4. De retour dans la fenêtre, saisissez l'adresse de l'agent, puis **Vérifier et ajouter**.
+4. De retour dans la fenêtre, **Vérifier et ajouter**.
 
 Si la machine a un pare-feu, laissez Home Assistant joindre son port TCP 28473 (`AGENT_PORT` le
 change). **N'ouvrez jamais ce port sur votre box.** Pour joindre un agent dans un autre lieu, passez
@@ -126,7 +136,7 @@ par défaut leur rend la main.
 | --- | --- | --- |
 | `AGENT_NAME` | le nom de la machine | Le nom de l'agent dans Centre réseau. |
 | `AGENT_LANGUAGE` | `en` | Langue des entités de l'écoute Wi-Fi : `en`, `fr`, `es`, `it`, `de`, `ca`, `nl`, `pl`, `pt-BR`, `hu`, `ro`, `sv`, `cs`, `da`, `nb`, `fi`, `uk`. Leurs identifiants restent en anglais. |
-| `AGENT_ID` | l'adresse MAC de la machine | Ce à quoi Centre réseau reconnaît l'agent, 12 chiffres hexadécimaux minuscules. À donner seulement si la machine n'a pas d'adresse à lire. |
+| `AGENT_ID` | l'adresse MAC de la machine | Ce à quoi Centre réseau reconnaît l'agent, 12 chiffres hexadécimaux minuscules. Le fichier de la fenêtre en fixe un qui lui est propre : l'agent reste alors le même quand la carte réseau de sa machine est remplacée, ou quand la machine passe du câble au Wi-Fi. Gardez cette ligne quand vous réinstallez l'agent, pour qu'il retrouve ses réglages ; sans elle, l'agent prend l'adresse de la carte qui porte son réseau. |
 | `AGENT_KEY_FILE`, `AGENT_PORT` | aucun, `28473` | La connexion directe : le fichier qui contient la clé donnée par Centre réseau, et le port sur lequel l'agent attend. `AGENT_KEY` est accepté, un fichier secret est préférable. Sans clé, l'agent utilise le serveur MQTT ci-dessous. |
 | `MQTT_HOST`, `MQTT_PORT` | obligatoire sans clé, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
@@ -236,7 +246,7 @@ est en anglais. Aucune ligne ne porte d'adresse, de nom ni de sujet MQTT, à auc
 | `DEBUG` | Ses décisions : chaque balayage et chaque question avec ses chiffres, chaque passage sur les canaux Wi-Fi. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.19 starting: language=fr wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.20 starting: language=fr wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on

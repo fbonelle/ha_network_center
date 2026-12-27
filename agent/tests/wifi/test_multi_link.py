@@ -72,6 +72,36 @@ class Known(unittest.TestCase):
         self.assertEqual(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 3.0), [Change(Kind.CLIENT, MLD, Action.ANNOUNCE)])
         self.assertEqual(list(tracker.clients), [MLD])
 
+    def test_a_request_that_names_no_device_ends_the_link_a_former_one_made(self) -> None:
+        """A forged request linked a client to another address for good: its frames were told under that address."""
+        tracker = self.tracker
+        tracker.client_frame(ClientFrame(MLD, AP_5, 5240, -50), 1.0)
+        tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 1.0)
+        self.assertEqual(sorted(tracker.clients), sorted([CLIENT, MLD]), "two clients, each under its own address")
+        # A request to join from the address of the first one names the second one as its device.
+        changes = tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 2.0)
+        self.assertEqual(changes, [Change(Kind.CLIENT, CLIENT, Action.REMOVE), Change(Kind.CLIENT, MLD, Action.ATTRIBUTES)])
+        self.assertEqual(tracker.clients[MLD].links, (CLIENT,))
+        self.assertEqual(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 3.0), [], "its frames are those of the other one")
+        # Its next request to join names no device: the address is its own again, and the other client gives it back.
+        changes = tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False), 4.0)
+        self.assertEqual(changes, [Change(Kind.CLIENT, MLD, Action.ATTRIBUTES)])
+        self.assertEqual((tracker._links, tracker.clients[MLD].links), ({}, ()))
+        self.assertEqual(json.loads(client_attributes(tracker.clients[MLD], None)).get("links") or [], [], "nothing of the link is taken back after a restart")
+        self.assertEqual(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 5.0), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
+        self.assertEqual(sorted(tracker.clients), sorted([CLIENT, MLD]))
+        # A request without the element from an address nothing linked changes nothing, and a multi-link client that asks again stays one.
+        self.assertEqual(tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60, present=False), 6.0), [])
+        tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60, present=False, mld=MLD), 7.0)
+        tracker.client_frame(ClientFrame(LINK_2, AP_24, 2412, -60, present=False, mld=MLD), 8.0)
+        self.assertEqual((tracker._links, tracker.clients[MLD].links), ({LINK_2: MLD}, (LINK_2,)))
+        # A link to a device that was never heard is forgotten the same way, with nobody to tell.
+        other = Tracker(300.0, 7 * 86400.0)
+        other.set_declared(DECLARED)
+        other.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 1.0)
+        self.assertEqual(other.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False), 2.0), [])
+        self.assertEqual(other._links, {})
+
     def test_a_client_that_talks_on_two_links_is_not_told_as_moving(self) -> None:
         tracker = self.tracker
         tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 1.0)
