@@ -94,7 +94,7 @@ class Tuner:
         await self._publisher.info()
 
     async def _go_through(self, cycle: tuple[int, ...], sweep: bool, reason: str, now: float) -> bool:
-        """Listen on each frequency of the pass; whether a sweep went through all of them."""
+        """Listen on each frequency of the pass; whether it went through all of them."""
         state = self._state
         searching, completed = state.following == "searching", True
         # What is heard on each frequency during this pass and what its hops cost, for the DEBUG line.
@@ -118,8 +118,10 @@ class Tuner:
                 completed = False
                 break
             if state.plan_changed.is_set() and not sweep:
+                completed = False
                 break
-        if not sweep:
+        # A pass cut short did not reach every frequency: it says nothing of the others.
+        if completed and not sweep:
             await self._tell_widths(widths)
         if _LOGGER.isEnabledFor(logging.DEBUG):
             _LOGGER.debug("Pass: sweep=%s reason=%s following=%s hops=%d hop_ms=%.1f frames=%s", sweep, reason, state.following, hops,
