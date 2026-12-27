@@ -169,7 +169,8 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       if (button && row) {
         row.dataset.health = status;
         this.flashChange(row);
-        button.setAttribute("aria-label", `${button.textContent} · ${label}`);
+        // The name as the row was drawn with it: the text of the button holds the name and its address without a space.
+        button.setAttribute("aria-label", `${button.dataset.name ?? button.textContent} · ${label}`);
         row.querySelector(".status-pill")?.replaceWith(statusPill(status, label));
       }
     } else if (this.view === "wifi" || this.view === "diagram") {

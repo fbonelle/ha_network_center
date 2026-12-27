@@ -36,7 +36,8 @@ interface SettingsLayoutHost {
   /** A section was chosen: what it reads only while in view can be read now. */
   shown(section: SettingsSection): void;
   openIntegration(): void;
-  setAppearance(appearance: "integration" | "home_assistant"): Promise<void>;
+  /** Saves the colours; answers whether they were saved, and tells a refusal itself. */
+  setAppearance(appearance: "integration" | "home_assistant"): Promise<boolean>;
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
 }
 
@@ -122,6 +123,19 @@ class SettingsLayout {
     this.reveal();
     this.unfold();
     this.host.shown(section);
+  }
+
+  /**
+   * Opens a section from a command of another one. A search that left it out is given up, and
+   * the focus goes to its place in the list, as when the list itself is used.
+   */
+  open(section: SettingsSection) {
+    if (this.buttons.get(section)!.hidden) {
+      this.search.value = "";
+      this.filter();
+    }
+    this.show(section);
+    this.buttons.get(section)!.focus();
   }
 
   /** The details of the open section stay open: they are the whole content. */
@@ -228,14 +242,20 @@ class SettingsLayout {
       {value: "home_assistant", label: s.colours_theme, effect: s.colours_theme_hint},
     ], appearance, value => {
       const previous = appearance;
-      void this.host.setAppearance(value as "integration" | "home_assistant").then(() => this.host.showToast(s.colours_saved, {
-        label: m.record.undo, onClick: () => void this.host.setAppearance(previous),
-      }));
+      void this.host.setAppearance(value as "integration" | "home_assistant").then(saved => {
+        if (saved) {
+          this.host.showToast(s.colours_saved, {label: m.record.undo, onClick: () => void this.host.setAppearance(previous)});
+          return;
+        }
+        // Refused: the host said so, and the choice shows the colours in force again.
+        const now = this.host.snapshot();
+        if (now) this.renderColours(now);
+      });
     });
     const note = document.createElement("small");
     note.className = "nc-field-help";
     note.textContent = s.colours_card;
-    this.colours.replaceChildren(title, choice, note);
+    replaceShown(this.colours, [title, choice, note]);
   }
 }
 

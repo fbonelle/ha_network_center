@@ -71,17 +71,20 @@ function lanTopologyContrastOnAccent(this: LanTopologyView) {
   this.style.setProperty("--nc-on-accent", (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "rgb(0 0 0 / 87%)" : "#fff");
 }
 
-async function lanTopologySetAppearance(this: LanTopologyView, appearance: "integration" | "home_assistant") {
+/** Saves the colours chosen; answers whether they were saved, a refusal being told here. */
+async function lanTopologySetAppearance(this: LanTopologyView, appearance: "integration" | "home_assistant"): Promise<boolean> {
   const hass = this.current;
-  if (!hass) return;
+  if (!hass) return false;
   try {
     await hass.callWS({type: "ha_network_center/set_display", appearance});
     console.debug("[ha_network_center] Colours confirmed: appearance=%s", appearance);
+    return true;
   } catch (error) {
     if (hass.connection === this.feed.connection) {
       console.warn("[ha_network_center] Colours change failed: code=%s", requestErrorCode(error));
       this.showToast(this.messages.display_change_failed);
     }
+    return false;
   }
 }
 
@@ -250,8 +253,9 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
   // Written while Configuration or a window that shows it is in view: a search finds words there too.
   if (this.view !== "configuration" && !this.settingsWindow?.open) return;
   this.renderSourceSettings();
-  this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings);
-  this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings);
+  const notified = this.snapshot?.network_controls?.discovery_notifications;
+  this.discoverySettings.update(this.messages, this.snapshot?.discovery_settings, notified);
+  this.discoveryWindowSettings?.update(this.messages, this.snapshot?.discovery_settings, notified);
   // The switches of Discovery and those of its window over the inventory show one state.
   for (const [key, {input, caption, hint}] of [...this.networkControls, ...this.discoverySettings.controls, ...(this.discoveryWindowSettings?.controls ?? [])]) {
     const state = this.snapshot?.network_controls?.[key];
@@ -273,7 +277,7 @@ function lanTopologyRenderNetworkControls(this: LanTopologyView) {
  * Home Assistant shows: the cycle opens at an hour of Home Assistant's own clock.
  */
 function lanTopologyNearMoment(this: LanTopologyView, seconds: number) {
-  const zone = this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined;
+  const zone = profileTimeZone(this.current);
   return formatTopologyNearMoment(this.locale.language, seconds * 1000, this.messages.addresses.moment_at, zone);
 }
 
@@ -286,9 +290,8 @@ function lanTopologyRenderInterrogation(this: LanTopologyView) {
   const on = !!controls && (["probe_mdns", "probe_netbios", "probe_snmp", "reverse_dns"] as const).some(key => controls[key]);
   row.caption.textContent = a.interrogate_title;
   row.button.textContent = a.interrogate_action;
-  // The interval in whole days when it is one, else in hours, written out: "1 day", "6 hours".
-  const [amount, unit] = !cycle ? [0, "hour"] : cycle.interval_hours % 24 === 0 ? [cycle.interval_hours / 24, "day"] : [cycle.interval_hours, "hour"];
-  const interval = cycle ? amount.toLocaleString(this.locale.language, {style: "unit", unit, unitDisplay: "long"}) : "";
+  // The interval as it was set, written out: "1 day", "6 hours", "1 day 12 hours".
+  const interval = cycle ? durationText(this.locale.language, cycle.interval_hours * 3600, {unitDisplay: "long", exact: true}) : "";
   const when = !on ? a.interrogate_off : cycle?.requested ? a.interrogate_requested
     : cycle?.next != null ? this.format(a.interrogate_next, {when: this.nearMoment(cycle.next)})
     : cycle ? this.format(a.interrogate_rolling, {interval}) : "";

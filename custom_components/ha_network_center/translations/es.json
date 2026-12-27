@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Centro de red",
-        "description": "Configura la supervisión de la topología de la red local."
+        "description": "Configura la supervisión de la red local."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Equipo movido",
               "tracking_changed": "Seguimiento cambiado",
               "equipment_merged": "Fichas fusionadas",
-              "topology_imported": "Topología importada",
+              "topology_imported": "Red importada",
               "switched_off": "Apagado a propósito",
               "switched_off_withdrawn": "Declaración de apagado retirada",
               "switched_off_ended": "Responde de nuevo tras un apagado",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "La configuración guardada de la topología de red no es válida."
+      "message": "La configuración guardada de la red no es válida."
     },
     "address_alert_dependents": {
       "message": "Equipos que dependen de él: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Configuración de la topología",
+        "title": "Configuración de la red",
         "menu_options": {
           "equipment": "Equipos",
           "wan": "Configurar Internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Seleccione un dispositivo existente o deje el campo vacío para crear uno. Revise los ajustes antes de guardar.",
         "data": {
           "tracker_router_id": "Router que informa",
-          "node_id": "Dispositivo existente en la topología"
+          "node_id": "Dispositivo existente"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Fuente de conectividad",
               "state_source": "Tipo de fuente",
-              "connectivity_max_age": "Antigüedad máxima de la medición de conectividad (s)",
+              "connectivity_max_age": "Antigüedad máxima de la medición de conectividad",
               "mac_addresses": "Direcciones MAC",
               "ip": "Dirección IPv4",
               "unmanaged": "Sin dirección de red (switch no gestionable)",
               "router_tracker": "Rastreador del cliente en el router",
               "tracker_router_id": "Router que informa del cliente",
-              "grace_period": "Período de gracia (s)",
+              "grace_period": "Período de gracia",
               "sleepy": "Dispositivo en reposo",
-              "expected_checkin_interval": "Intervalo de comunicación esperado (segundos)",
-              "checkin_tolerance": "Tolerancia adicional (segundos)",
+              "expected_checkin_interval": "Intervalo de comunicación esperado",
+              "checkin_tolerance": "Tolerancia adicional",
               "strict": "Usar solo la fuente seleccionada",
               "ip_assignment": "Asignación de la dirección IP"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Demora en minutos (0 = desactivada). Ejemplo: NAS 5, cortacésped 1440.",
-              "absence_notify_target": "Deja vacío para usar los destinatarios comunes (Configuración › Alertas)."
+              "absence_notify_target": "Deja vacío para usar los destinatarios comunes (Configuración › Notificaciones)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "SSID emitidos (uno por línea)",
               "radio_bssids": "BSSID de las radios (separados por espacios)",
               "reported_ap_name": "Nombre del punto de acceso indicado por el router (uno por línea)",
-              "network_max_age": "Vigencia de la observación de red (segundos)",
+              "network_max_age": "Vigencia de la observación de red",
               "wifi_subnets": "Subredes de clientes Wi-Fi (CIDR IPv4, separadas por espacios)",
               "lan_subnets": "Subredes LAN enrutadas (CIDR IPv4)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Velocidad de descarga",
           "wan_upload_entity": "Velocidad de subida",
           "wan_latency_entity": "Latencia",
-          "wan_connectivity_max_age": "Validez de la conectividad (s)",
-          "wan_metrics_max_age": "Validez de las mediciones (s)",
+          "wan_connectivity_max_age": "Validez de la conectividad",
+          "wan_metrics_max_age": "Validez de las mediciones",
           "wan_line_entities": "Mediciones de la línea"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Guardar y restaurar",
         "menu_options": {
-          "export_graph": "Exportar topología",
+          "export_graph": "Exportar el árbol de la red",
           "export_settings": "Exportar configuración de supervisión",
           "previous_backup": "Copia anterior",
           "restore_settings": "Restaurar desde YAML"
@@ -741,8 +741,8 @@
         "title": "Supervisión",
         "description": "Ajustes de supervisión comunes. Un equipo aún puede fijar su propio plazo y su propia antigüedad de medida.",
         "data": {
-          "failure_grace_seconds": "Plazo antes de declarar ausente un equipo (segundos)",
-          "connectivity_max_age_default": "Antigüedad máxima predeterminada de las medidas de conectividad (segundos)",
+          "failure_grace_seconds": "Plazo antes de declarar ausente un equipo",
+          "connectivity_max_age_default": "Antigüedad máxima predeterminada de las medidas de conectividad",
           "incident_retention_days": "Conservación de incidencias resueltas (días)",
           "incident_history_limit": "Número máximo de incidencias resueltas",
           "stale_fault_days": "Días antes de que una avería persistente aparezca como pendiente",

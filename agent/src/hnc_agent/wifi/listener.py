@@ -14,6 +14,7 @@ from typing import Any
 
 from ..core.clock import Clock
 from ..core.config import WifiConfig
+from ..core.logs import span
 from ..links.link import Identity, Link, Order, Session
 from . import delays, retained
 from .analysis import Analysis
@@ -256,7 +257,7 @@ class WifiListener:
         except (RadioError, CaptureError) as err:
             self._recover_delay = min(self._recover_delay * 2, delays.RECOVER_LONGEST)
             self._recover_at = now + self._recover_delay
-            _LOGGER.warning("The capture could not be opened again (%s); next attempt in %.0f s", type(err).__name__, self._recover_delay)
+            _LOGGER.warning("The capture could not be opened again (%s); next attempt in %s", type(err).__name__, span(self._recover_delay))
             return False
         self._recover_at, self._recover_delay, state.tuned = None, delays.RECOVER_FIRST, None
         # The frequencies the card refused while it was away are tried again at once.

@@ -1,4 +1,6 @@
 const topologyMessagesRo = {
+  "internet": "Internet",
+  "chart_max": "max. {value}",
   "updates": {"mode": "Actualizări", "title": "Actualizările dispozitivelor", "followed_one": "Home Assistant urmărește actualizările unui dispozitiv din {total}.", "followed_few": "Home Assistant urmărește actualizările a {count} dispozitive din {total}.", "followed_other": "Home Assistant urmărește actualizările a {count} de dispozitive din {total}.", "available_one": "{count} actualizare disponibilă", "available_few": "{count} actualizări disponibile", "available_other": "{count} de actualizări disponibile", "nothing": "Nicio actualizare disponibilă", "installed": "Versiune instalată", "latest": "Versiune disponibilă", "open": "Vedeți în Home Assistant", "open_name": "Vedeți actualizarea dispozitivului {name} în Home Assistant", "installing": "Instalare în curs", "current": "La zi", "skipped": "{version} omisă", "auto": "Se instalează singură", "unknown": "Home Assistant nu știe", "unknown_text": "Home Assistant nu spune dacă există o actualizare pentru aceste dispozitive. Network Center nu ghicește nimic: dă doar versiunea, când este cunoscută.", "hint": "Network Center nu instalează nimic: o actualizare se pornește în Home Assistant.", "failed": "Actualizările nu au putut fi citite."},
   "network_file": {"box_title": "Un dosar al rețelei de imprimat", "box_text": "În ce ordine se repornește totul, ce este conectat unde, rețelele Wi-Fi și adresele. Păstrați-l lângă router: în ziua unei pene, poate că Home Assistant nu va fi acolo să vă spună. Nu conține nicio parolă și nu se stochează nimic.", "print": "Imprimare…", "share": "Partajați PDF-ul…", "download": "Descărcați PDF-ul", "downloaded": "PDF salvat în descărcările dvs.", "failed": "PDF-ul nu a putut fi creat.", "title": "Rețeaua de acasă", "lead": "De păstrat lângă router. Făcut de Network Center la {date}.", "order": "Nu mai merge nimic? În această ordine", "box": "{name}: scoateți din priză 30 de secunde, reconectați, așteptați 5 minute.", "router": "{name}, conectat la {parent}: la fel, apoi așteptați 2 minute.", "others": "Apoi, în această ordine: {names}.", "points": "Puncte de acces Wi-Fi: {names}. Doar dacă Wi-Fi-ul nu revine.", "home": "{name}, ultimul: Home Assistant și automatizările lui revin odată cu el.", "tree": "Ce este conectat unde", "wifi": "Rețele Wi-Fi", "wifi_name": "Rețea", "wifi_by": "Difuzată de", "no_passwords": "Parolele nu se imprimă niciodată: Network Center nu le cunoaște.", "addresses": "Adrese", "reserved": "Rezervate în router", "static": "Setate pe dispozitiv", "dynamic": "Dinamice", "free": "Libere", "unknown": "Necunoscute în inventar", "carriers": "Echipamentele care susțin rețeaua", "room": "Unde este", "plugged": "Conectat la", "speed": "Viteză", "all": "Toate echipamentele", "plan": "Planul de adrese", "foot": "Imprimat pentru dvs., nestocat nicăieri"},
   "channels": {"title": "Analiza canalelor", "passes": "Analize în 24 h: {count}", "never": "Niciodată făcută. Ascultătorul Wi-Fi măsoară cât timp este ocupat fiecare canal, inclusiv de vecini.", "run": "Analizați acum", "running": "În curs: rezultat în jurul orei {time}.", "run_failed": "Ultima analiză nu a reușit.", "not_ready": "Deocamdată nu se poate: niciun ascultător nu ascultă sau supravegherea este în pauză.", "refused": "Analiza nu a putut fi pornită.", "hourly": "La fiecare oră", "hourly_hint": "O analiză durează aproximativ 2 minute. Între timp, ascultătorul vă urmărește mai puțin bine dispozitivele.", "question": "2,4 GHz: rămâneți la 40 MHz?", "wide_now": "Da, pe {radios}: nicio altă rețea nu se aude pe canalele acoperite de 40 MHz.", "wide_moves": "Nu așa cum este, pe {radios}: o altă rețea se află pe canalele acoperite de 40 MHz. Ar fi posibil astfel:", "wide_no": "Nu, pe {radios}: chiar și în cel mai bun loc, canalul {channel}, există Wi-Fi vecin pe canalele acoperite de 40 MHz ({channels}).", "rule": "Standardul Wi-Fi cere 20 MHz imediat ce o altă rețea se află pe aceste canale.", "share": "În schimb, rețelele dvs. ar împărți canalul {channel} ({count}).", "neighbours": "Rețele vecine auzite pe canalul {channel}: {count}.", "home": "Aceste canale acoperă {home}.", "unchanged": "neschimbat", "room": "{band}: loc liber, canalele {first}–{last}", "room_text": "Aproape nimic nu se aude acolo, nici vecinii.", "busy": "Partea din timp în care fiecare canal este ocupat", "own": "Wi-Fi-ul dvs.", "rest": "vecini și alte dispozitive", "peak": "linie: cea mai mare valoare", "networks": "sub canal: rețele vecine auzite", "label": "Canalul {channel}: ocupat {busy} din timp, din care {own} de Wi-Fi-ul dvs. Rețele vecine: {count}.", "kept_text": "Un procent și un număr de rețele pe canal. Niciodată un nume, o adresă sau un schimb de date.", "analysed": "Canale analizate: {when}", "run_short": "Analizați"},
@@ -10,7 +12,7 @@ const topologyMessagesRo = {
   "uses": {"title": "Entitățile sale sunt folosite în altă parte", "title_many": "Entitățile lor sunt folosite în altă parte", "automations": "Automatizări: {names}", "scripts": "Scripturi: {names}", "scenes": "Scene: {names}", "groups": "Grupuri: {names}", "dashboard": "Tablou de bord: {name}, {cards}", "default_dashboard": "cel implicit", "cards_one": "{count} card", "cards_few": "{count} carduri", "cards_other": "{count} de carduri", "untouched": "Network Center nu le atinge: nu vor mai găsi aceste entități.", "yaml_one": "{count} tablou de bord scris în YAML nu a fost citit.", "yaml_few": "{count} tablouri de bord scrise în YAML nu au fost citite.", "yaml_other": "{count} de tablouri de bord scrise în YAML nu au fost citite.", "unread": "O parte din Home Assistant nu a putut fi citită: pot exista alte utilizări."},
   "known": {"title": "Probabil este un dispozitiv pe care îl cunoașteți", "text": "Are același nume ca {name} și o adresă pe care și-a inventat-o.", "last_seen": "Adresa anterioară a fost văzută ultima dată: {when}.", "why": "Telefoanele recente își schimbă singure adresa MAC.", "question": "Este {name}?", "same": "Da, este același dispozitiv", "same_hint": "Fișa sa preia noua adresă MAC, iar cea anterioară dispare. Își păstrează numele, setările și istoricul.", "other": "Nu, este alt dispozitiv", "other_hint": "Rămâne printre dispozitivele noi, iar întrebarea nu mai este pusă pentru acestea două.", "later": "Mai târziu", "nothing_chosen": "Nimic nu este ales dinainte.", "done": "{name} a preluat noua adresă MAC.", "former": "Adresă MAC anterioară", "former_note": "nevăzută de {period}", "former_drop": "Scoateți această adresă", "former_done": "Adresa anterioară a fost scoasă.", "former_failed": "Adresa nu a putut fi scoasă.", "journal_taken": "Adresă MAC nouă, cea anterioară scoasă", "journal_dropped": "Adresă MAC anterioară scoasă"},
   "selection": {"actions": "Acțiuni…", "move": "schimbă dispozitivul părinte", "tracking": "supraveghează, observă sau ignoră", "address": "dinamică, rezervată sau fixă", "maintenance": "suspendă alertele pentru un timp", "remove": "scoate din Network Center"},
-  "alerts": {"who_title": "Cui și când", "recipients": "Destinatari", "recipients_hint": "Fără destinatar, alertele apar doar în Home Assistant.", "no_entity": "Home Assistant nu are încă nicio entitate de notificare: instalați aplicația pe un telefon sau adăugați un serviciu de notificare.", "quiet": "Ore de liniște", "quiet_hint": "Nu se trimite nimic în acest timp. La sfârșit, un singur mesaj spune ce este încă defect.", "quiet_from": "de la", "quiet_to": "la", "quiet_none": "niciuna", "quiet_same": "Orele de liniște nu pot începe și se termina la aceeași oră.", "outcome_unavailable": "destinatar indisponibil", "test_missed": "Testul nu a ajuns la {names}: apare în Home Assistant.", "what_title": "Ce vă alertează fără nicio setare", "outage": "Un dispozitiv important nu mai răspunde", "outage_hint_one": "{count} dispozitiv: infrastructura și cele marcate drept critice. Revenirea lui este anunțată și ea.", "outage_hint_few": "{count} dispozitive: infrastructura și cele marcate drept critice. Revenirea lor este anunțată și ea.", "outage_hint_other": "{count} de dispozitive: infrastructura și cele marcate drept critice. Revenirea lor este anunțată și ea.", "outage_none": "Infrastructura și dispozitivele marcate drept critice: niciunul deocamdată.", "after": "după", "internet": "Accesul la internet este întrerupt", "internet_hint": "La întrerupere, dacă telefonul poate fi contactat, și întotdeauna la revenire, cu durata.", "address": "Se schimbă adresa IP a unui dispozitiv de infrastructură", "address_hint": "Jurnalul o notează în toate cazurile.", "address_own": "Această alertă merge la {name}.", "address_common": "Folosiți destinatarii comuni", "rules_title": "Pentru celelalte dispozitive", "rules_hint": "O regulă are prioritate față de setările de mai sus, pentru dispozitivele pe care le acoperă.", "common": "destinatari comuni", "summary_none": "Niciun destinatar", "todo_local_title": "Alertele dvs. nu ies din Home Assistant", "todo_local": "Nu este ales niciun telefon. Dacă un dispozitiv important cade, veți vedea doar deschizând Home Assistant.", "todo_local_choose": "Alegeți un destinatar…", "todo_local_accept": "Îmi convine așa", "todo_unreached_title_one": "{name} nu a primit {count} alertă", "todo_unreached_title_few": "{name} nu a primit {count} alerte", "todo_unreached_title_other": "{name} nu a primit {count} de alerte", "todo_unreached": "Trimiterile nu mai ajung din: {when}. Alertele sunt în Home Assistant.", "todo_unreached_show": "Vedeți alertele…", "todo_settings": "Setările alertelor…", "record_label": "Alertă", "record_after": "După {duration}, către {names}", "record_none": "Niciuna", "record_edit": "Modificați…", "record_add": "Adăugați…", "reason_important": "dispozitiv important", "reason_rule": "acoperit de o regulă", "reason_own": "întârziere proprie dispozitivului", "none_hint": "nici important, nici acoperit de o regulă de absență", "none_own": "important, dar dezactivată în propriile setări", "none_rule": "important, dar regula sa nu cere alertă de absență", "none_off": "important, dar această alertă este dezactivată pentru toate", "none_observed": "un dispozitiv observat nu alertează niciodată", "disk_title": "Home Assistant nu mai poate salva nimic", "disk_text": "Discul este plin sau protejat la scriere, constatat: {when}. Alertele pleacă în continuare. Setările și istoricul nu se mai păstrează: eliberați spațiu.", "update_title": "Network Center a fost actualizat", "update_text": "Această pagină folosește încă versiunea anterioară ({old} → {new}).", "update_action": "Reîncărcați", "none_sleeps": "conexiune intermitentă: tăcerea lui este normală", "internet_none": "Niciun senzor al accesului la internet nu este ales încă (Configurație › {section}): nimic nu poate anunța o întrerupere."},
+  "alerts": {"who_title": "Cui și când", "recipients": "Destinatari", "recipients_hint": "Pentru tot ce se notifică mai jos, dacă nu se indică altfel. Fără destinatar, totul apare doar în Home Assistant.", "no_entity": "Home Assistant nu are încă nicio entitate de notificare: instalați aplicația pe un telefon sau adăugați un serviciu de notificare.", "quiet": "Ore de liniște", "quiet_hint": "Nu se trimite nimic în acest timp. La sfârșit, un singur mesaj spune ce este încă defect.", "quiet_from": "de la", "quiet_to": "la", "quiet_none": "niciuna", "quiet_same": "Orele de liniște nu pot începe și se termina la aceeași oră.", "outcome_unavailable": "destinatar indisponibil", "test_missed": "Testul nu a ajuns la {names}: apare în Home Assistant.", "what_title": "Ce se notifică", "discovery": "Este descoperit un dispozitiv nou", "discovery_hint": "{what}. Trimisă către {names}.", "discovery_recipients": "Destinatari…", "discovery_recipients_hint": "Această notificare are propriii destinatari: cei de mai sus nu o primesc. Fără destinatar, apare în Home Assistant.", "also": "Se notifică și, fără nicio setare: un agent sau un ascultător Wi-Fi care nu are aceeași versiune ca integrarea.", "outage": "Un dispozitiv important nu mai răspunde", "outage_hint_one": "{count} dispozitiv: infrastructura și cele marcate drept critice. Revenirea lui este anunțată și ea.", "outage_hint_few": "{count} dispozitive: infrastructura și cele marcate drept critice. Revenirea lor este anunțată și ea.", "outage_hint_other": "{count} de dispozitive: infrastructura și cele marcate drept critice. Revenirea lor este anunțată și ea.", "outage_none": "Infrastructura și dispozitivele marcate drept critice: niciunul deocamdată.", "after": "după", "internet": "Accesul la internet este întrerupt", "internet_hint": "La întrerupere, dacă telefonul poate fi contactat, și întotdeauna la revenire, cu durata.", "address": "Se schimbă adresa IP a unui dispozitiv de infrastructură", "address_hint": "Jurnalul o notează în toate cazurile.", "address_own": "Această alertă merge la {name}.", "address_common": "Folosiți destinatarii comuni", "rules_title": "Pentru celelalte dispozitive", "rules_hint": "O regulă are prioritate față de setările de mai sus, pentru dispozitivele pe care le acoperă.", "common": "destinatari comuni", "summary_none": "Niciun destinatar", "todo_local_title": "Alertele dvs. nu ies din Home Assistant", "todo_local": "Nu este ales niciun telefon. Dacă un dispozitiv important cade, veți vedea doar deschizând Home Assistant.", "todo_local_choose": "Alegeți un destinatar…", "todo_local_accept": "Îmi convine așa", "todo_unreached_title_one": "{name} nu a primit {count} alertă", "todo_unreached_title_few": "{name} nu a primit {count} alerte", "todo_unreached_title_other": "{name} nu a primit {count} de alerte", "todo_unreached": "Trimiterile nu mai ajung din: {when}. Alertele sunt în Home Assistant.", "todo_unreached_show": "Vedeți alertele…", "todo_settings": "Setările notificărilor…", "record_label": "Alertă", "record_after": "După {duration}, către {names}", "record_none": "Niciuna", "record_edit": "Modificați…", "record_add": "Adăugați…", "reason_important": "dispozitiv important", "reason_rule": "acoperit de o regulă", "reason_own": "întârziere proprie dispozitivului", "none_hint": "nici important, nici acoperit de o regulă de absență", "none_own": "important, dar dezactivată în propriile setări", "none_rule": "important, dar regula sa nu cere alertă de absență", "none_off": "important, dar această alertă este dezactivată pentru toate", "none_observed": "un dispozitiv observat nu alertează niciodată", "disk_title": "Home Assistant nu mai poate salva nimic", "disk_text": "Discul este plin sau protejat la scriere, constatat: {when}. Alertele pleacă în continuare. Setările și istoricul nu se mai păstrează: eliberați spațiu.", "update_title": "Network Center a fost actualizat", "update_text": "Această pagină folosește încă versiunea anterioară ({old} → {new}).", "update_action": "Reîncărcați", "none_sleeps": "conexiune intermitentă: tăcerea lui este normală", "internet_none": "Niciun senzor al accesului la internet nu este ales încă (Configurație › {section}): nimic nu poate anunța o întrerupere."},
   "links": {
     "seen_by_router": "Legătură văzută de router",
     "declared_label": "Legătură declarată",
@@ -1043,7 +1045,7 @@ const topologyMessagesRo = {
       "incident_retention_days": "Incidentele rezolvate mai vechi de atât ies din istoric; Jurnalul are nevoie de ele pentru a povesti zilele trecute.",
       "incident_history_limit": "Se păstrează cel mult atâtea incidente rezolvate."
     },
-    "sections": {"supervision": "Supraveghere", "discovery": "Descoperire", "sources": "Surse de rețea", "agents": "Agenți", "alerts": "Alerte", "thresholds": "Praguri", "display": "Afișare"},
+    "sections": {"supervision": "Supraveghere", "discovery": "Descoperire", "sources": "Surse de rețea", "agents": "Agenți", "alerts": "Notificări", "thresholds": "Praguri", "display": "Afișare"},
     "unit": "Unitate",
     "unit_count": "incidente",
     "restore": "restabiliți",
@@ -1232,7 +1234,7 @@ const topologyMessagesRo = {
     "file_hint": "Sau lipiți documentul mai jos; previzualizarea urmează.",
     "file_too_large": "Acest fișier depășește 2 MiB.",
     "settings_title": "Copia de rezervă a setărilor",
-    "settings_text": "Topologia, sursele de Internet, pragurile, destinatarii și excluderile într-un singur fișier, de păstrat într-un loc privat.",
+    "settings_text": "Arborele rețelei, sursele de Internet, pragurile, destinatarii și excluderile într-un singur fișier, de păstrat într-un loc privat.",
     "settings_download": "Descărcați copia de rezervă",
     "settings_restore": "Restaurați o copie de rezervă…"
   },
@@ -1242,7 +1244,7 @@ const topologyMessagesRo = {
     "updated": "Modificate",
     "removed": "Eliminate",
     "more": "… și încă {count}",
-    "confirm_title": "Înlocuiți întreaga topologie?",
+    "confirm_title": "Înlocuiți întregul arbore al rețelei?",
     "confirm_one": "{count} fișă care lipsește din document va fi eliminată, împreună cu legăturile sale.",
     "confirm_few": "{count} fișe care lipsesc din document vor fi eliminate, împreună cu legăturile lor.",
     "confirm_other": "{count} de fișe care lipsesc din document vor fi eliminate, împreună cu legăturile lor.",
@@ -1344,9 +1346,9 @@ const topologyMessagesRo = {
     "observe_short": "Observați",
     "supervise_effect": "absența sa deschide un incident",
     "observe_effect": "citiri păstrate, fără incident",
-    "ignore_effect": "în afara topologiei active, fără incident și fără entitate",
+    "ignore_effect": "în afara rețelei active, fără incident și fără entitate",
     "fate_add": "Adăugați-l în rețea",
-    "fate_add_hint": "Se creează o fișă de dispozitiv; acesta apare în topologie.",
+    "fate_add_hint": "Se creează o fișă de dispozitiv; acesta apare în rețea.",
     "fate_associate": "Este un dispozitiv deja configurat",
     "fate_associate_hint": "Adresele sale se alătură fișei pe care o alegeți.",
     "joined_one": "{count} raportare a aceleiași adrese MAC, reunită aici: răspunsul este valabil pentru toate.",
@@ -1430,10 +1432,6 @@ const topologyMessagesRo = {
   "options_summary": "Dispozitive, verificarea DHCP, bara laterală",
   "config_summary": {
     "supervision": "răgaz {grace} · istoric {days}",
-    "recipients_none": "Destinatari: notificare persistentă",
-    "recipients_one": "Destinatari: {count}",
-    "recipients_few": "Destinatari: {count}",
-    "recipients_other": "Destinatari: {count}",
     "animations_on": "Animații activate",
     "animations_off": "Animații dezactivate"
   },
@@ -1454,7 +1452,7 @@ const topologyMessagesRo = {
   "import_reasons": {
     "yaml": "Documentul nu este un YAML valid sau folosește ancore, referințe ori chei duplicate.",
     "too_large": "Documentul depășește 2 MiB.",
-    "too_many_nodes": "Topologia are peste 1.000 de dispozitive.",
+    "too_many_nodes": "Rețeaua are peste 1.000 de dispozitive.",
     "duplicate": "Două dispozitive au același identificator.",
     "unknown_field": "Documentul conține un câmp pe care integrarea nu îl cunoaște.",
     "reference": "Un dispozitiv se referă la un părinte, un observator sau un router care nu există.",
@@ -1664,7 +1662,6 @@ const topologyMessagesRo = {
     "retry": "Reîncercați",
     "no_entries": "Nicio modificare înregistrată pe",
     "newer_entries": "Modificări noi · Afișați",
-    "destination": "Implicit: notificare persistentă în Home Assistant",
     "filter_inventory": "Căutați după nume, IP, MAC sau integrare",
     "use_source": "Folosiți această sursă",
     "removed": "Fișa dispozitivului este indisponibilă",
@@ -1746,7 +1743,7 @@ const topologyMessagesRo = {
     }
   },
   "wifi_groups": {
-    "origin_declared": "topologie",
+    "origin_declared": "declarație",
     "origin_estimated": "adresă IP",
     "origin_observed": "identificatorul radioului",
     "origin_last_known": "ultimul punct de acces cunoscut",
@@ -1755,23 +1752,19 @@ const topologyMessagesRo = {
     "estimated": "Estimat din adresa IP a fiecărui client și din subrețelele Wi-Fi ale punctelor de acces.",
     "last_known": "Ultimul punct de acces observat pentru acești clienți; nicio citire actuală nu îl confirmă.",
     "network": "Cunoscuți în rețeaua routerului; punctul de acces care îi deservește nu este cunoscut.",
-    "declared": "Conectați la acest punct de acces în topologie.",
+    "declared": "Conectați la acest punct de acces prin declarație.",
     "unknown": "Nu se cunoaște nici punctul de acces, nici rețeaua routerului.",
     "attach": "Alegeți punctul de acces pentru acești {count} clienți"
   },
   "discovery": {
-    "add_target": "Adăugați un destinatar",
+    "add_target": "Adăugați un destinatar", "notification_on": "Activate · trimise către {names}", "notification_off": "Dezactivate", "notification_open": "Setați în {section}",
     "remove_target": "Eliminați {name}",
-    "targets_scope": "Destinatarii notificărilor despre dispozitive noi. Alertele au destinatarii lor, în secțiunea Alerte.",
     "sources": "Surse de rețea",
     "edit": "Editați dispozitivul",
-    "title": "Descoperire și notificări",
     "configure": "Configurați descoperirea…",
     "advanced": "Domeniul descoperirii",
-    "targets": "Destinatarii notificărilor",
     "arp": "Rețele de containere",
     "new_devices": "Dispozitive noi",
-    "choose": "Alegeți…",
     "containers_on": "Dispozitivele lor sunt propuse",
     "containers_off": "Dispozitivele lor nu sunt propuse"
   },
@@ -1788,7 +1781,7 @@ const topologyMessagesRo = {
     "supervision_enabled": "Supraveghează dispozitivele și deschide incidente",
     "automatic_discovery": "La fiecare cinci minute, chiar și cu panoul închis",
     "discovery_events": "Pentru automatizările dvs.",
-    "discovery_notifications": "O notificare pentru fiecare descoperire care găsește un dispozitiv nou"
+    "discovery_notifications": "O notificare pentru fiecare descoperire care găsește un dispozitiv nou, cu ce se știe despre el"
   },
   "admin_summary": {
     "sources_stopped": "{router}: colectarea punctelor de acces s-a oprit",
@@ -2421,7 +2414,7 @@ const topologyMessagesRo = {
   "import_applied": "Import aplicat.",
   "import_failed": "Importul a eșuat. Verificați documentul YAML.",
   "import_mode": "Modul de import",
-  "import_revision_conflict": "Topologia s-a schimbat. Previzualizați din nou.",
+  "import_revision_conflict": "Rețeaua s-a schimbat. Previzualizați din nou.",
   "import_summary": "{added} adăugate, {updated} actualizate, {removed} eliminate.",
   "incident_for": "timp de {duration}",
   "incident_opened_at": "Deschis {date}",
@@ -2455,7 +2448,6 @@ const topologyMessagesRo = {
   "maintenance_change_failed": "Mentenanța nu a putut fi modificată.",
   "lan_watch": "Necesită atenție",
   "view_in_explorer": "Afișați în explorator",
-  "topology": "Topologie",
   "view_on_diagram": "Afișați pe schemă",
   "view_in_constellation": "Afișați în constelație",
   "view_on_map": "Arată pe hartă",
@@ -2624,7 +2616,7 @@ const topologyMessagesRo = {
     "away": "Absent sau oprit",
     "unknown": "Fără vești"
   },
-  "topology_unavailable": "Topologie indisponibilă. Verificați permisiunile și configurația.",
+  "topology_unavailable": "Rețea indisponibilă. Verificați permisiunile și configurația.",
   "traffic_rate_sensor": "Senzor al vitezei traficului",
   "unattached": "Neconectat",
   "unknown": "Necunoscut",

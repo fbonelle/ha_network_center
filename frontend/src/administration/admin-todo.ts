@@ -318,7 +318,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     const w2 = m.waiting_placement;
     const byId = new Map(displayNodes(snapshot.nodes).map(node => [node.node_id, node]));
     const wired = waiting.filter(id => { const node = byId.get(id); return !!node && seenWired(node); }).length;
-    const days = (snapshot.thresholds?.link_unknown_days ?? 3).toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
+    const days = periodText(language, snapshot.thresholds?.link_unknown_days ?? 3, "day");
     const parts = [
       waiting.length - wired ? this.host.plural(pluralForms(w2, "todo_ap"), waiting.length - wired) : "",
       wired ? this.host.plural(pluralForms(w2, "todo_wired"), wired) : "",

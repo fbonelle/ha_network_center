@@ -27,7 +27,7 @@ from ..inventory.placement import placement_candidates, placement_rows
 from ..inventory.source_repairs import REPAIR_TARGET
 from ..model.alert_rules import DEFAULT_SCOPE
 from ..model.command_payloads import UpdateNodes
-from ..model.document import NODE, _uuid, configuration, fingerprint, import_reason
+from ..model.document import NODE, _uuid, configuration, fingerprint
 from ..model.equipment_edits import CHANGE_FIELDS, edited_record, still_referenced
 from ..model.equipment_edits import tracking as tracking_of
 from ..model.models import node_identifier
@@ -106,14 +106,14 @@ def subscribe_topology(hass: HomeAssistant, connection: ActiveConnection, msg: d
         revision = runtime.revision
 
     runtime.listeners.add(send_snapshot)
-    _LOGGER.debug("Subscribed to topology updates at revision %d", runtime.revision)
+    _LOGGER.debug("Subscribed to network updates at revision %d", runtime.revision)
 
     @callback
     def unsubscribe() -> None:
         """Stop sending updates when the browser ends the subscription."""
         runtime.listeners.discard(send_snapshot)
         runtime.subscription_closers.discard(close)
-        _LOGGER.debug("Unsubscribed from topology updates")
+        _LOGGER.debug("Unsubscribed from network updates")
 
     @callback
     def close() -> None:
@@ -128,41 +128,6 @@ def subscribe_topology(hass: HomeAssistant, connection: ActiveConnection, msg: d
     connection.subscriptions[msg["id"]] = unsubscribe
     connection.send_result(msg["id"])
     send_snapshot()
-
-
-@websocket_api.websocket_command({
-    vol.Required("type"): "ha_network_center/replace_nodes",
-    vol.Required("expected_revision"): vol.All(int, vol.Range(min=1)),
-    vol.Required("nodes"): vol.All([NODE], vol.Length(max=1000)),
-    vol.Optional("observer_node_id"): vol.Any(None, vol.All(str, _uuid)),
-})
-@websocket_api.require_admin
-@callback
-def replace_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Replace the node list when the caller still holds the current revision."""
-    if not (entry := _entry(hass, connection, msg)):
-        return
-    runtime = entry.runtime_data
-    if msg["expected_revision"] != runtime.revision:
-        _LOGGER.debug("Topology replacement rejected: expected_revision=%d, current_revision=%d",
-                      msg["expected_revision"], runtime.revision)
-        connection.send_error(msg["id"], "revision_conflict", "Topology has changed")
-        return
-    try:
-        topology = parse_nodes(msg["nodes"])
-        raw_observer_id = msg.get("observer_node_id", entry.data.get("observer_node_id"))
-        observer_id = UUID(raw_observer_id) if raw_observer_id else None
-        if observer_id is not None and observer_id not in topology.nodes:
-            raise ValueError("Unknown observer")
-    except ValueError as err:
-        _LOGGER.warning("Topology replacement rejected: declared graph is invalid")
-        connection.send_error(msg["id"], "invalid_topology", import_reason(err))
-        return
-    hass.config_entries.async_update_entry(entry, data={
-        **entry.data, "nodes": msg["nodes"], "observer_node_id": raw_observer_id,
-    })
-    runtime.update_topology(topology, observer_id)
-    connection.send_result(msg["id"], runtime.get_snapshot())
 
 
 @websocket_api.websocket_command({
@@ -241,7 +206,7 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
                                                    elsewhere=runtime.agent_watch.elsewhere(node.mac_addresses) is not None)
         if (entry.state is not ConfigEntryState.LOADED or entry.runtime_data is not runtime
                 or runtime.topology is not topology):
-            connection.send_error(msg["id"], "stale", "Topology changed while loading details")
+            connection.send_error(msg["id"], "stale", "The network changed while loading details")
             return
     state = runtime.health[node_id]
     summary = next(node for node in runtime.snapshot["nodes"] if node["node_id"] == msg["node_id"])
@@ -505,7 +470,7 @@ def place_clients(hass: HomeAssistant, connection: ActiveConnection, msg: dict[s
     try:
         topology = parse_nodes(records.values())
     except ValueError:
-        connection.send_error(msg["id"], "invalid_placement", "Invalid resulting topology")
+        connection.send_error(msg["id"], "invalid_placement", "Invalid resulting tree")
         return
     # No await between reading, validating and replacing the config entry.
     previous = {node["node_id"]: node for node in current["nodes"]}
@@ -589,7 +554,7 @@ def update_nodes(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.debug("Equipment update rejected: the resulting graph is invalid")
-        connection.send_error(request["id"], "invalid_topology", "The change would make the topology invalid")
+        connection.send_error(request["id"], "invalid_topology", "The change would make the tree invalid")
         return
     before = {node["node_id"]: node for node in current["nodes"]}
     # No await between reading, validating and replacing the config entry.
@@ -705,7 +670,7 @@ def register(hass: HomeAssistant) -> None:
         removal_preview, remove_equipment, known_device, drop_address, separate_device, undo_inventory_answer, identify_access_point, undo_access_point,
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
-        interrogate_now, get_topology, subscribe_topology, replace_nodes, get_incidents, get_node, get_candidates,
+        interrogate_now, get_topology, subscribe_topology, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
         failure_impact, wifi_advice, set_aside_wifi_advice, analyze_channels, equipment_updates, week_summary, equipment_life,
         set_agent_function, set_agent_settings, set_agent_followed, answer_agent_network, check_agent_function, remove_agent, new_agent_key, agent_broker, connect_agent,

@@ -599,7 +599,7 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
     : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
     : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
   facts.add(a.record_label, told ? fillText(a.record_after,
-    {duration: alert.minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"}),
+    {duration: durationText(language, alert.minutes * 60, {exact: true}),
     names: recipientNames(this.current, language, alert.targets)}) : a.record_none, reason);
   const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
   if (!open || !note) return;
@@ -629,7 +629,7 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
     facts.add(this.messages.last_checkin, formatTopologyMoment(this.locale.language, node.last_checkin * 1000));
     facts.add(this.messages.checkin_due, formatTopologyMoment(this.locale.language, node.checkin_due * 1000));
     if (node.reason === "checkin_overdue") facts.add(this.messages.reasons.checkin_overdue,
-      Math.max(0, Math.floor(Date.now()/1000-node.checkin_due)).toLocaleString(this.locale.language, {style:"unit",unit:"second"}));
+      durationText(this.locale.language, Math.max(0, Date.now()/1000-node.checkin_due), {least: "minute"}));
   }
   const services = document.createElement("div");
   services.className = "inspector-services";
@@ -657,7 +657,7 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
       connectivity.scope && scopes[connectivity.scope],
     ].filter(Boolean).join(" · "));
     if (connectivity.max_age) facts.add(this.messages.connectivity_max_age,
-      connectivity.max_age.toLocaleString(this.locale.language, { style: "unit", unit: "second" }));
+      durationText(this.locale.language, connectivity.max_age, {exact: true}));
   }
   for (const [label, entity, quality] of [
     [this.messages.power_sensor, this.record.details?.power_sensor, diagnostics?.power],
@@ -765,7 +765,7 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   const wanStatus: Record<string, string> = this.messages.wan_status;
   const metricLabels: Record<string, string> = this.messages.metric_labels;
   this.moveButton.hidden = true;
-  this.detailTitle.textContent = "Internet";
+  this.detailTitle.textContent = this.messages.internet;
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
   this.detailIdentity.replaceChildren(equipmentIcon("internet"));

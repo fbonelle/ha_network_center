@@ -95,7 +95,7 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
     try:
         topology = parse_nodes(kept)
     except (ValueError, vol.Invalid):
-        connection.send_error(msg["id"], "invalid_topology", "The change would make the topology invalid")
+        connection.send_error(msg["id"], "invalid_topology", "The change would make the tree invalid")
         return
     runtime = entry.runtime_data
     erased, options = departing(hass, entry, selected, kept, neighbors)

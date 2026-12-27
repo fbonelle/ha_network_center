@@ -44,7 +44,7 @@ class SnapshotPublisher:
             try:
                 notify()
             except Exception as err:  # noqa: BLE001 - the error type only; its text can quote device names
-                _LOGGER.warning("Topology subscriber failed on revision %d: error=%s", self.revision, type(err).__name__)
+                _LOGGER.warning("Network subscriber failed on revision %d: error=%s", self.revision, type(err).__name__)
 
     def changed_fields(self, fields: dict[str, Any]) -> dict[str, Any] | None:
         """The snapshot with these top-level fields, or None when nothing was published yet or nothing changes."""

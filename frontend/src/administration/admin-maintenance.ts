@@ -25,8 +25,8 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
     .format(new Date(seconds * 1000));
   const left = (seconds: number) => {
     const minutes = Math.max(1, Math.round((seconds - Date.now() / 1000) / 60));
-    return minutes >= 120 ? Math.round(minutes / 60).toLocaleString(language, {style: "unit", unit: "hour", unitDisplay: "short"})
-      : minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"});
+    // To the hour from two hours on: the section is drawn again only when what it says changes.
+    return durationText(language, (minutes >= 120 ? Math.round(minutes / 60) * 60 : minutes) * 60, {least: "minute"});
   };
   const below = (id: string) => {
     const children = new Map<string, string[]>();

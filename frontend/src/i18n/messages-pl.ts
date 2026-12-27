@@ -1,4 +1,6 @@
 const topologyMessagesPl = {
+  "internet": "Internet",
+  "chart_max": "maks. {value}",
   "updates": {"mode": "Aktualizacje", "title": "Aktualizacje urządzeń", "followed_one": "Home Assistant śledzi aktualizacje {count} urządzenia z {total}.", "followed_few": "Home Assistant śledzi aktualizacje {count} urządzeń z {total}.", "followed_other": "Home Assistant śledzi aktualizacje {count} urządzeń z {total}.", "available_one": "{count} dostępna aktualizacja", "available_few": "{count} dostępne aktualizacje", "available_other": "{count} dostępnych aktualizacji", "nothing": "Brak dostępnych aktualizacji", "installed": "Zainstalowana wersja", "latest": "Dostępna wersja", "open": "Zobacz w Home Assistant", "open_name": "Zobacz aktualizację urządzenia {name} w Home Assistant", "installing": "Trwa instalacja", "current": "Aktualne", "skipped": "{version} pominięta", "auto": "Instaluje się sama", "unknown": "Home Assistant tego nie wie", "unknown_text": "Home Assistant nie mówi, czy dla tych urządzeń istnieje aktualizacja. Network Center niczego nie zgaduje: podaje tylko wersję, gdy jest znana.", "hint": "Network Center niczego nie instaluje: aktualizację uruchamia się w Home Assistant.", "failed": "Nie udało się odczytać aktualizacji."},
   "network_file": {"box_title": "Teczka sieci do wydrukowania", "box_text": "W jakiej kolejności wszystko uruchomić ponownie, co jest podłączone gdzie, sieci Wi-Fi i adresy. Trzymaj ją obok routera: w dniu awarii Home Assistant może nie być dostępny, by Ci to powiedzieć. Nie ma w niej żadnego hasła i nic nie jest zapisywane.", "print": "Drukuj…", "share": "Udostępnij PDF…", "download": "Pobierz PDF", "downloaded": "PDF zapisany w pobranych plikach.", "failed": "Nie udało się utworzyć pliku PDF.", "title": "Sieć w domu", "lead": "Trzymaj obok routera. Przygotowane przez Network Center: {date}.", "order": "Nic już nie działa? W tej kolejności", "box": "{name}: odłączyć na 30 sekund, podłączyć, odczekać 5 minut.", "router": "{name}, podłączone do {parent}: tak samo, potem odczekać 2 minuty.", "others": "Potem, w tej kolejności: {names}.", "points": "Punkty dostępowe Wi-Fi: {names}. Tylko jeśli Wi-Fi nie wraca.", "home": "{name}, na końcu: Home Assistant i jego automatyzacje wracają razem z nim.", "tree": "Co jest podłączone gdzie", "wifi": "Sieci Wi-Fi", "wifi_name": "Sieć", "wifi_by": "Nadawana przez", "no_passwords": "Hasła nigdy nie są drukowane: Network Center ich nie zna.", "addresses": "Adresy", "reserved": "Zarezerwowane w routerze", "static": "Ustawione w urządzeniu", "dynamic": "Dynamiczne", "free": "Wolne", "unknown": "Nieznane w inwentarzu", "carriers": "Sprzęt, na którym opiera się sieć", "room": "Gdzie jest", "plugged": "Podłączone do", "speed": "Prędkość", "all": "Cały sprzęt", "plan": "Plan adresów", "foot": "Wydrukowane dla Ciebie, nigdzie nie zapisane"},
   "channels": {"title": "Analiza kanałów", "passes": "Analizy w ciągu 24 godz.: {count}", "never": "Nigdy nie wykonana. Nasłuch Wi-Fi mierzy, przez jaką część czasu każdy kanał jest zajęty, razem z sąsiadami.", "run": "Analizuj teraz", "running": "Trwa: wynik około {time}.", "run_failed": "Ostatnia analiza się nie powiodła.", "not_ready": "Na razie niemożliwe: żaden nasłuch nie słucha albo nadzór jest wstrzymany.", "refused": "Nie udało się rozpocząć analizy.", "hourly": "Co godzinę", "hourly_hint": "Analiza trwa około 2 minut. W tym czasie nasłuch gorzej śledzi Twoje urządzenia.", "question": "2,4 GHz: zostać przy 40 MHz?", "wide_now": "Tak ({radios}): na kanałach zajmowanych przez 40 MHz nie słychać żadnej innej sieci.", "wide_moves": "Nie w obecnym układzie ({radios}): inna sieć jest na kanałach zajmowanych przez 40 MHz. Byłoby to możliwe tak:", "wide_no": "Nie ({radios}): nawet w najlepszym miejscu, na kanale {channel}, sąsiednie Wi-Fi jest na kanałach zajmowanych przez 40 MHz ({channels}).", "rule": "Standard Wi-Fi wymaga 20 MHz, gdy na tych kanałach jest inna sieć.", "share": "W zamian Twoje sieci dzieliłyby kanał {channel} ({count}).", "neighbours": "Sąsiednie sieci słyszane na kanale {channel}: {count}.", "home": "Te kanały obejmują: {home}.", "unchanged": "bez zmian", "room": "{band}: wolne miejsce, kanały {first}–{last}", "room_text": "Prawie nic tam nie słychać, także sąsiadów.", "busy": "Część czasu, przez którą każdy kanał jest zajęty", "own": "Twoje Wi-Fi", "rest": "sąsiedzi i inne urządzenia", "peak": "kreska: najwyższy odczyt", "networks": "pod kanałem: słyszane sąsiednie sieci", "label": "Kanał {channel}: zajęty przez {busy} czasu, w tym {own} przez Twoje Wi-Fi. Sąsiednie sieci: {count}.", "kept_text": "Procent i liczba sieci na kanał. Nigdy nazwa, adres ani wymiana danych.", "analysed": "Kanały przeanalizowane: {when}", "run_short": "Analizuj"},
@@ -10,7 +12,7 @@ const topologyMessagesPl = {
   "uses": {"title": "Jego encje są używane gdzie indziej", "title_many": "Ich encje są używane gdzie indziej", "automations": "Automatyzacje: {names}", "scripts": "Skrypty: {names}", "scenes": "Sceny: {names}", "groups": "Grupy: {names}", "dashboard": "Panel: {name}, {cards}", "default_dashboard": "domyślny", "cards_one": "{count} karta", "cards_few": "{count} karty", "cards_other": "{count} kart", "untouched": "Network Center ich nie zmienia: nie znajdą już tych encji.", "yaml_one": "Nie odczytano {count} panelu zapisanego w YAML.", "yaml_few": "Nie odczytano {count} paneli zapisanych w YAML.", "yaml_other": "Nie odczytano {count} paneli zapisanych w YAML.", "unread": "Nie udało się odczytać części Home Assistant: mogą istnieć inne użycia."},
   "known": {"title": "To prawdopodobnie urządzenie, które znasz", "text": "Ma tę samą nazwę co {name} i adres, który samo wymyśliło.", "last_seen": "Poprzedni adres widziano ostatnio: {when}.", "why": "Nowe telefony same zmieniają swój adres MAC.", "question": "Czy to {name}?", "same": "Tak, to to samo urządzenie", "same_hint": "Jego karta przejmuje nowy adres MAC, a poprzedni znika. Nazwa, ustawienia i historia pozostają.", "other": "Nie, to inne urządzenie", "other_hint": "Pozostaje wśród nowych urządzeń, a pytanie o te dwa nie będzie już zadawane.", "later": "Później", "nothing_chosen": "Nic nie jest wybrane z góry.", "done": "{name}: przejęto nowy adres MAC.", "former": "Poprzedni adres MAC", "former_note": "niewidziany od {period}", "former_drop": "Usuń ten adres", "former_done": "Poprzedni adres został usunięty.", "former_failed": "Nie udało się usunąć adresu.", "journal_taken": "Nowy adres MAC, poprzedni usunięty", "journal_dropped": "Poprzedni adres MAC usunięty"},
   "selection": {"actions": "Działania…", "move": "zmień urządzenie nadrzędne", "tracking": "nadzoruj, obserwuj lub ignoruj", "address": "dynamiczny, zarezerwowany lub stały", "maintenance": "wstrzymaj alerty na jakiś czas", "remove": "usuń z Network Center"},
-  "alerts": {"who_title": "Kto i kiedy", "recipients": "Odbiorcy", "recipients_hint": "Bez odbiorcy alerty są widoczne tylko w Home Assistant.", "no_entity": "Home Assistant nie ma jeszcze encji powiadomień: zainstaluj jego aplikację na telefonie albo dodaj usługę powiadomień.", "quiet": "Ciche godziny", "quiet_hint": "W tym czasie nic nie jest wysyłane. Na koniec jedna wiadomość mówi, co nadal nie działa.", "quiet_from": "od", "quiet_to": "do", "quiet_none": "brak", "quiet_same": "Ciche godziny nie mogą zaczynać się i kończyć o tej samej porze.", "outcome_unavailable": "odbiorca niedostępny", "test_missed": "Test nie dotarł do: {names}. Jest widoczny w Home Assistant.", "what_title": "Co alarmuje bez ustawiania czegokolwiek", "outage": "Ważne urządzenie przestało odpowiadać", "outage_hint_one": "{count} urządzenie: szkielet sieci i oznaczone jako krytyczne. Jego powrót też jest zgłaszany.", "outage_hint_few": "{count} urządzenia: szkielet sieci i oznaczone jako krytyczne. Ich powrót też jest zgłaszany.", "outage_hint_other": "{count} urządzeń: szkielet sieci i oznaczone jako krytyczne. Ich powrót też jest zgłaszany.", "outage_none": "Szkielet sieci i urządzenia oznaczone jako krytyczne: na razie brak.", "after": "po", "internet": "Dostęp do Internetu nie działa", "internet_hint": "W chwili awarii, jeśli telefon jest osiągalny, i zawsze po powrocie, z czasem trwania.", "address": "Zmienia się adres IP urządzenia szkieletu", "address_hint": "Dziennik odnotowuje to w każdym przypadku.", "address_own": "Ten alert trafia do: {name}.", "address_common": "Użyj wspólnych odbiorców", "rules_title": "Dla pozostałych urządzeń", "rules_hint": "Reguła ma pierwszeństwo przed powyższymi ustawieniami dla urządzeń, które obejmuje.", "common": "wspólni odbiorcy", "summary_none": "Brak odbiorcy", "todo_local_title": "Twoje alerty nie opuszczają Home Assistant", "todo_local": "Nie wybrano telefonu. Jeśli ważne urządzenie przestanie działać, zobaczysz to dopiero po otwarciu Home Assistant.", "todo_local_choose": "Wybierz odbiorcę…", "todo_local_accept": "Tak mi odpowiada", "todo_unreached_title_one": "{name}: nie dotarł {count} alert", "todo_unreached_title_few": "{name}: nie dotarły {count} alerty", "todo_unreached_title_other": "{name}: nie dotarło {count} alertów", "todo_unreached": "Wysyłki nie docierają od: {when}. Alerty są w Home Assistant.", "todo_unreached_show": "Zobacz alerty…", "todo_settings": "Ustawienia alertów…", "record_label": "Alert", "record_after": "Po {duration}, do: {names}", "record_none": "Brak", "record_edit": "Zmień…", "record_add": "Dodaj…", "reason_important": "ważne urządzenie", "reason_rule": "objęte regułą", "reason_own": "własne opóźnienie urządzenia", "none_hint": "nieważne i nieobjęte regułą nieobecności", "none_own": "ważne, ale wyłączone we własnych ustawieniach", "none_rule": "ważne, ale jego reguła nie wymaga alertu o nieobecności", "none_off": "ważne, ale ten alert jest wyłączony dla wszystkich", "none_observed": "obserwowane urządzenie nigdy nie alarmuje", "disk_title": "Home Assistant nie może już niczego zapisać", "disk_text": "Jego dysk jest pełny lub chroniony przed zapisem, wykryto: {when}. Alerty nadal są wysyłane. Ustawienia i historia nie są już zachowywane: zwolnij miejsce.", "update_title": "Network Center został zaktualizowany", "update_text": "Ta strona nadal używa poprzedniej wersji ({old} → {new}).", "update_action": "Wczytaj ponownie", "none_sleeps": "połączenie przerywane: jego milczenie jest normalne", "internet_none": "Nie wybrano jeszcze czujnika dostępu do Internetu (Konfiguracja › {section}): nic nie może zgłosić awarii."},
+  "alerts": {"who_title": "Kto i kiedy", "recipients": "Odbiorcy", "recipients_hint": "Dla wszystkiego, o czym poniżej przychodzą powiadomienia, chyba że wskazano inaczej. Bez odbiorcy wszystko jest widoczne tylko w Home Assistant.", "no_entity": "Home Assistant nie ma jeszcze encji powiadomień: zainstaluj jego aplikację na telefonie albo dodaj usługę powiadomień.", "quiet": "Ciche godziny", "quiet_hint": "W tym czasie nic nie jest wysyłane. Na koniec jedna wiadomość mówi, co nadal nie działa.", "quiet_from": "od", "quiet_to": "do", "quiet_none": "brak", "quiet_same": "Ciche godziny nie mogą zaczynać się i kończyć o tej samej porze.", "outcome_unavailable": "odbiorca niedostępny", "test_missed": "Test nie dotarł do: {names}. Jest widoczny w Home Assistant.", "what_title": "O czym przychodzą powiadomienia", "discovery": "Wykryto nowe urządzenie", "discovery_hint": "{what}. Trafia do: {names}.", "discovery_recipients": "Odbiorcy…", "discovery_recipients_hint": "To powiadomienie ma własnych odbiorców: ci powyżej go nie dostają. Bez odbiorcy jest widoczne w Home Assistant.", "also": "Powiadomienie przychodzi też, bez ustawiania czegokolwiek, o agencie lub nasłuchu Wi-Fi, który nie ma tej samej wersji co integracja.", "outage": "Ważne urządzenie przestało odpowiadać", "outage_hint_one": "{count} urządzenie: szkielet sieci i oznaczone jako krytyczne. Jego powrót też jest zgłaszany.", "outage_hint_few": "{count} urządzenia: szkielet sieci i oznaczone jako krytyczne. Ich powrót też jest zgłaszany.", "outage_hint_other": "{count} urządzeń: szkielet sieci i oznaczone jako krytyczne. Ich powrót też jest zgłaszany.", "outage_none": "Szkielet sieci i urządzenia oznaczone jako krytyczne: na razie brak.", "after": "po", "internet": "Dostęp do Internetu nie działa", "internet_hint": "W chwili awarii, jeśli telefon jest osiągalny, i zawsze po powrocie, z czasem trwania.", "address": "Zmienia się adres IP urządzenia szkieletu", "address_hint": "Dziennik odnotowuje to w każdym przypadku.", "address_own": "Ten alert trafia do: {name}.", "address_common": "Użyj wspólnych odbiorców", "rules_title": "Dla pozostałych urządzeń", "rules_hint": "Reguła ma pierwszeństwo przed powyższymi ustawieniami dla urządzeń, które obejmuje.", "common": "wspólni odbiorcy", "summary_none": "Brak odbiorcy", "todo_local_title": "Twoje alerty nie opuszczają Home Assistant", "todo_local": "Nie wybrano telefonu. Jeśli ważne urządzenie przestanie działać, zobaczysz to dopiero po otwarciu Home Assistant.", "todo_local_choose": "Wybierz odbiorcę…", "todo_local_accept": "Tak mi odpowiada", "todo_unreached_title_one": "{name}: nie dotarł {count} alert", "todo_unreached_title_few": "{name}: nie dotarły {count} alerty", "todo_unreached_title_other": "{name}: nie dotarło {count} alertów", "todo_unreached": "Wysyłki nie docierają od: {when}. Alerty są w Home Assistant.", "todo_unreached_show": "Zobacz alerty…", "todo_settings": "Ustawienia powiadomień…", "record_label": "Alert", "record_after": "Po {duration}, do: {names}", "record_none": "Brak", "record_edit": "Zmień…", "record_add": "Dodaj…", "reason_important": "ważne urządzenie", "reason_rule": "objęte regułą", "reason_own": "własne opóźnienie urządzenia", "none_hint": "nieważne i nieobjęte regułą nieobecności", "none_own": "ważne, ale wyłączone we własnych ustawieniach", "none_rule": "ważne, ale jego reguła nie wymaga alertu o nieobecności", "none_off": "ważne, ale ten alert jest wyłączony dla wszystkich", "none_observed": "obserwowane urządzenie nigdy nie alarmuje", "disk_title": "Home Assistant nie może już niczego zapisać", "disk_text": "Jego dysk jest pełny lub chroniony przed zapisem, wykryto: {when}. Alerty nadal są wysyłane. Ustawienia i historia nie są już zachowywane: zwolnij miejsce.", "update_title": "Network Center został zaktualizowany", "update_text": "Ta strona nadal używa poprzedniej wersji ({old} → {new}).", "update_action": "Wczytaj ponownie", "none_sleeps": "połączenie przerywane: jego milczenie jest normalne", "internet_none": "Nie wybrano jeszcze czujnika dostępu do Internetu (Konfiguracja › {section}): nic nie może zgłosić awarii."},
   "links": {
     "seen_by_router": "Połączenie widziane przez router",
     "declared_label": "Połączenie zadeklarowane",
@@ -1043,7 +1045,7 @@ const topologyMessagesPl = {
       "incident_retention_days": "Zamknięte incydenty starsze niż ten okres znikają z historii; Dziennik potrzebuje ich, by opowiedzieć o minionych dniach.",
       "incident_history_limit": "Przechowywanych jest najwyżej tyle zamkniętych incydentów."
     },
-    "sections": {"supervision": "Nadzór", "discovery": "Wykrywanie", "sources": "Źródła sieciowe", "agents": "Agenci", "alerts": "Alerty", "thresholds": "Progi", "display": "Wyświetlanie"},
+    "sections": {"supervision": "Nadzór", "discovery": "Wykrywanie", "sources": "Źródła sieciowe", "agents": "Agenci", "alerts": "Powiadomienia", "thresholds": "Progi", "display": "Wyświetlanie"},
     "unit": "Jednostka",
     "unit_count": "incydenty",
     "restore": "przywróć",
@@ -1232,7 +1234,7 @@ const topologyMessagesPl = {
     "file_hint": "Albo wklej dokument poniżej; podgląd pojawi się za chwilę.",
     "file_too_large": "Ten plik ma ponad 2 MiB.",
     "settings_title": "Kopia zapasowa ustawień",
-    "settings_text": "Topologia, źródła Internetu, progi, odbiorcy i wykluczenia w jednym pliku, do przechowania w prywatnym miejscu.",
+    "settings_text": "Drzewo sieci, źródła Internetu, progi, odbiorcy i wykluczenia w jednym pliku, do przechowania w prywatnym miejscu.",
     "settings_download": "Pobierz kopię zapasową",
     "settings_restore": "Przywróć kopię zapasową…"
   },
@@ -1242,7 +1244,7 @@ const topologyMessagesPl = {
     "updated": "Zmienione",
     "removed": "Usunięte",
     "more": "… i jeszcze {count}",
-    "confirm_title": "Zastąpić całą topologię?",
+    "confirm_title": "Zastąpić całe drzewo sieci?",
     "confirm_one": "{count} karta, której brakuje w dokumencie, zostanie usunięta wraz ze swoimi połączeniami.",
     "confirm_few": "{count} karty, których brakuje w dokumencie, zostaną usunięte wraz ze swoimi połączeniami.",
     "confirm_other": "{count} kart, których brakuje w dokumencie, zostanie usuniętych wraz ze swoimi połączeniami.",
@@ -1344,9 +1346,9 @@ const topologyMessagesPl = {
     "observe_short": "Obserwuj",
     "supervise_effect": "jego nieobecność otwiera incydent",
     "observe_effect": "odczyty zachowane, bez incydentu",
-    "ignore_effect": "poza aktywną topologią, bez incydentu i bez encji",
+    "ignore_effect": "poza aktywną siecią, bez incydentu i bez encji",
     "fate_add": "Dodaj je do sieci",
-    "fate_add_hint": "Tworzona jest karta urządzenia; pojawia się ono w topologii.",
+    "fate_add_hint": "Tworzona jest karta urządzenia; pojawia się ono w sieci.",
     "fate_associate": "To urządzenie już skonfigurowane",
     "fate_associate_hint": "Jego adresy dołączają do wybranej karty.",
     "joined_one": "{count} zgłoszenie tego samego adresu MAC, zebrane tutaj: odpowiedź dotyczy wszystkich.",
@@ -1430,10 +1432,6 @@ const topologyMessagesPl = {
   "options_summary": "Urządzenia, przegląd DHCP, pasek boczny",
   "config_summary": {
     "supervision": "zwłoka {grace} · historia {days}",
-    "recipients_none": "Odbiorcy: trwałe powiadomienie",
-    "recipients_one": "Odbiorcy: {count}",
-    "recipients_few": "Odbiorcy: {count}",
-    "recipients_other": "Odbiorcy: {count}",
     "animations_on": "Animacje włączone",
     "animations_off": "Animacje wyłączone"
   },
@@ -1454,7 +1452,7 @@ const topologyMessagesPl = {
   "import_reasons": {
     "yaml": "Dokument nie jest prawidłowym YAML albo używa kotwic, odwołań lub powtórzonych kluczy.",
     "too_large": "Dokument ma ponad 2 MiB.",
-    "too_many_nodes": "Topologia ma ponad 1000 urządzeń.",
+    "too_many_nodes": "Sieć ma ponad 1000 urządzeń.",
     "duplicate": "Dwa urządzenia mają ten sam identyfikator.",
     "unknown_field": "Dokument zawiera pole, którego integracja nie zna.",
     "reference": "Urządzenie odwołuje się do elementu nadrzędnego, obserwatora lub routera, który nie istnieje.",
@@ -1664,7 +1662,6 @@ const topologyMessagesPl = {
     "retry": "Ponów",
     "no_entries": "Brak zapisanych zmian w dniu",
     "newer_entries": "Nowe zmiany · Pokaż",
-    "destination": "Domyślnie: trwałe powiadomienie w Home Assistant",
     "filter_inventory": "Szukaj po nazwie, IP, MAC lub integracji",
     "use_source": "Używaj tego źródła",
     "removed": "Karta urządzenia niedostępna",
@@ -1746,7 +1743,7 @@ const topologyMessagesPl = {
     }
   },
   "wifi_groups": {
-    "origin_declared": "topologia",
+    "origin_declared": "deklaracja",
     "origin_estimated": "adres IP",
     "origin_observed": "identyfikator radia",
     "origin_last_known": "ostatni znany punkt dostępowy",
@@ -1755,23 +1752,19 @@ const topologyMessagesPl = {
     "estimated": "Oszacowane na podstawie adresu IP każdego klienta i podsieci Wi-Fi punktów dostępowych.",
     "last_known": "Ostatni punkt dostępowy zaobserwowany dla tych klientów; żaden bieżący odczyt go nie potwierdza.",
     "network": "Znani w sieci routera; obsługujący ich punkt dostępowy nie jest znany.",
-    "declared": "Przyłączeni do tego punktu dostępowego w topologii.",
+    "declared": "Przyłączeni do tego punktu dostępowego według deklaracji.",
     "unknown": "Nie jest znany ani punkt dostępowy, ani sieć routera.",
     "attach": "Wybierz punkt dostępowy dla {count} klientów"
   },
   "discovery": {
-    "add_target": "Dodaj odbiorcę",
+    "add_target": "Dodaj odbiorcę", "notification_on": "Włączone · trafiają do: {names}", "notification_off": "Wyłączone", "notification_open": "Ustaw w sekcji {section}",
     "remove_target": "Usuń {name}",
-    "targets_scope": "Odbiorcy powiadomień o nowych urządzeniach. Alerty mają własnych, w sekcji Alerty.",
     "sources": "Źródła sieciowe",
     "edit": "Edytuj urządzenie",
-    "title": "Wykrywanie i powiadomienia",
     "configure": "Skonfiguruj wykrywanie…",
     "advanced": "Zakres wykrywania",
-    "targets": "Odbiorcy powiadomień",
     "arp": "Sieci kontenerów",
     "new_devices": "Nowe urządzenia",
-    "choose": "Wybierz…",
     "containers_on": "Ich urządzenia są proponowane",
     "containers_off": "Ich urządzenia nie są proponowane"
   },
@@ -1788,7 +1781,7 @@ const topologyMessagesPl = {
     "supervision_enabled": "Pilnuje urządzeń i otwiera incydenty",
     "automatic_discovery": "Co pięć minut, nawet gdy panel jest zamknięty",
     "discovery_events": "Dla Twoich automatyzacji",
-    "discovery_notifications": "Jedno powiadomienie na wykrywanie, które znajduje nowe urządzenie"
+    "discovery_notifications": "Jedno powiadomienie na wykrywanie, które znajduje nowe urządzenie, z tym, co o nim wiadomo"
   },
   "admin_summary": {
     "sources_stopped": "{router}: zbieranie punktów dostępowych zatrzymane",
@@ -2421,7 +2414,7 @@ const topologyMessagesPl = {
   "import_applied": "Import zastosowany.",
   "import_failed": "Import nie powiódł się. Sprawdź dokument YAML.",
   "import_mode": "Tryb importu",
-  "import_revision_conflict": "Topologia się zmieniła. Wyświetl podgląd ponownie.",
+  "import_revision_conflict": "Sieć się zmieniła. Wyświetl podgląd ponownie.",
   "import_summary": "Dodano {added}, zaktualizowano {updated}, usunięto {removed}.",
   "incident_for": "przez {duration}",
   "incident_opened_at": "Otwarto {date}",
@@ -2455,7 +2448,6 @@ const topologyMessagesPl = {
   "maintenance_change_failed": "Nie udało się zmienić konserwacji.",
   "lan_watch": "Wymaga uwagi",
   "view_in_explorer": "Pokaż w eksploratorze",
-  "topology": "Topologia",
   "view_on_diagram": "Pokaż na schemacie",
   "view_in_constellation": "Pokaż w konstelacji",
   "view_on_map": "Pokaż na mapie",
@@ -2624,7 +2616,7 @@ const topologyMessagesPl = {
     "away": "Nieobecne lub wyłączone",
     "unknown": "Brak wieści"
   },
-  "topology_unavailable": "Topologia niedostępna. Sprawdź uprawnienia i konfigurację.",
+  "topology_unavailable": "Sieć niedostępna. Sprawdź uprawnienia i konfigurację.",
   "traffic_rate_sensor": "Sensor prędkości ruchu",
   "unattached": "Nieprzyłączone",
   "unknown": "Nieznane",

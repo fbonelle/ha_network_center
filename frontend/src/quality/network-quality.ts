@@ -41,12 +41,8 @@ function loadQualityCharts() {
 }
 
 function formatQualityDuration(seconds:number, language:string) {
-  const format=(value:number,unit:string)=>value.toLocaleString(language,{style:"unit",unit,maximumFractionDigits:0});
-  const total=Math.round(Math.max(0,seconds));
-  if (total<60) return format(total,"second");
-  const parts:[number,string][] = [[Math.floor(total/86400),"day"],[Math.floor(total/3600)%24,"hour"],
-    [Math.floor(total/60)%60,"minute"],[total%60,"second"]];
-  return parts.filter(([n])=>n>0).slice(0,2).map(([n,unit])=>format(n,unit)).join(" ");
+  // Whole seconds: an outage is read from recorded states, which carry no finer time.
+  return durationText(language,Math.round(Math.max(0,seconds)));
 }
 
 
@@ -148,8 +144,7 @@ class NetworkQuality {
     if (this.element.open) void this.load();
   }
   private periodLabel(days:number, language:string) {
-    return days===1 ? (24).toLocaleString(language,{style:"unit",unit:"hour",unitDisplay:"short"})
-      : days.toLocaleString(language,{style:"unit",unit:"day",unitDisplay:"long"});
+    return days===1 ? periodText(language,24,"hour","short") : periodText(language,days,"day");
   }
   private dispose() {
     this.watcher?.disconnect();
@@ -194,8 +189,7 @@ class NetworkQuality {
     // The latency that counts as failed, as "5 s" or "800 ms".
     const failed=this.limits.latency_failed_ms;
     if (!failed) return "";
-    const limit=failed%1000===0 ? (failed/1000).toLocaleString(locale.language,{style:"unit",unit:"second",unitDisplay:"short"})
-      : failed.toLocaleString(locale.language,{style:"unit",unit:"millisecond",unitDisplay:"short"});
+    const limit=durationText(locale.language,failed/1000,{exact:true});
     return formatTopologyMessage(pluralText(pluralForms(m, "discarded"), locale.language, count),
       locale.language,{count,limit});
   }
@@ -211,7 +205,7 @@ class NetworkQuality {
     const amount=(value:number)=>measureText(language,value);
     const percent=(share:number)=>share.toLocaleString(language,{style:"percent",maximumFractionDigits:2});
     const equipmentName=this.equipment.selectedOptions[0]?.textContent || "";
-    const networkName=(role:QualityRole)=>role==="wan" ? "Internet" : role==="device" ? equipmentName : q.local_network;
+    const networkName=(role:QualityRole)=>role==="wan" ? m.internet : role==="device" ? equipmentName : q.local_network;
     const roles=(["wan","lan"] as const).filter(role=>!buckets.length || buckets.some(bucket=>bucket.networks[role]));
     // The chosen equipment is read like a network: a key figure, then its own strip under the two networks.
     const strips:QualityRole[]=[...roles,...(report.device ? ["device" as const] : [])];
@@ -333,11 +327,12 @@ class NetworkQuality {
       const date=new Intl.DateTimeFormat(language,{day:"numeric",month:"short",timeZone:"UTC"});
       for (const pattern of report.patterns) {
         const item=qualityElement("li","quality-pattern"), head=qualityElement("span","quality-pattern-head");
-        const label={latency:q.median_latency,wan:"Internet",lan:q.local_network,degraded:q.local_network+" · "+m.lan_status.degraded}[pattern.kind];
+        const label={latency:q.median_latency,wan:m.internet,lan:q.local_network,degraded:q.local_network+" · "+m.lan_status.degraded}[pattern.kind];
         head.append(qualityElement("strong","",label),
-          qualityElement("span","quality-chip",String(pattern.hour).padStart(2,"0")+":00–"+String(pattern.hour+4).padStart(2,"0")+":00"));
+          // The four hours of the pattern, in the reader's 12 or 24 hours; the last ones end at midnight, never at "24:00".
+          qualityElement("span","quality-chip",[pattern.hour,pattern.hour+4].map(hour=>clockText(language,String(hour%24).padStart(2,"0")+":00")).join("–")));
         const facts=pattern.median!==undefined && pattern.baseline!==undefined
-          ? [amount(pattern.median)+" ms",m.patterns.baseline+" "+amount(pattern.baseline)+" ms",counted(pattern.count,pluralForms(q, "sample"))]
+          ? [amount(pattern.median)+" "+m.thresholds.units.ms,m.patterns.baseline+" "+amount(pattern.baseline)+" "+m.thresholds.units.ms,counted(pattern.count,pluralForms(q, "sample"))]
           : [counted(pattern.count,pluralForms(q, "bucket_outages"))];
         // Calendar dates are written in the reader's language; one the browser cannot read stays as it came.
         const dates=pattern.dates.map(day=>{
@@ -504,7 +499,7 @@ class NetworkQuality {
       svg.setAttribute("preserveAspectRatio","none");
       svg.setAttribute("role","img");
       const unit=report.metrics[present[0].role]?.unit ?? "";
-      svg.setAttribute("aria-label",name+" · "+present.map(item=>item.name).join(", ")+" · max "+amount(top)+" "+unit);
+      svg.setAttribute("aria-label",name+" · "+present.map(item=>item.name).join(", ")+" · "+fillText(m.chart_max,{value:amount(top)+" "+unit}));
       present.forEach((item,index)=>{
         // A bucket without samples breaks the line instead of joining its neighbours.
         let path="", open=false;
@@ -523,7 +518,7 @@ class NetworkQuality {
       });
       // A single series is named by the chart title; two series name themselves.
       charts.append(qualityElement("span","quality-caption",(present.length>1 ? name+" · "+present.map(item=>item.name).join(" / ") : name)
-        +" ("+unit+") · max "+amount(top)),svg);
+        +" ("+unit+") · "+fillText(m.chart_max,{value:amount(top)})),svg);
     };
     line(q.median_latency,[{role:"latency",name:q.median_latency}]);
     line(q.rates,[{role:"download",name:m.metric_labels.download},{role:"upload",name:m.metric_labels.upload}]);
@@ -620,7 +615,7 @@ class NetworkQuality {
         row.type="button";
         row.onclick=()=>open?.(outage.from);
       }
-      const network=qualityElement("span","quality-chip",outage.role==="wan" ? "Internet" : q.local_network);
+      const network=qualityElement("span","quality-chip",outage.role==="wan" ? m.internet : q.local_network);
       network.dataset.role=outage.role;
       const moment=qualityElement("span","quality-outage-when",formatTopologyMoment(locale.language,outage.from*1000,zone));
       row.append(network,moment,qualityElement("strong","",duration(outage.to-outage.from)));

@@ -320,7 +320,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.networkInventory.localize(this.messages);
   this.wifiInventory.localize(this.messages);
   this.yamlTransfer.update(this.messages, this.snapshot, this.locale.language,
-    this.current?.locale?.time_zone === "local" ? undefined : this.current?.config?.time_zone || undefined);
+    profileTimeZone(this.current));
 }
 
 /** What a router that names no access point for its clients is missing, by the integration that reads it; undefined when it names them. */
@@ -459,13 +459,20 @@ function settingsWindowShell(view: LanTopologyView, title: string, subtitle: str
   return shell;
 }
 
-/** The discovery settings over the inventory: the search for new devices, who is told, and its scope. */
+/**
+ * The discovery settings over the inventory: the search for new devices and its scope. Who is told
+ * of a new device is set with the other notifications: that section then takes the place of this
+ * window, over the inventory still, so that the click leaves neither the tab nor two windows open.
+ */
 function lanTopologyShowDiscoveryWindow(this: LanTopologyView) {
-  const shell = settingsWindowShell(this, this.messages.discovery.title, "", "mdi:radar", () => { this.discoveryWindowSettings = undefined; });
+  const shell = settingsWindowShell(this, this.messages.settings.sections.discovery, "", "mdi:radar", () => { this.discoveryWindowSettings = undefined; });
   // Everything in it is saved as it changes: the window says so under its title. It tells its own
   // refusals: the section, behind it, cannot be seen.
   shell.setSaveMode("now", this.messages.settings.save_now);
-  this.discoveryWindowSettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status));
+  this.discoveryWindowSettings = new DiscoverySettings(() => this.current, (key, input, status) => void this.setNetworkControl(key, input, status), () => {
+    shell.requestClose();
+    this.showAlertsWindow();
+  });
   shell.body.replaceChildren(this.discoveryWindowSettings.element);
   shell.show(this.shadowRoot!);
   this.renderNetworkControls();

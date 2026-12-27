@@ -38,6 +38,7 @@ from ..model.radios import BAND_CHANNELS, BAND_WIDTHS, STANDARD_BANDS
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import signal_level
 from .direct_listeners import DirectListener, Over
+from ..model.spans import span
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -931,7 +932,7 @@ class ListenerClearing:
             self._delay = CLEAR_RETRY_SECONDS
         elif self._timer is None:
             self._timer = async_call_later(self.hass, self._delay, self._retry)
-            _LOGGER.debug("Listener clearing waits for confirmation: held=%d, retry_seconds=%d", held, self._delay)
+            _LOGGER.debug("Listener clearing waits for confirmation: held=%d, retry=%s", held, span(self._delay))
 
 
 def listener_rows(hass: HomeAssistant, index: ListenerIndex, devices: Any, topology: Topology | None = None,

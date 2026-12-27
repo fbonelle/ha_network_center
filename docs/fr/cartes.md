@@ -4,7 +4,7 @@ Les cartes utilisent `custom:network-center-…-card`. La liste hiérarchique, l
 
 [English](../cards.md) · **Français**
 
-Les onze cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie.
+Les onze cartes du réseau nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données du réseau.
 
 **[Copier le YAML de chacune des douze cartes](#card-yaml)** · [Référence des options](#options-et-valeurs-par-défaut)
 
@@ -154,12 +154,12 @@ Vérifier le réseau local et Internet avec un compte du foyer. Un appui sur une
 
 [English](../cards.md#options-and-defaults)
 
-L’éditeur affiche les noms des équipements et enregistre les UUID de la topologie. L’état et la sévérité définissent les filtres initiaux. Laissez le champ de départ vide pour afficher tout le réseau. Dans l’éditeur d’une carte de dessin, les pièces, les étiquettes et les équipements exclus se replient sous **Filtres avancés**, dont le titre compte ceux qui sont actifs ; un réglage qui dépend d’un autre (l’état du réseau et l’illustration de l’en-tête, les animations des liens) est grisé avec la raison tant que l’autre est désactivé. Si le formulaire ne se charge pas, l’éditeur le dit à sa place, avec **Réessayer** et un lien vers ce guide.
+L’éditeur affiche les noms des équipements et enregistre les UUID des équipements. L’état et la sévérité définissent les filtres initiaux. Laissez le champ de départ vide pour afficher tout le réseau. Dans l’éditeur d’une carte de dessin, les pièces, les étiquettes et les équipements exclus se replient sous **Filtres avancés**, dont le titre compte ceux qui sont actifs ; un réglage qui dépend d’un autre (l’état du réseau et l’illustration de l’en-tête, les animations des liens) est grisé avec la raison tant que l’autre est désactivé. Si le formulaire ne se charge pas, l’éditeur le dit à sa place, avec **Réessayer** et un lien vers ce guide.
 
 | Option | Cartes | Défaut | Valeurs et effet |
 | --- | --- | --- | --- |
 | `type` | Les douze cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
-| `show_header` | Les onze cartes de topologie | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
+| `show_header` | Les onze cartes du réseau | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
 | `root` | Vue d’ensemble, Infrastructure, Liste des équipements, Schéma du réseau, Carte du réseau, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
 | `root` | Explorateur réseau, Constellation du réseau | — | Ouvre cet équipement. L’explorateur affiche sa colonne avec le chemin de ses ancêtres ; la constellation affiche sa branche et son équipement amont sous forme de bulle qui élargit la vue. |
 | `root` | Synthèse du foyer | — | Affiche l’état de la branche (ou de l’équipement terminal) et celui de la connexion Internet du foyer. Quand cet état ne peut pas être lu, la ligne dit pourquoi sous le nom : **Réseau non lisible avec ce compte**, **Centre réseau ne répond pas, nouvel essai en cours** ou **Équipement introuvable dans le réseau**. |
@@ -170,12 +170,12 @@ L’éditeur affiche les noms des équipements et enregistre les UUID de la topo
 | `severity` | Vue d’ensemble, Incidents | `—` | normal, critical |
 | `labels` | Vue d’ensemble, Schéma du réseau | `name` | name, ip, hidden |
 | `wan_gateway` | Vue d’ensemble, Schéma du réseau, Constellation, Carte du réseau | `—` | UUID de la passerelle racine à relier au nœud Internet. Sans ce réglage, la seule passerelle de premier niveau est utilisée quand une connexion Internet est configurée dans l’intégration. |
-| `show_network_status` | Les onze cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
+| `show_network_status` | Les onze cartes du réseau | `true` sur Vue d’ensemble, `false` ailleurs | Affiche les états LAN et Internet en haut à droite du bandeau, avec les débits et la latence disponibles juste dessous. Sur une carte étroite, ce bloc passe sous le titre si nécessaire. Le bandeau doit être visible. Le mode compact affiche uniquement l’état Internet. Désactivez cette option sous une carte de synthèse. |
 | `compact` | Vue d’ensemble, Schéma du réseau | `false` | Masquer les outils du schéma et les états en ligne. |
-| `animations` | Les onze cartes de topologie | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
-| `illustration` | Les onze cartes de topologie | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
-| `accent_color` | Les onze cartes de topologie | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
-| `status_labels` | Toutes les cartes de topologie sauf Incidents et Incohérences | `attention_only` | `attention_only` n’affiche le libellé de statut que si l’équipement demande votre attention ; `all_devices` l’affiche pour tous. |
+| `animations` | Les onze cartes du réseau | `true` | Animer les états et le trafic mesuré selon la préférence de réduction des animations. |
+| `illustration` | Les onze cartes du réseau | `true` sur Vue d’ensemble, `false` ailleurs | En-tête illustré et teinté. false active l’en-tête classique, sans illustration. |
+| `accent_color` | Les onze cartes du réseau | `network-center-accent` du thème, sinon sarcelle | Nom de couleur Home Assistant (par exemple `indigo`) ou couleur CSS pour le bandeau, l’onglet sélectionné et les boutons. |
+| `status_labels` | Toutes les cartes du réseau sauf Incidents et Incohérences | `attention_only` | `attention_only` n’affiche le libellé de statut que si l’équipement demande votre attention ; `all_devices` l’affiche pour tous. |
 | `lan_entity` | Synthèse du foyer | `sensor.ha_network_center` | Capteur d’état du LAN. |
 | `wan_entity` | Synthèse du foyer | `sensor.ha_network_center_wan` | Capteur de disponibilité Internet. |
 
@@ -187,7 +187,7 @@ Sur la Constellation et le Schéma, **Affichage et filtres** regroupe la recherc
 | --- | --- | --- |
 | `title`, `density` | Nom de la vue, `auto` | Personnalise le titre ou resserre les espacements avec `compact`. Une carte à vue unique porte le nom de sa vue (**Schéma du réseau**, **Wi-Fi**…) ; la carte Vue d’ensemble, celui du réseau. |
 | `areas`, `ha_labels` | Tous | Listes de noms de pièces et de libellés Home Assistant. Un équipement doit correspondre à un choix dans chaque liste renseignée. |
-| `include_nodes`, `exclude_nodes` | Tous, aucun | Listes d’UUID de topologie. Les ancêtres donnent le contexte et une exclusion explicite est prioritaire. |
+| `include_nodes`, `exclude_nodes` | Tous, aucun | Listes d’UUID d’équipements. Les ancêtres donnent le contexte et une exclusion explicite est prioritaire. |
 | `sort_by` | `name` | `status` affiche les clients hors ligne en premier dans leur catégorie. Sur la carte Wi-Fi, `signal` ouvre chaque borne sur ses signaux les plus faibles ; son éditeur propose **Nom** et **Signal le plus faible** sous **Tri dans chaque groupe**. |
 | `max_neighbors` | Capacité de l’anneau sur la Constellation, tous sur l’Explorateur | De 1 à 100. Sur la constellation, nombre maximal d’appareils par anneau avant que les appareils sains se replient dans **+N**. Sur l’explorateur, nombre d’enfants par colonne avant **Tout afficher**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Afficher la légende des liaisons et des états (Constellation, et Carte du réseau, où elle masque et affiche aussi chaque groupe). Afficher le nom de chaque appareil au lieu des seuls concentrateurs et appareils qui demandent votre attention (Constellation uniquement : la carte du réseau affiche les noms qui ont la place). |
@@ -263,7 +263,7 @@ root: 00000000-0000-4000-8000-000000000001
 
 ### Explorateur réseau · YAML
 
-Dans l’éditeur, choisissez un équipement de départ si vous souhaitez ouvrir la carte sur une branche particulière. Le champ `root` contient son identifiant de topologie. Il reste possible de remonter aux parents. Sans ce champ, la carte ouvre la racine unique ou propose les différentes racines. Les deux options d’affichage sont activées par défaut. Les vitesses sont celles déclarées pour le lien Ethernet et les bandes proviennent des observations Wi-Fi.
+Dans l’éditeur, choisissez un équipement de départ si vous souhaitez ouvrir la carte sur une branche particulière. Le champ `root` contient son UUID d’équipement. Il reste possible de remonter aux parents. Sans ce champ, la carte ouvre la racine unique ou propose les différentes racines. Les deux options d’affichage sont activées par défaut. Les vitesses sont celles déclarées pour le lien Ethernet et les bandes proviennent des observations Wi-Fi.
 
 ```yaml
 type: custom:network-center-explorer-card
@@ -311,7 +311,7 @@ grid_options:
 
 ### Liste des équipements · YAML
 
-Choisissez une branche dans l’éditeur visuel pour obtenir son UUID de topologie. Remplacez celui de l’exemple. Le filtre initial affiche les équipements hors ligne.
+Choisissez une branche dans l’éditeur visuel pour obtenir son UUID d’équipement. Remplacez celui de l’exemple. Le filtre initial affiche les équipements hors ligne.
 
 ```yaml
 type: custom:network-center-tree-card

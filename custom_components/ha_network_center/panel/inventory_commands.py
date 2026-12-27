@@ -230,7 +230,7 @@ def merge_equipment(hass: HomeAssistant, connection: ActiveConnection, msg: dict
             removed: dict[str, Any] = next((node for node in entry_nodes_before if node["node_id"] == remove), {})
             record_change(hass, entry.entry_id, "equipment_merged", key=keep, name=survivor.get("name", ""), sources=["panel"],
                           node=keep, before=removed.get("name"))
-            _LOGGER.info("Merged topology equipment: redirected=%d", len(plan["moved"]))
+            _LOGGER.info("Merged equipment: redirected=%d", len(plan["moved"]))
         else:
             _LOGGER.debug("Previewed equipment merge: conflicts=%d", len(plan["conflicts"]))
     except (ValueError, vol.Invalid) as err:

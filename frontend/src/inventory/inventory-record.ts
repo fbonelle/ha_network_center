@@ -559,7 +559,8 @@ class InventoryRecordDialog {
     const seen = [row, ...row.reports ?? []].some(part => part.seen_now?.length);
     if (seen && staged.fate === "remove") staged.fate = "add";
     if (!seen) choice("remove", m.removal.fate, m.removal.fate_hint);
-    shell.body.replaceChildren(this.facts(row, m), choices, this.details(row, m));
+    // An answer or a list chosen draws the question again: the control just used keeps the focus.
+    replaceShown(shell.body, [this.facts(row, m), choices, this.details(row, m)]);
     const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
     const label = staged.fate === "add" ? (last ? r.add : r.add_next)
       : staged.fate === "associate" ? (last ? r.associate : r.associate_next) : (last ? r.ignore : r.ignore_next);

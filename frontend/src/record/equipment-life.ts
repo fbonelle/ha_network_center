@@ -25,7 +25,7 @@ function lifeDayState(day: LifeDay): "down" | "unknown" | "partial" | "available
 
 /** A period in the reader's words: "30 days". */
 function lifePeriod(language: string, days: number) {
-  return days.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
+  return periodText(language, days, "day");
 }
 
 const lifeDbm = (language: string, dbm: number) => dbmText(language, dbm) + " dBm";
@@ -136,7 +136,7 @@ class EquipmentLife {
 
   private zone() {
     const hass = this.host.hass();
-    return hass?.locale?.time_zone === "local" ? undefined : hass?.config?.time_zone;
+    return profileTimeZone(hass);
   }
 
   private card(name: string, title: string) {

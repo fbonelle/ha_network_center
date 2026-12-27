@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Netværkscenter",
-        "description": "Konfigurer overvågning af det lokale netværks topologi."
+        "description": "Konfigurer overvågning af det lokale netværk."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Enhed flyttet",
               "tracking_changed": "Opfølgning ændret",
               "equipment_merged": "Kort flettet",
-              "topology_imported": "Topologi importeret",
+              "topology_imported": "Netværk importeret",
               "switched_off": "Slukket med vilje",
               "switched_off_withdrawn": "Oplysning om slukning trukket tilbage",
               "switched_off_ended": "Svarer igen efter en slukning",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Den gemte konfiguration af LAN-topologien er ugyldig."
+      "message": "Den gemte konfiguration af netværket er ugyldig."
     },
     "address_alert_dependents": {
       "message": "Enheder, der afhænger af den: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Konfiguration af topologien",
+        "title": "Konfiguration af netværket",
         "menu_options": {
           "equipment": "Enheder",
           "wan": "Konfigurer internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Vælg en eksisterende enhed, eller lad feltet være tomt for at oprette en. Gennemse de foreslåede indstillinger, før du gemmer.",
         "data": {
           "tracker_router_id": "Meldende router",
-          "node_id": "Eksisterende enhed i topologien"
+          "node_id": "Eksisterende enhed"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Kilde til forbindelse",
               "state_source": "Kildetype",
-              "connectivity_max_age": "Højeste alder for forbindelsesaflæsning (s)",
+              "connectivity_max_age": "Højeste alder for forbindelsesaflæsning",
               "mac_addresses": "MAC-adresser",
               "ip": "IPv4-adresse",
               "unmanaged": "Ingen netværksadresse (ikke-administreret switch)",
               "router_tracker": "Klientsporer meldt af routeren",
               "tracker_router_id": "Router, der melder denne sporer",
-              "grace_period": "Frist (s)",
+              "grace_period": "Frist",
               "sleepy": "Enhed, der går i dvale",
-              "expected_checkin_interval": "Forventet meldeinterval (sekunder)",
-              "checkin_tolerance": "Ekstra tolerance (sekunder)",
+              "expected_checkin_interval": "Forventet meldeinterval",
+              "checkin_tolerance": "Ekstra tolerance",
               "strict": "Streng kilde",
               "ip_assignment": "Tildeling af IP-adresse"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Forsinkelse i minutter (0 = fra). Eksempel: NAS 5, plæneklipper 1440.",
-              "absence_notify_target": "Lad feltet være tomt for at bruge de fælles modtagere (Konfiguration › Alarmer)."
+              "absence_notify_target": "Lad feltet være tomt for at bruge de fælles modtagere (Konfiguration › Notifikationer)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Udsendte SSID’er (ét pr. linje)",
               "radio_bssids": "Radioernes BSSID’er (adskilt af mellemrum)",
               "reported_ap_name": "Adgangspunktets navn, som routeren melder (ét pr. linje)",
-              "network_max_age": "Gyldighed af en netværksobservation (sekunder)",
+              "network_max_age": "Gyldighed af en netværksobservation",
               "wifi_subnets": "Wi-Fi-klienternes undernet (IPv4 CIDR, adskilt af mellemrum)",
               "lan_subnets": "LAN-undernet, som enheden router (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Downloadhastighed",
           "wan_upload_entity": "Uploadhastighed",
           "wan_latency_entity": "Latenstid",
-          "wan_connectivity_max_age": "Forbindelsens gyldighed (s)",
-          "wan_metrics_max_age": "Målingernes gyldighed (s)",
+          "wan_connectivity_max_age": "Forbindelsens gyldighed",
+          "wan_metrics_max_age": "Målingernes gyldighed",
           "wan_line_entities": "Linjemålinger"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Gem og gendan",
         "menu_options": {
-          "export_graph": "Eksportér topologien",
+          "export_graph": "Eksportér netværkstræet",
           "export_settings": "Eksportér overvågningens konfiguration",
           "previous_backup": "Forrige sikkerhedskopi",
           "restore_settings": "Gendan fra YAML"
@@ -741,8 +741,8 @@
         "title": "Overvågning",
         "description": "Fælles overvågningsindstillinger. En enhed kan stadig have sin egen frist og sin egen forbindelsesalder.",
         "data": {
-          "failure_grace_seconds": "Frist, før en enhed erklæres fraværende (sekunder)",
-          "connectivity_max_age_default": "Standardalder for forbindelsesaflæsning (sekunder)",
+          "failure_grace_seconds": "Frist, før en enhed erklæres fraværende",
+          "connectivity_max_age_default": "Standardalder for forbindelsesaflæsning",
           "incident_retention_days": "Hvor længe løste hændelser gemmes (dage)",
           "incident_history_limit": "Grænse for historikken over løste hændelser",
           "stale_fault_days": "Dage, før en vedvarende fejl vises under At gøre",

@@ -34,7 +34,7 @@ function lanTopologyInternetGateway(this: LanTopologyView, nodes: TopologyNode[]
 function lanTopologyWithInternet(this: LanTopologyView, nodes: TopologyNode[], root?: string) {
   const gateway = this.internetGateway(nodes, root);
   if (!gateway) return nodes;
-  const internet: TopologyNode = {node_id:"wan", name:"Internet", node_type:"internet",
+  const internet: TopologyNode = {node_id:"wan", name:this.messages.internet, node_type:"internet",
     parent_id:null, is_root:true, ip:null, family:null, effective_status:this.snapshot?.wan?.status ?? "unknown",
     maintenance:false, maintenance_until:null};
   // What reaches the gateway from the Internet is no declared Ethernet link: it carries no speed.

@@ -107,7 +107,7 @@ class SupervisionSettings {
   private unitName(unit: string) {
     const m = this.messages!;
     return unit === "count" ? m.settings.unit_count
-      : (1).toLocaleString(this.language, {style: "unit", unit, unitDisplay: "short"}).replace(/^[\d\s ]+/u, "");
+      : timeUnitName(this.language ?? "en", unit as Exclude<TimeUnit, "millisecond">);
   }
 
   /** The value as seconds (or days, or a count): the number times its unit. */
@@ -131,7 +131,7 @@ class SupervisionSettings {
         // A single unit is written out in full: "days", "incidents".
         const fixed = input.parentElement!.querySelector<HTMLElement>(".nc-setting-unit")!;
         fixed.textContent = choice.unit === "count" ? this.unitName("count")
-          : (2).toLocaleString(this.language, {style: "unit", unit: choice.unit, unitDisplay: "long"}).replace(/^[\d\s ]+/u, "");
+          : timeUnitName(this.language ?? "en", choice.unit, "long");
       }
     }
     this.refreshStates();
@@ -168,9 +168,10 @@ class SupervisionSettings {
 
   /** A value in its most readable unit, as "2 min" or "30 days". */
   private describe(key: SupervisionDelay, value: number) {
-    const choice = this.readable(key, value);
-    if (choice.unit === "count") return value.toLocaleString(this.language);
-    return (value / choice.factor).toLocaleString(this.language, {style: "unit", unit: choice.unit, unitDisplay: "short"});
+    // The value is in the first unit of its setting: seconds, days or a plain count.
+    const base = supervisionUnits[key][0].unit;
+    if (base === "count") return value.toLocaleString(this.language);
+    return durationText(this.language ?? "en", value * (base === "day" ? 86400 : 1), {exact: true});
   }
 
   /** Asks before shortening the incident history, naming how many resolved incidents would go. */

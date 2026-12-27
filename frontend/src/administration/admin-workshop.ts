@@ -294,9 +294,9 @@ class AdminWorkshop {
     const setup = node.setup;
     const chips: string[] = [];
     if (setup?.critical) chips.push(w.chip_critical);
-    if (setup?.absence_alert_minutes) chips.push(fillText(w.chip_absence, {minutes: setup.absence_alert_minutes.toLocaleString(language, {style: "unit", unit: "minute", unitDisplay: "short"})}));
+    if (setup?.absence_alert_minutes) chips.push(fillText(w.chip_absence, {minutes: durationText(language, setup.absence_alert_minutes * 60, {exact: true})}));
     if (setup?.intermittent) chips.push(w.chip_intermittent);
-    if (setup?.grace_period != null) chips.push(fillText(w.chip_grace, {seconds: setup.grace_period.toLocaleString(language, {style: "unit", unit: "second", unitDisplay: "short"})}));
+    if (setup?.grace_period != null) chips.push(fillText(w.chip_grace, {seconds: durationText(language, setup.grace_period, {exact: true})}));
     return chips;
   }
 

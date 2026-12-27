@@ -502,12 +502,13 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     place.className = "nc-radio-place";
     place.append(labelled(words.mesh_role, select(words.mesh_role, roles, meshRole, value => { meshRole = value; })),
       labelled(words.backhaul, select(words.backhaul, links, backhaul, value => { backhaul = value; })));
-    shell.body.replaceChildren(
+    // A radio added or removed, a box ticked or a proposal answered draws the window again: the control just used keeps the focus.
+    replaceShown(shell.body, [
       ...(proposals.length ? [proposalStrip()] : []),
       section(words.radios, words.radios_hint, cards, empty, addRadio),
       section(words.networks, words.networks_hint, ...(columns.length ? [gridBox()] : []), addNetwork),
       section(words.place, "", place),
-      ...(refusals.length ? [refusalStrip()] : []));
+      ...(refusals.length ? [refusalStrip()] : [])]);
     footer();
   }
 

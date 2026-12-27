@@ -89,6 +89,7 @@ from .address_readings import (
 from .address_sweep import host_interfaces, sweep_plan, sweep_status, unknown_devices
 from .identity_probes import proposed_name
 from .probe_runner import Interruptible, ProbeRunner, probe_key
+from ..model.spans import span
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -300,7 +301,7 @@ class AddressMonitor(Interruptible):
             self.unsubscribe = async_track_time_interval(self.hass, self.tick, timedelta(minutes=minutes))
             if first:
                 self.cancel_start = async_at_started(self.hass, self.tick)
-            _LOGGER.debug("Address reading scheduled: period_minutes=%d, sweep=%s", minutes, enabled)
+            _LOGGER.debug("Address reading scheduled: period=%s, sweep=%s", span(minutes * 60), enabled)
         if turned_on or (rescheduled and not first):
             _LOGGER.debug("Address reading started at once: probe_turned_on=%s, period_changed=%s",
                           turned_on, rescheduled and not first)

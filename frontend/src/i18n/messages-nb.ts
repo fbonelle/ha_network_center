@@ -1,4 +1,6 @@
 const topologyMessagesNb = {
+  "internet": "Internett",
+  "chart_max": "maks. {value}",
   "updates": {"mode": "Oppdateringer", "title": "Oppdateringer for enhetene", "followed_one": "Home Assistant følger oppdateringene for {count} enhet av {total}.", "followed_other": "Home Assistant følger oppdateringene for {count} enheter av {total}.", "available_one": "{count} oppdatering tilgjengelig", "available_other": "{count} oppdateringer tilgjengelige", "nothing": "Ingen oppdatering tilgjengelig", "installed": "Installert versjon", "latest": "Tilgjengelig versjon", "open": "Se i Home Assistant", "open_name": "Se oppdateringen for {name} i Home Assistant", "installing": "Installeres", "current": "Oppdaterte", "skipped": "{version} hoppet over", "auto": "Installeres av seg selv", "unknown": "Home Assistant vet ikke", "unknown_text": "Home Assistant sier ikke om det finnes en oppdatering for disse enhetene. Network Center gjetter ikke: det viser bare versjonen når den er kjent.", "hint": "Network Center installerer ingenting: en oppdatering startes i Home Assistant.", "failed": "Oppdateringene kunne ikke leses."},
   "network_file": {"box_title": "En nettverksmappe til utskrift", "box_text": "I hvilken rekkefølge alt skal startes på nytt, hva som er koblet til hvor, Wi-Fi-nettverkene og adressene. Oppbevar den ved siden av ruteren: den dagen noe svikter, er kanskje ikke Home Assistant der for å fortelle deg det. Den inneholder ingen passord, og ingenting lagres.", "print": "Skriv ut…", "share": "Del PDF…", "download": "Last ned PDF", "downloaded": "PDF lagret i nedlastingene dine.", "failed": "PDF-filen kunne ikke lages.", "title": "Nettverket hjemme", "lead": "Oppbevares ved siden av ruteren. Laget av Network Center {date}.", "order": "Virker ingenting lenger? I denne rekkefølgen", "box": "{name}: koble fra i 30 sekunder, koble til igjen, vent 5 minutter.", "router": "{name}, koblet til {parent}: på samme måte, vent deretter 2 minutter.", "others": "Deretter, i denne rekkefølgen: {names}.", "points": "Wi-Fi-tilgangspunkter: {names}. Bare hvis Wi-Fi ikke kommer tilbake.", "home": "{name}, til slutt: Home Assistant og automatiseringene kommer tilbake med den.", "tree": "Hva som er koblet til hvor", "wifi": "Wi-Fi-nettverk", "wifi_name": "Nettverk", "wifi_by": "Sendes av", "no_passwords": "Passord skrives aldri ut: Network Center kjenner dem ikke.", "addresses": "Adresser", "reserved": "Reservert på ruteren", "static": "Satt på enheten", "dynamic": "Dynamiske", "free": "Ledige", "unknown": "Ukjente i inventaret", "carriers": "Utstyret som bærer nettverket", "room": "Hvor det er", "plugged": "Koblet til", "speed": "Hastighet", "all": "Alt utstyr", "plan": "Adresseplan", "foot": "Skrevet ut til deg, lagres ingen steder"},
   "channels": {"title": "Kanalanalyse", "passes": "Analyser på 24 timer: {count}", "never": "Aldri gjort. Wi-Fi-lytteren måler hvor stor del av tiden hver kanal er opptatt, naboer inkludert.", "run": "Analyser nå", "running": "Pågår: resultat rundt {time}.", "run_failed": "Den siste analysen lyktes ikke.", "not_ready": "Ikke mulig akkurat nå: ingen lytter lytter, eller overvåkingen er satt på pause.", "refused": "Analysen kunne ikke startes.", "hourly": "Hver time", "hourly_hint": "En analyse tar omtrent 2 minutter. Imens følger lytteren enhetene dine dårligere.", "question": "2,4 GHz: bli på 40 MHz?", "wide_now": "Ja, på {radios}: ingen andre nettverk høres på kanalene som 40 MHz dekker.", "wide_moves": "Ikke slik det er nå, på {radios}: et annet nettverk ligger på kanalene som 40 MHz dekker. Slik ville det vært mulig:", "wide_no": "Nei, på {radios}: selv på det beste stedet, kanal {channel}, ligger naboers Wi-Fi på kanalene som 40 MHz dekker ({channels}).", "rule": "Wi-Fi-standarden krever 20 MHz så snart et annet nettverk ligger på disse kanalene.", "share": "Til gjengjeld ville nettverkene dine delt kanal {channel} ({count}).", "neighbours": "Nabonettverk hørt på kanal {channel}: {count}.", "home": "Disse kanalene dekker {home}.", "unchanged": "uendret", "room": "{band}: plass på kanalene {first} til {last}", "room_text": "Nesten ingenting høres der, heller ikke naboer.", "busy": "Andel av tiden hver kanal er opptatt", "own": "ditt Wi-Fi", "rest": "naboer og andre enheter", "peak": "strek: den høyeste målingen", "networks": "under kanalen: nabonettverk som høres", "label": "Kanal {channel}: opptatt {busy} av tiden, herav {own} av ditt Wi-Fi. Nabonettverk: {count}.", "kept_text": "En prosentandel og et antall nettverk per kanal. Aldri et navn, en adresse eller en utveksling.", "analysed": "Kanaler analysert: {when}", "run_short": "Analyser"},
@@ -10,7 +12,7 @@ const topologyMessagesNb = {
   "uses": {"title": "Entitetene brukes andre steder", "title_many": "Entitetene deres brukes andre steder", "automations": "Automasjoner: {names}", "scripts": "Skript: {names}", "scenes": "Scener: {names}", "groups": "Grupper: {names}", "dashboard": "Dashbord: {name}, {cards}", "default_dashboard": "standarddashbordet", "cards_one": "{count} kort", "cards_other": "{count} kort", "untouched": "Network Center rører dem ikke: de vil ikke lenger finne disse entitetene.", "yaml_one": "{count} dashbord skrevet i YAML ble ikke lest.", "yaml_other": "{count} dashbord skrevet i YAML ble ikke lest.", "unread": "En del av Home Assistant kunne ikke leses: det kan finnes annen bruk."},
   "known": {"title": "Dette er sannsynligvis en enhet du kjenner", "text": "Den har samme navn som {name} og en adresse den har funnet på selv.", "last_seen": "Den tidligere adressen ble sist sett: {when}.", "why": "Nyere telefoner bytter MAC-adresse av seg selv.", "question": "Er det {name}?", "same": "Ja, det er samme enhet", "same_hint": "Kortet får den nye MAC-adressen, og den tidligere forsvinner. Navn, innstillinger og historikk beholdes.", "other": "Nei, det er en annen enhet", "other_hint": "Den blir værende blant de nye enhetene, og spørsmålet stilles ikke lenger for disse to.", "later": "Senere", "nothing_chosen": "Ingenting er valgt på forhånd.", "done": "{name} har fått den nye MAC-adressen.", "former": "Tidligere MAC-adresse", "former_note": "ikke sett på {period}", "former_drop": "Fjern denne adressen", "former_done": "Den tidligere adressen er fjernet.", "former_failed": "Adressen kunne ikke fjernes.", "journal_taken": "Ny MAC-adresse, den tidligere fjernet", "journal_dropped": "Tidligere MAC-adresse fjernet"},
   "selection": {"actions": "Handlinger…", "move": "bytt overordnet enhet", "tracking": "overvåk, observer eller ignorer", "address": "dynamisk, reservert eller fast", "maintenance": "sett varslene på pause en stund", "remove": "fjern fra Network Center"},
-  "alerts": {"who_title": "Hvem og når", "recipients": "Mottakere", "recipients_hint": "Uten mottaker vises varsler bare i Home Assistant.", "no_entity": "Home Assistant har ingen varslingsenhet ennå: installer appen på en telefon, eller legg til en varslingstjeneste.", "quiet": "Stille timer", "quiet_hint": "Ingenting sendes i den tiden. Til slutt sier én melding hva som fortsatt er nede.", "quiet_from": "fra", "quiet_to": "til", "quiet_none": "ingen", "quiet_same": "De stille timene kan ikke begynne og slutte på samme tidspunkt.", "outcome_unavailable": "mottaker ikke tilgjengelig", "test_missed": "Testen nådde ikke {names}: den vises i Home Assistant.", "what_title": "Det som varsler uten innstilling", "outage": "En viktig enhet svarer ikke lenger", "outage_hint_one": "{count} enhet: stamnettet og de som er merket som kritiske. Når den er tilbake, meldes det også.", "outage_hint_other": "{count} enheter: stamnettet og de som er merket som kritiske. Når de er tilbake, meldes det også.", "outage_none": "Stamnettet og enheter merket som kritiske: ingen for øyeblikket.", "after": "etter", "internet": "Internettilgangen er nede", "internet_hint": "Ved bruddet hvis telefonen kan nås, og alltid når den er tilbake, med varigheten.", "address": "IP-adressen til en enhet i stamnettet endres", "address_hint": "Journalen noterer det uansett.", "address_own": "Dette varselet går til {name}.", "address_common": "Bruk de felles mottakerne", "rules_title": "For de andre enhetene", "rules_hint": "En regel går foran innstillingene ovenfor for enhetene den dekker.", "common": "felles mottakere", "summary_none": "Ingen mottaker", "todo_local_title": "Varslene dine forlater ikke Home Assistant", "todo_local": "Ingen telefon er valgt. Hvis en viktig enhet går ned, ser du det bare ved å åpne Home Assistant.", "todo_local_choose": "Velg en mottaker…", "todo_local_accept": "Det passer meg fint", "todo_unreached_title_one": "{name} har ikke mottatt {count} varsel", "todo_unreached_title_other": "{name} har ikke mottatt {count} varsler", "todo_unreached": "Sendinger når ikke frem siden: {when}. Varslene er i Home Assistant.", "todo_unreached_show": "Se varslene…", "todo_settings": "Innstillinger for varsler…", "record_label": "Varsel", "record_after": "Etter {duration}, til {names}", "record_none": "Ingen", "record_edit": "Endre…", "record_add": "Legg til…", "reason_important": "viktig enhet", "reason_rule": "dekket av en regel", "reason_own": "enhetens egen frist", "none_hint": "ikke viktig, og ingen fraværsregel dekker den", "none_own": "viktig, men slått av i dens egne innstillinger", "none_rule": "viktig, men regelen ber ikke om fraværsvarsel", "none_off": "viktig, men dette varselet er slått av for alle", "none_observed": "en observert enhet varsler aldri", "disk_title": "Home Assistant kan ikke lenger lagre noe", "disk_text": "Disken er full eller skrivebeskyttet, oppdaget: {when}. Varsler sendes fortsatt. Innstillinger og historikk lagres ikke lenger: frigjør plass.", "update_title": "Network Center er oppdatert", "update_text": "Denne siden bruker fortsatt den tidligere versjonen ({old} → {new}).", "update_action": "Last inn på nytt", "none_sleeps": "periodisk tilkobling: at den er stille, er normalt", "internet_none": "Ingen sensor for internettilgangen er valgt ennå (Konfigurasjon › {section}): ingenting kan melde et brudd."},
+  "alerts": {"who_title": "Hvem og når", "recipients": "Mottakere", "recipients_hint": "For alt som varsles nedenfor, med mindre annet er angitt. Uten mottaker vises alt bare i Home Assistant.", "no_entity": "Home Assistant har ingen varslingsenhet ennå: installer appen på en telefon, eller legg til en varslingstjeneste.", "quiet": "Stille timer", "quiet_hint": "Ingenting sendes i den tiden. Til slutt sier én melding hva som fortsatt er nede.", "quiet_from": "fra", "quiet_to": "til", "quiet_none": "ingen", "quiet_same": "De stille timene kan ikke begynne og slutte på samme tidspunkt.", "outcome_unavailable": "mottaker ikke tilgjengelig", "test_missed": "Testen nådde ikke {names}: den vises i Home Assistant.", "what_title": "Det som varsles", "discovery": "En ny enhet oppdages", "discovery_hint": "{what}. Sendes til {names}.", "discovery_recipients": "Mottakere…", "discovery_recipients_hint": "Dette varselet har egne mottakere: de ovenfor får det ikke. Uten mottaker vises det i Home Assistant.", "also": "Varsles også, uten innstilling: en agent eller en Wi-Fi-lytter som ikke har samme versjon som integrasjonen.", "outage": "En viktig enhet svarer ikke lenger", "outage_hint_one": "{count} enhet: stamnettet og de som er merket som kritiske. Når den er tilbake, meldes det også.", "outage_hint_other": "{count} enheter: stamnettet og de som er merket som kritiske. Når de er tilbake, meldes det også.", "outage_none": "Stamnettet og enheter merket som kritiske: ingen for øyeblikket.", "after": "etter", "internet": "Internettilgangen er nede", "internet_hint": "Ved bruddet hvis telefonen kan nås, og alltid når den er tilbake, med varigheten.", "address": "IP-adressen til en enhet i stamnettet endres", "address_hint": "Journalen noterer det uansett.", "address_own": "Dette varselet går til {name}.", "address_common": "Bruk de felles mottakerne", "rules_title": "For de andre enhetene", "rules_hint": "En regel går foran innstillingene ovenfor for enhetene den dekker.", "common": "felles mottakere", "summary_none": "Ingen mottaker", "todo_local_title": "Varslene dine forlater ikke Home Assistant", "todo_local": "Ingen telefon er valgt. Hvis en viktig enhet går ned, ser du det bare ved å åpne Home Assistant.", "todo_local_choose": "Velg en mottaker…", "todo_local_accept": "Det passer meg fint", "todo_unreached_title_one": "{name} har ikke mottatt {count} varsel", "todo_unreached_title_other": "{name} har ikke mottatt {count} varsler", "todo_unreached": "Sendinger når ikke frem siden: {when}. Varslene er i Home Assistant.", "todo_unreached_show": "Se varslene…", "todo_settings": "Innstillinger for varsler…", "record_label": "Varsel", "record_after": "Etter {duration}, til {names}", "record_none": "Ingen", "record_edit": "Endre…", "record_add": "Legg til…", "reason_important": "viktig enhet", "reason_rule": "dekket av en regel", "reason_own": "enhetens egen frist", "none_hint": "ikke viktig, og ingen fraværsregel dekker den", "none_own": "viktig, men slått av i dens egne innstillinger", "none_rule": "viktig, men regelen ber ikke om fraværsvarsel", "none_off": "viktig, men dette varselet er slått av for alle", "none_observed": "en observert enhet varsler aldri", "disk_title": "Home Assistant kan ikke lenger lagre noe", "disk_text": "Disken er full eller skrivebeskyttet, oppdaget: {when}. Varsler sendes fortsatt. Innstillinger og historikk lagres ikke lenger: frigjør plass.", "update_title": "Network Center er oppdatert", "update_text": "Denne siden bruker fortsatt den tidligere versjonen ({old} → {new}).", "update_action": "Last inn på nytt", "none_sleeps": "periodisk tilkobling: at den er stille, er normalt", "internet_none": "Ingen sensor for internettilgangen er valgt ennå (Konfigurasjon › {section}): ingenting kan melde et brudd."},
   "links": {
     "seen_by_router": "Tilkobling sett av ruteren",
     "declared_label": "Angitt tilkobling",
@@ -1134,7 +1136,7 @@ const topologyMessagesNb = {
     "file_hint": "Eller lim inn dokumentet nedenfor; forhåndsvisningen følger.",
     "file_too_large": "Denne filen er større enn 2 MiB.",
     "settings_title": "Sikkerhetskopi av innstillingene",
-    "settings_text": "Topologi, internettkilder, terskler, mottakere og unntak i én fil, som bør oppbevares privat.",
+    "settings_text": "Nettverkstreet, internettkilder, terskler, mottakere og unntak i én fil, som bør oppbevares privat.",
     "settings_download": "Last ned sikkerhetskopien",
     "settings_restore": "Gjenopprett en sikkerhetskopi…"
   },
@@ -1144,7 +1146,7 @@ const topologyMessagesNb = {
     "updated": "Endret",
     "removed": "Fjernet",
     "more": "… og {count} til",
-    "confirm_title": "Erstatte hele topologien?",
+    "confirm_title": "Erstatte hele nettverkstreet?",
     "confirm_one": "{count} kort som mangler i dokumentet, fjernes med tilkoblingene sine.",
     "confirm_other": "{count} kort som mangler i dokumentet, fjernes med tilkoblingene sine.",
     "confirm_backup": "Den nåværende konfigurasjonen lagres først; den kan lastes ned fra denne delen etterpå.",
@@ -1236,9 +1238,9 @@ const topologyMessagesNb = {
     "observe_short": "Observer",
     "supervise_effect": "fraværet åpner en hendelse",
     "observe_effect": "avlesninger beholdes, ingen hendelse",
-    "ignore_effect": "utenfor den aktive topologien, ingen hendelse og ingen entitet",
+    "ignore_effect": "utenfor det aktive nettverket, ingen hendelse og ingen entitet",
     "fate_add": "Legg den til i nettverket",
-    "fate_add_hint": "Det opprettes et enhetskort; den vises i topologien.",
+    "fate_add_hint": "Det opprettes et enhetskort; den vises i nettverket.",
     "fate_associate": "Det er en enhet som allerede er konfigurert",
     "fate_associate_hint": "Adressene går til kortet du velger.",
     "joined_one": "{count} rapport om samme MAC-adresse, samlet her: svaret gjelder for alle.",
@@ -1319,9 +1321,6 @@ const topologyMessagesNb = {
   "options_summary": "Enheter, DHCP-gjennomgang, sidefelt",
   "config_summary": {
     "supervision": "frist {grace} · historikk {days}",
-    "recipients_none": "Mottakere: vedvarende varsel",
-    "recipients_one": "Mottakere: {count}",
-    "recipients_other": "Mottakere: {count}",
     "animations_on": "Animasjoner slått på",
     "animations_off": "Animasjoner slått av"
   },
@@ -1342,7 +1341,7 @@ const topologyMessagesNb = {
   "import_reasons": {
     "yaml": "Dokumentet er ikke gyldig YAML, eller det bruker ankere, referanser eller dupliserte nøkler.",
     "too_large": "Dokumentet er større enn 2 MiB.",
-    "too_many_nodes": "Topologien har mer enn 1 000 enheter.",
+    "too_many_nodes": "Nettverket har mer enn 1 000 enheter.",
     "duplicate": "To enheter har samme identifikator.",
     "unknown_field": "Dokumentet inneholder et felt integrasjonen ikke kjenner.",
     "reference": "En enhet viser til en overordnet, observatør eller ruter som ikke finnes.",
@@ -1534,7 +1533,6 @@ const topologyMessagesNb = {
     "retry": "Prøv igjen",
     "no_entries": "Ingen endringer registrert den",
     "newer_entries": "Nye endringer · Vis",
-    "destination": "Standard: vedvarende varsel i Home Assistant",
     "filter_inventory": "Søk på navn, IP, MAC eller integrasjon",
     "use_source": "Bruk denne kilden",
     "removed": "Enhetens kort er utilgjengelig",
@@ -1614,7 +1612,7 @@ const topologyMessagesNb = {
     }
   },
   "wifi_groups": {
-    "origin_declared": "topologi",
+    "origin_declared": "angivelse",
     "origin_estimated": "IP-adresse",
     "origin_observed": "radioens identifikator",
     "origin_last_known": "sist kjente tilgangspunkt",
@@ -1623,23 +1621,19 @@ const topologyMessagesNb = {
     "estimated": "Anslått ut fra IP-adressen til hver klient og Wi-Fi-delnettene til tilgangspunktene.",
     "last_known": "Siste tilgangspunkt observert for disse klientene; ingen aktuell avlesning bekrefter det.",
     "network": "Kjent på ruterens nettverk; tilgangspunktet som betjener dem, er ikke kjent.",
-    "declared": "Koblet til dette tilgangspunktet i topologien.",
+    "declared": "Koblet til dette tilgangspunktet etter angivelse.",
     "unknown": "Verken tilgangspunktet eller ruterens nettverk er kjent.",
     "attach": "Velg tilgangspunkt for disse {count} klientene"
   },
   "discovery": {
-    "add_target": "Legg til en mottaker",
+    "add_target": "Legg til en mottaker", "notification_on": "På · sendes til {names}", "notification_off": "Av", "notification_open": "Still inn under {section}",
     "remove_target": "Fjern {name}",
-    "targets_scope": "Mottakere av varsler om nye enheter. Varsler om feil har sine egne, i delen Varsler.",
     "sources": "Nettverkskilder",
     "edit": "Rediger enheten",
-    "title": "Oppdagelse og varsler",
     "configure": "Konfigurer oppdagelsen…",
     "advanced": "Oppdagelsens omfang",
-    "targets": "Mottakere av varsler",
     "arp": "Containernettverk",
     "new_devices": "Nye enheter",
-    "choose": "Velg…",
     "containers_on": "Enhetene deres foreslås",
     "containers_off": "Enhetene deres foreslås ikke"
   },
@@ -1656,7 +1650,7 @@ const topologyMessagesNb = {
     "supervision_enabled": "Overvåker enhetene og åpner hendelser",
     "automatic_discovery": "Hvert femte minutt, også når panelet er lukket",
     "discovery_events": "Til automatiseringene dine",
-    "discovery_notifications": "Ett varsel per oppdagelse som finner en ny enhet"
+    "discovery_notifications": "Ett varsel per oppdagelse som finner en ny enhet, med det som er kjent om den"
   },
   "admin_summary": {
     "sources_stopped": "{router}: innsamling av tilgangspunkter stoppet",
@@ -2252,7 +2246,7 @@ const topologyMessagesNb = {
   "import_applied": "Importen er tatt i bruk.",
   "import_failed": "Importen mislyktes. Kontroller YAML-dokumentet.",
   "import_mode": "Importmodus",
-  "import_revision_conflict": "Topologien er endret. Se forhåndsvisningen på nytt.",
+  "import_revision_conflict": "Nettverket er endret. Se forhåndsvisningen på nytt.",
   "import_summary": "{added} lagt til, {updated} oppdatert, {removed} fjernet.",
   "incident_for": "i {duration}",
   "incident_opened_at": "Åpnet {date}",
@@ -2286,7 +2280,6 @@ const topologyMessagesNb = {
   "maintenance_change_failed": "Vedlikeholdet kunne ikke endres.",
   "lan_watch": "Krever oppmerksomhet",
   "view_in_explorer": "Vis i utforskeren",
-  "topology": "Topologi",
   "view_on_diagram": "Vis i skjemaet",
   "view_in_constellation": "Vis i konstellasjonen",
   "view_on_map": "Vis på kartet",
@@ -2454,7 +2447,7 @@ const topologyMessagesNb = {
     "away": "Borte eller av",
     "unknown": "Ingen nytt"
   },
-  "topology_unavailable": "Topologien er utilgjengelig. Kontroller tillatelsene dine og konfigurasjonen.",
+  "topology_unavailable": "Nettverket er utilgjengelig. Kontroller tillatelsene dine og konfigurasjonen.",
   "traffic_rate_sensor": "Sensor for trafikkhastighet",
   "unattached": "Ikke koblet til",
   "unknown": "Ukjent",

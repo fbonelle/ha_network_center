@@ -30,6 +30,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from ..core.clock import Clock
 from ..core.config import Direct
+from ..core.logs import span
 from ..probes.networks import is_off_internet
 from . import OFFLINE, ONLINE
 from .link import Identity, Speaker, matches
@@ -235,7 +236,7 @@ class DirectServer:
                 except OSError:
                     if not told:
                         told = True
-                        _LOGGER.error("The port of the direct connection is taken by another program; it is tried again every %.0f s", PORT_EVERY)
+                        _LOGGER.error("The port of the direct connection is taken by another program; it is tried again every %s", span(PORT_EVERY))
                     await asyncio.sleep(PORT_EVERY)
                     continue
                 with waiting:

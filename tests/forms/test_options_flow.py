@@ -363,6 +363,57 @@ class WanTests(unittest.TestCase):
                                          "wan_latency_entity": "sensor.synthetic_latency"})
 
 
+class DurationFieldTests(unittest.TestCase):
+    """A delay kept in seconds is typed in Home Assistant's own duration field: nobody reads 604,800 seconds as a week."""
+
+    def test_the_field_is_a_duration_for_home_assistant_and_gives_seconds(self):
+        import probatio as vol
+        from homeassistant.helpers import config_validation as cv
+        field = flow_base.seconds_field(1, 604800)
+        told = vol.to_field_list(vol.Schema({vol.Optional("connectivity_max_age"): field}), custom_serializer=cv.custom_serializer)
+        self.assertEqual(told[0]["selector"], {"duration": {"enable_day": True, "enable_second": True}})
+        self.assertEqual(field({"days": 7}), 604800)
+        self.assertEqual(field({"days": 0, "hours": 1, "minutes": 2, "seconds": 3}), 3723)
+        self.assertEqual(flow_base.seconds_field(0, 86400)({"seconds": 0}), 0, "no delay at all is a delay of its own")
+        for refused in ({"days": 8}, {"seconds": 0}, {}, 300, "300", None, {"minutes": "five"}, {"hours": float("nan")}):
+            with self.assertRaises(vol.Invalid, msg=repr(refused)):
+                field(refused)
+
+    def test_seconds_are_shown_as_the_field_shows_them(self):
+        self.assertEqual(flow_base.as_duration(604800), {"days": 7, "hours": 0, "minutes": 0, "seconds": 0})
+        self.assertEqual(flow_base.as_duration(3723), {"days": 0, "hours": 1, "minutes": 2, "seconds": 3})
+        self.assertEqual(flow_base.as_duration(0), {"days": 0, "hours": 0, "minutes": 0, "seconds": 0})
+        for value in (None, True, -1, 1.5, "300", {"minutes": 5}):
+            self.assertIsNone(flow_base.as_duration(value), repr(value))
+        for seconds in (0, 1, 59, 60, 3599, 86399, 86400, 604800):
+            self.assertEqual(flow_base.duration_seconds(flow_base.as_duration(seconds)), seconds)
+        shown = flow_base.with_durations({"name": "NAS", "grace_period": 90, "connectivity_max_age": {"minutes": 5}, "ip": 300}, ("grace_period", "connectivity_max_age"))
+        self.assertEqual(shown, {"name": "NAS", "grace_period": {"days": 0, "hours": 0, "minutes": 1, "seconds": 30},
+                                 "connectivity_max_age": {"minutes": 5}, "ip": 300})
+
+    def test_the_forms_propose_what_is_kept_as_durations(self):
+        def proposed(shown):
+            found = {}
+            for marker, value in shown["data_schema"].schema.items():
+                inner = getattr(value, "schema", None)
+                for key in ([marker] if inner is None else inner.schema):
+                    if isinstance(getattr(key, "description", None), dict) and "suggested_value" in key.description:
+                        found[key.schema] = key.description["suggested_value"]
+                    elif getattr(key, "default", None) is not None and callable(key.default):
+                        found.setdefault(key.schema, key.default())
+            return found
+        flow, _ = options_flow(options={"wan_connectivity_max_age": 120, "failure_grace_seconds": 90})
+        registry = SimpleNamespace(async_get=lambda entity_id: None)
+        with patch.object(flow_base.er, "async_get", return_value=registry):
+            wan = proposed(run(flow.async_step_wan()))
+        self.assertEqual(wan["wan_connectivity_max_age"], {"days": 0, "hours": 0, "minutes": 2, "seconds": 0})
+        self.assertEqual(wan["wan_metrics_max_age"], {"days": 0, "hours": 2, "minutes": 0, "seconds": 0}, "the default, when nothing is kept")
+        supervision = proposed(run(flow.async_step_supervision()))
+        self.assertEqual(supervision["failure_grace_seconds"], {"days": 0, "hours": 0, "minutes": 1, "seconds": 30})
+        self.assertEqual(supervision["connectivity_max_age_default"], {"days": 0, "hours": 0, "minutes": 5, "seconds": 0})
+        self.assertEqual(supervision["incident_retention_days"], 30, "a count of days stays a number")
+
+
 class BackupTests(unittest.TestCase):
     def test_exports_and_missing_backup(self):
         flow, _ = options_flow()

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Nettverkssenter",
-        "description": "Konfigurer overvåking av topologien i det lokale nettverket."
+        "description": "Konfigurer overvåking av det lokale nettverket."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Enhet flyttet",
               "tracking_changed": "Oppfølging endret",
               "equipment_merged": "Kort slått sammen",
-              "topology_imported": "Topologi importert",
+              "topology_imported": "Nettverk importert",
               "switched_off": "Slått av med vilje",
               "switched_off_withdrawn": "Opplysning om avslåing trukket tilbake",
               "switched_off_ended": "Svarer igjen etter å ha vært slått av",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Den lagrede konfigurasjonen av LAN-topologien er ugyldig."
+      "message": "Den lagrede konfigurasjonen av nettverket er ugyldig."
     },
     "address_alert_dependents": {
       "message": "Enheter som er avhengige av den: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Konfigurasjon av topologien",
+        "title": "Konfigurasjon av nettverket",
         "menu_options": {
           "equipment": "Enheter",
           "wan": "Konfigurer internett (WAN)",
@@ -523,7 +523,7 @@
         "description": "Velg en eksisterende enhet, eller la feltet stå tomt for å opprette en. Gå gjennom de foreslåtte innstillingene før du lagrer.",
         "data": {
           "tracker_router_id": "Meldende ruter",
-          "node_id": "Eksisterende enhet i topologien"
+          "node_id": "Eksisterende enhet"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Kilde for tilkobling",
               "state_source": "Kildetype",
-              "connectivity_max_age": "Høyeste alder for tilkoblingsavlesning (s)",
+              "connectivity_max_age": "Høyeste alder for tilkoblingsavlesning",
               "mac_addresses": "MAC-adresser",
               "ip": "IPv4-adresse",
               "unmanaged": "Ingen nettverksadresse (uadministrert svitsj)",
               "router_tracker": "Klientsporer meldt av ruteren",
               "tracker_router_id": "Ruter som melder denne sporeren",
-              "grace_period": "Frist (s)",
+              "grace_period": "Frist",
               "sleepy": "Enhet som går i dvale",
-              "expected_checkin_interval": "Forventet innsjekkingsintervall (sekunder)",
-              "checkin_tolerance": "Ekstra toleranse (sekunder)",
+              "expected_checkin_interval": "Forventet innsjekkingsintervall",
+              "checkin_tolerance": "Ekstra toleranse",
               "strict": "Streng kilde",
               "ip_assignment": "Tildeling av IP-adresse"
             },
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Sendte SSID-er (én per linje)",
               "radio_bssids": "BSSID-ene til radioene (atskilt med mellomrom)",
               "reported_ap_name": "Tilgangspunktets navn meldt av ruteren (én per linje)",
-              "network_max_age": "Gyldighet for en nettverksobservasjon (sekunder)",
+              "network_max_age": "Gyldighet for en nettverksobservasjon",
               "wifi_subnets": "Delnett for Wi-Fi-klienter (IPv4 CIDR, atskilt med mellomrom)",
               "lan_subnets": "LAN-delnett rutet av denne enheten (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Nedlastingshastighet",
           "wan_upload_entity": "Opplastingshastighet",
           "wan_latency_entity": "Forsinkelse",
-          "wan_connectivity_max_age": "Tilkoblingens gyldighet (s)",
-          "wan_metrics_max_age": "Målingenes gyldighet (s)",
+          "wan_connectivity_max_age": "Tilkoblingens gyldighet",
+          "wan_metrics_max_age": "Målingenes gyldighet",
           "wan_line_entities": "Linjemålinger"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Lagre og gjenopprett",
         "menu_options": {
-          "export_graph": "Eksporter topologien",
+          "export_graph": "Eksporter nettverkstreet",
           "export_settings": "Eksporter overvåkingens konfigurasjon",
           "previous_backup": "Forrige sikkerhetskopi",
           "restore_settings": "Gjenopprett fra YAML"
@@ -741,8 +741,8 @@
         "title": "Overvåking",
         "description": "Felles overvåkingsinnstillinger. En enhet kan fortsatt ha sin egen frist og sin egen tilkoblingsalder.",
         "data": {
-          "failure_grace_seconds": "Frist før en enhet erklæres fraværende (sekunder)",
-          "connectivity_max_age_default": "Standard alder for tilkoblingsavlesning (sekunder)",
+          "failure_grace_seconds": "Frist før en enhet erklæres fraværende",
+          "connectivity_max_age_default": "Standard alder for tilkoblingsavlesning",
           "incident_retention_days": "Hvor lenge løste hendelser beholdes (dager)",
           "incident_history_limit": "Grense for historikken over løste hendelser",
           "stale_fault_days": "Dager før en vedvarende feil vises under Å gjøre",

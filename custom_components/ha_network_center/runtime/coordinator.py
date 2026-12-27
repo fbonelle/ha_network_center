@@ -245,7 +245,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # sees it through a bridge (see _set_aside_bridged_wired).
         self.radio_seen: dict[UUID, tuple[str, float]] = {}
         self._radio_seen_saved_at = 0.0
-        # Status summary of the last "Published topology revision" line, repeated only on change.
+        # Status summary of the last "Published network revision" line, repeated only on change.
         self._logged_summary: tuple[Any, ...] | None = None
         self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
         # The entities each record's link is read from, kept until a registry or the topology changes.
@@ -508,7 +508,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.unsubscribe.append(async_track_time_interval(
             self.hass, self.refresh, timedelta(seconds=5),
         ))
-        _LOGGER.debug("Started supervision: watched_entities=%d, poll_seconds=5", len(entities))
+        _LOGGER.debug("Started supervision: watched_entities=%d, poll=5s", len(entities))
         self.refresh()
 
     async def seed_last_answers(self) -> None:
@@ -572,7 +572,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             close()
         self.subscription_closers.clear()
         if closers:
-            _LOGGER.debug("Closed topology subscriptions on unload: count=%d", len(closers))
+            _LOGGER.debug("Closed network subscriptions on unload: count=%d", len(closers))
 
     @callback
     def stop(self) -> None:
@@ -983,11 +983,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                        dict(Counter(branch.status for branch in self.branches.values())), len(self.incidents))
             if summary != self._logged_summary:
                 self._logged_summary = summary
-                _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d, statuses=%s, reasons=%s, "
+                _LOGGER.debug("Published network revision %d: changed=%s, nodes_changed=%d, statuses=%s, reasons=%s, "
                               "branches=%s, active_incidents=%d, listeners=%d",
                               self.revision, changed, nodes, *summary, len(self.listeners))
             else:
-                _LOGGER.debug("Published topology revision %d: changed=%s, nodes_changed=%d",
+                _LOGGER.debug("Published network revision %d: changed=%s, nodes_changed=%d",
                               self.revision, changed, nodes)
         self.publisher.notify()
 
@@ -1003,7 +1003,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         unknown. Another observer changes who sees a failure, not what is known: nothing is
         forgotten.
         """
-        _LOGGER.info("Topology configuration changed: previous_nodes=%d, nodes=%d, observer_changed=%s",
+        _LOGGER.info("Network tree changed: previous_nodes=%d, nodes=%d, observer_changed=%s",
                      len(self.topology.nodes), len(topology.nodes), observer_id != self.observer_id)
         _LOGGER.debug("Configured application monitors: count=%d",
                       sum(len(node.service_entities) for node in topology.nodes.values()))

@@ -551,7 +551,7 @@ const dialogShellStyles = `
   .yaml-changes {display:grid;gap:4px;margin:8px 0;padding:0;list-style:none;max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
   .yaml-changes li {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:var(--nc-font-m)}
   .yaml-changes li > span {min-width:6.5em;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .yaml-changes li[data-kind=removed] > span {color:var(--error-color)}
+  .yaml-changes li[data-kind=removed] > span {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color,#212121))}
   .yaml-changes small {flex-basis:100%;padding-inline-start:calc(6.5em + 8px);color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   /* In its own window the list scrolls with the window. */
   .yaml-confirm .yaml-changes {max-height:none;overflow:visible}

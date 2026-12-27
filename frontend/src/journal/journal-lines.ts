@@ -29,7 +29,7 @@ const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equ
 
 /** The Configuration section each setting belongs to: a save of one section is named after it. */
 const journalSettingGroups: Record<string, "supervision" | "alerts" | "discovery" | "sources" | "agents" | "display"> = {
-  supervision_enabled: "supervision", automatic_discovery: "discovery", discovery_events: "discovery", discovery_notifications: "discovery",
+  supervision_enabled: "supervision", automatic_discovery: "discovery", discovery_events: "discovery", discovery_notifications: "alerts",
   address_sweep: "sources", reverse_dns: "sources", probe_mdns: "sources", probe_netbios: "sources", probe_snmp: "sources",
   failure_grace_seconds: "supervision", connectivity_max_age_default: "supervision", incident_retention_days: "supervision",
   incident_history_limit: "supervision", stale_fault_days: "supervision", address_sweep_minutes: "sources",
@@ -37,7 +37,7 @@ const journalSettingGroups: Record<string, "supervision" | "alerts" | "discovery
   alert_targets: "alerts", alert_quiet_start: "alerts", alert_quiet_end: "alerts", outage_alert: "alerts",
   outage_alert_minutes: "alerts", internet_alert: "alerts", internet_alert_minutes: "alerts",
   week_report: "alerts", week_report_day: "alerts", week_report_hour: "alerts",
-  backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "discovery",
+  backbone_ip_alert: "alerts", backbone_ip_alert_target: "alerts", discovery_notify_targets: "alerts",
   inventory_virtual_neighbors: "discovery", disabled_network_sources: "sources", channel_analysis_hourly: "agents", wan_connectivity_entity: "sources",
   wan_download_entity: "sources", wan_upload_entity: "sources", wan_latency_entity: "sources", wan_connectivity_max_age: "sources",
   wan_metrics_max_age: "sources", wan_line_entities: "sources", observer_node_id: "supervision", show_sidebar_panel: "display",
@@ -56,23 +56,9 @@ const journalAgentSettings = "agent.", journalAgentFunctions = "agent_functions.
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
 
-/** A duration in its two largest units, in the reader's language: "2 h 5 min", "3 d 4 h", "40 s". */
+/** A duration in its two largest units, in the reader's language: "2 h 5 min", "3 d 4 h", "40 s" (see ``durationText``). */
 function journalDuration(seconds: number, language: string) {
-  const units: [Intl.NumberFormatOptions["unit"], number][] = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
-  let left = Math.max(0, Math.round(seconds));
-  if (left >= 60) left = Math.round(left / 60) * 60;
-  const parts: string[] = [];
-  for (const [unit, size] of units) {
-    if (parts.length === 2) break;
-    const amount = Math.floor(left / size);
-    if (!amount && !(unit === "second" && !parts.length)) {
-      if (parts.length) break;
-      continue;
-    }
-    parts.push(amount.toLocaleString(language, {style: "unit", unit, unitDisplay: "short"}));
-    left -= amount * size;
-  }
-  return parts.join(" ");
+  return durationText(language, seconds);
 }
 
 /** Calendar dates written by the backend as YYYY-MM-DD, shown as day and month in the reader's language. */
@@ -336,7 +322,7 @@ class JournalWording {
       if (key === "week_report_day") return new Date(Date.UTC(2024, 0, 1 + raw, 12)).toLocaleDateString(language, {weekday: "long", timeZone: "UTC"});
       // The hour a cycle opens at, or a summary leaves at, in the reader's notation.
       if (key === "probe_start_hour" || key === "week_report_hour") return new Date(2026, 0, 1, raw).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
-      if (journalDaySettings.includes(key)) return raw.toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
+      if (journalDaySettings.includes(key)) return periodText(language, raw, "day");
       return raw.toLocaleString(language);
     }
     if (key === "appearance") return (system.appearances as Record<string, string>)[String(raw)] ?? String(raw);
@@ -344,14 +330,7 @@ class JournalWording {
   }
   /** A duration typed in a setting, written exactly: 90 s reads "1 min 30 s", never rounded. */
   private exactDuration(seconds: number) {
-    const parts: string[] = [];
-    let left = Math.max(0, Math.round(seconds));
-    for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]] as const) {
-      const amount = Math.floor(left / size);
-      left -= amount * size;
-      if (amount) parts.push(amount.toLocaleString(this.hass.language, {style: "unit", unit, unitDisplay: "short"}));
-    }
-    return parts.join(" ") || (0).toLocaleString(this.hass.language, {style: "unit", unit: "second", unitDisplay: "short"});
+    return durationText(this.hass.language, seconds, {exact: true});
   }
   /** One item of a setting: an entity by its name, a network source by its label, a count of the items left out. */
   private settingItem(key: string, item: string) {

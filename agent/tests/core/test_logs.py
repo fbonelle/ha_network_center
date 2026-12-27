@@ -338,3 +338,13 @@ class Told(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpanTests(unittest.TestCase):
+    """A duration in a log line reads without a division."""
+
+    def test_a_duration_reads_in_the_units_a_log_reader_knows(self):
+        for seconds, written in ((0, "0s"), (0.25, "250ms"), (1, "1s"), (42.4, "42s"), (60, "1m"), (90, "1m30s"),
+                                 (124, "2m4s"), (3600, "1h"), (4312, "1h11m52s"), (86400, "1d")):
+            self.assertEqual(logs.span(seconds), written, seconds)
+        self.assertEqual(logs.span(-3), "0s")

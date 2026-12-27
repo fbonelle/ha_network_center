@@ -4,7 +4,7 @@ Cards use `custom:network-center-…-card`. The hierarchical list, explorer, con
 
 **English** · [Français](fr/cartes.md)
 
-The eleven topology cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator topology feed.
+The eleven network cards require administrator access. With its default settings, Household summary reads the LAN and WAN sensors available to the signed-in account. Selecting a branch with `root` requires access to the administrator feed of the network.
 
 **[Copy YAML for any of the twelve cards](#card-yaml)** · [Option reference](#options-and-defaults)
 
@@ -154,12 +154,12 @@ Check LAN and Internet with a household account. A tap on a row opens the Home A
 
 [Français](fr/cartes.md#options-et-valeurs-par-défaut)
 
-The editor shows device names and stores topology UUIDs. Status and severity set the initial filters. Leave the starting node empty to use the full network. In the editor of a drawing card, the areas, labels and devices left out fold under **Advanced filters**, whose title counts those in use; a setting that depends on another (the network status and the illustration on the header, the link animations on the animations) is greyed out with the reason while the other is off. If the form cannot load, the editor says so in its place, with **Try again** and a link to this guide.
+The editor shows device names and stores the UUIDs of the equipment. Status and severity set the initial filters. Leave the starting node empty to use the full network. In the editor of a drawing card, the areas, labels and devices left out fold under **Advanced filters**, whose title counts those in use; a setting that depends on another (the network status and the illustration on the header, the link animations on the animations) is greyed out with the reason while the other is off. If the form cannot load, the editor says so in its place, with **Try again** and a link to this guide.
 
 | Option | Cards | Default | Values and behavior |
 | --- | --- | --- | --- |
 | `type` | All twelve | Required | Exact Lovelace identifier shown in each example below. |
-| `show_header` | All eleven topology cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
+| `show_header` | All eleven network cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
 | `root` | Overview, Infrastructure, Device list, Network schematic, Network map, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
 | `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. When that status cannot be read, the row says why under the name: **This account may not read the network**, **Network Center does not answer; trying again**, or **Equipment not found in the network**. |
@@ -170,12 +170,12 @@ The editor shows device names and stores topology UUIDs. Status and severity set
 | `severity` | Overview, Incidents | `—` | normal, critical |
 | `labels` | Overview, Network schematic | `name` | name, ip, hidden |
 | `wan_gateway` | Overview, Network schematic, Constellation, Network map | `—` | Root gateway UUID for the Internet node. Without it, the only top-level gateway is used when an Internet connection is configured in the integration. |
-| `show_network_status` | All eleven topology cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
+| `show_network_status` | All eleven network cards | `true` on Overview, `false` elsewhere | Show LAN and Internet status at the top right of the header, with available download, upload and latency readings below. Narrow cards wrap the block under the title when needed. Requires a visible header. Compact mode shows Internet status only. Disable when stacking cards below a summary. |
 | `compact` | Overview, Network schematic | `false` | Hide schematic controls and healthy state labels. |
-| `animations` | All eleven topology cards | `true` | Animate health and measured traffic; honors reduced motion. |
-| `illustration` | All eleven topology cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
-| `accent_color` | All eleven topology cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
-| `status_labels` | All topology cards except Incidents and Conflicts | `attention_only` | `attention_only` shows a status word only when a device needs attention; `all_devices` shows it for every device. |
+| `animations` | All eleven network cards | `true` | Animate health and measured traffic; honors reduced motion. |
+| `illustration` | All eleven network cards | `true` on Overview, `false` elsewhere | Illustrated, tinted header; false selects the classic header without illustration. |
+| `accent_color` | All eleven network cards | Theme `network-center-accent`, else teal | Home Assistant colour name (for example `indigo`) or CSS colour for the header band, selected tab and buttons. |
+| `status_labels` | All network cards except Incidents and Conflicts | `attention_only` | `attention_only` shows a status word only when a device needs attention; `all_devices` shows it for every device. |
 | `lan_entity` | Household summary | `sensor.ha_network_center` | LAN status sensor. |
 | `wan_entity` | Household summary | `sensor.ha_network_center_wan` | Internet availability sensor. |
 
@@ -187,7 +187,7 @@ On Constellation and Schematic, open **View settings and filters** to find searc
 | --- | --- | --- |
 | `title`, `density` | Name of the view, `auto` | Override the title or use `compact` spacing. A single-view card is named after its view (**Network schematic**, **Wi-Fi**…); the Overview card after the network. |
 | `areas`, `ha_labels` | All | Lists of Home Assistant area or label names. Matches require one choice from each configured list. |
-| `include_nodes`, `exclude_nodes` | All, none | Lists of topology UUIDs. Ancestors provide context. Explicit exclusions take precedence. |
+| `include_nodes`, `exclude_nodes` | All, none | Lists of equipment UUIDs. Ancestors provide context. Explicit exclusions take precedence. |
 | `sort_by` | `name` | Choose `status` to show offline clients first within their equipment group. On the Wi-Fi card, `signal` opens each access point on its weakest signals; its editor offers **Name** and **Weakest signal** under **Sort within groups**. |
 | `max_neighbors` | Ring capacity for Constellation, all for Explorer | 1–100. In the constellation, the most devices a ring shows before healthy ones fold into **+N**. In the explorer, the children shown per column before **Show all**. |
 | `show_legend`, `show_leaf_names` | `true`, `false` | Show the legend of links and states (Constellation, and Map, where it also hides and shows each group). Show every device name instead of only hubs and devices that need attention (Constellation only: the map shows the names that have room). |
@@ -223,7 +223,7 @@ The sidebar panel is a page, not a card: it follows the theme's colours and keep
 
 [Français](fr/cartes.md#card-yaml)
 
-In **Edit dashboard → Add card → Manual**, paste one block and save. To try the defaults, copy just the first line of any block. The remaining lines illustrate optional settings. Card YAML belongs in the dashboard editor. Configure topology devices, physical links and monitoring sources in the integration.
+In **Edit dashboard → Add card → Manual**, paste one block and save. To try the defaults, copy just the first line of any block. The remaining lines illustrate optional settings. Card YAML belongs in the dashboard editor. Configure equipment, physical links and monitoring sources in the integration.
 
 <a id="yaml-overview"></a>
 
@@ -263,7 +263,7 @@ root: 00000000-0000-4000-8000-000000000001
 
 ### Network explorer · YAML
 
-Choose a starting device in the visual editor to open a particular branch. The optional `root` is its topology ID. Its ancestors remain reachable. Without this field the card opens the single root or offers a choice of roots. Both display switches default to true. Ethernet speeds come from the declared link and Wi-Fi bands from radio observations.
+Choose a starting device in the visual editor to open a particular branch. The optional `root` is its equipment UUID. Its ancestors remain reachable. Without this field the card opens the single root or offers a choice of roots. Both display switches default to true. Ethernet speeds come from the declared link and Wi-Fi bands from radio observations.
 
 ```yaml
 type: custom:network-center-explorer-card
@@ -311,7 +311,7 @@ grid_options:
 
 ### Device list · YAML
 
-Select a branch in the visual editor to obtain its topology UUID. Replace the example below. The initial filter shows offline equipment.
+Select a branch in the visual editor to obtain its equipment UUID. Replace the example below. The initial filter shows offline equipment.
 
 ```yaml
 type: custom:network-center-tree-card
@@ -343,7 +343,7 @@ labels: name
 
 ### Wi-Fi · YAML
 
-Show one device family. Replace Cameras with the exact family name used in your topology, or omit the line to include every family.
+Show one device family. Replace Cameras with the exact family name used in your network, or omit the line to include every family.
 
 ```yaml
 type: custom:network-center-wifi-card

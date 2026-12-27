@@ -17,8 +17,10 @@ from .const import (
     APPEARANCES,
     BACKBONE_IP_ALERT,
     BACKBONE_IP_ALERT_TARGET,
+    CONNECTIVITY_DEFAULT_AGE,
     DISCOVERY_NOTIFY_TARGETS,
     DOMAIN,
+    FAILURE_GRACE,
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
     NETWORK_CONTROLS,
@@ -34,7 +36,7 @@ from .const import (
 from .forms.backup_steps import BackupSteps
 from .forms.discovery_steps import DiscoverySteps
 from .forms.equipment_form import EquipmentForm
-from .forms.flow_base import entity_field, seconds_field, select_field
+from .forms.flow_base import as_duration, entity_field, seconds_field, select_field, with_durations
 from .inventory.discovery import EXCLUDED_DEVICES
 from .inventory.equipment_removal import Removal, erase_departed, read_neighbors
 from .inventory.source_repairs import REPAIR_TARGET
@@ -61,7 +63,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         if user_input is not None:
-            _LOGGER.debug("Configuration flow confirmed for a new topology")
+            _LOGGER.debug("Configuration flow confirmed for a new network")
             return self.async_create_entry(title=await async_display_name(self.hass), data={"nodes": []})
         _LOGGER.debug("Opened Network Center configuration form")
         return self.async_show_form(step_id="user")
@@ -186,7 +188,7 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
                 # The removal has its own Journal line: the rule that goes with it is no setting saved.
                 runtime.settings_seen = watched(entry.options, entry.data)
                 await erase_departed(self.hass, runtime, erased, [self.removing])
-            _LOGGER.info("Removed topology node: direct_children=%d, observer_cleared=%s",
+            _LOGGER.info("Removed equipment: direct_children=%d, observer_cleared=%s",
                          len(children), observer == self.removing)
             gone: dict[str, Any] = next((r for r in records if r["node_id"] == self.removing), {})
             record_change(self.hass, entry.entry_id, "equipment_removed", key=self.removing, name=gone.get("name", ""),
@@ -348,7 +350,12 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             return self.async_create_entry(title="", data=saved)
         fields: dict[Any, Any] = {}
         for key, (low, high) in SUPERVISION_RANGES.items():
-            fields[vol.Required(key, default=(user_input or options).get(key, SUPERVISION_DEFAULTS[key]))] = vol.All(
+            value = (user_input or options).get(key, SUPERVISION_DEFAULTS[key])
+            # The two delays kept in seconds are typed as durations; the others are counts of days, minutes or hours.
+            if key in (FAILURE_GRACE, CONNECTIVITY_DEFAULT_AGE):
+                fields[vol.Required(key, default=as_duration(value))] = seconds_field(low, high)
+                continue
+            fields[vol.Required(key, default=value)] = vol.All(
                 selector.NumberSelector(selector.NumberSelectorConfig(min=low, max=high, step=1, mode=selector.NumberSelectorMode.BOX)),
                 vol.Coerce(int))
         # The local hour the interrogation cycle opens at, optional.
@@ -386,10 +393,11 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
         # Line measurements are shown as Home Assistant formats them; any sensor fits.
         fields[vol.Optional(WAN_LINE)] = selector.EntitySelector(selector.EntitySelectorConfig(
             filter={"domain": ["sensor", "binary_sensor"]}, multiple=True))
-        fields.update({vol.Required(key, default=value): seconds_field(1, 604800)
+        fields.update({vol.Required(key, default=as_duration(value)): seconds_field(1, 604800)
                        for key, value in WAN_AGES.items()})
         return self.async_show_form(
             step_id="wan",
-            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), user_input or self.config_entry.options),
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), with_durations(user_input or self.config_entry.options, tuple(WAN_AGES))),
             errors=errors,
         )

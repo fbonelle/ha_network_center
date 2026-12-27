@@ -32,7 +32,7 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
     const section=document.createElement("details"),heading=document.createElement("summary");
     heading.textContent=text;section.append(heading);body.append(section);return section;
   };
-  const time=(stamp:string|number)=>new Date(stamp).toLocaleString(hass.language,{timeZone:hass.config?.time_zone});
+  const time=(stamp:string|number)=>formatTopologyMoment(hass.language,new Date(stamp).getTime());
   async function load(review?:{id:string;recognized:boolean}) {
     const current=++generation;
     body.inert=true;
@@ -118,12 +118,12 @@ function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
         type:"ha_network_center/inventory_identity",key});
       await learnIntegrationNames(hass,m,[...data.facts.map(f=>f.source),...Object.keys(data.observations),...data.candidates.flatMap(item=>item.sources)]);
       if(!fold.isConnected)return;
-      const lines=[m.insights.read+" · "+new Date(data.read_at).toLocaleString(hass.language,{timeZone:hass.config?.time_zone}),
-        ...data.facts.map(f=>[reportText(m,f.field),f.value,originLabel(m,hass,f.source),f.report,f.at ? new Date(f.at*1000).toLocaleString(hass.language):null].filter(Boolean).join(" · ")),
+      const lines=[m.insights.read+" · "+formatTopologyMoment(hass.language,new Date(data.read_at).getTime()),
+        ...data.facts.map(f=>[reportText(m,f.field),f.value,originLabel(m,hass,f.source),f.report,f.at ? formatTopologyMoment(hass.language,f.at*1000):null].filter(Boolean).join(" · ")),
         m.network_router+" · "+(data.router ?? m.unknown)];
       if(data.link==="wifi" || data.ap || data.band) lines.push(m.inventory.access_point+" · "+(data.ap ?? m.unknown_access_point),
         m.wifi_band+" · "+(data.band?data.band.toLocaleString(hass.language)+" GHz":m.unknown));
-      for(const [source,stamp] of Object.entries(data.observations))lines.push(originLabel(m,hass,source)+" · "+new Date(stamp*1000).toLocaleString(hass.language));
+      for(const [source,stamp] of Object.entries(data.observations))lines.push(originLabel(m,hass,source)+" · "+formatTopologyMoment(hass.language,stamp*1000));
       body.replaceChildren(...lines.map(text=>{const p=document.createElement("p");p.textContent=text;return p;}));
       const form=document.createElement("form"),title=document.createElement("h4"),help=document.createElement("p");
       title.textContent=m.on_demand.assisted;

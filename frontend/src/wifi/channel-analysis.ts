@@ -37,7 +37,7 @@ function analysisState(m: TopologyMessages, language: string, analysis: NonNulla
   const w = m.channels;
   if (refused) return {text: w.refused, tone: "warning", role: "alert"};
   if (analysis.ends != null) return {text: formatTopologyMessage(w.running, language,
-    {time: new Date(analysis.ends * 1000).toLocaleTimeString(language, timeOptions({timeStyle: "short"}))}), tone: "", role: "status"};
+    {time: new Date(analysis.ends * 1000).toLocaleTimeString(language, momentOptions({timeStyle: "short"}))}), tone: "", role: "status"};
   if (analysis.failed) return {text: w.run_failed, tone: "warning", role: "status"};
   return {text: analysis.at == null ? "" : formatTopologyMessage(w.analysed, language, {when: moment(analysis.at)}), tone: "", role: ""};
 }

@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from ..const import VERSION
 from ..model.alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
 from ..model.models import Node
+from ..model.spans import span
 from ..model.topology import Topology
 from ..sources.listener_versions import ListenerVersion
 from ..sources.organization import organization
@@ -237,7 +238,7 @@ class AlertQueue:
         outage.line("absence_alert")
         self._news(outage)
         self._count(origin, "minutes")
-        _LOGGER.info("Equipment absence transition: kind=absence_alert, delay_minutes=%d", node.absence_alert_minutes)
+        _LOGGER.info("Equipment absence transition: kind=absence_alert, delay=%s", span(node.absence_alert_minutes * 60))
 
     def _absence_ended(self, node: Node, started: float, now: float) -> None:
         origin = self._origin(node.node_id)
@@ -252,7 +253,7 @@ class AlertQueue:
         outage.line("absence_recovered")
         self._sooner(now)
         self._count(origin, "recovery")
-        _LOGGER.info("Equipment absence transition: kind=absence_recovered, delay_minutes=%d", node.absence_alert_minutes)
+        _LOGGER.info("Equipment absence transition: kind=absence_recovered, delay=%s", span(node.absence_alert_minutes * 60))
 
     def _count(self, origin: str | None, kind: str) -> None:
         if origin and self.alert_rules.get(origin, {}).get("digest"):
@@ -304,12 +305,12 @@ class AlertQueue:
                 self.internet_since = now
             if outage is None and now - self.internet_since >= self.alerts.internet_minutes * 60:
                 self._news(Outage(None, INTERNET_ORIGIN, self.internet_since, now, "wan"))
-                _LOGGER.info("Internet outage to tell: delay_minutes=%d", self.alerts.internet_minutes)
+                _LOGGER.info("Internet outage to tell: delay=%s", span(self.alerts.internet_minutes * 60))
         elif status == "online":
             self.internet_since = None
             if outage is not None:
                 outage.end(now)
-                _LOGGER.info("Internet outage over: seconds=%d", round(now - outage.since))
+                _LOGGER.info("Internet outage over: lasted=%s", span(now - outage.since))
         if status == "online" and any(item.unsure for item in self.outages):
             # Nothing said whether what was sent without the Internet access arrived: it is told
             # again, as things stand now, with the end of the outage.

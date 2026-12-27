@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Centrum sítě",
-        "description": "Nastavte dohled nad topologií místní sítě."
+        "description": "Nastavte dohled nad místní sítí."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Zařízení přesunuto",
               "tracking_changed": "Změněno sledování",
               "equipment_merged": "Karty sloučeny",
-              "topology_imported": "Topologie importována",
+              "topology_imported": "Síť importována",
               "switched_off": "Záměrně vypnuto",
               "switched_off_withdrawn": "Deklarace vypnutí stažena",
               "switched_off_ended": "Po vypnutí opět odpovídá",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Uložená konfigurace topologie LAN není platná."
+      "message": "Uložená konfigurace sítě není platná."
     },
     "address_alert_dependents": {
       "message": "Zařízení, která na něm závisejí: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Nastavení topologie",
+        "title": "Nastavení sítě",
         "menu_options": {
           "equipment": "Zařízení",
           "wan": "Nastavit internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Vyberte existující zařízení, nebo pole nechte prázdné a vytvoří se nové. Před uložením zkontrolujte navržená nastavení.",
         "data": {
           "tracker_router_id": "Hlásící router",
-          "node_id": "Existující zařízení topologie"
+          "node_id": "Existující zařízení"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Zdroj připojení",
               "state_source": "Typ zdroje",
-              "connectivity_max_age": "Nejvyšší stáří čtení připojení (s)",
+              "connectivity_max_age": "Nejvyšší stáří čtení připojení",
               "mac_addresses": "MAC adresy",
               "ip": "Adresa IPv4",
               "unmanaged": "Bez síťové adresy (nespravovaný switch)",
               "router_tracker": "Sledovač klienta hlášený routerem",
               "tracker_router_id": "Router, který tento sledovač hlásí",
-              "grace_period": "Odklad (s)",
+              "grace_period": "Odklad",
               "sleepy": "Zařízení, které spí",
-              "expected_checkin_interval": "Očekávaný interval ohlášení (sekundy)",
-              "checkin_tolerance": "Další tolerance (sekundy)",
+              "expected_checkin_interval": "Očekávaný interval ohlášení",
+              "checkin_tolerance": "Další tolerance",
               "strict": "Přísný zdroj",
               "ip_assignment": "Přidělení IP adresy"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
-              "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Upozornění)."
+              "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Oznámení)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Vysílaná SSID (jedno na řádek)",
               "radio_bssids": "BSSID rádií (oddělená mezerami)",
               "reported_ap_name": "Název přístupového bodu hlášený routerem (jeden na řádek)",
-              "network_max_age": "Platnost síťového pozorování (sekundy)",
+              "network_max_age": "Platnost síťového pozorování",
               "wifi_subnets": "Podsítě klientů Wi-Fi (IPv4 CIDR, oddělené mezerami)",
               "lan_subnets": "Podsítě LAN směrované tímto zařízením (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Rychlost stahování",
           "wan_upload_entity": "Rychlost odesílání",
           "wan_latency_entity": "Latence",
-          "wan_connectivity_max_age": "Platnost připojení (s)",
-          "wan_metrics_max_age": "Platnost měření (s)",
+          "wan_connectivity_max_age": "Platnost připojení",
+          "wan_metrics_max_age": "Platnost měření",
           "wan_line_entities": "Měření linky"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Uložit a obnovit",
         "menu_options": {
-          "export_graph": "Exportovat topologii",
+          "export_graph": "Exportovat strom sítě",
           "export_settings": "Exportovat konfiguraci dohledu",
           "previous_backup": "Předchozí záloha",
           "restore_settings": "Obnovit z YAML"
@@ -741,8 +741,8 @@
         "title": "Dohled",
         "description": "Společná nastavení dohledu. Zařízení může mít stále vlastní odklad a vlastní stáří připojení.",
         "data": {
-          "failure_grace_seconds": "Odklad, než je zařízení prohlášeno za nepřítomné (sekundy)",
-          "connectivity_max_age_default": "Výchozí stáří čtení připojení (sekundy)",
+          "failure_grace_seconds": "Odklad, než je zařízení prohlášeno za nepřítomné",
+          "connectivity_max_age_default": "Výchozí stáří čtení připojení",
           "incident_retention_days": "Uchování vyřešených incidentů (dny)",
           "incident_history_limit": "Limit historie vyřešených incidentů",
           "stale_fault_days": "Po kolika dnech se trvalá porucha uvede k vyřízení",

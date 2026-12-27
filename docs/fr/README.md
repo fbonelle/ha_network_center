@@ -33,7 +33,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | Supprimer un appareil pour de bon | [Supprimer un équipement](user-guide.md#supprimer-un-équipement) |
 | Construire mon tableau de bord | [Catalogue, options et YAML des douze cartes](cartes.md) |
 | Savoir pourquoi une branche est en panne | [Supervision, incidents et maintenance](user-guide.md) |
-| Être prévenu quand un équipement important ou Internet tombe en panne | [Alertes](user-guide.md#alertes) |
+| Être prévenu quand un équipement important ou Internet tombe en panne | [Notifications](user-guide.md#notifications) |
 | Voir un second réseau, ou ce que mon routeur ne dit pas | [Agents](user-guide.md#agents) |
 | Savoir quelle borne sert un client que le routeur ne sait pas placer, et comment mes réseaux Wi-Fi sont protégés | [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi) |
 | Améliorer mon Wi-Fi : canaux, largeurs, appareils qui captent mal | [Conseils Wi-Fi](user-guide.md#conseils-wi-fi) |
@@ -46,7 +46,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 **Décrire votre réseau**
 
-- **Topologie physique.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Une liaison laissée non déclarée est détectée d’après ce que disent le routeur et les lectures radio, et gardée pendant l’absence de l’appareil. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
+- **Arbre physique du réseau.** Déclarez passerelles, routeurs, switches, bornes Wi-Fi, serveurs et appareils, chacun avec son parent, sa liaison filaire, Wi-Fi ou maillée et, pour un câble, sa vitesse. Une liaison laissée non déclarée est détectée d’après ce que disent le routeur et les lectures radio, et gardée pendant l’absence de l’appareil. Associez chaque fiche à son appareil Home Assistant et choisissez les entités qui disent s’il répond. [Référence YAML de l’arbre et exemples testés](arbre-yaml.md)
 - **Bornes et switches.** Déclarez ce que diffuse une borne (radios, bandes, normes Wi-Fi, noms de réseau et BSSID, place dans le maillage) et les ports d’un switch. La fiche d’un équipement donne alors son **débit de bout en bout** : la plus petite capacité déclarée sur son chemin. [Radios et réseaux Wi-Fi](user-guide.md#radios-et-réseaux-wi-fi-dune-borne) · [Ports d’un switch et débit de bout en bout](user-guide.md#ports-dun-switch-et-débit-de-bout-en-bout)
 - **Import, export et sauvegarde.** Prévisualisez un arbre YAML avant de le fusionner ou de remplacer le vôtre, exportez-le, téléchargez ou restaurez la sauvegarde complète des réglages.
 - **Mises à jour des équipements.** Au même endroit, quels équipements ont une version plus récente, d’après les entités de mise à jour de Home Assistant. Rien ne s’installe d’ici. [Mises à jour des équipements](user-guide.md#mises-à-jour-des-équipements)
@@ -73,7 +73,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 - **Des états qui disent pourquoi.** En ligne, hors ligne, injoignable derrière un parent en panne, en veille, en maintenance, éteint exprès ou sans nouvelles, vus depuis l’observateur que vous choisissez. Un appareil connu par ses trackers est présent ou absent selon le plus direct d’entre eux : la liste des clients du routeur, puis un balayage du réseau, puis une position. L’accessibilité, la puissance et le trafic d’un lien viennent des entités que vous sélectionnez ; la connectivité, les débits et la latence d’Internet ont leurs propres sources.
 - **Incidents.** Une panne avérée ouvre un seul incident pour sa cause et la branche qui en dépend, avec une gravité. Parcourez les incidents actifs et résolus, déclarez un appareil éteint exprès, ou mettez en maintenance un appareil, une branche ou tout le réseau.
-- **Alertes.** L’ossature, les équipements critiques et l’accès Internet vous préviennent sans rien régler : choisissez votre téléphone, et des heures silencieuses si vous voulez. Ce qui tombe ensemble fait un seul message, et un téléphone injoignable est recontacté. Des règles par équipement, étiquette, pièce ou réseau décident pour les autres, et ajoutent les avis de reconnexion et un récapitulatif quotidien. [Alertes](user-guide.md#alertes)
+- **Alertes.** L’ossature, les équipements critiques et l’accès Internet vous préviennent sans rien régler : choisissez votre téléphone, et des heures silencieuses si vous voulez. Ce qui tombe ensemble fait un seul message, et un téléphone injoignable est recontacté. Des règles par équipement, étiquette, pièce ou réseau décident pour les autres, et ajoutent les avis de reconnexion et un récapitulatif quotidien. [Notifications](user-guide.md#notifications)
 - **Pas de surprise après un réglage.** Avant d’enregistrer un changement dans la façon de lire ou de suivre un équipement, le panneau annonce son effet : l’état que prendra l’équipement et ce que devient son incident.
 - **Seuils.** Ce qui compte comme un bon signal, une réponse lente, un appareil instable ou une période dégradée se règle dans **Configuration → Seuils**. [Seuils](user-guide.md#seuils)
 
@@ -110,7 +110,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 | <a href="../screenshots/conflicts-fr.jpg"><img src="../screenshots/conflicts-fr.jpg" alt="Incohérences réseau" width="145"></a> | [Incohérences réseau](cartes.md#incohérences-et-sources-wi-fi) | Examiner les écarts entre configuration et observations. | [`custom:network-center-conflicts-card`](cartes.md#yaml-conflicts) | Admin |
 | <a href="../screenshots/summary-fr.jpg"><img src="../screenshots/summary-fr.jpg" alt="Synthèse du foyer" width="145"></a> | [Synthèse du foyer](cartes.md#summary) | Vérifier le réseau local et Internet avec un compte du foyer. | [`custom:network-center-summary-card`](cartes.md#yaml-summary) | Foyer |
 
-Les onze cartes de topologie nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données de topologie. [YAML de chaque carte](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
+Les onze cartes du réseau nécessitent un compte administrateur. Par défaut, la synthèse du foyer lit les capteurs LAN et WAN accessibles au compte connecté. Sélectionner une branche avec `root` nécessite un accès administrateur aux données du réseau. [YAML de chaque carte](cartes.md#card-yaml) · [Options et valeurs par défaut](cartes.md#options-et-valeurs-par-défaut)
 
 ## Panneau latéral
 
@@ -122,14 +122,14 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | --- | --- |
 | **Vue d’ensemble** | L’état du réseau, les sources d’information et si chacune répond, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
 | **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, le plan d’adressage de chaque réseau et les points faibles : ce qui s’arrête avec chaque équipement. |
-| **Réseau** | Toute la topologie en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
+| **Réseau** | Tout le réseau en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
 | **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
 | **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
 | **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
-| **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Alertes**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
+| **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
 
@@ -167,7 +167,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 L’**observateur** est la fiche qui représente Home Assistant : les états sont évalués depuis sa place. Pour chaque équipement supervisé, choisissez sa source de présence (un capteur Ping ou un autre capteur de connectivité, une sonde Uptime Kuma, une entité d’un appareil MQTT ou son traceur de routeur) et, si vous le souhaitez, un capteur de puissance et un capteur de trafic pour sa liaison. [Guide de configuration de l’intégration](user-guide.md#configurer-le-réseau)
 
-### Votre première topologie
+### Votre premier arbre du réseau
 
 1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
 2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Supervision**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
@@ -184,7 +184,7 @@ Pour prendre en charge une autre box, un autre routeur, un outil de supervision 
 
 La source facultative **NetworkManager** lit la passerelle IPv4 active et le serveur DHCP de l’hôte via D-Bus en lecture seule. Elle est réglable dans **Configuration → Sources réseau**. [Dégradations récurrentes et changements d’infrastructure](user-guide.md#dégradations-récurrentes-et-changements-dinfrastructure)
 
-L’inventaire réunit fiches de topologie, registre HA, cache DHCP et table ARP locale. Une MAC unique permet de rapprocher deux sources : l’adresse MAC identifie un équipement et son adresse IP suit ce que les sources donnent pour elle. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage). La décision de superviser, d’observer ou d’ignorer reste explicite. [Parcours complet et limites](inventaire-reseau.md).
+L’inventaire réunit fiches de l’arbre, registre HA, cache DHCP et table ARP locale. Une MAC unique permet de rapprocher deux sources : l’adresse MAC identifie un équipement et son adresse IP suit ce que les sources donnent pour elle. [Comment les adresses sont lues](user-guide.md#adresses--mac-ip-et-balayage). La décision de superviser, d’observer ou d’ignorer reste explicite. [Parcours complet et limites](inventaire-reseau.md).
 
 | Source | Apport | Configuration |
 | --- | --- | --- |

@@ -734,7 +734,8 @@ const designStyles = `
   @media (max-width:600px) {.view-switch {overflow-x:auto;scrollbar-width:none}
     .view-switch::-webkit-scrollbar {display:none}
     .view-switch button {padding-inline:9px}}
-  .view-switch button[aria-pressed="true"] {font-weight:500;color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
+  /* The chosen view is told by its colours alone: written in the weight of the others, it keeps its width and moves none of them. */
+  .view-switch button[aria-pressed="true"] {font-weight:inherit;color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
   .view-switch button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   /* Panel sub-view bar: the view switch, then the explorer path, then the action on the selected device. */
   .subview-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:-4px 0 12px;min-width:0}
@@ -1187,6 +1188,7 @@ const designStyles = `
   .overview-access-points h3 {margin:0}
   .overview-access-points > :not(h3,.overview-points) {flex-basis:100%;margin-block:0}
   .overview-points {flex:1 1 min(20rem,100%);min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+  .overview-points > [role="listitem"] {display:flex;min-width:0;max-width:100%}
   .overview-point {display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;
     font-size:var(--nc-font-s);cursor:pointer;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
   .overview-point:hover {background:var(--lt-raised-hover)}
@@ -1573,7 +1575,8 @@ const designStyles = `
   .diagram-node.diagram-group:is([data-medium="wifi"],[data-medium="mixed"]) {border-style:dashed}
   .diagram-node.diagram-group[data-attention] {border-color:var(--error-color,#db4437)}
   .diagram-node.diagram-group strong {display:inline;width:auto;overflow:visible;font-weight:500;font-size:inherit}
-  .diagram-node.diagram-group small {color:var(--error-color,#db4437);font-size:inherit}
+  /* Red text is mixed with the body text, as elsewhere: the theme's red alone falls under 4.5:1. */
+  .diagram-node.diagram-group small {color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color,#212121));font-size:inherit}
   .diagram-node.diagram-group > ha-icon:first-child {color:var(--secondary-text-color)}
   .diagram-node.diagram-group .diagram-group-turn {color:var(--topology-accent)}
   .diagram-node.diagram-group:hover {background:var(--lt-raised-hover)}

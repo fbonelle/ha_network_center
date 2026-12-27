@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from ..core.logs import span
 from . import delays
 from .airtime import AirtimeMeter
 from .capture import Capture, CaptureError
@@ -44,7 +45,7 @@ class Analysis:
             capture.measure(meter)
             state.analysis_told = analysis_payload(ANALYSING, dwell=dwell, expected=expected, started=started)
             await self._publisher.publish(topic, state.analysis_told)
-            _LOGGER.info("Analysis of the channels: frequencies=%d dwell=%.1f s", len(usable), dwell)
+            _LOGGER.info("Analysis of the channels: frequencies=%d dwell=%s", len(usable), span(dwell))
             try:
                 listened = await self._listen_to_each(capture, usable, dwell)
                 # What the socket still holds belongs to the last channel.
@@ -59,8 +60,8 @@ class Analysis:
             found = [meter.occupancy(frequency, microseconds, counted) for frequency, microseconds, counted in listened]
             state.analysis_told = analysis_payload(
                 ANALYSED, dwell=dwell, expected=expected, started=started, finished=state.time.wall(), channels=found)
-            _LOGGER.info("Analysis done: channels=%d frames=%d counted_by_card=%d dropped=%d in %.0f s", len(found), meter.frames,
-                         sum(item.counted is not None for item in found), state.dropped() - lost, state.time.now() - now)
+            _LOGGER.info("Analysis done: channels=%d frames=%d counted_by_card=%d dropped=%d in %s", len(found), meter.frames,
+                         sum(item.counted is not None for item in found), state.dropped() - lost, span(state.time.now() - now))
         state.analysis_asked = False
         await self._publisher.publish(topic, state.analysis_told)
 

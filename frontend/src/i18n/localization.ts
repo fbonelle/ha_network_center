@@ -166,6 +166,8 @@ function formatTopologyMessage(message: string, language: string, values: Record
 // (`locale.time_format`): "12" or "24", "system" for the device's own clock, and "language"
 // (undefined here) for the default of the reader's language.
 let topologyHour12: boolean | undefined;
+// The time zone of the reader's profile: undefined for the device's own (see ``followTopologyTimeZone``).
+let topologyTimeZone: string | undefined;
 
 /** Follow the time format of the reader's Home Assistant profile: every time written after reads with it. */
 function followTopologyTimeFormat(format: unknown) {
@@ -186,6 +188,28 @@ function timeOptions<T extends Intl.DateTimeFormatOptions>(options: T): T {
   return topologyHour12 === undefined ? options : {...options, hour12: topologyHour12};
 }
 
+/** The time zone the reader's Home Assistant profile asks for: the server's, or none for the device's own. */
+function profileTimeZone(hass: {locale?: {time_zone?: string}; config?: {time_zone?: string}} | undefined): string | undefined {
+  return hass?.locale?.time_zone === "local" ? undefined : hass?.config?.time_zone || undefined;
+}
+
+/** Follow the time zone of the reader's Home Assistant profile: every moment written after is told in it. */
+function followTopologyTimeZone(hass: Parameters<typeof profileTimeZone>[0]) {
+  const next = profileTimeZone(hass);
+  if (next === topologyTimeZone) return;
+  console.debug("[ha_network_center] Followed the time zone of the profile: server=%s", next !== undefined);
+  topologyTimeZone = next;
+}
+
+/**
+ * The options of a moment (a date with its time, or a time that happened or will): the profile's
+ * 12 or 24 hours and, unless the options name a time zone themselves, the profile's time zone. A
+ * clock that is no moment (the "22:00" of a setting) is written with `timeOptions` alone.
+ */
+function momentOptions<T extends Intl.DateTimeFormatOptions>(options: T): T {
+  return timeOptions("timeZone" in options || topologyTimeZone === undefined ? options : {...options, timeZone: topologyTimeZone});
+}
+
 /** A time of day the backend writes "22:00", with the reader's 12 or 24 hours. */
 function clockText(language: string, clock: string) {
   const [hours, minutes] = clock.split(":").map(Number);
@@ -195,7 +219,7 @@ function clockText(language: string, clock: string) {
 // One way to write a moment across the panel: the time alone today, the day and month this
 // year, the full date otherwise, always with the time. A time zone, when given, is the one
 // the days are told in (the Home Assistant time zone for what the backend dates).
-function formatTopologyMoment(language: string, milliseconds: number, timeZone?: string): string {
+function formatTopologyMoment(language: string, milliseconds: number, timeZone: string | undefined = topologyTimeZone): string {
   const at = new Date(milliseconds), now = new Date();
   const day = (date: Date) => date.toLocaleDateString("en", {timeZone});
   const year = (date: Date) => date.toLocaleDateString("en", {timeZone, year: "numeric"});
@@ -208,7 +232,7 @@ function formatTopologyMoment(language: string, milliseconds: number, timeZone?:
 // A moment near today told the way people say it: "today at 03:12", "tomorrow at 03:00",
 // "yesterday at 21:40" (the words of the reader's language, joined by ``joiner``), else the
 // panel's usual moment. The days are told in ``timeZone`` when it is given.
-function formatTopologyNearMoment(language: string, milliseconds: number, joiner: string, timeZone?: string): string {
+function formatTopologyNearMoment(language: string, milliseconds: number, joiner: string, timeZone: string | undefined = topologyTimeZone): string {
   const dayNumber = (date: Date) => {
     const parts = Object.fromEntries(new Intl.DateTimeFormat("en", {timeZone, year: "numeric", month: "numeric", day: "numeric"})
       .formatToParts(date).map(part => [part.type, Number(part.value)]));

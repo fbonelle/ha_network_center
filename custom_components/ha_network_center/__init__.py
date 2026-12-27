@@ -84,7 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         records = keyed(data.get("nodes", []))
         if records != data.get("nodes", []):
             data = {**data, "nodes": records}
-            _LOGGER.info("Assigned stable YAML keys to the stored topology")
+            _LOGGER.info("Assigned stable YAML keys to the stored tree")
         topology = parse_nodes(records)
         if data != entry.data or options != entry.options:
             hass.config_entries.async_update_entry(entry, data=data, options=options)

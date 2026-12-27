@@ -1,4 +1,6 @@
 const topologyMessagesCs = {
+  "internet": "Internet",
+  "chart_max": "max. {value}",
   "updates": {"mode": "Aktualizace", "title": "Aktualizace zařízení", "followed_one": "Home Assistant sleduje aktualizace {count} zařízení z {total}.", "followed_few": "Home Assistant sleduje aktualizace {count} zařízení z {total}.", "followed_other": "Home Assistant sleduje aktualizace {count} zařízení z {total}.", "available_one": "{count} dostupná aktualizace", "available_few": "{count} dostupné aktualizace", "available_other": "{count} dostupných aktualizací", "nothing": "Žádná dostupná aktualizace", "installed": "Nainstalovaná verze", "latest": "Dostupná verze", "open": "Zobrazit v Home Assistantu", "open_name": "Zobrazit aktualizaci zařízení {name} v Home Assistantu", "installing": "Probíhá instalace", "current": "Aktuální", "skipped": "{version} přeskočena", "auto": "Nainstaluje se sama", "unknown": "Home Assistant to neví", "unknown_text": "Home Assistant neříká, zda pro tato zařízení existuje aktualizace. Network Center nic neodhaduje: uvede jen verzi, pokud je známá.", "hint": "Network Center nic neinstaluje: aktualizace se spouští v Home Assistantu.", "failed": "Aktualizace se nepodařilo načíst."},
   "network_file": {"box_title": "Složka sítě k vytištění", "box_text": "V jakém pořadí vše restartovat, co je kam zapojeno, sítě Wi-Fi a adresy. Uložte ji vedle routeru: v den poruchy vám to Home Assistant možná nebude moci říct. Není v ní žádné heslo a nic se neukládá.", "print": "Vytisknout…", "share": "Sdílet PDF…", "download": "Stáhnout PDF", "downloaded": "PDF uloženo mezi staženými soubory.", "failed": "PDF se nepodařilo vytvořit.", "title": "Domácí síť", "lead": "Uložte vedle routeru. Vytvořil Network Center {date}.", "order": "Nic nefunguje? V tomto pořadí", "box": "{name}: odpojit na 30 sekund, znovu zapojit, počkat 5 minut.", "router": "{name}, připojeno k: {parent}. Stejně, pak počkat 2 minuty.", "others": "Potom v tomto pořadí: {names}.", "points": "Přístupové body Wi-Fi: {names}. Jen pokud se Wi-Fi nevrátí.", "home": "{name}, nakonec: Home Assistant a jeho automatizace se vrátí s ním.", "tree": "Co je kam zapojeno", "wifi": "Sítě Wi-Fi", "wifi_name": "Síť", "wifi_by": "Vysílá", "no_passwords": "Hesla se nikdy netisknou: Network Center je nezná.", "addresses": "Adresy", "reserved": "Rezervované v routeru", "static": "Nastavené v zařízení", "dynamic": "Dynamické", "free": "Volné", "unknown": "Neznámé v inventáři", "carriers": "Vybavení, na kterém síť stojí", "room": "Kde je", "plugged": "Připojeno k", "speed": "Rychlost", "all": "Všechno vybavení", "plan": "Adresní plán", "foot": "Vytištěno pro vás, nikde neuloženo"},
   "channels": {"title": "Analýza kanálů", "passes": "Analýzy za 24 h: {count}", "never": "Zatím neprovedena. Naslouchač Wi-Fi měří, jakou část času je každý kanál obsazen, včetně sousedů.", "run": "Analyzovat teď", "running": "Probíhá: výsledek kolem {time}.", "run_failed": "Poslední analýza se nezdařila.", "not_ready": "Teď to nejde: žádný naslouchač nenaslouchá, nebo je dohled pozastaven.", "refused": "Analýzu se nepodařilo spustit.", "hourly": "Každou hodinu", "hourly_hint": "Analýza trvá asi 2 minuty. Mezitím naslouchač sleduje vaše zařízení hůře.", "question": "2,4 GHz: zůstat na 40 MHz?", "wide_now": "Ano ({radios}): na kanálech, které 40 MHz pokrývá, není slyšet žádná jiná síť.", "wide_moves": "V současném stavu ne ({radios}): na kanálech, které 40 MHz pokrývá, je jiná síť. Takto by to šlo:", "wide_no": "Ne ({radios}): i na nejlepším místě, na kanálu {channel}, je na kanálech, které 40 MHz pokrývá ({channels}), sousední Wi-Fi.", "rule": "Standard Wi-Fi vyžaduje 20 MHz, jakmile je na těchto kanálech jiná síť.", "share": "Výměnou by se vaše sítě dělily o kanál {channel} ({count}).", "neighbours": "Sousední sítě slyšené na kanálu {channel}: {count}.", "home": "Tyto kanály překrývají: {home}.", "unchanged": "beze změny", "room": "{band}: je místo, kanály {first} až {last}", "room_text": "Téměř nic tam není slyšet, ani sousedé.", "busy": "Část času, po kterou je každý kanál obsazen", "own": "vaše Wi-Fi", "rest": "sousedé a jiná zařízení", "peak": "čárka: nejvyšší hodnota", "networks": "pod kanálem: slyšené sousední sítě", "label": "Kanál {channel}: obsazen {busy} času, z toho {own} vaší Wi-Fi. Sousední sítě: {count}.", "kept_text": "Procento a počet sítí na kanál. Nikdy název, adresa ani přenos.", "analysed": "Kanály analyzovány: {when}", "run_short": "Analyzovat"},
@@ -10,7 +12,7 @@ const topologyMessagesCs = {
   "uses": {"title": "Jeho entity se používají jinde", "title_many": "Jejich entity se používají jinde", "automations": "Automatizace: {names}", "scripts": "Skripty: {names}", "scenes": "Scény: {names}", "groups": "Skupiny: {names}", "dashboard": "Ovládací panel: {name}, {cards}", "default_dashboard": "výchozí", "cards_one": "{count} karta", "cards_few": "{count} karty", "cards_other": "{count} karet", "untouched": "Network Center se jich nedotýká: tyto entity už nenajdou.", "yaml_one": "{count} ovládací panel psaný v YAML nebyl přečten.", "yaml_few": "{count} ovládací panely psané v YAML nebyly přečteny.", "yaml_other": "{count} ovládacích panelů psaných v YAML nebylo přečteno.", "unread": "Část Home Assistantu se nepodařilo přečíst: mohou existovat další použití."},
   "known": {"title": "Toto je pravděpodobně zařízení, které znáte", "text": "Má stejný název jako {name} a adresu, kterou si samo vymyslelo.", "last_seen": "Dřívější adresa byla naposledy viděna: {when}.", "why": "Novější telefony si samy mění MAC adresu.", "question": "Je to {name}?", "same": "Ano, je to stejné zařízení", "same_hint": "Jeho karta převezme novou MAC adresu a dřívější zmizí. Název, nastavení a historie zůstanou.", "other": "Ne, je to jiné zařízení", "other_hint": "Zůstane mezi novými zařízeními a otázka se pro tato dvě už nepoloží.", "later": "Později", "nothing_chosen": "Nic není vybráno předem.", "done": "{name}: převzata nová MAC adresa.", "former": "Dřívější MAC adresa", "former_note": "neviděna po dobu: {period}", "former_drop": "Odebrat tuto adresu", "former_done": "Dřívější adresa byla odebrána.", "former_failed": "Adresu se nepodařilo odebrat.", "journal_taken": "Nová MAC adresa, dřívější odebrána", "journal_dropped": "Dřívější MAC adresa odebrána"},
   "selection": {"actions": "Akce…", "move": "změnit nadřazené zařízení", "tracking": "dohlížet, pozorovat, nebo ignorovat", "address": "dynamická, rezervovaná, nebo pevná", "maintenance": "pozastavit na chvíli upozornění", "remove": "odebrat z Network Center"},
-  "alerts": {"who_title": "Komu a kdy", "recipients": "Příjemci", "recipients_hint": "Bez příjemce se upozornění zobrazují jen v Home Assistantu.", "no_entity": "Home Assistant zatím nemá žádnou entitu oznámení: nainstalujte jeho aplikaci do telefonu, nebo přidejte službu oznámení.", "quiet": "Tiché hodiny", "quiet_hint": "Během této doby se nic neposílá. Na konci jediná zpráva řekne, co stále nefunguje.", "quiet_from": "od", "quiet_to": "do", "quiet_none": "žádné", "quiet_same": "Tiché hodiny nemohou začínat a končit ve stejný čas.", "outcome_unavailable": "příjemce není dostupný", "test_missed": "Zkouška nedorazila k: {names}. Zobrazuje se v Home Assistantu.", "what_title": "Co upozorňuje bez nastavování", "outage": "Důležité zařízení přestalo odpovídat", "outage_hint_one": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jeho návrat.", "outage_hint_few": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jejich návrat.", "outage_hint_other": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jejich návrat.", "outage_none": "Páteř a zařízení označená jako kritická: zatím žádné.", "after": "po", "internet": "Přístup k internetu nefunguje", "internet_hint": "Při výpadku, pokud je telefon dosažitelný, a vždy po obnovení, s délkou výpadku.", "address": "Změní se IP adresa zařízení páteře", "address_hint": "Deník ji zaznamená v každém případě.", "address_own": "Toto upozornění jde na: {name}.", "address_common": "Použít společné příjemce", "rules_title": "Pro ostatní zařízení", "rules_hint": "Pravidlo má pro zařízení, která zahrnuje, přednost před nastavením výše.", "common": "společní příjemci", "summary_none": "Žádný příjemce", "todo_local_title": "Vaše upozornění neopouštějí Home Assistant", "todo_local": "Není vybrán žádný telefon. Pokud důležité zařízení vypadne, uvidíte to jen po otevření Home Assistantu.", "todo_local_choose": "Vybrat příjemce…", "todo_local_accept": "Takto mi to vyhovuje", "todo_unreached_title_one": "{name}: nedorazilo {count} upozornění", "todo_unreached_title_few": "{name}: nedorazila {count} upozornění", "todo_unreached_title_other": "{name}: nedorazilo {count} upozornění", "todo_unreached": "Odeslané zprávy nedocházejí od: {when}. Upozornění jsou v Home Assistantu.", "todo_unreached_show": "Zobrazit upozornění…", "todo_settings": "Nastavení upozornění…", "record_label": "Upozornění", "record_after": "Po {duration}, komu: {names}", "record_none": "Žádné", "record_edit": "Změnit…", "record_add": "Přidat…", "reason_important": "důležité zařízení", "reason_rule": "zahrnuto v pravidle", "reason_own": "vlastní prodleva zařízení", "none_hint": "není důležité a nezahrnuje ho žádné pravidlo nepřítomnosti", "none_own": "důležité, ale vypnuto v jeho vlastním nastavení", "none_rule": "důležité, ale jeho pravidlo nežádá upozornění na nepřítomnost", "none_off": "důležité, ale toto upozornění je vypnuto pro všechna", "none_observed": "pozorované zařízení nikdy neupozorňuje", "disk_title": "Home Assistant už nemůže nic uložit", "disk_text": "Jeho disk je plný nebo chráněný proti zápisu, zjištěno: {when}. Upozornění se stále odesílají. Nastavení a historie se už neuchovávají: uvolněte místo.", "update_title": "Network Center byl aktualizován", "update_text": "Tato stránka stále používá předchozí verzi ({old} → {new}).", "update_action": "Načíst znovu", "none_sleeps": "přerušované připojení: jeho mlčení je normální", "internet_none": "Pro přístup k internetu zatím není vybrán žádný senzor (Konfigurace › {section}): výpadek nemá co ohlásit."},
+  "alerts": {"who_title": "Komu a kdy", "recipients": "Příjemci", "recipients_hint": "Pro vše, co se oznamuje níže, není-li uvedeno jinak. Bez příjemce se vše zobrazuje jen v Home Assistantu.", "no_entity": "Home Assistant zatím nemá žádnou entitu oznámení: nainstalujte jeho aplikaci do telefonu, nebo přidejte službu oznámení.", "quiet": "Tiché hodiny", "quiet_hint": "Během této doby se nic neposílá. Na konci jediná zpráva řekne, co stále nefunguje.", "quiet_from": "od", "quiet_to": "do", "quiet_none": "žádné", "quiet_same": "Tiché hodiny nemohou začínat a končit ve stejný čas.", "outcome_unavailable": "příjemce není dostupný", "test_missed": "Zkouška nedorazila k: {names}. Zobrazuje se v Home Assistantu.", "what_title": "Co se oznamuje", "discovery": "Je objeveno nové zařízení", "discovery_hint": "{what}. Posílá se na: {names}.", "discovery_recipients": "Příjemci…", "discovery_recipients_hint": "Toto oznámení má vlastní příjemce: ti výše ho nedostávají. Bez příjemce se zobrazí v Home Assistantu.", "also": "Oznamuje se také, bez nastavování: agent nebo naslouchač Wi-Fi, který nemá stejnou verzi jako integrace.", "outage": "Důležité zařízení přestalo odpovídat", "outage_hint_one": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jeho návrat.", "outage_hint_few": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jejich návrat.", "outage_hint_other": "{count} zařízení: páteř a zařízení označená jako kritická. Hlásí se i jejich návrat.", "outage_none": "Páteř a zařízení označená jako kritická: zatím žádné.", "after": "po", "internet": "Přístup k internetu nefunguje", "internet_hint": "Při výpadku, pokud je telefon dosažitelný, a vždy po obnovení, s délkou výpadku.", "address": "Změní se IP adresa zařízení páteře", "address_hint": "Deník ji zaznamená v každém případě.", "address_own": "Toto upozornění jde na: {name}.", "address_common": "Použít společné příjemce", "rules_title": "Pro ostatní zařízení", "rules_hint": "Pravidlo má pro zařízení, která zahrnuje, přednost před nastavením výše.", "common": "společní příjemci", "summary_none": "Žádný příjemce", "todo_local_title": "Vaše upozornění neopouštějí Home Assistant", "todo_local": "Není vybrán žádný telefon. Pokud důležité zařízení vypadne, uvidíte to jen po otevření Home Assistantu.", "todo_local_choose": "Vybrat příjemce…", "todo_local_accept": "Takto mi to vyhovuje", "todo_unreached_title_one": "{name}: nedorazilo {count} upozornění", "todo_unreached_title_few": "{name}: nedorazila {count} upozornění", "todo_unreached_title_other": "{name}: nedorazilo {count} upozornění", "todo_unreached": "Odeslané zprávy nedocházejí od: {when}. Upozornění jsou v Home Assistantu.", "todo_unreached_show": "Zobrazit upozornění…", "todo_settings": "Nastavení oznámení…", "record_label": "Upozornění", "record_after": "Po {duration}, komu: {names}", "record_none": "Žádné", "record_edit": "Změnit…", "record_add": "Přidat…", "reason_important": "důležité zařízení", "reason_rule": "zahrnuto v pravidle", "reason_own": "vlastní prodleva zařízení", "none_hint": "není důležité a nezahrnuje ho žádné pravidlo nepřítomnosti", "none_own": "důležité, ale vypnuto v jeho vlastním nastavení", "none_rule": "důležité, ale jeho pravidlo nežádá upozornění na nepřítomnost", "none_off": "důležité, ale toto upozornění je vypnuto pro všechna", "none_observed": "pozorované zařízení nikdy neupozorňuje", "disk_title": "Home Assistant už nemůže nic uložit", "disk_text": "Jeho disk je plný nebo chráněný proti zápisu, zjištěno: {when}. Upozornění se stále odesílají. Nastavení a historie se už neuchovávají: uvolněte místo.", "update_title": "Network Center byl aktualizován", "update_text": "Tato stránka stále používá předchozí verzi ({old} → {new}).", "update_action": "Načíst znovu", "none_sleeps": "přerušované připojení: jeho mlčení je normální", "internet_none": "Pro přístup k internetu zatím není vybrán žádný senzor (Konfigurace › {section}): výpadek nemá co ohlásit."},
   "links": {
     "seen_by_router": "Spojení viděné routerem",
     "declared_label": "Deklarované spojení",
@@ -1043,7 +1045,7 @@ const topologyMessagesCs = {
       "incident_retention_days": "Vyřešené incidenty starší než tato doba z historie zmizí; Deník je potřebuje, aby mohl ukázat minulé dny.",
       "incident_history_limit": "Uchovává se nejvýše tolik vyřešených incidentů."
     },
-    "sections": {"supervision": "Dohled", "discovery": "Objevování", "sources": "Síťové zdroje", "agents": "Agenti", "alerts": "Upozornění", "thresholds": "Prahové hodnoty", "display": "Zobrazení"},
+    "sections": {"supervision": "Dohled", "discovery": "Objevování", "sources": "Síťové zdroje", "agents": "Agenti", "alerts": "Oznámení", "thresholds": "Prahové hodnoty", "display": "Zobrazení"},
     "unit": "Jednotka",
     "unit_count": "incidenty",
     "restore": "obnovit",
@@ -1232,7 +1234,7 @@ const topologyMessagesCs = {
     "file_hint": "Nebo dokument vložte níže; náhled se zobrazí vzápětí.",
     "file_too_large": "Tento soubor je větší než 2 MiB.",
     "settings_title": "Záloha nastavení",
-    "settings_text": "Topologie, zdroje internetu, prahové hodnoty, příjemci a výjimky v jednom souboru, k uložení na soukromém místě.",
+    "settings_text": "Strom sítě, zdroje internetu, prahové hodnoty, příjemci a výjimky v jednom souboru, k uložení na soukromém místě.",
     "settings_download": "Stáhnout zálohu",
     "settings_restore": "Obnovit zálohu…"
   },
@@ -1242,7 +1244,7 @@ const topologyMessagesCs = {
     "updated": "Změněné",
     "removed": "Odebrané",
     "more": "… a dalších {count}",
-    "confirm_title": "Nahradit celou topologii?",
+    "confirm_title": "Nahradit celý strom sítě?",
     "confirm_one": "{count} karta, která v dokumentu chybí, bude odebrána i se svými spojeními.",
     "confirm_few": "{count} karty, které v dokumentu chybí, budou odebrány i se svými spojeními.",
     "confirm_other": "{count} karet, které v dokumentu chybí, bude odebráno i se svými spojeními.",
@@ -1344,9 +1346,9 @@ const topologyMessagesCs = {
     "observe_short": "Pozorovat",
     "supervise_effect": "jeho nepřítomnost otevře incident",
     "observe_effect": "čtení zachována, bez incidentu",
-    "ignore_effect": "mimo aktivní topologii, bez incidentu a bez entity",
+    "ignore_effect": "mimo aktivní síť, bez incidentu a bez entity",
     "fate_add": "Přidat ho do sítě",
-    "fate_add_hint": "Vytvoří se karta zařízení; objeví se v topologii.",
+    "fate_add_hint": "Vytvoří se karta zařízení; objeví se v síti.",
     "fate_associate": "Je to už nakonfigurované zařízení",
     "fate_associate_hint": "Jeho adresy se připojí ke kartě, kterou vyberete.",
     "joined_one": "{count} hlášení téže MAC adresy, shromážděné zde: vaše odpověď platí pro všechna.",
@@ -1430,10 +1432,6 @@ const topologyMessagesCs = {
   "options_summary": "Zařízení, kontrola DHCP, postranní panel",
   "config_summary": {
     "supervision": "odklad {grace} · historie {days}",
-    "recipients_none": "Příjemci: trvalé oznámení",
-    "recipients_one": "Příjemci: {count}",
-    "recipients_few": "Příjemci: {count}",
-    "recipients_other": "Příjemci: {count}",
     "animations_on": "Animace zapnuté",
     "animations_off": "Animace vypnuté"
   },
@@ -1454,7 +1452,7 @@ const topologyMessagesCs = {
   "import_reasons": {
     "yaml": "Dokument není platný YAML, nebo používá kotvy, odkazy či opakované klíče.",
     "too_large": "Dokument je větší než 2 MiB.",
-    "too_many_nodes": "Topologie má více než 1 000 zařízení.",
+    "too_many_nodes": "Síť má více než 1 000 zařízení.",
     "duplicate": "Dvě zařízení mají stejný identifikátor.",
     "unknown_field": "Dokument obsahuje pole, které integrace nezná.",
     "reference": "Zařízení odkazuje na nadřazené zařízení, pozorovatele nebo router, který neexistuje.",
@@ -1664,7 +1662,6 @@ const topologyMessagesCs = {
     "retry": "Zkusit znovu",
     "no_entries": "Žádné změny zaznamenané dne",
     "newer_entries": "Nové změny · Zobrazit",
-    "destination": "Výchozí: trvalé oznámení v Home Assistantu",
     "filter_inventory": "Hledat podle názvu, IP, MAC nebo integrace",
     "use_source": "Používat tento zdroj",
     "removed": "Karta zařízení není dostupná",
@@ -1746,7 +1743,7 @@ const topologyMessagesCs = {
     }
   },
   "wifi_groups": {
-    "origin_declared": "topologie",
+    "origin_declared": "deklarace",
     "origin_estimated": "IP adresa",
     "origin_observed": "identifikátor rádia",
     "origin_last_known": "poslední známý přístupový bod",
@@ -1755,23 +1752,19 @@ const topologyMessagesCs = {
     "estimated": "Odhadnuto z IP adresy každého klienta a z podsítí Wi-Fi přístupových bodů.",
     "last_known": "Poslední přístupový bod pozorovaný u těchto klientů; žádné současné čtení ho nepotvrzuje.",
     "network": "Známi v síti routeru; přístupový bod, který je obsluhuje, není znám.",
-    "declared": "V topologii připojeni k tomuto přístupovému bodu.",
+    "declared": "Podle deklarace připojeni k tomuto přístupovému bodu.",
     "unknown": "Není znám přístupový bod ani síť routeru.",
     "attach": "Vybrat přístupový bod pro {count} klientů"
   },
   "discovery": {
-    "add_target": "Přidat příjemce",
+    "add_target": "Přidat příjemce", "notification_on": "Zapnuto · posílají se na: {names}", "notification_off": "Vypnuto", "notification_open": "Nastavit v sekci {section}",
     "remove_target": "Odebrat {name}",
-    "targets_scope": "Příjemci oznámení o nových zařízeních. Upozornění mají vlastní, v části Upozornění.",
     "sources": "Síťové zdroje",
     "edit": "Upravit zařízení",
-    "title": "Objevování a oznámení",
     "configure": "Nastavit objevování…",
     "advanced": "Rozsah objevování",
-    "targets": "Příjemci oznámení",
     "arp": "Sítě kontejnerů",
     "new_devices": "Nová zařízení",
-    "choose": "Vybrat…",
     "containers_on": "Jejich zařízení se nabízejí",
     "containers_off": "Jejich zařízení se nenabízejí"
   },
@@ -1788,7 +1781,7 @@ const topologyMessagesCs = {
     "supervision_enabled": "Dohlíží na zařízení a otevírá incidenty",
     "automatic_discovery": "Každých pět minut, i když je panel zavřený",
     "discovery_events": "Pro vaše automatizace",
-    "discovery_notifications": "Jedno oznámení za každé objevování, které najde nové zařízení"
+    "discovery_notifications": "Jedno oznámení za každé objevování, které najde nové zařízení, s tím, co se o něm ví"
   },
   "admin_summary": {
     "sources_stopped": "{router}: sběr přístupových bodů zastaven",
@@ -2421,7 +2414,7 @@ const topologyMessagesCs = {
   "import_applied": "Import použit.",
   "import_failed": "Import selhal. Zkontrolujte dokument YAML.",
   "import_mode": "Režim importu",
-  "import_revision_conflict": "Topologie se změnila. Zobrazte náhled znovu.",
+  "import_revision_conflict": "Síť se změnila. Zobrazte náhled znovu.",
   "import_summary": "Přidáno {added}, aktualizováno {updated}, odebráno {removed}.",
   "incident_for": "po dobu {duration}",
   "incident_opened_at": "Otevřeno {date}",
@@ -2455,7 +2448,6 @@ const topologyMessagesCs = {
   "maintenance_change_failed": "Údržbu se nepodařilo změnit.",
   "lan_watch": "Vyžaduje pozornost",
   "view_in_explorer": "Zobrazit v průzkumníku",
-  "topology": "Topologie",
   "view_on_diagram": "Zobrazit ve schématu",
   "view_in_constellation": "Zobrazit v konstelaci",
   "view_on_map": "Zobrazit na mapě",
@@ -2624,7 +2616,7 @@ const topologyMessagesCs = {
     "away": "Pryč nebo vypnuto",
     "unknown": "Bez zpráv"
   },
-  "topology_unavailable": "Topologie není dostupná. Zkontrolujte svá oprávnění a konfiguraci.",
+  "topology_unavailable": "Síť není dostupná. Zkontrolujte svá oprávnění a konfiguraci.",
   "traffic_rate_sensor": "Senzor rychlosti provozu",
   "unattached": "Nepřipojeno",
   "unknown": "Neznámý",

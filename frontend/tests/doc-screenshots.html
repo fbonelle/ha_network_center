@@ -38,6 +38,8 @@ async function enlargeText() {
   await new Promise(resolve => setTimeout(resolve, 300));
 }
 const view = params.get("shot") || "overview";
+// The alert rules that cannot be read at first (see the check of that name).
+if (params.get("check") === "rules") window.refuseRules = true;
 document.documentElement.lang = language;
 // The panel rewrites the address to the tab it shows: the runner recognizes the page by this mark.
 document.body.dataset.shot = language + ":" + view;
@@ -514,7 +516,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/setting_preview": return {before: "offline", after: "offline", incident: "closes"};
       // Observing a selection ends the incident of the one that does not answer.
       case "ha_network_center/tracking_preview": return {closes: message.node_ids.filter(id => id === "printer"), opens: []};
-      case "ha_network_center/alert_rules": return {rules};
+      case "ha_network_center/alert_rules": (window.rulesAsked ??= []).push(1); if (window.refuseRules) throw {code: "unavailable"}; return {rules};
       // Each answer to an alert setting comes back through the snapshot, as from the backend.
       case "ha_network_center/set_alerts": {
         (window.sent ??= []).push(message);
@@ -1135,6 +1137,30 @@ if (cardViews[view]) {
     root.querySelector('.nc-settings-list [data-section="alerts"]').click();
     await settle(300);
   }
+  if (view === "alerts" && params.get("check") === "rules") {
+    // Rules that cannot be read are not told as no rule; they are read again each time the list comes into view.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const list = () => root.querySelector(".alert-rules"), lines = () => list().querySelectorAll("li button").length;
+    const section = async name => { root.querySelector('.nc-settings-list [data-section="' + name + '"]').click(); await settle(300); };
+    must(!lines() && !list().querySelector(".alert-rules-empty") && list().querySelector('[role="status"]').textContent.trim(),
+      "Rules that could not be read must say so, and not that there is none: " + list().textContent.slice(0, 160));
+    window.refuseRules = false;
+    await section("supervision");
+    const asked = window.rulesAsked.length;
+    await section("alerts");
+    must(window.rulesAsked.length === asked + 1 && lines() === rules.length && !list().querySelector('[role="status"]').textContent.trim(),
+      "The rules must be read again when their section comes into view: " + lines() + " of " + rules.length);
+    // A rule added elsewhere is there at the next visit; a reading that fails then keeps what was read.
+    rules.push({...rules[0], scope: "device:printer", name: "Printer"});
+    await section("supervision");
+    await section("alerts");
+    must(lines() === rules.length, "A rule added elsewhere must show at the next visit");
+    window.refuseRules = true;
+    await section("supervision");
+    await section("alerts");
+    must(lines() === rules.length && !list().querySelector(".alert-rules-empty") && list().querySelector('[role="status"]').textContent.trim(),
+      "A reading that fails must keep the rules read before and say that it failed");
+  }
   if (view === "explorer" && params.get("check") === "tracking") {
     // The record of an equipment opens the tracking window over the Network view, in the
     // reader's language, although the Inventory tab was never shown.
@@ -1597,7 +1623,8 @@ if (cardViews[view]) {
     const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
     const lines = name => [...week().querySelectorAll('[data-week="' + name + '"] li')];
     const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
-    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 ms:warn") throw new Error("The figures read " + figures());
+    // The unit of the latency is the one of the reader's language.
+    if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 " + panel.messages.thresholds.units.ms + ":warn") throw new Error("The figures read " + figures());
     if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
     if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
     if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
@@ -1725,6 +1752,9 @@ if (cardViews[view]) {
     view().querySelector(".inspector-close").click();
     await settle(300);
     if (new Set([stood, before[0], opened[0], modes()]).size !== 1) throw new Error("The line of tools moved: " + [stood, before[0], opened[0], modes()].join(" / "));
+    // Whatever the fonts of the machine, the chosen view is written in the weight of the other one: it never changes width.
+    const weights = ["clients", "advice"].map(name => getComputedStyle(mode(name)).fontWeight);
+    if (mode("clients").getAttribute("aria-pressed") !== "true" || weights[0] !== weights[1]) throw new Error("The chosen view is written in another weight: " + weights.join(" / "));
     if (Math.abs(opened[1] - before[1]) > 1 || Math.abs(top() - before[1]) > 1) throw new Error("The client moved under its record: " + [before[1], opened[1], top()].join(" / "));
   }
   if (params.get("check") === "updates") {
@@ -2141,6 +2171,28 @@ if (cardViews[view]) {
       await settle(150);
       if (!boxes()[1].checked || active() !== boxes()[1]) throw new Error("A ticked box of the equipment table lost the focus");
     } else await probe(view);
+    if (view === "topology") {
+      // A state that changes in place keeps the name its row was drawn with: the name, its address, then the state.
+      const within = scope => { for (const element of scope.querySelectorAll("*")) {
+        if (element.matches('[data-tree-control^="node:"][aria-label*=" · "]') && element.closest(".device-row")?.dataset.health === "offline") return element;
+        const found = element.shadowRoot && within(element.shadowRoot);
+        if (found) return found;
+      } };
+      const key = within(root)?.dataset.treeControl;
+      if (!key) throw new Error("The list shows no offline row to read aloud");
+      const id = key.slice(5), row = () => controls(root).find(element => element.dataset.treeControl === key);
+      const address = row().querySelector(".device-label-sub")?.textContent ?? "";
+      if (!address) throw new Error("The offline row of the list shows no address: this check proves nothing");
+      // What the row shows, read word by word: its name, its address, then its state.
+      const said = () => { const label = row().getAttribute("aria-label") ?? ""; return label.slice(0, label.lastIndexOf(" · ")); };
+      const shown = row().textContent.replace(address, " " + address).trim();
+      for (const status of ["online", "offline"]) {
+        publishDelta({}, {[id]: {effective_status: status, own_status: status}});
+        await settle(150);
+        if (said() !== shown)
+          throw new Error("A state that changed in place reads “" + row().getAttribute("aria-label") + "”: the row shows “" + shown + "”");
+      }
+    }
   }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
@@ -2280,6 +2332,30 @@ if (cardViews[view]) {
     document.body.dataset.clicks = String(clicks);
     if (exits.length) throw new Error("A click left the " + home + " tab: " + exits.slice(0, 6).join(" ; "));
     if (clicks < 5) throw new Error("The " + home + " tab offered no command to click");
+  }
+  if (params.get("check") === "redtext") {
+    // The red texts the screens of the bench do not show by themselves, drawn with the panel's own styles:
+    // the count of a folded group of the schematic, an offline device of the compact schematic, a record an
+    // import removes and the count of open incidents on its tab. Each holds 4.5:1 in the theme in view.
+    const {layoutProblems} = await import("./layout-check.js");
+    const sample = document.createElement("div");
+    sample.style.cssText = "position:fixed;inset:auto 8px 8px auto;display:grid;gap:8px;padding:8px;background:var(--card-background-color,#fff)";
+    sample.innerHTML = '<button class="diagram-node diagram-group" type="button"><strong>12 devices</strong><small>3 offline</small></button>'
+      + '<button class="diagram-node" data-state="offline" type="button"><strong>Printer</strong><small>Offline</small></button>'
+      + '<ul class="yaml-changes"><li data-kind="removed"><span>Removed</span> Printer</li></ul>'
+      + '<nav><button type="button" data-alert><span>Incidents</span><span class="tab-alert">3</span></button></nav>';
+    root.append(sample);
+    panel.setAttribute("data-compact", "");
+    await settle(100);
+    // A mixed colour is told as color(srgb r g b), each from 0 to 1.
+    const red = element => { const [r, g, b] = getComputedStyle(element).color.replace("srgb", "").match(/[\d.]+/g).map(Number); return r > g * 1.5 && r > b * 1.5; };
+    const texts = [sample.querySelector(".diagram-group small"), sample.querySelector('[data-state="offline"] small'), sample.querySelector(".yaml-changes span")];
+    if (!texts.every(red) || getComputedStyle(sample.querySelector(".tab-alert")).backgroundColor === "rgba(0, 0, 0, 0)")
+      throw new Error("The red texts are not drawn with the styles they are checked for");
+    const problems = layoutProblems({contrastOnly: true}).filter(problem => [...sample.querySelectorAll("small, span")].some(element => problem.includes("“" + element.textContent.trim().slice(0, 24) + "”")));
+    panel.removeAttribute("data-compact");
+    sample.remove();
+    if (problems.length) throw new Error("Red text under its contrast: " + problems.join(" ; "));
   }
   if (params.get("check") === "layout") {
     // The screen in view holds in the width of the window: nothing beyond its right edge,

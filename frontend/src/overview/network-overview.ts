@@ -299,7 +299,6 @@ class NetworkOverview {
       const point = document.createElement("button");
       point.type = "button";
       point.className = "overview-point";
-      point.setAttribute("role", "listitem");
       point.dataset.health = node.effective_status;
       point.dataset.liveNode = node.node_id;
       point.toggleAttribute("data-idle", !clients.length);
@@ -322,7 +321,11 @@ class NetworkOverview {
       point.setAttribute("aria-label", [node.name, statuses[node.effective_status] ?? m.unknown,
         count(pluralForms(home, "wifi_clients"), clients.length), detail].filter(Boolean).join(" · "));
       point.append(name, total);
-      line.append(point);
+      // The list item holds the button: a button given the role of an item is no longer told as a button.
+      const item = document.createElement("span");
+      item.setAttribute("role", "listitem");
+      item.append(point);
+      line.append(item);
     }
     if (radios.length) points.insertBefore(line, points.children[1] ?? null);
     if (!radios.length && !asked.length && !quiet.length) {

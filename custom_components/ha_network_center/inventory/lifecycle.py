@@ -583,7 +583,7 @@ class RegistryLifecycle:
     def schedule(self) -> None:
         self.again = True
         if self.pending is None or self.pending.done():
-            self.pending = self.entry.async_create_background_task(self.hass, self.run(), "Reconcile topology registry bindings")
+            self.pending = self.entry.async_create_background_task(self.hass, self.run(), "Reconcile the registry bindings of the tree")
 
     async def run(self) -> None:
         """Reconcile at once, then once for everything that changed within the settle time.

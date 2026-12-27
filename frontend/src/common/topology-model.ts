@@ -6,15 +6,77 @@ interface SummaryCounts {
 }
 /** The thresholds in force (Configuration › Thresholds), by name. */
 type ThresholdValues = Record<string, number>;
-/** A number of hours or days in the reader's language, as "7 days" or "36 hours". */
-function periodText(language: string, value: number, unit: "hour" | "day") {
-  return value.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"});
+// ── Durations: the one place that writes a time with its unit ───────────────────────────────────
+//
+// A duration reads in its largest unit and the next one, never more: "5 min", "1 min 30 s", "2 h",
+// "1 d 4 h"; under a second, in milliseconds. No view writes a number of seconds, minutes or
+// milliseconds by itself: 604,800 seconds says nothing, 7 days does (a test holds it).
+
+type TimeUnit = "millisecond" | "second" | "minute" | "hour" | "day";
+type UnitDisplay = "short" | "long";
+const durationUnits: readonly [Exclude<TimeUnit, "millisecond">, number][] = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+
+/** A number with a unit of time, in the reader's language. */
+function timeAmount(language: string, value: number, unit: TimeUnit, unitDisplay: UnitDisplay, fraction = 0) {
+  return value.toLocaleString(language, {style: "unit", unit, unitDisplay, maximumFractionDigits: fraction});
 }
-/** A duration in its largest whole unit: "30 seconds", "5 minutes", "7 days"; under a second, in fractions of one. */
-function spanText(language: string, seconds: number, unitDisplay: "long" | "short" = "long") {
-  const [size, unit] = ([[86400, "day"], [3600, "hour"], [60, "minute"]] as const).find(([length]) => seconds >= length && seconds % length === 0) ?? [1, "second"];
-  return (seconds / size).toLocaleString(language, {style: "unit", unit, unitDisplay});
+
+/**
+ * A duration as people read it.
+ *
+ * By default, what was observed or measured: two units at most, rounded to the second one, a
+ * tenth of a second under ten seconds and milliseconds under one. `exact` is for what somebody
+ * set: every unit that is not zero, never rounded, so that 90 s reads "1 min 30 s" and 86,400 s
+ * "1 d". `least: "minute"` is for a time that still runs, told to the minute ("0 min" at first).
+ */
+function durationText(language: string, seconds: number,
+  {unitDisplay = "short", exact = false, least = "second"}: {unitDisplay?: UnitDisplay; exact?: boolean; least?: "second" | "minute"} = {}): string {
+  let left = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  if (least === "minute") {
+    left = Math.floor(left / 60) * 60;
+    if (!left) return timeAmount(language, 0, "minute", unitDisplay);
+  } else if (!exact) {
+    if (left < 1) return left ? timeAmount(language, Math.max(1, Math.round(left * 1000)), "millisecond", unitDisplay) : timeAmount(language, 0, "second", unitDisplay);
+    if (left < 10 && Math.round(left * 10) % 10) return timeAmount(language, Math.round(left * 10) / 10, "second", unitDisplay, 1);
+    left = Math.round(left);
+    // Two units at most: the second one is rounded, and takes what stood under it.
+    if (left >= 86400) left = Math.round(left / 3600) * 3600;
+    else if (left >= 3600) left = Math.round(left / 60) * 60;
+  }
+  const parts: string[] = [];
+  // What was set keeps its milliseconds: a wait of 250 ms is no wait of zero seconds.
+  const milliseconds = exact ? Math.round((left % 1) * 1000) : 0;
+  left = Math.floor(left + 1e-9);
+  for (const [unit, size] of durationUnits) {
+    const amount = Math.floor(left / size);
+    left -= amount * size;
+    if (amount) parts.push(timeAmount(language, amount, unit, unitDisplay));
+  }
+  if (milliseconds) parts.push(timeAmount(language, milliseconds, "millisecond", unitDisplay));
+  return parts.join(" ") || timeAmount(language, 0, "second", unitDisplay);
 }
+
+/** A duration as Home Assistant's own field holds it (days, hours, minutes, seconds), in whole seconds. */
+function typedDurationSeconds(value: Record<string, unknown>): number {
+  const part = (name: string) => Number(value[name]) || 0;
+  return Math.round(part("days") * 86400 + part("hours") * 3600 + part("minutes") * 60 + part("seconds") + part("milliseconds") / 1000);
+}
+
+/** A number of hours or days in the reader's language, as "7 days" or "36 hours": a period counted in that unit. */
+function periodText(language: string, value: number, unit: "hour" | "day", unitDisplay: UnitDisplay = "long") {
+  return timeAmount(language, value, unit, unitDisplay);
+}
+
+/** The name of a unit of time beside a field typed in it: "min", "days". */
+function timeUnitName(language: string, unit: Exclude<TimeUnit, "millisecond">, unitDisplay: UnitDisplay = "short") {
+  return timeAmount(language, unitDisplay === "long" ? 2 : 1, unit, unitDisplay).replace(/^[\d\s\u00a0\u202f]+/u, "");
+}
+
+/** A value in the unit its field is typed in, for the bounds of that field: "1,440 min". */
+function typedAmount(language: string, value: number, unit: Exclude<TimeUnit, "millisecond">) {
+  return timeAmount(language, value, unit, "short");
+}
+
 /** How long ago a moment was, in the largest unit that fits: "2 minutes ago", "3 hours ago". */
 function agoText(language: string, at: number, bare = false) {
   const age = Math.max(0, Date.now() / 1000 - at);
@@ -22,7 +84,7 @@ function agoText(language: string, at: number, bare = false) {
     : age < 86400 ? [age / 3600, "hour"] : [age / 86400, "day"];
   const whole = Math.floor(amount);
   // Bare, the duration alone ("40 minutes"), for sentences that already say "for" or "since".
-  return bare ? whole.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"})
+  return bare ? timeAmount(language, whole, unit, "long")
     : new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(-whole, unit);
 }
 // Snapshot, node and card option types shared by every Network Center element.

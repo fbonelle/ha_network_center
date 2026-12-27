@@ -23,6 +23,7 @@ from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
 from .radio_changes import RadioChangeTracker
 from .source_watch import restore_failures
+from ..model.spans import span
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -301,8 +302,8 @@ class MaintenanceState:
             self.maintenance[node_id] = until
         else:
             self.maintenance.pop(node_id, None)
-        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration_seconds=%s",
-                     "network" if node_id is None else "node", enabled, duration if enabled else None)
+        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration=%s",
+                     "network" if node_id is None else "node", enabled, span(duration if enabled else None))
         self.save_kept(1)
         self.refresh()
 

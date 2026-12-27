@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Verkkokeskus",
-        "description": "Määritä lähiverkon topologian valvonta."
+        "description": "Määritä lähiverkon valvonta."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Laite siirretty",
               "tracking_changed": "Seuranta muutettu",
               "equipment_merged": "Kortit yhdistetty",
-              "topology_imported": "Topologia tuotu",
+              "topology_imported": "Verkko tuotu",
               "switched_off": "Sammutettu tarkoituksella",
               "switched_off_withdrawn": "Sammutusilmoitus peruttu",
               "switched_off_ended": "Vastaa jälleen sammutuksen jälkeen",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "Tallennettu LAN-topologian määritys on virheellinen."
+      "message": "Tallennettu verkon määritys on virheellinen."
     },
     "address_alert_dependents": {
       "message": "Siitä riippuvat laitteet: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Topologian määritys",
+        "title": "Verkon määritys",
         "menu_options": {
           "equipment": "Laitteet",
           "wan": "Määritä internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Valitse olemassa oleva laite tai jätä kenttä tyhjäksi, jolloin luodaan uusi. Tarkista ehdotetut asetukset ennen tallennusta.",
         "data": {
           "tracker_router_id": "Ilmoittava reititin",
-          "node_id": "Topologian olemassa oleva laite"
+          "node_id": "Olemassa oleva laite"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Yhteyden lähde",
               "state_source": "Lähteen tyyppi",
-              "connectivity_max_age": "Yhteyslukeman enimmäisikä (s)",
+              "connectivity_max_age": "Yhteyslukeman enimmäisikä",
               "mac_addresses": "MAC-osoitteet",
               "ip": "IPv4-osoite",
               "unmanaged": "Ei verkko-osoitetta (hallitsematon kytkin)",
               "router_tracker": "Reitittimen ilmoittama asiakkaan seurain",
               "tracker_router_id": "Tämän seuraimen ilmoittava reititin",
-              "grace_period": "Viive (s)",
+              "grace_period": "Viive",
               "sleepy": "Lepotilaan menevä laite",
-              "expected_checkin_interval": "Odotettu ilmoittautumisväli (sekuntia)",
-              "checkin_tolerance": "Lisätoleranssi (sekuntia)",
+              "expected_checkin_interval": "Odotettu ilmoittautumisväli",
+              "checkin_tolerance": "Lisätoleranssi",
               "strict": "Tiukka lähde",
               "ip_assignment": "IP-osoitteen määräytyminen"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Viive minuutteina (0 = pois). Esimerkki: NAS 5, ruohonleikkuri 1440.",
-              "absence_notify_target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Hälytykset)."
+              "absence_notify_target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Ilmoitukset)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "Lähetettävät SSID:t (yksi riville)",
               "radio_bssids": "Radioiden BSSID:t (välilyönnein erotettuina)",
               "reported_ap_name": "Reitittimen ilmoittama tukiaseman nimi (yksi riville)",
-              "network_max_age": "Verkkohavainnon voimassaolo (sekuntia)",
+              "network_max_age": "Verkkohavainnon voimassaolo",
               "wifi_subnets": "Wi-Fi-asiakkaiden aliverkot (IPv4 CIDR, välilyönnein erotettuina)",
               "lan_subnets": "Tämän laitteen reitittämät LAN-aliverkot (IPv4 CIDR)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Latausnopeus",
           "wan_upload_entity": "Lähetysnopeus",
           "wan_latency_entity": "Viive",
-          "wan_connectivity_max_age": "Yhteyden voimassaolo (s)",
-          "wan_metrics_max_age": "Mittausten voimassaolo (s)",
+          "wan_connectivity_max_age": "Yhteyden voimassaolo",
+          "wan_metrics_max_age": "Mittausten voimassaolo",
           "wan_line_entities": "Linjamittaukset"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Tallenna ja palauta",
         "menu_options": {
-          "export_graph": "Vie topologia",
+          "export_graph": "Vie verkkopuu",
           "export_settings": "Vie valvonnan määritys",
           "previous_backup": "Edellinen varmuuskopio",
           "restore_settings": "Palauta YAML-tiedostosta"
@@ -741,8 +741,8 @@
         "title": "Valvonta",
         "description": "Yhteiset valvonnan asetukset. Laitteella voi silti olla oma viiveensä ja oma yhteyden ikänsä.",
         "data": {
-          "failure_grace_seconds": "Viive ennen kuin laite todetaan poissa olevaksi (sekuntia)",
-          "connectivity_max_age_default": "Yhteyslukeman oletusikä (sekuntia)",
+          "failure_grace_seconds": "Viive ennen kuin laite todetaan poissa olevaksi",
+          "connectivity_max_age_default": "Yhteyslukeman oletusikä",
           "incident_retention_days": "Ratkaistujen häiriöiden säilytys (päivää)",
           "incident_history_limit": "Ratkaistujen häiriöiden historian raja",
           "stale_fault_days": "Päiviä, ennen kuin jatkuva vika näkyy tehtävissä",

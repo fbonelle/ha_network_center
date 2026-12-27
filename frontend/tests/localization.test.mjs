@@ -249,3 +249,73 @@ test("a name is written in its sentence as it is, whatever it holds", () => {
     assert.doesNotMatch(readFileSync(new URL(name, sources), "utf8"), /\.replace(All)?\(\s*["'`]\{/, name + " must fill its sentences with fillText");
   }
 });
+
+test("a word the reader sees is never written in the code of the panel: it comes from the catalogs", () => {
+  // The words that were once written in the code itself: the Internet access, the local network and the highest
+  // value of a chart. A language that writes them otherwise (Інтернет) would read the English word.
+  const sources = [];
+  const gather = directory => { for (const entry of readdirSync(directory, {withFileTypes: true})) {
+    const path = new URL(entry.name + (entry.isDirectory() ? "/" : ""), directory);
+    if (entry.isDirectory()) { if (entry.name !== "i18n") gather(path); }
+    else if (entry.name.endsWith(".ts")) sources.push(path);
+  } };
+  gather(new URL("../src/", import.meta.url));
+  const found = [];
+  for (const path of sources) {
+    // Comments, of the code and of the styles it carries, and the lines written to the console are not read by a reader.
+    const code = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n")
+      .filter(line => !/^\s*\/\//.test(line) && !/console\.(debug|info|warn|error|log)\(/.test(line)).map(line => line.replace(/\s\/\/ .*$/, ""));
+    code.forEach(line => {
+      const written = line.match(/(["'`])(?:(?!\1).)*(?:\bInternet\b|\bLAN\b|· max\b)(?:(?!\1).)*\1/);
+      if (written) found.push(path.pathname.split("/src/")[1] + ": " + written[0].slice(0, 60));
+    });
+  }
+  assert.deepEqual(found, []);
+  for (const language of languages) {
+    const {messages} = locale(language);
+    assert.ok(messages.internet && /\{value\}/.test(messages.chart_max), language + " names the Internet access and the highest value of a chart");
+  }
+  assert.equal(locale("uk").messages.internet, "Інтернет");
+});
+
+test("a moment is told in the time zone of the Home Assistant profile, a clock of a setting is not", () => {
+  const time = runInNewContext(bundle + `
+    ({zone: followTopologyTimeZone, format: followTopologyTimeFormat, moment: formatTopologyMoment, options: momentOptions, plain: timeOptions, clock: clockText});`,
+    { HTMLElement: class {}, customElements: { get() {}, define() {} }, console: { debug() {} } });
+  time.format("24");
+  // A moment far from today, so that its day is written: noon in UTC is the next day's small hours in Auckland.
+  const noon = Date.UTC(2020, 5, 15, 12, 30);
+  time.zone({locale: {time_zone: "server"}, config: {time_zone: "Pacific/Auckland"}});
+  assert.match(time.moment("en", noon), /Jun 16, 2020, 00:30/, "the server's time zone when the profile asks for it");
+  assert.equal(time.options({hour: "2-digit"}).timeZone, "Pacific/Auckland");
+  assert.equal(time.options({hour: "2-digit", timeZone: "UTC"}).timeZone, "UTC", "a time zone the options name is kept");
+  assert.equal(time.options({hour: "2-digit", timeZone: undefined}).timeZone, undefined, "and so is the device's own, when it is asked for");
+  assert.equal(time.plain({hour: "2-digit"}).timeZone, undefined, "a clock that is no moment has no time zone");
+  assert.equal(time.clock("en", "22:00"), "22:00", "the hour of a setting reads as it was set");
+  time.zone({locale: {time_zone: "local"}, config: {time_zone: "Pacific/Auckland"}});
+  assert.equal(time.moment("en", noon), new Date(noon).toLocaleString("en", {dateStyle: "medium", timeStyle: "short", hour12: false}),
+    "the device's own time zone when the profile asks for it");
+  assert.equal(time.options({hour: "2-digit"}).timeZone, undefined);
+});
+
+test("no view writes a moment its own way", () => {
+  const sources = new URL("../src/", import.meta.url), found = [];
+  for (const name of readdirSync(sources, {recursive: true}).filter(file => file.endsWith(".ts") && !file.startsWith("i18n"))) {
+    const lines = readFileSync(new URL(name, sources), "utf8").split("\n");
+    lines.forEach((line, index) => {
+      if (!/toLocaleTimeString\(|toLocaleString\(|Intl\.DateTimeFormat\(/.test(line)) return;
+      // The call and the line that ends it.
+      const call = line + " " + (lines[index + 1] ?? "");
+      const where = name + ":" + (index + 1);
+      // A date written with no option at all follows neither the profile's hours nor its time zone.
+      if (/new Date\([^;]*?\)\.toLocale(Time)?String\(\s*[\w.?]*\s*\)/.test(line)) found.push(where + " writes a moment without the common rule");
+      if (!/\bhour\b|timeStyle/.test(call) || /unit:\s*"hour"/.test(call)) return;
+      if (!/timeOptions\(|momentOptions\(/.test(call)) found.push(where + " writes a time without the profile's 12 or 24 hours");
+      // A time that is a moment names its time zone or takes the profile's; the hour of a setting and the
+      // next 8:00 of the device are clocks, built for the device's own time.
+      else if (!/momentOptions\(|timeZone/.test(call) && !/new Date\(2026, 0, 1,|\bnext\.toLocaleTimeString\(/.test(call))
+        found.push(where + " writes a moment without the profile's time zone");
+    });
+  }
+  assert.deepEqual(found, []);
+});

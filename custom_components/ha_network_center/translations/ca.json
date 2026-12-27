@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Centre de xarxa",
-        "description": "Configura la supervisió de la topologia de la xarxa local."
+        "description": "Configura la supervisió de la xarxa local."
       }
     },
     "abort": {
@@ -270,7 +270,7 @@
               "equipment_moved": "Equip mogut",
               "tracking_changed": "Seguiment canviat",
               "equipment_merged": "Fitxes fusionades",
-              "topology_imported": "Topologia importada",
+              "topology_imported": "Xarxa importada",
               "switched_off": "Apagat expressament",
               "switched_off_withdrawn": "Declaració d’aturada retirada",
               "switched_off_ended": "Torna a respondre després d’una aturada",
@@ -288,7 +288,7 @@
   },
   "exceptions": {
     "invalid_stored_configuration": {
-      "message": "La configuració desada de la topologia de xarxa no és vàlida."
+      "message": "La configuració desada de la xarxa no és vàlida."
     },
     "address_alert_dependents": {
       "message": "Equips que en depenen: {count}"
@@ -501,7 +501,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Configuració de la topologia",
+        "title": "Configuració de la xarxa",
         "menu_options": {
           "equipment": "Equips",
           "wan": "Configura Internet (WAN)",
@@ -523,7 +523,7 @@
         "description": "Seleccioneu un dispositiu existent o deixeu el camp buit per crear-ne un. Reviseu els ajustos abans de desar-los.",
         "data": {
           "tracker_router_id": "Encaminador que informa",
-          "node_id": "Dispositiu existent a la topologia"
+          "node_id": "Dispositiu existent"
         }
       },
       "discovery_exclusions": {
@@ -578,16 +578,16 @@
             "data": {
               "state_entity": "Font de connectivitat",
               "state_source": "Tipus de font",
-              "connectivity_max_age": "Antiguitat màxima de la mesura de connectivitat (s)",
+              "connectivity_max_age": "Antiguitat màxima de la mesura de connectivitat",
               "mac_addresses": "Adreces MAC",
               "ip": "Adreça IPv4",
               "unmanaged": "Sense adreça de xarxa (commutador no gestionable)",
               "router_tracker": "Rastrejador del client a l’encaminador",
               "tracker_router_id": "Encaminador que informa del client",
-              "grace_period": "Període de gràcia (s)",
+              "grace_period": "Període de gràcia",
               "sleepy": "Dispositiu que pot entrar en repòs",
-              "expected_checkin_interval": "Interval de comunicació previst (segons)",
-              "checkin_tolerance": "Tolerància addicional (segons)",
+              "expected_checkin_interval": "Interval de comunicació previst",
+              "checkin_tolerance": "Tolerància addicional",
               "strict": "Utilitza només la font seleccionada",
               "ip_assignment": "Assignació de l’adreça IP"
             },
@@ -627,7 +627,7 @@
             },
             "data_description": {
               "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
-              "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Alertes)."
+              "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Notificacions)."
             }
           },
           "wifi": {
@@ -648,7 +648,7 @@
               "broadcast_ssids": "SSID emesos (un per línia)",
               "radio_bssids": "BSSID de les ràdios (separats per espais)",
               "reported_ap_name": "Nom del punt d’accés indicat per l’encaminador (un per línia)",
-              "network_max_age": "Vigència de les observacions de xarxa (segons)",
+              "network_max_age": "Vigència de les observacions de xarxa",
               "wifi_subnets": "Subxarxes dels clients Wi-Fi (CIDR IPv4, separades per espais)",
               "lan_subnets": "Subxarxes LAN encaminades (CIDR IPv4)"
             }
@@ -679,8 +679,8 @@
           "wan_download_entity": "Velocitat de baixada",
           "wan_upload_entity": "Velocitat de pujada",
           "wan_latency_entity": "Latència",
-          "wan_connectivity_max_age": "Validesa de la connectivitat (s)",
-          "wan_metrics_max_age": "Validesa de les mesures (s)",
+          "wan_connectivity_max_age": "Validesa de la connectivitat",
+          "wan_metrics_max_age": "Validesa de les mesures",
           "wan_line_entities": "Mesures de la línia"
         },
         "data_description": {
@@ -703,7 +703,7 @@
       "backup": {
         "title": "Desa i restaura",
         "menu_options": {
-          "export_graph": "Exporta la topologia",
+          "export_graph": "Exporta l’arbre de la xarxa",
           "export_settings": "Exporta la configuració de supervisió",
           "previous_backup": "Còpia anterior",
           "restore_settings": "Restaura des de YAML"
@@ -741,8 +741,8 @@
         "title": "Supervisió",
         "description": "Paràmetres de supervisió comuns. Un equip encara pot fixar el seu propi termini i la seva pròpia antiguitat de mesura.",
         "data": {
-          "failure_grace_seconds": "Termini abans de declarar absent un equip (segons)",
-          "connectivity_max_age_default": "Antiguitat màxima per defecte de les mesures de connectivitat (segons)",
+          "failure_grace_seconds": "Termini abans de declarar absent un equip",
+          "connectivity_max_age_default": "Antiguitat màxima per defecte de les mesures de connectivitat",
           "incident_retention_days": "Conservació de les incidències resoltes (dies)",
           "incident_history_limit": "Nombre màxim d’incidències resoltes",
           "stale_fault_days": "Dies abans que una avaria persistent aparegui com a pendent",

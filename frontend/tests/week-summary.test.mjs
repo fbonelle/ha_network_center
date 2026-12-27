@@ -27,7 +27,7 @@ test("the figures agree with their count and name what they rest on", () => {
   assert.deepEqual(read({}), ["internet|0|coupure Internet|good", "faults|0|panne|good", "absences|0|courte absence|", "discovered|0|appareil découvert|"]);
   const absences = {count: 3, seconds: 360, devices: 2, items: [{name: "Hall"}, {name: "Cave"}]};
   assert.deepEqual(read({internet: {outages: 2, seconds: 370, measured: true}, faults: {count: 1, items: []}, absences, discovered: 18, latency: 33}),
-    ["internet|2|coupures Internet · 6 min|warn", "faults|1|panne|warn", "absences|3|courtes absences · 6 min · Hall et Cave|", "discovered|18|appareils découverts|", "latency|33 ms|de latence médiane|"]);
+    ["internet|2|coupures Internet · 6 min 10 s|warn", "faults|1|panne|warn", "absences|3|courtes absences · 6 min · Hall et Cave|", "discovered|18|appareils découverts|", "latency|33 ms|de latence médiane|"]);
   assert.equal(read({internet: {outages: 0, seconds: 0, measured: false}})[0], "internet|—|accès Internet non mesuré|");
   assert.equal(read({absences: {...absences, devices: 5}})[2], "absences|3|courtes absences · 6 min|");
   const looked = {latency: 33, look: [{kind: "recurring", what: "latency", hour: 12, dates: []}]};

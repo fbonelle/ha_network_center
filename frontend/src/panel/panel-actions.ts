@@ -88,8 +88,7 @@ function lanTopologyDescendants(this: LanTopologyView, nodeId: string) {
 
 /** Durations offered from an incident or a record; "until 8:00" is the next 8:00. */
 function maintenanceChoices(language: string, m: TopologyMessages) {
-  const unit = (value: number, kind: "minute" | "hour") =>
-    value.toLocaleString(language, {style: "unit", unit: kind, unitDisplay: "short"});
+  const unit = (value: number, kind: "minute" | "hour") => durationText(language, value * (kind === "hour" ? 3600 : 60), {exact: true});
   const next = new Date();
   next.setHours(8, 0, 0, 0);
   if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
@@ -140,7 +139,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
           choice.seconds || "none", ids.length, below + ids.length);
         menu.dialog.close();
         const until = choice.seconds
-          ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, timeOptions({hour: "2-digit", minute: "2-digit"}))
+          ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, momentOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
         const subject = ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast(fillText(until ? a.maintenance_until : a.maintenance_open, {name: subject, time: until}), {

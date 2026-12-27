@@ -130,7 +130,7 @@ class WifiInventory {
       const summary = document.createElement("summary");
       summary.textContent = name(row);
       const tech = document.createElement("small");
-      tech.textContent = [row.entity, row.source, row.updated ? new Date(row.updated*1000).toLocaleString(locale.language) : ""].filter(Boolean).join(" · ");
+      tech.textContent = [row.entity, row.source, row.updated ? formatTopologyMoment(locale.language, row.updated*1000) : ""].filter(Boolean).join(" · ");
       details.append(summary, tech);
       identity.append(details);
       const sourceName = row.name && row.name !== name(row) ? row.name : row.entity;

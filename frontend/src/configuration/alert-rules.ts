@@ -16,6 +16,10 @@ class AlertRulesList {
   private messages?: TopologyMessages;
   private locale = "en";
   private rules?: AlertRule[];
+  // Set when the last reading failed: the rules shown, if any, are those of the reading before.
+  private failed = false;
+  // Whether the list was in view at its last update.
+  private inView = false;
   private generation = 0;
   // Whether common recipients exist: a rule without its own names them, else Home Assistant.
   private commonShown = false;
@@ -45,7 +49,13 @@ class AlertRulesList {
     this.heading.replaceChildren(messages.alerts.rules_title, " ", saveModeLabel("rule", messages.settings.save_rule));
     this.hint.textContent = messages.alerts.rules_hint + " " + messages.alert_rules.order;
     this.add.textContent = messages.alert_rules.add;
-    if (this.rules === undefined) void this.load();
+    // The rules are read once so that a search finds their words, then each time the list comes
+    // into view: a rule changes elsewhere too (the native options, a removed equipment, a
+    // restore), and a reading that failed is tried again.
+    const inView = this.element.getClientRects().length > 0;
+    const arrived = inView && !this.inView;
+    this.inView = inView;
+    if (arrived || (this.rules === undefined && !this.failed)) void this.load();
     else if (changed) this.draw();
   }
 
@@ -57,12 +67,14 @@ class AlertRulesList {
       const result = await hass.callWS<{rules: AlertRule[]}>({type: "ha_network_center/alert_rules"});
       if (generation !== this.generation) return;
       this.rules = result.rules;
+      this.failed = false;
       this.status.textContent = "";
       console.debug("[ha_network_center] Listed alert rules: count=%d", result.rules.length);
     } catch (error) {
       if (generation !== this.generation) return;
       console.warn("[ha_network_center] Alert rules could not be read: code=%s", requestErrorCode(error));
-      this.rules = [];
+      // The rules read before stay in view: a failure does not say that there is no rule.
+      this.failed = true;
       this.status.textContent = this.messages?.alert_rules.failed ?? "";
     }
     this.draw();
@@ -74,7 +86,7 @@ class AlertRulesList {
     const hass = this.hass();
     const parts: string[] = [];
     if (rule.minutes) {
-      const duration = new Intl.NumberFormat(this.locale, {style: "unit", unit: "minute", unitDisplay: "short"}).format(rule.minutes);
+      const duration = durationText(this.locale, rule.minutes * 60, {exact: true});
       parts.push(fillText(m.absence, {duration}));
     } else parts.push(m.no_absence);
     if (rule.recovery) parts.push(m.recovery);
@@ -87,7 +99,12 @@ class AlertRulesList {
 
   private draw() {
     const m = this.messages;
-    if (!m || !this.rules) return;
+    if (!m) return;
+    if (!this.rules) {
+      // Nothing was ever read: the list says nothing, the status says why.
+      this.list.replaceChildren();
+      return;
+    }
     this.list.replaceChildren();
     if (!this.rules.length) {
       const empty = document.createElement("li");

@@ -611,6 +611,10 @@ try {
   // A gateway that declares its radios is one of the access points, even without a known client;
   // without a declared radio it is not.
   const gatewayPoint=()=>homeRoot.querySelector('.overview-point[data-live-node="gateway"]');
+  // A list holds items, and each item its button: a button given the role of an item is no longer told as a button.
+  const pointItems=[...homeRoot.querySelector(".overview-points").children];
+  check(pointItems.length>=1 && pointItems.every(item=>item.getAttribute("role")==="listitem" && item.children.length===1
+    && item.firstElementChild.matches("button.overview-point:not([role])")), "Each access point is a list item that holds its button");
   check(!gatewayPoint(),"a gateway without radios nor clients is not an access point");
   delta({gateway:{wifi_radios:[{band_ghz:5,networks:[{ssid:"Demo"}]}]}});await settle();
   check(gatewayPoint()?.querySelector(".overview-point-count")?.textContent==="0" && gatewayPoint().hasAttribute("data-idle"),

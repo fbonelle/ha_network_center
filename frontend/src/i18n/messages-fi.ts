@@ -1,4 +1,6 @@
 const topologyMessagesFi = {
+  "internet": "Internet",
+  "chart_max": "maks. {value}",
   "updates": {"mode": "Päivitykset", "title": "Laitteiden päivitykset", "followed_one": "Home Assistant seuraa {count} laitteen päivityksiä, laitteita on {total}.", "followed_other": "Home Assistant seuraa {count} laitteen päivityksiä, laitteita on {total}.", "available_one": "{count} päivitys saatavilla", "available_other": "{count} päivitystä saatavilla", "nothing": "Ei päivityksiä saatavilla", "installed": "Asennettu versio", "latest": "Saatavilla oleva versio", "open": "Näytä Home Assistantissa", "open_name": "Näytä laitteen {name} päivitys Home Assistantissa", "installing": "Asennetaan", "current": "Ajan tasalla", "skipped": "{version} ohitettu", "auto": "Asentuu itsestään", "unknown": "Home Assistant ei tiedä", "unknown_text": "Home Assistant ei kerro, onko näille laitteille päivitystä. Network Center ei arvaa mitään: se kertoo vain version, kun se tunnetaan.", "hint": "Network Center ei asenna mitään: päivitys käynnistetään Home Assistantissa.", "failed": "Päivityksiä ei voitu lukea."},
   "network_file": {"box_title": "Tulostettava verkkokansio", "box_text": "Missä järjestyksessä kaikki käynnistetään uudelleen, mikä on kytketty mihin, Wi-Fi-verkot ja osoitteet. Säilytä sitä reitittimen vieressä: vikapäivänä Home Assistant ei ehkä ole kertomassa sitä. Siinä ei ole salasanoja, eikä mitään tallenneta.", "print": "Tulosta…", "share": "Jaa PDF…", "download": "Lataa PDF", "downloaded": "PDF tallennettu ladattuihin tiedostoihin.", "failed": "PDF-tiedostoa ei voitu luoda.", "title": "Kodin verkko", "lead": "Säilytä reitittimen vieressä. Tehnyt Network Center {date}.", "order": "Mikään ei toimi? Tässä järjestyksessä", "box": "{name}: irrota virta 30 sekunniksi, kytke takaisin, odota 5 minuuttia.", "router": "{name}, kytketty: {parent}. Samoin, odota sitten 2 minuuttia.", "others": "Sitten tässä järjestyksessä: {names}.", "points": "Wi-Fi-tukiasemat: {names}. Vain jos Wi-Fi ei palaa.", "home": "{name}, viimeisenä: Home Assistant ja sen automaatiot palaavat sen mukana.", "tree": "Mikä on kytketty mihin", "wifi": "Wi-Fi-verkot", "wifi_name": "Verkko", "wifi_by": "Lähettää", "no_passwords": "Salasanoja ei koskaan tulosteta: Network Center ei tunne niitä.", "addresses": "Osoitteet", "reserved": "Varattu reitittimessä", "static": "Asetettu laitteessa", "dynamic": "Dynaamiset", "free": "Vapaat", "unknown": "Tuntemattomat luettelossa", "carriers": "Laitteet, joiden varassa verkko on", "room": "Missä se on", "plugged": "Kytketty", "speed": "Nopeus", "all": "Kaikki laitteet", "plan": "Osoitesuunnitelma", "foot": "Tulostettu sinulle, ei tallennettu minnekään"},
   "channels": {"title": "Kanava-analyysi", "passes": "Analyyseja 24 tunnissa: {count}", "never": "Ei vielä tehty. Wi-Fi-kuuntelija mittaa, kuinka suuren osan ajasta kukin kanava on varattu, naapurit mukaan lukien.", "run": "Analysoi nyt", "running": "Käynnissä: tulos noin klo {time}.", "run_failed": "Viimeisin analyysi ei onnistunut.", "not_ready": "Ei juuri nyt mahdollista: mikään kuuntelija ei kuuntele tai valvonta on keskeytetty.", "refused": "Analyysia ei voitu käynnistää.", "hourly": "Joka tunti", "hourly_hint": "Analyysi kestää noin 2 minuuttia. Sillä välin kuuntelija seuraa laitteitasi heikommin.", "question": "2,4 GHz: pysytäänkö 40 MHz:ssä?", "wide_now": "Kyllä ({radios}): kanavilla, jotka 40 MHz peittää, ei kuulu muita verkkoja.", "wide_moves": "Ei nykyisellään ({radios}): toinen verkko on kanavilla, jotka 40 MHz peittää. Näin se olisi mahdollista:", "wide_no": "Ei ({radios}): parhaassakin paikassa, kanavalla {channel}, naapurin Wi-Fi on kanavilla, jotka 40 MHz peittää ({channels}).", "rule": "Wi-Fi-standardi vaatii 20 MHz:n heti, kun toinen verkko on näillä kanavilla.", "share": "Vastineeksi verkkosi jakaisivat kanavan {channel} ({count}).", "neighbours": "Naapuriverkkoja kuultu kanavalla {channel}: {count}.", "home": "Nämä kanavat peittävät: {home}.", "unchanged": "ennallaan", "room": "{band}: tilaa kanavilla {first}–{last}", "room_text": "Siellä ei kuulu juuri mitään, ei naapureitakaan.", "busy": "Osuus ajasta, jonka kukin kanava on varattu", "own": "oma Wi-Fisi", "rest": "naapurit ja muut laitteet", "peak": "viiva: korkein lukema", "networks": "kanavan alla: kuullut naapuriverkot", "label": "Kanava {channel}: varattu {busy} ajasta, josta {own} oma Wi-Fisi. Naapuriverkkoja: {count}.", "kept_text": "Prosenttiosuus ja verkkojen määrä kanavaa kohti. Ei koskaan nimeä, osoitetta eikä liikennettä.", "analysed": "Kanavat analysoitu: {when}", "run_short": "Analysoi"},
@@ -10,7 +12,7 @@ const topologyMessagesFi = {
   "uses": {"title": "Sen entiteettejä käytetään muualla", "title_many": "Niiden entiteettejä käytetään muualla", "automations": "Automaatiot: {names}", "scripts": "Skriptit: {names}", "scenes": "Tilanteet: {names}", "groups": "Ryhmät: {names}", "dashboard": "Kojelauta: {name}, {cards}", "default_dashboard": "oletuskojelauta", "cards_one": "{count} kortti", "cards_other": "{count} korttia", "untouched": "Network Center ei koske niihin: ne eivät enää löydä näitä entiteettejä.", "yaml_one": "{count} YAML-muotoista kojelautaa ei luettu.", "yaml_other": "{count} YAML-muotoista kojelautaa ei luettu.", "unread": "Osaa Home Assistantista ei voitu lukea: muita käyttöjä voi olla."},
   "known": {"title": "Tämä on todennäköisesti tuntemasi laite", "text": "Sillä on sama nimi kuin laitteella {name} ja itse keksitty osoite.", "last_seen": "Aiempi osoite nähtiin viimeksi: {when}.", "why": "Uudet puhelimet vaihtavat MAC-osoitteensa itse.", "question": "Onko se {name}?", "same": "Kyllä, se on sama laite", "same_hint": "Sen kortti saa uuden MAC-osoitteen, ja aiempi poistuu. Nimi, asetukset ja historia säilyvät.", "other": "Ei, se on toinen laite", "other_hint": "Se jää uusien laitteiden joukkoon, eikä kysymystä enää esitetä näistä kahdesta.", "later": "Myöhemmin", "nothing_chosen": "Mitään ei ole valittu ennalta.", "done": "{name} sai uuden MAC-osoitteensa.", "former": "Aiempi MAC-osoite", "former_note": "ei nähty aikaan: {period}", "former_drop": "Poista tämä osoite", "former_done": "Aiempi osoite poistettiin.", "former_failed": "Osoitetta ei voitu poistaa.", "journal_taken": "Uusi MAC-osoite, aiempi poistettu", "journal_dropped": "Aiempi MAC-osoite poistettu"},
   "selection": {"actions": "Toiminnot…", "move": "vaihda ylälaite", "tracking": "valvo, tarkkaile tai ohita", "address": "dynaaminen, varattu tai kiinteä", "maintenance": "keskeytä hälytykset hetkeksi", "remove": "poista Network Centeristä"},
-  "alerts": {"who_title": "Kenelle ja milloin", "recipients": "Vastaanottajat", "recipients_hint": "Ilman vastaanottajaa hälytykset näkyvät vain Home Assistantissa.", "no_entity": "Home Assistantissa ei ole vielä ilmoitusentiteettiä: asenna sen sovellus puhelimeen tai lisää ilmoituspalvelu.", "quiet": "Hiljaiset tunnit", "quiet_hint": "Sinä aikana ei lähetetä mitään. Lopuksi yksi viesti kertoo, mikä on yhä poissa käytöstä.", "quiet_from": "alkaen", "quiet_to": "asti", "quiet_none": "ei mitään", "quiet_same": "Hiljaiset tunnit eivät voi alkaa ja päättyä samaan aikaan.", "outcome_unavailable": "vastaanottaja ei käytettävissä", "test_missed": "Testi ei tavoittanut vastaanottajaa {names}: se näkyy Home Assistantissa.", "what_title": "Mikä hälyttää ilman asetuksia", "outage": "Tärkeä laite ei enää vastaa", "outage_hint_one": "{count} laite: runkoverkko ja kriittisiksi merkityt. Myös sen paluusta ilmoitetaan.", "outage_hint_other": "{count} laitetta: runkoverkko ja kriittisiksi merkityt. Myös niiden paluusta ilmoitetaan.", "outage_none": "Runkoverkko ja kriittisiksi merkityt laitteet: ei yhtään toistaiseksi.", "after": "viive", "internet": "Internet-yhteys on poikki", "internet_hint": "Katkoksen alkaessa, jos puhelin on tavoitettavissa, ja aina yhteyden palatessa, keston kera.", "address": "Runkoverkon laitteen IP-osoite vaihtuu", "address_hint": "Päiväkirja merkitsee sen joka tapauksessa.", "address_own": "Tämä hälytys menee vastaanottajalle {name}.", "address_common": "Käytä yhteisiä vastaanottajia", "rules_title": "Muille laitteille", "rules_hint": "Sääntö ohittaa yllä olevat asetukset niille laitteille, joita se koskee.", "common": "yhteiset vastaanottajat", "summary_none": "Ei vastaanottajaa", "todo_local_title": "Hälytyksesi eivät poistu Home Assistantista", "todo_local": "Puhelinta ei ole valittu. Jos tärkeä laite lakkaa toimimasta, näet sen vain avaamalla Home Assistantin.", "todo_local_choose": "Valitse vastaanottaja…", "todo_local_accept": "Se sopii minulle", "todo_unreached_title_one": "{name} ei ole saanut {count} hälytystä", "todo_unreached_title_other": "{name} ei ole saanut {count} hälytystä", "todo_unreached": "Lähetykset eivät ole menneet perille tästä lähtien: {when}. Hälytykset ovat Home Assistantissa.", "todo_unreached_show": "Näytä hälytykset…", "todo_settings": "Hälytysasetukset…", "record_label": "Hälytys", "record_after": "Viive {duration}, vastaanottaja {names}", "record_none": "Ei", "record_edit": "Muuta…", "record_add": "Lisää…", "reason_important": "tärkeä laite", "reason_rule": "sääntö koskee sitä", "reason_own": "laitteen oma viive", "none_hint": "ei tärkeä, eikä mikään poissaolosääntö koske sitä", "none_own": "tärkeä, mutta poistettu käytöstä sen omissa asetuksissa", "none_rule": "tärkeä, mutta sen sääntö ei pyydä poissaolohälytystä", "none_off": "tärkeä, mutta tämä hälytys on poissa käytöstä kaikilta", "none_observed": "tarkkailtu laite ei koskaan hälytä", "disk_title": "Home Assistant ei voi enää tallentaa mitään", "disk_text": "Sen levy on täynnä tai kirjoitussuojattu, havaittu: {when}. Hälytykset lähtevät silti. Asetuksia ja historiaa ei enää säilytetä: vapauta tilaa.", "update_title": "Network Center on päivitetty", "update_text": "Tämä sivu käyttää yhä aiempaa versiota ({old} → {new}).", "update_action": "Lataa uudelleen", "none_sleeps": "ajoittainen yhteys: sen hiljaisuus on normaalia", "internet_none": "Internet-yhteyden anturia ei ole vielä valittu (Määritys › {section}): mikään ei voi ilmoittaa katkoksesta."},
+  "alerts": {"who_title": "Kenelle ja milloin", "recipients": "Vastaanottajat", "recipients_hint": "Kaikelle, mistä alla ilmoitetaan, ellei toisin mainita. Ilman vastaanottajaa kaikki näkyy vain Home Assistantissa.", "no_entity": "Home Assistantissa ei ole vielä ilmoitusentiteettiä: asenna sen sovellus puhelimeen tai lisää ilmoituspalvelu.", "quiet": "Hiljaiset tunnit", "quiet_hint": "Sinä aikana ei lähetetä mitään. Lopuksi yksi viesti kertoo, mikä on yhä poissa käytöstä.", "quiet_from": "alkaen", "quiet_to": "asti", "quiet_none": "ei mitään", "quiet_same": "Hiljaiset tunnit eivät voi alkaa ja päättyä samaan aikaan.", "outcome_unavailable": "vastaanottaja ei käytettävissä", "test_missed": "Testi ei tavoittanut vastaanottajaa {names}: se näkyy Home Assistantissa.", "what_title": "Mistä ilmoitetaan", "discovery": "Uusi laite löytyy", "discovery_hint": "{what}. Vastaanottaja: {names}.", "discovery_recipients": "Vastaanottajat…", "discovery_recipients_hint": "Tällä ilmoituksella on omat vastaanottajansa: yllä olevat eivät saa sitä. Ilman vastaanottajaa se näkyy Home Assistantissa.", "also": "Ilmoitetaan myös ilman asetuksia: agentti tai Wi-Fi-kuuntelija, jolla ei ole sama versio kuin integraatiolla.", "outage": "Tärkeä laite ei enää vastaa", "outage_hint_one": "{count} laite: runkoverkko ja kriittisiksi merkityt. Myös sen paluusta ilmoitetaan.", "outage_hint_other": "{count} laitetta: runkoverkko ja kriittisiksi merkityt. Myös niiden paluusta ilmoitetaan.", "outage_none": "Runkoverkko ja kriittisiksi merkityt laitteet: ei yhtään toistaiseksi.", "after": "viive", "internet": "Internet-yhteys on poikki", "internet_hint": "Katkoksen alkaessa, jos puhelin on tavoitettavissa, ja aina yhteyden palatessa, keston kera.", "address": "Runkoverkon laitteen IP-osoite vaihtuu", "address_hint": "Päiväkirja merkitsee sen joka tapauksessa.", "address_own": "Tämä hälytys menee vastaanottajalle {name}.", "address_common": "Käytä yhteisiä vastaanottajia", "rules_title": "Muille laitteille", "rules_hint": "Sääntö ohittaa yllä olevat asetukset niille laitteille, joita se koskee.", "common": "yhteiset vastaanottajat", "summary_none": "Ei vastaanottajaa", "todo_local_title": "Hälytyksesi eivät poistu Home Assistantista", "todo_local": "Puhelinta ei ole valittu. Jos tärkeä laite lakkaa toimimasta, näet sen vain avaamalla Home Assistantin.", "todo_local_choose": "Valitse vastaanottaja…", "todo_local_accept": "Se sopii minulle", "todo_unreached_title_one": "{name} ei ole saanut {count} hälytystä", "todo_unreached_title_other": "{name} ei ole saanut {count} hälytystä", "todo_unreached": "Lähetykset eivät ole menneet perille tästä lähtien: {when}. Hälytykset ovat Home Assistantissa.", "todo_unreached_show": "Näytä hälytykset…", "todo_settings": "Ilmoitusasetukset…", "record_label": "Hälytys", "record_after": "Viive {duration}, vastaanottaja {names}", "record_none": "Ei", "record_edit": "Muuta…", "record_add": "Lisää…", "reason_important": "tärkeä laite", "reason_rule": "sääntö koskee sitä", "reason_own": "laitteen oma viive", "none_hint": "ei tärkeä, eikä mikään poissaolosääntö koske sitä", "none_own": "tärkeä, mutta poistettu käytöstä sen omissa asetuksissa", "none_rule": "tärkeä, mutta sen sääntö ei pyydä poissaolohälytystä", "none_off": "tärkeä, mutta tämä hälytys on poissa käytöstä kaikilta", "none_observed": "tarkkailtu laite ei koskaan hälytä", "disk_title": "Home Assistant ei voi enää tallentaa mitään", "disk_text": "Sen levy on täynnä tai kirjoitussuojattu, havaittu: {when}. Hälytykset lähtevät silti. Asetuksia ja historiaa ei enää säilytetä: vapauta tilaa.", "update_title": "Network Center on päivitetty", "update_text": "Tämä sivu käyttää yhä aiempaa versiota ({old} → {new}).", "update_action": "Lataa uudelleen", "none_sleeps": "ajoittainen yhteys: sen hiljaisuus on normaalia", "internet_none": "Internet-yhteyden anturia ei ole vielä valittu (Määritys › {section}): mikään ei voi ilmoittaa katkoksesta."},
   "links": {
     "seen_by_router": "Reitittimen näkemä yhteys",
     "declared_label": "Ilmoitettu yhteys",
@@ -964,7 +966,7 @@ const topologyMessagesFi = {
       "incident_retention_days": "Tätä vanhemmat ratkaistut häiriöt poistuvat historiasta; Päiväkirja tarvitsee niitä kertoakseen menneistä päivistä.",
       "incident_history_limit": "Ratkaistuja häiriöitä säilytetään enintään näin monta."
     },
-    "sections": {"supervision": "Valvonta", "discovery": "Etsintä", "sources": "Verkkolähteet", "agents": "Agentit", "alerts": "Hälytykset", "thresholds": "Raja-arvot", "display": "Näyttö"},
+    "sections": {"supervision": "Valvonta", "discovery": "Etsintä", "sources": "Verkkolähteet", "agents": "Agentit", "alerts": "Ilmoitukset", "thresholds": "Raja-arvot", "display": "Näyttö"},
     "unit": "Yksikkö",
     "unit_count": "häiriötä",
     "restore": "palauta",
@@ -1134,7 +1136,7 @@ const topologyMessagesFi = {
     "file_hint": "Tai liitä asiakirja alle; esikatselu ilmestyy.",
     "file_too_large": "Tiedosto on suurempi kuin 2 MiB.",
     "settings_title": "Asetusten varmuuskopio",
-    "settings_text": "Topologia, internetlähteet, raja-arvot, vastaanottajat ja poikkeukset yhdessä tiedostossa, joka on syytä säilyttää yksityisesti.",
+    "settings_text": "Verkkopuu, internetlähteet, raja-arvot, vastaanottajat ja poikkeukset yhdessä tiedostossa, joka on syytä säilyttää yksityisesti.",
     "settings_download": "Lataa varmuuskopio",
     "settings_restore": "Palauta varmuuskopio…"
   },
@@ -1144,7 +1146,7 @@ const topologyMessagesFi = {
     "updated": "Muutetut",
     "removed": "Poistetut",
     "more": "… ja vielä {count}",
-    "confirm_title": "Korvataanko koko topologia?",
+    "confirm_title": "Korvataanko koko verkkopuu?",
     "confirm_one": "{count} asiakirjasta puuttuva kortti poistetaan yhteyksineen.",
     "confirm_other": "{count} asiakirjasta puuttuvaa korttia poistetaan yhteyksineen.",
     "confirm_backup": "Nykyinen määritys tallennetaan ensin; sen voi ladata tästä osiosta jälkeenpäin.",
@@ -1236,9 +1238,9 @@ const topologyMessagesFi = {
     "observe_short": "Tarkkaile",
     "supervise_effect": "sen poissaolo avaa häiriön",
     "observe_effect": "lukemat säilytetään, ei häiriötä",
-    "ignore_effect": "aktiivisen topologian ulkopuolella, ei häiriötä eikä entiteettiä",
+    "ignore_effect": "aktiivisen verkon ulkopuolella, ei häiriötä eikä entiteettiä",
     "fate_add": "Lisää se verkkoon",
-    "fate_add_hint": "Laitekortti luodaan; laite näkyy topologiassa.",
+    "fate_add_hint": "Laitekortti luodaan; laite näkyy verkossa.",
     "fate_associate": "Se on jo määritetty laite",
     "fate_associate_hint": "Sen osoitteet liitetään valitsemaasi korttiin.",
     "joined_one": "{count} ilmoitus samasta MAC-osoitteesta, koottu tähän: vastauksesi koskee kaikkia.",
@@ -1319,9 +1321,6 @@ const topologyMessagesFi = {
   "options_summary": "Laitteet, DHCP-tarkistus, sivupalkki",
   "config_summary": {
     "supervision": "viive {grace} · historia {days}",
-    "recipients_none": "Vastaanottajat: pysyvä ilmoitus",
-    "recipients_one": "Vastaanottajat: {count}",
-    "recipients_other": "Vastaanottajat: {count}",
     "animations_on": "Animaatiot käytössä",
     "animations_off": "Animaatiot pois käytöstä"
   },
@@ -1342,7 +1341,7 @@ const topologyMessagesFi = {
   "import_reasons": {
     "yaml": "Asiakirja ei ole kelvollista YAML:ää, tai siinä on ankkureita, viittauksia tai toistuvia avaimia.",
     "too_large": "Asiakirja on suurempi kuin 2 MiB.",
-    "too_many_nodes": "Topologiassa on yli 1 000 laitetta.",
+    "too_many_nodes": "Verkossa on yli 1 000 laitetta.",
     "duplicate": "Kahdella laitteella on sama tunniste.",
     "unknown_field": "Asiakirjassa on kenttä, jota integraatio ei tunne.",
     "reference": "Laite viittaa ylempään, tarkkailijaan tai reitittimeen, jota ei ole.",
@@ -1534,7 +1533,6 @@ const topologyMessagesFi = {
     "retry": "Yritä uudelleen",
     "no_entries": "Ei tallennettuja muutoksia päivältä",
     "newer_entries": "Uusia muutoksia · Näytä",
-    "destination": "Oletus: pysyvä ilmoitus Home Assistantissa",
     "filter_inventory": "Hae nimellä, IP:llä, MAC:llä tai integraatiolla",
     "use_source": "Käytä tätä lähdettä",
     "removed": "Laitteen kortti ei ole käytettävissä",
@@ -1614,7 +1612,7 @@ const topologyMessagesFi = {
     }
   },
   "wifi_groups": {
-    "origin_declared": "topologia",
+    "origin_declared": "ilmoitus",
     "origin_estimated": "IP-osoite",
     "origin_observed": "radion tunniste",
     "origin_last_known": "viimeksi tunnettu tukiasema",
@@ -1623,23 +1621,19 @@ const topologyMessagesFi = {
     "estimated": "Arvioitu kunkin asiakkaan IP-osoitteesta ja tukiasemien Wi-Fi-aliverkoista.",
     "last_known": "Näillä asiakkailla viimeksi havaittu tukiasema; mikään tuore lukema ei vahvista sitä.",
     "network": "Tunnetaan reitittimen verkossa; niitä palvelevaa tukiasemaa ei tunneta.",
-    "declared": "Liitetty tähän tukiasemaan topologiassa.",
+    "declared": "Liitetty tähän tukiasemaan ilmoituksen perusteella.",
     "unknown": "Tukiasemaa eikä reitittimen verkkoa tunneta.",
     "attach": "Valitse tukiasema näille {count} asiakkaalle"
   },
   "discovery": {
-    "add_target": "Lisää vastaanottaja",
+    "add_target": "Lisää vastaanottaja", "notification_on": "Päällä · vastaanottaja: {names}", "notification_off": "Pois päältä", "notification_open": "Määritä kohdassa {section}",
     "remove_target": "Poista {name}",
-    "targets_scope": "Uusien laitteiden ilmoitusten vastaanottajat. Hälytyksillä on omansa Hälytykset-osiossa.",
     "sources": "Verkkolähteet",
     "edit": "Muokkaa laitetta",
-    "title": "Etsintä ja ilmoitukset",
     "configure": "Määritä etsintä…",
     "advanced": "Etsinnän laajuus",
-    "targets": "Ilmoitusten vastaanottajat",
     "arp": "Säiliöverkot",
     "new_devices": "Uudet laitteet",
-    "choose": "Valitse…",
     "containers_on": "Niiden laitteita ehdotetaan",
     "containers_off": "Niiden laitteita ei ehdoteta"
   },
@@ -1656,7 +1650,7 @@ const topologyMessagesFi = {
     "supervision_enabled": "Valvoo laitteita ja avaa häiriöitä",
     "automatic_discovery": "Viiden minuutin välein, myös paneelin ollessa kiinni",
     "discovery_events": "Automaatioitasi varten",
-    "discovery_notifications": "Yksi ilmoitus kustakin etsinnästä, joka löytää uuden laitteen"
+    "discovery_notifications": "Yksi ilmoitus kustakin etsinnästä, joka löytää uuden laitteen, mukana se, mitä siitä tiedetään"
   },
   "admin_summary": {
     "sources_stopped": "{router}: tukiasemien keruu pysähtynyt",
@@ -2252,7 +2246,7 @@ const topologyMessagesFi = {
   "import_applied": "Tuonti otettu käyttöön.",
   "import_failed": "Tuonti epäonnistui. Tarkista YAML-asiakirja.",
   "import_mode": "Tuontitapa",
-  "import_revision_conflict": "Topologia muuttui. Esikatsele uudelleen.",
+  "import_revision_conflict": "Verkko muuttui. Esikatsele uudelleen.",
   "import_summary": "{added} lisätty, {updated} päivitetty, {removed} poistettu.",
   "incident_for": "kesto {duration}",
   "incident_opened_at": "Avattu {date}",
@@ -2286,7 +2280,6 @@ const topologyMessagesFi = {
   "maintenance_change_failed": "Huoltoa ei voitu muuttaa.",
   "lan_watch": "Vaatii huomiota",
   "view_in_explorer": "Näytä selaimessa",
-  "topology": "Topologia",
   "view_on_diagram": "Näytä kaaviossa",
   "view_in_constellation": "Näytä tähtikuviossa",
   "view_on_map": "Näytä kartalla",
@@ -2454,7 +2447,7 @@ const topologyMessagesFi = {
     "away": "Poissa tai sammutettu",
     "unknown": "Ei tietoja"
   },
-  "topology_unavailable": "Topologia ei ole käytettävissä. Tarkista oikeutesi ja määritys.",
+  "topology_unavailable": "Verkko ei ole käytettävissä. Tarkista oikeutesi ja määritys.",
   "traffic_rate_sensor": "Liikennenopeuden anturi",
   "unattached": "Ei liitetty",
   "unknown": "Tuntematon",

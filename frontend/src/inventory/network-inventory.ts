@@ -295,8 +295,8 @@ class NetworkInventory {
     return providerTitle(this.hass(), key);
   }
   private sourceNames(item:InventoryRow) {
-    const topology = this.messages?.topology ?? "";
-    return [...item.sources.map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? topology),
+    // A source the catalogs do not name is told by the name Home Assistant gives it, like any integration.
+    return [...item.sources.map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? this.providerName(s)),
       ...(item.providers ?? []).map(key => this.providerName(key))];
   }
   private compare(row:InventoryRow) {
