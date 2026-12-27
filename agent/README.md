@@ -36,6 +36,10 @@ nothing on any device. It does not look for open ports.
 
 ## Installation
 
+The shortest way: in Network Center, open **Configuration → Agents → Add an agent…**. From a few answers the
+window writes this file for you, ready to copy, and says what to create beside it. By hand, write it in a
+file named `compose.yaml`:
+
 ```yaml
 services:
   network-center-agent:
@@ -58,7 +62,10 @@ secrets:
     file: ./mqtt_password
 ```
 
-1. Write the password of the broker user in a file named `mqtt_password`, beside the compose file.
+1. Write the password of the broker user in a file named `mqtt_password`, beside the compose file. To
+   keep it from the other users of the machine, give it to root, as whom the agent runs:
+   `sudo chown root: mqtt_password && sudo chmod 600 mqtt_password`. Readable by another user alone, the
+   agent could not open it: it gives up the right to pass over that.
 2. Run `docker compose up -d`.
 3. Open **Configuration → Agents** in Network Center: the agent is there within seconds. Turn on
    the functions you want.
@@ -74,8 +81,8 @@ instead (`2026.12.3.20`), the one of the integration.
 Network Center calls the agent, on an encrypted connection that answers one key only.
 
 1. In Network Center, open **Configuration → Agents → Add an agent…**, choose **Network Center
-   calls, direct connection**, and copy the key. Leave the window open: the key is shown once.
-2. Paste the key in a file named `agent_key`, beside the compose file, and replace the MQTT lines:
+   calls, direct connection**, give the address of the machine, and copy the compose file. It differs
+   from the one above from its environment on:
 
    ```yaml
        environment:
@@ -88,8 +95,10 @@ Network Center calls the agent, on an encrypted connection that answers one key 
        file: ./agent_key
    ```
 
+2. Copy the key of the window in a file named `agent_key`, beside the compose file and with the rights
+   given above. Leave the window open: the key is shown once.
 3. Run `docker compose up -d`.
-4. Back in the window, type the address of the agent, then **Check and add**.
+4. Back in the window, **Check and add**.
 
 If the machine has a firewall, let the Home Assistant host reach TCP port 28473 (`AGENT_PORT`
 changes it). **Never open that port on your router.** To reach an agent in another place, use a VPN

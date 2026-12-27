@@ -210,7 +210,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -238,7 +238,9 @@ const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", rou
 // What each agent has of its own. Among the troubles, one was asked for a detailed log and forgotten that way.
 const agentSettings = decided => Object.fromEntries(Object.entries({log_level: "INFO", sweep_every: 300, ping_every: 60, wifi_dwell_ms: 1000, wifi_away_after: 900})
   .map(([key, own]) => [key, {value: decided[key] ?? own, own}]));
-const demoAgents = view === "agentadd" ? [] : [
+// An agent being added, by one way or the other, while none is there yet.
+const addsAgent = ["agentadd", "agentbroker"].includes(view);
+const demoAgents = addsAgent ? [] : [
   {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0", settings: agentSettings(troubledAgents ? {log_level: "DEBUG"} : {}),
     networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
     ...(view === "agentfollow" ? {followed: ["nas", "printer", "phone1"], same_addresses: ["phone1"]} : {}),
@@ -447,7 +449,7 @@ const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, c
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
-const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(view === "agentadd" ? {components: ["mqtt"]} : {})},
+const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(addsAgent ? {components: ["mqtt"]} : {})},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
            "notify.tablet_demo": {state: "unknown", attributes: {friendly_name: fr ? "Tablette de démo" : "Demo tablet"}}},
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
@@ -645,6 +647,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
         publishDelta({agents: snapshot.agents.filter(agent => agent.id !== message.agent_id)});
         return {};
+      case "ha_network_center/agent_broker": return {host: "192.168.1.10", port: 1883, tls: false};
       case "ha_network_center/new_agent_key": return {key: "demo-".repeat(9).slice(0, 43)};
       // The Wi-Fi entities Home Assistant offers as attachment evidence.
       case "ha_network_center/wifi_sources": return {rows: [
@@ -884,14 +887,15 @@ if (cardViews[view]) {
     if (view === "agentlistener") card.querySelector('[data-agent-key$=":wifi:settings"]').click();
     if (view === "agentcontrols") card.querySelector('[data-agent-key$=":controls"]').click();
     if (view === "agentfollow") card.querySelector('[data-agent-key$=":ping:choose"]').click();
-    if (view === "agentadd") {
+    if (addsAgent) {
       root.querySelector(".agent-add").click();
       await settle(200);
-      const shown = root.querySelector(".agent-window[open]");
-      shown.querySelector('input[value="direct"]').click();
-      const address = shown.querySelector(".agent-link-address input");
-      address.value = "192.168.50.20";
-      address.dispatchEvent(new Event("input"));
+      const shown = root.querySelector(".agent-window[open]"), type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input")); };
+      type(shown.querySelector(".agent-field input"), agentName("Agent du garage", "Garage agent"));
+      if (view === "agentadd") {
+        shown.querySelector('input[value="direct"]').click();
+        type(shown.querySelector('[data-mode="direct"] .agent-link-address input'), "192.168.50.20");
+      } else shown.querySelector(".agent-listening input").click();
     }
     await settle(300);
   }

@@ -251,6 +251,13 @@ class Commands(WatchCase):
             else await command.__wrapped__(self.hass, self.target, {"id": 1, **message})
         return [call.args[1] for call in self.target.send_error.call_args_list]
 
+    async def test_the_broker_a_new_agent_is_told_is_read_when_it_is_asked(self):
+        proposed = {"host": "192.0.2.10", "port": 1883, "tls": False}
+        with patch.object(agent_commands, "home_broker", AsyncMock(return_value=proposed)) as read:
+            self.assertEqual(await self.ask(agent_commands.agent_broker), [])
+        read.assert_awaited_once_with(self.hass)
+        self.target.send_result.assert_called_once_with(1, proposed)
+
     async def test_a_function_is_turned_on_and_off_alone(self):
         introduce(self.watch.hub, self.link, on=("sweep",))
         await self.settle()

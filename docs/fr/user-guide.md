@@ -586,10 +586,14 @@ Un agent sait faire sept choses. Toutes sont éteintes à l’installation : all
 
 ### Comment un agent et Centre réseau se parlent
 
-**Ajouter un agent…** donne le choix, en commençant par ce qui marche chez vous : la connexion directe quand Home Assistant n’a pas de serveur MQTT.
+**Ajouter un agent…** donne le choix, en commençant par ce qui marche chez vous : la connexion directe quand Home Assistant n’a pas de serveur MQTT. Puis il donne de quoi l’installer, en trois étapes : le fichier compose à copier, le fichier secret à créer à côté, et le démarrage.
+
+![Ajouter un agent : les réponses d’un côté, le fichier compose et les étapes de l’autre](../screenshots/agent-install-fr.png)
+
+Le fichier compose suit vos réponses à mesure que vous les tapez : le nom de l’agent, l’adresse et le compte du serveur MQTT, ou l’adresse de la machine. L’adresse du serveur MQTT de Home Assistant est proposée, telle qu’une autre machine la joint ; saisissez-la quand le champ reste vide, ou quand l’agent en veut une autre. Cochez **Écouter aussi le Wi-Fi** pour une machine qui a une carte Wi-Fi réservée à cela. **Aucun mot de passe ni aucune clé n’est jamais dans le fichier compose** : ils ont leur propre fichier, et vous pouvez garder ou partager le premier. Ce que la fenêtre ne demande pas est dans le [guide de l’agent](../../agent/README.fr.md#réglages).
 
 - **L’agent appelle, par MQTT.** Conseillé sur votre propre réseau, quand Home Assistant utilise déjà un serveur MQTT. L’agent apparaît tout seul.
-- **Centre réseau appelle, connexion directe.** Conseillé pour un autre réseau, et partout où vous n’avez pas de serveur MQTT. Saisissez l’adresse de l’agent, copiez la clé dans son fichier secret, puis **Vérifier et ajouter** : Centre réseau essaie la connexion avant de garder quoi que ce soit. La connexion est toujours chiffrée et ne répond qu’à cette clé.
+- **Centre réseau appelle, connexion directe.** Conseillé pour un autre réseau, et partout où vous n’avez pas de serveur MQTT. Donnez l’adresse de la machine, copiez la clé dans le fichier secret, démarrez l’agent, puis **Vérifier et ajouter** : Centre réseau essaie la connexion avant de garder quoi que ce soit. La connexion est toujours chiffrée et ne répond qu’à cette clé.
 
 Un agent dit sous son nom comment il est joint. Par MQTT sans chiffrement entre deux réseaux, la carte prévient que son mot de passe circule en clair. **Passer en connexion directe…** et **Changer la clé…** sont sur la même carte.
 

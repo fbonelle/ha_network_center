@@ -927,6 +927,7 @@ async def verify_direct_agent(request, hass, entry):
     agent, card, told, opened = "02005e00aa03", "02005e00ab03", [], []
     listener, phone, radio = f"ha_network_center/listener/{card}", "02:00:5e:00:ac:03", "02:00:5e:00:ad:03"
     key = (await request("new_agent_key"))["result"]["key"]
+    assert (await request("agent_broker"))["result"] == {"host": None, "port": None, "tls": False}, "no broker here, none to propose"
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version, context.num_tickets = ssl.TLSVersion.TLSv1_3, 0
     context.set_psk_server_callback(lambda _identity: read_key(key), "agent")

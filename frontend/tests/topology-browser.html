@@ -280,6 +280,10 @@
         }
         // What is asked about an agent is kept, and refused when a check says so; its key is synthetic.
         if (type === "ha_network_center/new_agent_key") return {key:"k".repeat(43)};
+        if (type === "ha_network_center/agent_broker") {
+          if (window.brokerRefusal) throw {code:window.brokerRefusal, message:"refused"};
+          return window.agentBroker ?? {host:null, port:null, tls:false};
+        }
         if (/^ha_network_center\/(?:set_agent_function|set_agent_settings|check_agent_function|set_agent_followed|remove_agent|answer_agent_network|connect_agent)$/.test(type)) {
           (window.agentCalls ??= []).push(message);
           if (window.agentRefusal) throw {code:window.agentRefusal};
@@ -3695,15 +3699,29 @@
         const agentWindow = () => panelRoot.querySelector(".agent-window[open]"), agentButton = text => [...agentWindow().querySelectorAll("button")].find(button => button.textContent===text);
         const agentWays = () => [...agentWindow().querySelectorAll('input[name="agent-link"]')].map(input => input.value+(input.checked ? "*" : "")).join();
         const typeInto = (field, value) => { field.value = value; field.dispatchEvent(new Event("input")); };
+        // What the window shows of the installation: its steps, its file, and the answer it still needs.
+        const inSight = element => !!element.getClientRects().length;
+        const agentSteps = () => [...agentWindow().querySelectorAll(".agent-steps h3")].filter(inSight).map(step => step.textContent).join("|");
+        const composeFile = () => agentWindow().querySelector(".agent-file").textContent, composeLack = () => agentWindow().querySelector(".agent-steps small:not([hidden])").textContent;
+        const composeCopy = () => agentWindow().querySelector(".agent-step-title button"), answerField = caption => [...agentWindow().querySelectorAll(".agent-answers label")]
+          .find(label => inSight(label) && label.querySelector("span").textContent===caption)?.querySelector("input");
         const plainHass = {...hass, language:"fr-FR"};
         agentsPage.querySelector(".agent-add").click(); await settle();
         assert(agentWays()==="direct*,mqtt" && agentWindow().textContent.includes("Demande un serveur MQTT dans Home Assistant, qui n’en a pas.") &&
-          !agentWindow().querySelector(".agent-link-form").hidden, "Without a broker the direct connection must come first: "+agentWays()+" / "+agentWindow().textContent);
-        const [agentAddress, agentPortField] = agentWindow().querySelectorAll(".agent-link-address input");
+          agentSteps()==="Sur la machine, créez compose.yaml|À côté, créez agent_key avec cette clé|Démarrez l’agent, puis vérifiez",
+          "Without a broker the direct connection must come first: "+agentWays()+" / "+agentSteps()+" / "+agentWindow().textContent);
+        const [agentAddress, agentPortField] = agentWindow().querySelectorAll('[data-mode="direct"] .agent-link-address input');
         assert(!agentWindow().textContent.includes("kkkk") && agentPortField.value==="28473" && agentButton("Vérifier et ajouter").disabled, "The key must not be written in clear, and an address is needed");
         typeInto(agentAddress, "192.168.50.300");
         assert(agentButton("Vérifier et ajouter").disabled, "An address that is none must not be called");
         typeInto(agentAddress, " 192.168.50.20 ");
+        // The file follows the answers, and never holds the key.
+        typeInto(agentPortField, "28480"); typeInto(answerField("Nom de l’agent"), " Agent du garage ");
+        assert(/\n      AGENT_NAME: Agent du garage\n      AGENT_LANGUAGE: fr\n      AGENT_KEY_FILE: \/run\/secrets\/agent_key\n      AGENT_PORT: 28480\n    secrets: \[agent_key\]\n/.test(composeFile()) &&
+          !/kkkk|MQTT|WIFI|NET_ADMIN/.test(composeFile()), "The file must follow the answers: "+composeFile());
+        typeInto(agentPortField, "284800");
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Port" && agentButton("Vérifier et ajouter").disabled, "A port that is none must be told: "+composeLack());
+        typeInto(agentPortField, "28473");
         window.agentRefusal = "refused";
         agentButton("Vérifier et ajouter").click(); await settle();
         assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/connect_agent", address:"192.168.50.20", port:28473, key:"k".repeat(43)}]) &&
@@ -3714,9 +3732,54 @@
         assert(!agentWindow() && window.agentCalls.length===2, "An agent that answered must close the window");
         panel.hass = {...plainHass, config:{...plainHass.config, components:["mqtt"]}}; await settle();
         agentsPage.querySelector(".agent-add").click(); await settle();
-        assert(agentWays()==="mqtt*,direct" && agentWindow().querySelector(".agent-link-form").hidden && agentButton("Installer un agent"), "With a broker MQTT must come first: "+agentWays());
+        assert(agentWays()==="mqtt*,direct" && agentSteps()==="Sur la machine, créez compose.yaml|À côté, créez mqtt_password|Démarrez l’agent" && !agentButton("Vérifier et ajouter"),
+          "With a broker MQTT must come first: "+agentWays()+" / "+agentSteps());
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Adresse du serveur MQTT", "A broker that cannot be placed must be asked for: "+composeLack());
+        agentWindow().close(); await settle();
+        // The broker of Home Assistant is proposed, never over what the reader typed, and its refusal asks for the address.
+        window.brokerRefusal = "unknown_command";
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(composeCopy().disabled && !agentWindow().querySelector(".nc-dialog-banner:not([hidden])"), "An address that cannot be read is typed, without an alarm");
+        agentWindow().close(); await settle();
+        delete window.brokerRefusal;
+        window.agentBroker = {host:"192.0.2.10", port:8883, tls:true};
+        agentsPage.querySelector(".agent-add").click();
+        typeInto(answerField("Adresse du serveur MQTT"), "broker.example.org"); await settle();
+        assert(/MQTT_HOST: broker.example.org\n      MQTT_USERNAME/.test(composeFile()), "What was typed must stay: "+composeFile());
+        agentWindow().close(); await settle();
+        agentsPage.querySelector(".agent-add").click(); await settle();
+        assert(answerField("Port").value==="8883" && /MQTT_HOST: 192.0.2.10\n      MQTT_PORT: 8883\n      MQTT_TLS: "true"\n      MQTT_USERNAME: network-center-agent\n/.test(composeFile()) &&
+          !composeCopy().disabled && !composeLack().includes("manque"), "The broker of Home Assistant must be proposed: "+composeFile());
+        // Wi-Fi listening asks for the card; without an account there is no password to write.
+        const listeningBox = agentWindow().querySelector(".agent-listening input");
+        assert(!answerField("Nom de la carte") && !/NET_ADMIN/.test(composeFile()), "The card is asked for with Wi-Fi listening only");
+        listeningBox.click();
+        assert(/cap_add: \[NET_RAW, NET_ADMIN\]/.test(composeFile()) && /WIFI_INTERFACE: wlan0\n/.test(composeFile()), "Wi-Fi listening must add its lines: "+composeFile());
+        typeInto(answerField("Nom de la carte"), "wlan 0");
+        assert(composeCopy().disabled && composeLack()==="Il manque\u00a0: Nom de la carte", "A name that is no card must be told");
+        typeInto(answerField("Nom de la carte"), "wlp2s0"); typeInto(answerField("Utilisateur MQTT"), "");
+        assert(agentSteps()==="Sur la machine, créez compose.yaml|Démarrez l’agent" && !/USERNAME|secrets/.test(composeFile()), "A broker without accounts needs no password: "+agentSteps());
+        // Copied, the file is told; refused by the browser, it is selected for the reader.
+        const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard"), command = document.execCommand;
+        let copiedFile;
+        Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText:async text => { copiedFile = text; }}});
+        composeCopy().click(); await settle();
+        assert(copiedFile===composeFile()+"\n" && agentWindow().querySelector(".nc-dialog-result").textContent.includes("Fichier copié."), "The whole file must be copied: "+copiedFile);
+        Object.defineProperty(navigator, "clipboard", {configurable:true, value:{writeText:async () => { throw new Error("refused"); }}});
+        document.execCommand = () => false;
+        composeCopy().click(); await settle();
+        assert(agentWindow().getRootNode().activeElement===agentWindow().querySelector(".agent-file"), "A file that cannot be copied must be left under the reader’s hand");
         agentWindow().querySelector('input[value="direct"]').click(); await settle();
-        assert(!agentWindow().querySelector(".agent-link-form").hidden && agentButton("Vérifier et ajouter"), "The other way must be one press away");
+        const shownKey = agentWindow().querySelector(".agent-link-secret output");
+        shownKey.nextElementSibling.click(); await settle();
+        assert(shownKey.textContent==="k".repeat(43) && shownKey.scrollWidth<=shownKey.clientWidth+1, "A key that cannot be copied must be shown whole: "+shownKey.textContent);
+        agentWindow().querySelector('input[value="mqtt"]').click(); await settle();
+        document.execCommand = command;
+        if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard); else delete navigator.clipboard;
+        delete window.agentBroker;
+        agentWindow().querySelector('input[value="direct"]').click(); await settle();
+        assert(agentButton("Vérifier et ajouter") && agentSteps().includes("agent_key") && agentWindow().getRootNode().activeElement!==document.body, "The other way must be one press away");
+        assert([...agentWindow().querySelectorAll("a")].filter(inSight).map(link => link.dataset.external===""&&/agent\/README\.fr\.md/.test(link.href)).join()==="true", "The guide must stay within reach");
         agentWindow().close(); await settle();
         panel.hass = plainHass;
         // The cards: each function with its switch, applied at once.

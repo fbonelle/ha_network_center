@@ -36,11 +36,15 @@ modifie aucun appareil. Il ne cherche pas les ports ouverts.
 
 ## Installation
 
+Le plus court : dans Centre réseau, ouvrez **Configuration → Agents → Ajouter un agent…**. À partir de quelques
+réponses, la fenêtre écrit ce fichier pour vous, prêt à copier, et dit quoi créer à côté. À la main,
+écrivez-le dans un fichier `compose.yaml` :
+
 ```yaml
 services:
   network-center-agent:
     image: ghcr.io/fbonelle/ha-network-center-agent:latest
-    network_mode: host            # l'agent voit le réseau de sa machine
+    network_mode: host            # l’agent voit le réseau de sa machine
     restart: unless-stopped
     cap_drop: [ALL]
     cap_add: [NET_RAW]            # le ping, et les appareils qui arrivent
@@ -59,6 +63,9 @@ secrets:
 ```
 
 1. Écrivez le mot de passe de l'utilisateur MQTT dans un fichier `mqtt_password`, à côté du fichier compose.
+   Pour le cacher aux autres utilisateurs de la machine, donnez-le à root, sous lequel l'agent tourne :
+   `sudo chown root: mqtt_password && sudo chmod 600 mqtt_password`. Lisible par un autre utilisateur
+   seulement, l'agent ne pourrait pas l'ouvrir : il renonce au droit de passer outre.
 2. Lancez `docker compose up -d`.
 3. Ouvrez **Configuration → Agents** dans Centre réseau : l'agent y est en quelques secondes.
    Allumez les fonctions voulues.
@@ -74,9 +81,8 @@ celui des conteneurs.
 Centre réseau appelle l'agent, par une connexion chiffrée qui ne répond qu'à une clé.
 
 1. Dans Centre réseau, ouvrez **Configuration → Agents → Ajouter un agent…**, choisissez **Centre
-   réseau appelle, connexion directe**, et copiez la clé. Laissez la fenêtre ouverte : la clé n'est
-   montrée qu'une fois.
-2. Collez la clé dans un fichier `agent_key`, à côté du fichier compose, et remplacez les lignes MQTT :
+   réseau appelle, connexion directe**, donnez l'adresse de la machine, et copiez le fichier compose. Il
+   diffère de celui du dessus à partir de son environnement :
 
    ```yaml
        environment:
@@ -89,8 +95,10 @@ Centre réseau appelle l'agent, par une connexion chiffrée qui ne répond qu'à
        file: ./agent_key
    ```
 
+2. Copiez la clé de la fenêtre dans un fichier `agent_key`, à côté du fichier compose et avec les droits
+   donnés plus haut. Laissez la fenêtre ouverte : la clé n'est montrée qu'une fois.
 3. Lancez `docker compose up -d`.
-4. De retour dans la fenêtre, saisissez l'adresse de l'agent, puis **Vérifier et ajouter**.
+4. De retour dans la fenêtre, **Vérifier et ajouter**.
 
 Si la machine a un pare-feu, laissez Home Assistant joindre son port TCP 28473 (`AGENT_PORT` le
 change). **N'ouvrez jamais ce port sur votre box.** Pour joindre un agent dans un autre lieu, passez

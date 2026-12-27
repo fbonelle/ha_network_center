@@ -171,21 +171,19 @@ class NewNetworkWindow {
   }
 }
 
-/** The port an agent answers on unless told otherwise: one that no usual service takes, below those the system hands out. */
-const agentPort = 28473;
-
 /** How Network Center reaches an agent: over MQTT it calls by itself, over a direct connection it is given an address and a key. */
 class AgentLinkWindow {
   private readonly window: DeclarationWindow;
   private readonly address = document.createElement("input");
   private readonly port = document.createElement("input");
   private readonly shown = document.createElement("output");
-  private readonly direct = document.createElement("div");
+  /** What installs an agent that is added; an agent already known has its compose file. */
+  private readonly install: AgentInstall | undefined;
   private key = "";
   private mode: "mqtt" | "direct";
 
   /** ``agent`` is the one whose key or whose link changes; without one, an agent is added. */
-  constructor(private readonly hass: TopologyHass, private readonly messages: TopologyMessages, private readonly language: string,
+  constructor(private readonly hass: TopologyHass, private readonly messages: TopologyMessages, language: string,
               private readonly agent: AgentRow | undefined, private readonly saved: () => void) {
     const words = messages.agents;
     // Without a broker in Home Assistant, only one way works.
@@ -210,16 +208,35 @@ class AgentLinkWindow {
     const ways = [agentChoice("agent-link", "mqtt", words.by_mqtt, broker ? words.by_mqtt_hint : words.by_mqtt_none, broker, () => this.choose("mqtt")),
       agentChoice("agent-link", "direct", words.by_direct, words.by_direct_hint, !broker, () => this.choose("direct"))];
     choices.append(question, ...(broker ? ways : ways.reverse()));
-    this.direct.className = "agent-link-form";
-    this.direct.append(this.fields(), this.keyField(), this.note(change));
-    this.window.shell.body.replaceChildren(...(agent ? [] : [choices]), this.direct);
+    if (agent) {
+      const form = document.createElement("div");
+      form.className = "agent-link-form";
+      form.append(this.fields(words.address), this.keyField(words.key_hint, words.key), this.note(change));
+      this.window.shell.body.replaceChildren(form);
+    } else {
+      this.install = new AgentInstall(messages, language, choices, {address: this.fields(words.setup.machine), port: this.port, key: this.keyField(words.setup.key_hint), note: this.note(false)},
+        text => this.window.shell.showResult(text));
+      this.window.shell.dialog.classList.add("agent-install-window");
+      this.window.shell.body.replaceChildren(this.install.element);
+      if (broker) void this.proposeBroker(this.install);
+    }
     this.choose(this.mode);
   }
 
-  private fields(): HTMLElement {
+  /** The broker Home Assistant uses, for the reader not to look for its address. */
+  private async proposeBroker(install: AgentInstall) {
+    try {
+      install.propose(await this.hass.callWS<AgentBroker>({type: "ha_network_center/agent_broker"}));
+    } catch (error) {
+      // The address is then typed: nothing else waits for it.
+      console.warn("[ha_network_center] Broker not read: code=%s", requestErrorCode(error));
+    }
+  }
+
+  private fields(address: string): HTMLElement {
     const words = this.messages.agents, line = document.createElement("div");
     line.className = "agent-link-address";
-    for (const [caption, field] of [[words.address, this.address], [words.port, this.port]] as const) {
+    for (const [caption, field] of [[address, this.address], [words.port, this.port]] as const) {
       const label = document.createElement("label"), text = document.createElement("span");
       text.textContent = caption;
       label.append(text, field);
@@ -228,12 +245,12 @@ class AgentLinkWindow {
     return line;
   }
 
-  /** The key, never written in clear unless it could not be copied. */
-  private keyField(): HTMLElement {
+  /** The key, never written in clear unless it could not be copied; without a title, the step that holds it gives one. */
+  private keyField(explained: string, title = ""): HTMLElement {
     const words = this.messages.agents, block = document.createElement("div"), caption = document.createElement("span");
     const line = document.createElement("div"), copy = document.createElement("button"), hint = document.createElement("small");
     block.className = "agent-link-key";
-    caption.textContent = words.key;
+    caption.textContent = title;
     line.className = "agent-link-secret";
     this.shown.textContent = "•••• •••• •••• •••• •••• ••••";
     this.shown.setAttribute("aria-label", words.key);
@@ -242,11 +259,15 @@ class AgentLinkWindow {
     copy.append(equipmentIcon("device", "mdi:content-copy"), words.copy);
     copy.onclick = async () => {
       if (await copyText(this.key, copy)) this.window.shell.showResult(words.copied);
-      else this.shown.textContent = this.key;
+      else {
+        this.shown.textContent = this.key;
+        this.shown.dataset.clear = "";
+      }
     };
-    hint.textContent = words.key_hint;
+    copy.setAttribute("aria-label", words.copy + " agent_key");
+    hint.textContent = explained;
     line.append(this.shown, copy);
-    block.append(caption, line, hint);
+    block.append(...(title ? [caption] : []), line, hint);
     return block;
   }
 
@@ -260,7 +281,7 @@ class AgentLinkWindow {
 
   private choose(mode: "mqtt" | "direct") {
     this.mode = mode;
-    this.direct.hidden = mode === "mqtt";
+    this.install?.show(mode);
     if (mode === "direct" && !this.key) void this.newKey();
     this.footer();
   }
@@ -279,12 +300,11 @@ class AgentLinkWindow {
   private footer() {
     const words = this.messages.agents;
     if (this.mode === "mqtt") {
-      this.window.shell.setActions([{label: this.messages.record.close, kind: "secondary", onClick: () => this.window.shell.requestClose()},
-        {label: words.install, kind: "primary", onClick: () => { window.open(agentGuide(this.language), "_blank", "noreferrer"); }}]);
+      this.window.shell.setActions([{label: this.messages.record.close, kind: "primary", onClick: () => this.window.shell.requestClose()}]);
       return;
     }
     const port = this.port.value.trim();
-    const ready = !!this.key && ipv4Number(this.address.value.trim()) !== undefined && /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) < 65536;
+    const ready = !!this.key && ipv4Number(this.address.value.trim()) !== undefined && isPort(port);
     this.window.shell.setActions([{label: this.messages.removal.cancel, kind: "secondary", onClick: () => this.window.shell.requestClose()},
       {label: this.agent?.mode === "direct" ? words.verify : words.verify_add, kind: "primary", disabled: !ready, onClick: () => void this.save()}]);
   }

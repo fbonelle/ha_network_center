@@ -81,6 +81,8 @@
     "src/administration/waiting-placement.ts",
     "src/administration/access-point-window.ts",
     "src/common/declaration-window.ts",
+    "src/configuration/agent-compose.ts",
+    "src/configuration/agent-install.ts",
     "src/configuration/agent-windows.ts",
     "src/configuration/agent-tuning.ts",
     "src/wifi/radio-window.ts",

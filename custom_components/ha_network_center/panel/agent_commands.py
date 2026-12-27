@@ -1,5 +1,5 @@
 """Panel commands about the agents: turn a function on or off, set how it works, choose what a ping follows, look at a card
-again, say what a new network is, remove an agent.
+again, say what a new network is, propose the broker of a new agent, remove an agent.
 
 All are for administrators. What an agent is asked is kept in the options of the entry, and
 the agent is told by the hub (``agents/hub.py``) as soon as it is there to hear it.
@@ -15,6 +15,7 @@ import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
+from ..addresses.home_broker import home_broker
 from ..agents.direct_link import Target, new_key
 from ..agents.messages import FUNCTIONS, LOG_LEVEL, LOG_LEVELS
 from ..agents.places import network_key, with_network_left, without_networks_of
@@ -208,6 +209,14 @@ async def answer_agent_network(hass: HomeAssistant, connection: ActiveConnection
 def new_agent_key(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """A key for an agent that is being added: shown once, and kept only once the agent answered with it."""
     connection.send_result(msg["id"], {"key": new_key()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/agent_broker"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def agent_broker(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The broker a new agent is told to call, as the window that installs it proposes it: never its account."""
+    connection.send_result(msg["id"], await home_broker(hass))
 
 
 @websocket_api.websocket_command({

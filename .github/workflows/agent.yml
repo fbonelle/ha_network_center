@@ -23,6 +23,10 @@ on:
       - scripts/in_image.sh
       - .github/qualification-images.json
       - mypy.ini
+      # The compose file the panel gives for a new agent.
+      - frontend/src/configuration/agent-compose.ts
+      - frontend/tests/agent-compose.mjs
+      - frontend/tests/compose-check.mjs
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -77,6 +81,9 @@ jobs:
           diff -u requirements.lock /tmp/requirements.lock
           uv pip compile requirements-test.in --python-version "$PYTHON" --generate-hashes --no-header -o /tmp/requirements-test.lock --quiet
           diff -u requirements-test.lock /tmp/requirements-test.lock
+      - name: Docker Compose reads the file the panel gives
+        # Every way to install an agent, with the names somebody may type: nothing is started.
+        run: node frontend/tests/compose-check.mjs
       - name: Base image pinned for both processors
         run: |
           base=$(sed -n 's/^FROM \([^ ]*\) AS base$/\1/p' agent/Dockerfile)

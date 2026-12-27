@@ -585,10 +585,14 @@ An agent does seven things. All are off when you install it: turn on what you wa
 
 ### How an agent and Network Center talk
 
-**Add an agent…** gives the choice, starting with what works for you: the direct connection when Home Assistant has no MQTT broker.
+**Add an agent…** gives the choice, starting with what works for you: the direct connection when Home Assistant has no MQTT broker. Then it gives what to install, in three steps: the compose file to copy, the secret file to create beside it, and the start.
+
+![Add an agent: the answers on one side, the compose file and the steps on the other](screenshots/agent-install-en.png)
+
+The compose file follows your answers as you type them: the name of the agent, the address and the account of the broker, or the address of the machine. The address of the broker Home Assistant uses is proposed, as another machine reaches it; type it when the field stays empty, or when the agent needs another one. Tick **Also listen to the Wi-Fi** for a machine that has a Wi-Fi card for that alone. **No password and no key is ever in the compose file**: they stand in a file of their own, so that you can keep or share the first one. What the window does not ask is in the [guide of the agent](../agent/README.md#settings).
 
 - **The agent calls, over MQTT.** Advised on your own network, when Home Assistant already uses an MQTT broker. The agent is listed by itself.
-- **Network Center calls, direct connection.** Advised for another network, and wherever you have no broker. Type the address of the agent, copy the key into its secret file, then **Check and add**: Network Center tries the connection before it keeps anything. The connection is always encrypted, and answers that key only.
+- **Network Center calls, direct connection.** Advised for another network, and wherever you have no broker. Give the address of the machine, copy the key into the secret file, start the agent, then **Check and add**: Network Center tries the connection before it keeps anything. The connection is always encrypted, and answers that key only.
 
 An agent says beside its name how it is reached. Over MQTT without encryption between two networks, the card says that its password crosses in clear. **Switch to the direct connection…** and **Change the key…** are on the same card.
 
