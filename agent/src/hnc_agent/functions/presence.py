@@ -1,4 +1,4 @@
-"""The ping: whether the equipment Network Center chose answers, once a minute.
+"""The ping: whether the equipment Network Center chose answers, once a minute unless set otherwise.
 
 Only the addresses it was given are asked, and only those of a private network the host is
 attached to. One that leaves a ping unanswered is asked again before it is said not to answer.
@@ -19,9 +19,9 @@ from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host
 from ..core.rights import NET_RAW, holds
+from ..core.settings import Settings
 
 _LOGGER = logging.getLogger(__name__)
-PING_EVERY = 60.0
 # How long an answer is waited for, in seconds, how many times an address is asked, and how many at once.
 PING_WAIT, TRIES, AT_ONCE = 2, 3, 8
 
@@ -64,6 +64,8 @@ class Presence(Function):
         self._read_host = read_host
         self._ask = ask
         self._followed: tuple[str, ...] = ()
+        self._every: float = Settings().ping_every
+        # Set when there is something to ask before the next round: a new address, or another rhythm.
         self._new = asyncio.Event()
         # By address: whether it answered, in how long, and when that was read.
         self._answers: dict[str, tuple[bool, float | None, float]] = {}
@@ -75,6 +77,12 @@ class Presence(Function):
         if addresses != self._followed:
             self._followed = addresses
             self._answers = {ip: answer for ip, answer in self._answers.items() if ip in addresses}
+            self._new.set()
+
+    def tune(self, settings: Settings) -> None:
+        """How often to ask: another rhythm starts with a round."""
+        if settings.ping_every != self._every:
+            self._every = settings.ping_every
             self._new.set()
 
     def leave(self, _kept: tuple[IPv4Network, ...]) -> None:
@@ -89,13 +97,13 @@ class Presence(Function):
             raise Unavailable("no_rights")
 
     async def run(self, working: Callable[[], None]) -> None:
-        """Ask every address once a minute, and new ones at once."""
+        """Ask every address again and again, and new ones at once."""
         working()
         while True:
             self._new.clear()
             await self._round()
             try:
-                await asyncio.wait_for(self._new.wait(), PING_EVERY)
+                await asyncio.wait_for(self._new.wait(), self._every)
             except TimeoutError:
                 continue
 
@@ -127,7 +135,7 @@ class Presence(Function):
 
     def report(self) -> dict[str, object]:
         """How many addresses are followed, how many answer, and how many are out of reach of this agent."""
-        return {"every": round(PING_EVERY), "count": len(self._answers), "answering": sum(1 for alive, _, _ in self._answers.values() if alive),
+        return {"every": round(self._every), "count": len(self._answers), "answering": sum(1 for alive, _, _ in self._answers.values() if alive),
                 **({"outside": self._outside} if self._outside else {})}
 
     def found(self) -> dict[str, object] | None:

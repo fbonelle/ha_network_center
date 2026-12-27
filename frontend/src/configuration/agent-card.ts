@@ -30,6 +30,8 @@ interface AgentFunctionState {
   reason?: AgentReason;
   /** How often it works, in seconds; how many devices it found, or how many addresses it follows and how many answer. */
   every?: number;
+  /** When it last asked, in epoch seconds. */
+  at?: number;
   count?: number;
   answering?: number;
 }
@@ -38,6 +40,10 @@ interface AgentFunctionState {
 interface AgentRow {
   id: string;
   name: string;
+  /** The name it has of its own, when it was given another one. */
+  own_name?: string;
+  /** What can be set in it: the value in force, and the one it has of its own. An agent of an earlier version has none. */
+  settings?: Partial<Record<AgentSetting, {value: string | number; own: string | number}>>;
   mode: "mqtt" | "direct";
   online: boolean;
   /** Whether its connection is encrypted. */
@@ -72,7 +78,7 @@ const agentInstallGuide = {
 
 /** A count in the words of the agents. */
 function agentCount(m: TopologyMessages, language: string, key: "online_count" | "to_check" | "every" | "devices" | "announced" | "followed" | "unanswered"
-    | "offline_effect" | "new_text" | "new_sees" | "new_note", count: number, values: Record<string, string> = {}): string {
+    | "names_on" | "offline_effect" | "new_text" | "new_sees" | "new_note", count: number, values: Record<string, string> = {}): string {
   return fillText(pluralText(pluralForms(m.agents, key), language, count), {count: count.toLocaleString(language), ...values});
 }
 
@@ -105,8 +111,11 @@ function agentFunctionText(m: TopologyMessages, language: string, agent: AgentRo
   const devices = state.count ? agentCount(m, language, "devices", state.count) : "";
   const working = state.on && state.state === "on";
   const what = key === "sweep" ? [agentCount(m, language, "every", Math.max(1, Math.round((state.every ?? 300) / 60))), working ? devices : ""]
+    // It asked, and nobody was heard: these two answer to a port of the machine, which a firewall may hold.
+    : (key === "mdns" || key === "upnp") && working && state.at && !state.count ? [words.unheard]
     : key === "mdns" && working && state.count ? [agentCount(m, language, "announced", state.count)]
     : key === "upnp" && working && devices ? [fillText(words.upnp_on, {devices})]
+    : key === "names" && working && state.count ? [agentCount(m, language, "names_on", state.count)]
     : key === "ping" && working && state.count ? agentPingText(m, language, state)
     : key === "wifi" && working && listener ? agentListenerText(m, language, listener)
     : [words.hints[key]];
@@ -144,6 +153,8 @@ interface AgentCardHandlers {
   nameOf(id: string): string | undefined;
   turn(agent: AgentRow, key: AgentFunction, on: boolean): void;
   check(agent: AgentRow, key: AgentFunction): void;
+  /** Opens the settings of the agent, and those of its Wi-Fi listening. */
+  controls(agent: AgentRow): void;
   settings(agent: AgentRow): void;
   choose(agent: AgentRow): void;
   remove(agent: AgentRow): void;
@@ -157,7 +168,7 @@ function agentCard(m: TopologyMessages, language: string, agent: AgentRow, liste
   card.className = "agent-card";
   card.dataset.agent = agent.id;
   card.toggleAttribute("data-attention", !!agentTrouble(m, agent) || !!agent.functions.wifi?.on && !!listener && listenerNeedsAttention(listener));
-  card.append(agentHead(m, agent, handlers.nameOf));
+  card.append(agentHead(m, agent, handlers));
   const link = agentLinkLine(m, agent);
   if (link) card.append(link);
   if (link) link.append(agentCommand(agent.mode === "direct" ? words.change_key : words.go_direct, agent.id + ":connect", () => handlers.connect(agent)));
@@ -180,18 +191,27 @@ function agentCard(m: TopologyMessages, language: string, agent: AgentRow, liste
   return card;
 }
 
-/** The icon, the name and the place of an agent, then whether it is there: a shape as well as a colour. */
-function agentHead(m: TopologyMessages, agent: AgentRow, nameOf: (id: string) => string | undefined): HTMLElement {
+/** The icon, the name and the place of an agent, its settings, then whether it is there: a shape as well as a colour. */
+function agentHead(m: TopologyMessages, agent: AgentRow, handlers: AgentCardHandlers): HTMLElement {
   const head = document.createElement("div"), who = document.createElement("div"), name = document.createElement("h4");
   const place = document.createElement("small"), state = document.createElement("span");
   head.className = "agent-head";
   name.textContent = agent.name;
-  place.textContent = agentPlace(m, agent, nameOf);
+  place.textContent = agentPlace(m, agent, handlers.nameOf);
+  if (agent.online && agent.settings?.log_level?.value === "DEBUG") {
+    // A detailed log is left on by oversight: the card says it.
+    const loud = document.createElement("span");
+    loud.className = "agent-loud";
+    loud.textContent = m.agents.log_loud;
+    place.append(" · ", loud);
+  }
   state.className = "agent-state";
   state.dataset.state = agent.online ? "online" : "away";
   state.textContent = agent.trouble === "refused" ? m.agents.refused : agent.online ? m.agents.online : m.agents.offline;
   who.append(name, place);
-  head.append(equipmentIcon("device", agent.online ? "mdi:lan-connect" : "mdi:lan-disconnect"), who, state);
+  head.append(equipmentIcon("device", agent.online ? "mdi:lan-connect" : "mdi:lan-disconnect"), who,
+    // One that is away or refused cannot be told anything.
+    ...(agent.online && !agent.trouble ? [agentCommand(m.agents.controls, agent.id + ":controls", () => handlers.controls(agent))] : []), state);
   return head;
 }
 

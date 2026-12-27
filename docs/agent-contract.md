@@ -45,18 +45,40 @@ directly attached to.
 
 <!-- example: config -->
 ```json
-{"functions": ["mdns", "ping", "sweep"], "followed": ["192.168.7.20", "192.168.7.31"]}
+{"functions": ["mdns", "ping", "sweep"], "followed": ["192.168.7.20", "192.168.7.31"], "settings": {"log_level": "DEBUG", "ping_every": 30}}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `functions` | The functions to run. One that is not named is off. |
 | `followed` | The private IPv4 addresses whose presence `ping` follows, 64 at most. |
+| `settings` | How the agent works (see [Settings](#settings)); left out when nothing is decided. |
 
 An agent runs nothing until it is asked. It takes back what it was asked when it starts, from what
 was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 
+### Settings
+
+An agent names in `info` the settings it knows, each with the value it has of its own (from its
+environment, else the usual one). Network Center asks only for those, and only for those somebody
+decided: a setting that is not asked takes the agent's own value back. A change applies at once,
+without losing what was found; a wait under way ends when the new rhythm says.
+
+| Setting | Value | Usual | What it changes |
+| --- | --- | --- | --- |
+| `log_level` | `ERROR`, `WARNING`, `INFO` or `DEBUG` | `INFO` | What the agent writes in its own log, never here. |
+| `sweep_every` | seconds, 60 to 3,600 | 300 | How often `sweep` asks every address. |
+| `ping_every` | seconds, 30 to 120 | 60 | How often `ping` asks each address followed. |
+| `ask_every` | seconds, 3,600 to 2,592,000 | 86,400 | How often `mdns`, `upnp` and `names` ask again. |
+| `wifi_dwell_ms` | milliseconds, 120 to 5,000 | 1,000 | How long `wifi` stays on each channel of the declared radios. |
+| `wifi_away_after` | seconds, 30 to 86,400 | 900 | How long a Wi-Fi client is not heard before it is away. |
+
+A value outside these bounds refuses the whole order. The broker or the key, the port and the Wi-Fi
+card are no settings: the agent needs them before it can be asked anything.
+
 ## Functions
+
+The rhythms below are the usual ones: [settings](#settings) change them.
 
 | Key | What it does | What it sends |
 | --- | --- | --- |
@@ -74,10 +96,11 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 ```json
 {
   "contract": 1,
-  "version": "2026.12.3.18",
+  "version": "2026.12.3.19",
   "name": "Office agent",
   "clock": 1767002435,
   "encrypted": true,
+  "settings": {"log_level": "INFO", "sweep_every": 300, "ping_every": 60, "ask_every": 86400, "wifi_dwell_ms": 1000, "wifi_away_after": 900},
   "networks": [{
     "interface": "eth0",
     "mac": "02:00:5e:00:aa:01",
@@ -88,7 +111,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
   }],
   "functions": {
     "dhcp": {"state": "unavailable", "reason": "no_rights", "count": 0},
-    "mdns": {"state": "on", "every": 86400, "count": 12},
+    "mdns": {"state": "on", "every": 86400, "at": 1767001000, "count": 12},
     "names": {"state": "off", "every": 86400, "count": 0},
     "ping": {"state": "on", "every": 60, "count": 2, "answering": 1, "outside": 1},
     "sweep": {"state": "on", "every": 300, "at": 1767002400, "count": 31},
@@ -105,6 +128,7 @@ was [kept](#what-is-kept), so that it goes on while Home Assistant is away.
 | `name` | The name an administrator gave the agent, else that of its host. |
 | `clock` | The time of the agent when it writes this message, in seconds since the epoch. Network Center reads by it the times of an agent whose machine is not on time; it is no news by itself. |
 | `encrypted` | Whether what the agent sends is encrypted up to the broker, or up to Network Center. |
+| `settings` | The [settings](#settings) the agent knows, each with the value it has of its own. An agent without this field cannot be set. |
 | `networks` | The private IPv4 networks the host is directly attached to, 8 at most: `interface`, `network` (CIDR) and `address`, then `mac`, `router` and `router_mac`, null when the agent does not know them. They are read again every fifteen seconds: every function but `wifi` starts again when an address, an interface or a router changes. A network is known by its range and by its router: an agent whose host left one takes back what it found there (its `found/<function>` messages) before it tells the new one, since two networks often use the same addresses. |
 | `functions` | Where each function stands. |
 
@@ -128,7 +152,8 @@ An agent says whether a function is possible even while it is off, so that nothi
 offered. It looks again by itself, 30 seconds later then less and less often, up to an hour.
 
 The figures a function gives of itself, each optional: `every`, how often it works, in seconds;
-`at`, when it last did; `count`, the devices it found, or the addresses it follows; `answering`,
+`at`, when it last did (for `mdns` and `upnp`, when it last finished asking: a `count` of 0 then means
+that nobody was heard); `count`, the devices it found, or the addresses it follows; `answering`,
 those that answer the ping; `outside`, the addresses followed that lie on none of its networks.
 `wifi` also gives its `interface` and the identifier of its `listener`.
 
@@ -182,6 +207,12 @@ device that takes one, on a network of the agent. Several devices of one `mac` i
 machine with several addresses. An address that did not leave the agent (its own network is down)
 is left out of `ping`: that says nothing of the equipment.
 
+The `model` and the `type` are those of the device itself. Left out: the Wi-Fi button service of an
+access point (`WFADevice`), whose maker alone is told, the icon a file server borrows from a Mac, and
+the accessories a bridge offers to Apple Home. A device with several UPnP descriptions is told by one
+of them, the same whatever the order they are read in: one that gives a model first, then the one of
+the router itself, then the first by its address.
+
 A text is one line of 160 characters at most, without what cannot be printed. A device is kept for
 seven days after it was last seen. The times alone are told again every five minutes at most: a
 device that says nothing new is no news.
@@ -198,7 +229,7 @@ What an agent finds joins the inventory like any other reading, without an entit
 device an agent finds on a network that is not Home Assistant's is on that network: its addresses
 are never confused with the same ones here. Named on several networks, a device is on the one where
 it was seen last. `ping` is the host reachability of the equipment chosen
-for it.
+for it. A device of `sweep` is away once two sweeps no longer found it, whatever their rhythm.
 
 ## Through a broker
 

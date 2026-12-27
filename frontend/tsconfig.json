@@ -82,6 +82,7 @@
     "src/administration/access-point-window.ts",
     "src/common/declaration-window.ts",
     "src/configuration/agent-windows.ts",
+    "src/configuration/agent-tuning.ts",
     "src/wifi/radio-window.ts",
     "src/infrastructure/port-window.ts",
     "src/infrastructure/address-plan.ts",

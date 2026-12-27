@@ -2,7 +2,7 @@
 
 Every saved change of a setting of Configuration (the Operation switches, the supervision
 delays, the thresholds, the alerts and their rules, the recipients, the
-network sources, the functions of an agent and the equipment it follows, the radio a Wi-Fi listener
+network sources, what an agent is asked, the radio a Wi-Fi listener
 follows and the analysis of the channels every hour, the display, the Internet access and the observer) becomes one Journal line,
 whatever the way it was saved: the panel, the integration options, or a Configuration switch
 entity of Home Assistant (an automation included). A save that changes several settings at once
@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
+from ..agents.messages import FUNCTIONS
 from ..agents.settings import read_settings
 from ..alerts.alert_settings import ALERT_DEFAULTS, ALERT_SETTINGS, ALERTS_LOCAL_ACCEPTED
 from ..const import (
@@ -74,8 +75,8 @@ DEFAULTS: dict[str, Any] = {SUPERVISION_ENABLED: True, SHOW_SIDEBAR_PANEL: True,
 OBSERVER = "observer_node_id"
 # The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener.
 LISTENER_RADIO = "listener_radio."
-# What an agent runs, and how many equipment its ping follows, are told agent by agent the same way.
-AGENT_FUNCTIONS, AGENT_FOLLOWED = "agent_functions.", "agent_followed."
+# What each agent is asked: this prefix, the agent, then one of its functions, ``followed``, ``name`` or one of its settings.
+AGENT_SETTINGS = "agent."
 # What a line keeps of a value: enough to read it, never a whole document.
 MAX_TEXT = 80
 MAX_ITEMS = 8
@@ -138,8 +139,11 @@ def watched(options: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, An
     for listener, address in chosen_radios(options.get(LISTENER_RADIOS)).items():
         found[f"{LISTENER_RADIO}{listener}"] = address
     for agent_id, settings in read_settings(options).items():
-        found[f"{AGENT_FUNCTIONS}{agent_id}"] = settings.get("functions") or None
-        found[f"{AGENT_FOLLOWED}{agent_id}"] = settings.get("followed") or None
+        found |= {f"{AGENT_SETTINGS}{agent_id}.{function}": True for function in settings.get("functions", ())}
+        # The equipment is told by its number: the panel lists it where it is chosen.
+        found[f"{AGENT_SETTINGS}{agent_id}.followed"] = len(settings.get("followed", ()))
+        found |= {f"{AGENT_SETTINGS}{agent_id}.{key}": value for key, value in settings.get("values", {}).items()}
+        found[f"{AGENT_SETTINGS}{agent_id}.name"] = settings.get("name")
     found[OBSERVER] = data.get(OBSERVER)
     return found
 
@@ -155,8 +159,12 @@ def setting_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list
         old, new = before.get(key), after.get(key)
         if old == new:
             continue
-        if key.startswith(AGENT_FOLLOWED):
-            # The equipment is told by its number: the panel lists it where it is chosen.
-            old, new = len(old or ()), len(new or ())
+        if key.startswith(AGENT_SETTINGS):
+            # A function that is not asked is off, and an agent nobody set follows nothing.
+            kind = key.rpartition(".")[2]
+            absent = False if kind in FUNCTIONS else 0 if kind == "followed" else None
+            old, new = (absent if value is None else value for value in (old, new))
+            if old == new:
+                continue
         changes.append({"key": key, "before": _shown(old), "after": _shown(new)})
     return changes

@@ -842,6 +842,15 @@ async def verify_agents(request, hass, entry):
         assert (found["policy"], found["sources"], found["ips"]) == ("review", ["agent"], ["192.168.7.77"]), found
         assert (await request("check_agent_function", agent_id=agent, function="wifi"))["success"] and said[-1] == ("check/set", "wifi", False)
         assert (await request("remove_agent", agent_id=agent))["error"]["code"] == "in_use"
+        # Updated, it says what can be set of it: a name and a rhythm are taken at once, then given back.
+        assert (await request("set_agent_settings", agent_id=agent, values={"sweep_every": 900}))["error"]["code"] == "not_found"
+        tell("info", {**info("on"), "settings": {"log_level": "INFO", "sweep_every": 300, "ask_every": 86400}})
+        (row,) = (await request("set_agent_settings", agent_id=agent, name="Synthetic attic", values={"sweep_every": 900}))["result"]["agents"]
+        await hass.async_block_till_done()
+        assert (row["name"], row["own_name"], row["settings"]["sweep_every"]) == ("Synthetic attic", "Synthetic garage", {"value": 900, "own": 300}), row
+        assert said[-1] == ("config/set", '{"functions":["sweep"],"followed":[],"settings":{"ask_every":86400,"sweep_every":900}}', False), said[-1]
+        assert (await request("set_agent_settings", agent_id=agent, name=None, values={"sweep_every": None}))["success"]
+        assert entry.options["agents"] == {agent: {"functions": ["sweep"]}}, entry.options["agents"]
         # The networks of the host, whatever the machine this runs on: a container may have none.
         monitor, adapter = runtime.address_monitor, {"name": "eth0", "enabled": True, "ipv4": [{"address": "192.0.2.5", "network_prefix": 24}], "ipv6": []}
         with (patch("homeassistant.components.network.async_get_adapters", AsyncMock(return_value=[adapter])),
@@ -859,7 +868,7 @@ async def verify_agents(request, hass, entry):
     finally:
         hass.services.async_remove("mqtt", "publish")
         hub.agents.clear()
-    print("Agents verified: listed, asked, their devices in the inventory, and nothing left once removed", flush=True)
+    print("Agents verified: listed, asked, set, their devices in the inventory, and nothing left once removed", flush=True)
 
 
 async def verify_agent_network(request, hass, entry, agent, tell, said):

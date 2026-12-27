@@ -15,6 +15,8 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from ipaddress import IPv4Network
 
+from .settings import Settings
+
 _LOGGER = logging.getLogger(__name__)
 # Where a function stands: not asked for, being started, at work, or impossible on this host.
 OFF, STARTING, ON, UNAVAILABLE = "off", "starting", "on", "unavailable"
@@ -62,6 +64,9 @@ class Function(ABC):
 
     def follow(self, addresses: tuple[str, ...]) -> None:  # noqa: B027 - one function follows addresses
         """The addresses Network Center wants followed."""
+
+    def tune(self, settings: Settings) -> None:  # noqa: B027 - a function that never waits has no rhythm
+        """How often to work from now on, whether the function is on or off."""
 
     @property
     def healthy(self) -> bool:

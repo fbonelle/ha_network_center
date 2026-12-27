@@ -10,11 +10,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 from ..core.clock import Clock
 from ..core.config import WifiConfig
 from ..core.function import Function, Unavailable
 from ..core.host import Host
+from ..core.settings import Settings
 from ..links.link import Link
 from . import delays
 from .capture import CaptureError
@@ -85,6 +87,16 @@ class WifiFunction(Function):
             self._hears = await listener.check(now)
             await listener.measure(now)
             await asyncio.sleep(delays.HEALTH_EVERY)
+
+    def tune(self, settings: Settings) -> None:
+        """How long to stay on each channel, and after which silence a client is away."""
+        if self._config is None or settings.wifi_dwell_ms is None or settings.wifi_away_after is None:
+            return
+        config = replace(self._config, dwell=settings.wifi_dwell_ms / 1000, away_after=float(settings.wifi_away_after))
+        if config != self._config:
+            self._config = config
+            if self.listener is not None:
+                self.listener.tune(config)
 
     @property
     def healthy(self) -> bool:

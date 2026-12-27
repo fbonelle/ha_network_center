@@ -124,6 +124,33 @@ class Listening(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(info["widths"], [20])
         self.assertEqual({width for _frequency, width, _centre in card.asked}, {20})
 
+    async def test_a_pass_cut_short_says_nothing_of_the_widths(self) -> None:
+        """A radio about to move wakes the plan: the pass ends there, and what it did not reach did not change."""
+        broker = Broker()
+        found, stop, run = start(self, broker, FakeCard(), self.config)
+        try:
+            await until(lambda: in_session(broker), "the session")
+            broker.send(f"{BASE}/bssids/1/set", "02005e000001 02005e000002")
+            capture, state = FakeCapture.last, found.wifi.state
+            assert capture is not None
+            await until(lambda: len(capture.declared) == 2, "the declared BSSIDs")
+            capture.deliver(RadioBeacon(AP_24, 2412, SSID, 1, 20, "wifi4"))
+            capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
+            await until(lambda: state.widths == {2412: 20, 5240: 80}, "the pass on both radios")
+            told: list[list[int]] = []
+            with self.assertNoLogs("hnc_agent.wifi.tuner", "INFO"):
+                for _ in range(5):
+                    await until(lambda: state.tuned == (2412, 20), "the first frequency of a pass")
+                    state.plan_changed.set()
+                    await until(lambda: state.tuned != (2412, 20) or not state.plan_changed.is_set(), "the end of that pass")
+                    told.append(json.loads(broker.last(f"{BASE}/info") or "{}")["widths"])
+                await until(lambda: state.tuned == (5240, 80), "a whole pass")
+            self.assertEqual(state.widths, {2412: 20, 5240: 80})
+            self.assertEqual(told, [[20, 80]] * 5, "the status keeps the width of every channel")
+        finally:
+            stop.set()
+            await run
+
 
 if __name__ == "__main__":
     unittest.main()

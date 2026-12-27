@@ -31,6 +31,11 @@ def text(value: Any, limit: int = TEXT_LIMIT) -> str | None:
     return kept[:limit] or None
 
 
+def said(value: Any) -> str | None:
+    """A text as a device gave it, or an empty one, which erases what was kept: what it announces now says so."""
+    return "" if value == "" else text(value)
+
+
 class Finds:
     """The devices a function found, by their IP address, or by their MAC address until they have one."""
 
@@ -49,7 +54,7 @@ class Finds:
         return len(self._devices)
 
     def see(self, ip: str, facts: dict[str, Any], age: float = 0.0, *, mac: str | None = None) -> None:
-        """A device was seen at ``ip``, ``age`` seconds ago; what it did not say this time is kept from before."""
+        """A device was seen at ``ip``, ``age`` seconds ago; what it did not say this time is kept from before, an empty text erases it."""
         now = self._time.now()
         before = self._devices.pop(ip, None)
         former = {} if before is None else before[0]
@@ -62,7 +67,8 @@ class Finds:
         while len(self._devices) >= DEVICES_LIMIT:
             # The device that has not been seen for the longest leaves first.
             del self._devices[min(self._devices, key=lambda item: self._devices[item][1])]
-        found = {**former, **({"mac": mac} if mac is not None else {}), **{key: value for key, value in facts.items() if value}}
+        found = {**{key: value for key, value in former.items() if facts.get(key) != ""}, **({"mac": mac} if mac is not None else {}),
+                 **{key: value for key, value in facts.items() if value}}
         self._devices[ip] = (found, now - age)
         if before is None and "mac" not in found:
             self.unnamed.set()

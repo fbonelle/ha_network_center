@@ -15,6 +15,7 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Any
 
 from ..model.declared_radios import bssid as parse_mac
+from ..probes.announced import names_a_device
 from ..probes.names import readable
 from ..probes.networks import is_private
 from ..sources.listeners import CLOCK_TOLERANCE_SECONDS, listener_time
@@ -27,6 +28,13 @@ STATES = ("off", "starting", "on", "unavailable")
 # Why a function is impossible on a host, in the words of the contract; anything else reads as a failure.
 REASONS = frozenset({"no_network", "too_large", "no_rights", "no_card", "missing", "not_wifi", "in_use",
                      "blocked_hard", "blocked_soft", "no_monitor", "refused", "failed"})
+# What can be set of an agent while it runs, within the bounds of the contract: the level of its log, then
+# how often it works, in seconds, but for the time on a Wi-Fi channel, in milliseconds.
+LOG_LEVEL, ASK_EVERY = "log_level", "ask_every"
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+SETTING_BOUNDS: Mapping[str, tuple[int, int]] = {
+    "sweep_every": (60, 3_600), "ping_every": (30, 120), ASK_EVERY: (3_600, 2_592_000), "wifi_dwell_ms": (120, 5_000), "wifi_away_after": (30, 86_400),
+}
 # The figures a function gives of itself: how often it works and when it last did, what it found.
 FIGURES = ("every", "at", "count", "answering", "outside")
 # What each function says of a device, beside its addresses and when it was seen.
@@ -80,18 +88,22 @@ class AgentInfo:
     # The Wi-Fi listener that runs in this agent, and the card it listens with.
     listener: str | None = None
     interface: str | None = None
+    # The values it has of its own for what can be set of it; empty for one that has nothing to set.
+    settings: Mapping[str, str | int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
 class Asked:
-    """What an agent is asked: the functions to run, and the addresses to follow."""
+    """What an agent is asked: the functions to run, the addresses to follow, and the settings that are not its own."""
 
     functions: frozenset[str] = frozenset()
     followed: tuple[str, ...] = ()
+    settings: Mapping[str, str | int] = field(default_factory=dict)
 
     def message(self) -> str:
         """As the contract writes it."""
-        return json.dumps({"functions": sorted(self.functions), "followed": list(self.followed)}, separators=(",", ":"))
+        settings = {"settings": {key: self.settings[key] for key in sorted(self.settings)}} if self.settings else {}
+        return json.dumps({"functions": sorted(self.functions), "followed": list(self.followed), **settings}, separators=(",", ":"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +118,18 @@ class Device:
     # What the ping says: whether the address answered, and in how many milliseconds.
     alive: bool | None = None
     ms: float | None = None
+
+
+def read_values(raw: Any) -> dict[str, str | int]:
+    """The settings of an agent that can be read, each on its own."""
+    found: dict[str, str | int] = {}
+    if isinstance(raw, Mapping):
+        if raw.get(LOG_LEVEL) in LOG_LEVELS:
+            found[LOG_LEVEL] = raw[LOG_LEVEL]
+        for key, (low, high) in SETTING_BOUNDS.items():
+            if type(value := raw.get(key)) is int and low <= value <= high:
+                found[key] = value
+    return found
 
 
 def is_agent_id(value: Any) -> bool:
@@ -210,7 +234,7 @@ def read_info(payload: bytes, now: float, skew: float = 0.0) -> AgentInfo | None
     wifi = raw["functions"].get(WIFI)
     wifi = wifi if isinstance(wifi, dict) else {}
     return AgentInfo(_text(raw.get("name")) or "Agent", _matching(raw.get("version"), _VERSION), raw.get("encrypted") is True, tuple(networks), functions,
-                     _matching(wifi.get("listener"), _ID), _matching(wifi.get("interface"), _INTERFACE))
+                     _matching(wifi.get("listener"), _ID), _matching(wifi.get("interface"), _INTERFACE), read_values(raw.get("settings")))
 
 
 def read_asked(payload: bytes) -> Asked | None:
@@ -219,7 +243,7 @@ def read_asked(payload: bytes) -> Asked | None:
     if raw is None or not isinstance(raw.get("functions"), list) or not isinstance(raw.get("followed", []), list):
         return None
     return Asked(frozenset(key for key in raw["functions"] if isinstance(key, str) and key in FUNCTIONS),
-                 tuple(ip for item in raw.get("followed", []) if (ip := _private(item))))
+                 tuple(ip for item in raw.get("followed", []) if (ip := _private(item))), read_values(raw.get("settings")))
 
 
 def read_found(function: str, payload: bytes, now: float, skew: float = 0.0) -> tuple[Device, ...] | None:
@@ -237,7 +261,8 @@ def _device(function: str, raw: Any, now: float, skew: float) -> Device | None:
     ip, mac, at = _private(raw.get("ip")), _mac(raw.get("mac")), _moment(raw.get("at"), now, skew)
     if at is None or (ip is None and mac is None):
         return None
-    facts = {key: value for key in FACTS.get(function, ()) if (value := _text(raw.get(key)))}
+    # An agent of an earlier version also tells what names no device.
+    facts = {key: value for key in FACTS.get(function, ()) if (value := _text(raw.get(key))) and names_a_device(key, value)}
     listed = raw.get("services") if function == MDNS else None
     services = tuple(item for item in (listed[:SERVICES_LIMIT] if isinstance(listed, list) else ()) if _matching(item, _SERVICE))
     alive = raw["alive"] if function == PING and isinstance(raw.get("alive"), bool) else None

@@ -1,7 +1,7 @@
 """The messages between an agent and Network Center (docs/agent-contract.md), whatever link carries them.
 
 An agent is named by ``<id>``, 12 hexadecimal digits. It says who it is, where it stands and
-what it found; Network Center says which functions work. Through the broker each message has
+what it found; Network Center says which functions work, and how. Through the broker each message has
 its topic under ``ha_network_center/agent/<id>/``:
 
 - ``status``: ``online`` or ``offline`` (retained; ``offline`` is the last will)
@@ -26,6 +26,7 @@ from typing import Any
 
 from .. import AGENT_CONTRACT_VERSION, __version__
 from ..core.host import Network
+from ..core.settings import read_settings
 
 ROOT = "ha_network_center/agent"
 # The longest order the agent reads, in characters, and how many addresses it may be asked to follow.
@@ -90,16 +91,19 @@ class Asked:
     functions: frozenset[str] = frozenset()
     # The addresses whose presence is followed.
     followed: tuple[str, ...] = ()
+    # The settings asked; the agent has a value of its own for each one that is not.
+    settings: Mapping[str, str | int] = field(default_factory=dict)
     # The functions named that this agent does not know, which a later version may.
     unknown: frozenset[str] = field(default=frozenset(), compare=False)
 
     def message(self) -> str:
         """As both sides write it."""
-        return dump({"functions": sorted(self.functions), "followed": list(self.followed)})
+        return dump({"functions": sorted(self.functions), "followed": list(self.followed),
+                     **({"settings": {key: self.settings[key] for key in sorted(self.settings)}} if self.settings else {})})
 
 
-def read_asked(payload: str, known: Iterable[str]) -> Asked | None:
-    """What an order asks, or None when it does not follow its form."""
+def read_asked(payload: str, known: Iterable[str], offered: Mapping[str, str | int]) -> Asked | None:
+    """What an order asks of an agent that has the functions ``known`` and the settings ``offered``, or None when it does not follow its form."""
     if len(payload) > LONGEST_ORDER:
         return None
     try:
@@ -115,10 +119,11 @@ def read_asked(payload: str, known: Iterable[str]) -> Asked | None:
         addresses = tuple(str(IPv4Address(item)) for item in followed if isinstance(item, str))
     except ValueError:
         return None
-    if len(addresses) != len(followed):
+    settings = read_settings(order.get("settings", {}), offered)
+    if len(addresses) != len(followed) or settings is None:
         return None
     wanted, here = frozenset(functions), frozenset(known)
-    return Asked(wanted & here, tuple(dict.fromkeys(addresses)), wanted - here)
+    return Asked(wanted & here, tuple(dict.fromkeys(addresses)), settings, wanted - here)
 
 
 def read_forgotten(payload: str) -> frozenset[str] | None:
@@ -148,8 +153,9 @@ def read_listener(info: bytes) -> set[str]:
     return {named} if isinstance(named, str) and re.fullmatch(r"[0-9a-f]{12}", named) else set()
 
 
-def info_message(name: str, encrypted: bool, networks: Iterable[Network], functions: Mapping[str, Mapping[str, object]]) -> dict[str, Any]:
-    """Who the agent is, the networks it is attached to, and where each function stands."""
+def info_message(name: str, encrypted: bool, networks: Iterable[Network], functions: Mapping[str, Mapping[str, object]],
+                 settings: Mapping[str, str | int]) -> dict[str, Any]:
+    """Who the agent is, the networks it is attached to, where each function stands, and the values it has of its own for its settings."""
     return {
         "contract": AGENT_CONTRACT_VERSION,
         "version": __version__,
@@ -164,6 +170,7 @@ def info_message(name: str, encrypted: bool, networks: Iterable[Network], functi
             "router_mac": network.router_mac,
         } for network in networks],
         "functions": {key: dict(functions[key]) for key in sorted(functions)},
+        "settings": dict(settings),
     }
 
 

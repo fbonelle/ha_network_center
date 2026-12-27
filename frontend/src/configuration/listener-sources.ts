@@ -191,11 +191,21 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
   }
   // An offline listener keeps its choice: the radios it can hear are not known until it is back.
   if (!listener.can_follow || !choose || listener.state === "offline") return block;
-  const label = document.createElement("label"), caption = document.createElement("span"), list = document.createElement("select");
+  const label = document.createElement("label"), caption = document.createElement("span"), list = followList(messages, listener, radios, choose);
   label.className = "source-listener-follow";
   caption.textContent = words.follow_label;
+  label.append(caption, list);
+  block.append(label);
+  line(followHint(messages, listener), "hint");
+  return block;
+}
+
+/** The list of the radios a listener may follow, automatic first; ``choose`` saves a choice (null: automatic). */
+function followList(messages: TopologyMessages, listener: ListenerRow, radios: FollowableRadio[],
+    choose: (bssid: string | null, list: HTMLSelectElement) => void): HTMLSelectElement {
+  const words = messages.listeners, list = document.createElement("select");
   list.dataset.listener = listener.id ?? "";
-  list.setAttribute("aria-label", words.follow_label + " · " + name.textContent);
+  list.setAttribute("aria-label", words.follow_label + " · " + (listener.name || words.unnamed));
   list.append(new Option(words.follow_auto, ""));
   // The radios stand under their equipment, in the order of the equipment.
   for (const node of [...new Set(radios.map(radio => radio.node))]) {
@@ -204,10 +214,7 @@ function listenerBlock(messages: TopologyMessages, language: string, listener: L
     group.append(...radios.filter(radio => radio.node === node).map(radio => new Option(radio.label, radio.bssid)));
     list.append(group);
   }
-  list.value = followed ? followed.bssid : "";
+  list.value = radios.find(radio => radio.bssid === listener.follow)?.bssid ?? "";
   list.onchange = () => choose(list.value || null, list);
-  label.append(caption, list);
-  block.append(label);
-  line(followHint(messages, listener), "hint");
-  return block;
+  return list;
 }

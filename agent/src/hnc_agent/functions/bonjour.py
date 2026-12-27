@@ -1,8 +1,9 @@
 """Bonjour (mDNS): the names and the services devices announce to their network.
 
-The function listens. Once a day it also asks which kinds of service there are, then who offers
-each; both questions are sent twice, since one packet is easily lost on Wi-Fi. A device heard at an address the kernel does not know gets one empty
-packet, so that its MAC address is known. It announces nothing and answers nobody.
+The function listens. Once a day, unless set otherwise, it also asks which kinds of service there
+are, then who offers each; both questions are sent twice, since one packet is easily lost on
+Wi-Fi. A device heard at an address the kernel does not know gets one empty packet, so that its
+MAC address is known. It announces nothing and answers nobody.
 """
 
 from __future__ import annotations
@@ -19,11 +20,13 @@ from zeroconf.asyncio import AsyncZeroconf
 from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
+from ..core.pace import Pace
+from ..core.settings import Settings
 from ..probes.announced import announced_host
-from .finds import SERVICES_LIMIT, Finds, keep_named, text
+from .finds import SERVICES_LIMIT, Finds, keep_named, said, text
 
 _LOGGER = logging.getLogger(__name__)
-ASK_EVERY, TIMES_ASKED = 86400.0, 2
+TIMES_ASKED = 2
 # How often the devices that announced themselves are given their MAC address.
 LOOK_EVERY = 300.0
 # How long the kinds of service are given to come before each is asked who offers it.
@@ -71,7 +74,10 @@ class Bonjour(Function):
         self._read_host = read_host
         self._read_neighbours = read_neighbours
         self._finds = Finds(clock, changed)
+        self._pace = Pace(Settings().ask_every)
         self._host = Host(None, None, (), frozenset())
+        # When it last asked, on the clock of the delays.
+        self._asked: float | None = None
 
     async def check(self) -> None:
         """Listening takes a private network."""
@@ -80,7 +86,8 @@ class Bonjour(Function):
             raise Unavailable("no_network")
 
     async def run(self, working: Callable[[], None]) -> None:
-        """Listen on every private network, and ask once a day."""
+        """Listen on every private network, and ask now and then."""
+        self._asked = None
         joined = AsyncZeroconf(interfaces=sorted({str(network.address.ip) for network in self._host.networks}), ip_version=IPVersion.V4Only)
         try:
             await joined.zeroconf.async_wait_for_start()
@@ -88,16 +95,18 @@ class Bonjour(Function):
             joined.zeroconf.async_add_listener(_Heard(cache, lambda host: self._hear(cache, host)), None)
             working()
             async with asyncio.TaskGroup() as group:
-                group.create_task(self._ask_daily(joined.zeroconf))
+                group.create_task(self._ask_again(joined.zeroconf))
                 group.create_task(keep_named(self._finds, self._read_neighbours, LOOK_EVERY))
         finally:
             await joined.async_close()
 
-    async def _ask_daily(self, joined: Zeroconf) -> None:
+    async def _ask_again(self, joined: Zeroconf) -> None:
         while True:
             for _ in range(TIMES_ASKED):
                 await self._ask(joined)
-            await asyncio.sleep(ASK_EVERY)
+            self._asked = self._time.now()
+            self._finds.say()
+            await self._pace.wait()
 
     async def _ask(self, joined: Zeroconf) -> None:
         """Ask which kinds of service there are, then who offers each one that was heard."""
@@ -113,12 +122,17 @@ class Bonjour(Function):
         addresses, facts = announced_host(cache, host)
         for ip in addresses:
             if self._host.holds(ip) is not None:
-                self._finds.see(ip, {"name": text(facts.get("name")), "model": text(facts.get("model")), "manufacturer": text(facts.get("manufacturer")),
+                self._finds.see(ip, {"name": text(facts.get("name")), "model": said(facts.get("model")), "manufacturer": text(facts.get("manufacturer")),
                                      "services": facts.get("services", [])[:SERVICES_LIMIT]})
 
+    def tune(self, settings: Settings) -> None:
+        """How often to ask."""
+        self._pace.change(settings.ask_every)
+
     def report(self) -> dict[str, object]:
-        """How many devices announce themselves."""
-        return {"every": round(ASK_EVERY), "count": len(self._finds)}
+        """How often and when it asks, and how many devices announce themselves."""
+        done = {} if self._asked is None else {"at": round(self._time.wall(self._asked))}
+        return {"every": round(self._pace.every), **done, "count": len(self._finds)}
 
     def found(self) -> dict[str, object] | None:
         """Every device that announced itself, with its name and its services."""

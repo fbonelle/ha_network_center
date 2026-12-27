@@ -21,7 +21,11 @@ test("a function says what it does, then what it finds once it works", () => {
   assert.equal(says("sweep", {on: true, state: "on", every: 60, count: 1}), "Every minute · 1 device");
   assert.equal(says("sweep", {on: true, state: "on", every: 300, count: 23}), "Every 5 minutes · 23 devices");
   assert.equal(says("mdns", {on: true, state: "on", count: 11}), "11 devices announce their name or a service");
-  assert.equal(says("mdns", {on: true, state: "on", count: 0}), m.agents.hints.mdns);
+  assert.equal(says("mdns", {on: true, state: "on", count: 0}), m.agents.hints.mdns, "it has not finished asking yet");
+  for (const key of ["mdns", "upnp"]) assert.equal(says(key, {on: true, state: "on", at: 1767002400, count: 0}), m.agents.unheard, "it asked, and nobody was heard");
+  assert.equal(says("dhcp", {on: true, state: "on", at: 1767002400, count: 0}), m.agents.hints.dhcp, "a network without an arrival is no fault");
+  assert.equal(says("names", {on: true, state: "on", count: 2}), "2 devices answered");
+  assert.equal(says("names", {on: true, state: "on", count: 0}), m.agents.hints.names);
   assert.equal(says("upnp", {on: true, state: "on", count: 5}), "5 devices: routers, televisions, speakers");
   assert.equal(says("dhcp", {on: true, state: "on", count: 5}), m.agents.hints.dhcp);
   assert.equal(says("ping", {on: true, state: "on", count: 3, answering: 3}), "3 devices followed · all answer");

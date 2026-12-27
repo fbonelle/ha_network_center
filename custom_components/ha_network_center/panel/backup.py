@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING, Any
 import probatio as vol
 import yaml
 
-from ..agents.messages import FUNCTIONS
+from ..agents.messages import FUNCTIONS, LOG_LEVEL, LOG_LEVELS
 from ..agents.places import AGENT_NETWORKS_LEFT, MAX_NETWORKS_LEFT
-from ..agents.settings import AGENTS, AGENTS_LIMIT
+from ..agents.settings import AGENTS, AGENTS_LIMIT, DECIDED_BOUNDS, NAME_LIMIT
 from ..alerts.alert_settings import ALERT_SCHEMA
 from ..const import (
     ACCESS_POINTS_LEFT,
@@ -123,9 +123,13 @@ CARRIED_OPTIONS: dict[str, Any] = {
     KNOWN_REFUSED: {vol.All(str, _uuid): vol.All([vol.Match(MAC)], vol.Length(max=MAX_KNOWN_REFUSED))},
     # The radio each Wi-Fi listener follows: the listener, then one BSSID of that radio.
     LISTENER_RADIOS: {vol.Match(r"^[0-9a-f]{12}$"): vol.Match(MAC)},
-    # What each agent is asked: the functions to run, and the equipment its ping follows.
-    AGENTS: vol.All({vol.Match(r"^[0-9a-f]{12}$"): {vol.Optional("functions"): [vol.In(FUNCTIONS)], vol.Optional("followed"): [vol.All(str, _uuid)]}},
-                    vol.Length(max=AGENTS_LIMIT)),
+    # What each agent is asked: the functions to run, the equipment its ping follows, its name and its settings.
+    AGENTS: vol.All({vol.Match(r"^[0-9a-f]{12}$"): {
+        vol.Optional("functions"): [vol.In(FUNCTIONS)], vol.Optional("followed"): [vol.All(str, _uuid)],
+        vol.Optional("name"): vol.All(str, vol.Length(min=1, max=NAME_LIMIT)),
+        vol.Optional("values"): {vol.Optional(LOG_LEVEL): vol.In(LOG_LEVELS), **{
+            vol.Optional(key): vol.All(int, vol.Range(min=low, max=high)) for key, (low, high) in DECIDED_BOUNDS.items()}},
+    }}, vol.Length(max=AGENTS_LIMIT)),
     # The networks an agent stands on that nobody knows.
     AGENT_NETWORKS_LEFT: vol.All([vol.All(str, vol.Length(min=1, max=48))], vol.Length(max=MAX_NETWORKS_LEFT)),
     # The versions of a listener an administrator asked not to hear of any more.

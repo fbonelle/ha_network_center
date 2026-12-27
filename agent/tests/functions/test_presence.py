@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import errno
 import threading
@@ -11,6 +12,7 @@ from unittest import mock
 
 from functions.bench import NOWHERE, Bench
 from harness import HOST, until
+from hnc_agent.core.settings import Settings
 from hnc_agent.functions import presence
 from hnc_agent.functions.presence import AT_ONCE, TRIES, Presence, ping
 
@@ -56,11 +58,22 @@ class Followed(Bench):
 
     async def test_it_goes_on_every_minute(self) -> None:
         self.presence.follow(("192.168.1.10",))
-        with mock.patch.object(presence, "PING_EVERY", 0.01):
-            await self.working(self.presence)
-            await until(lambda: len(self.asked) > 2, "the next rounds")
-            self.there.clear()
-            await self.finds(self.presence, lambda devices: devices and not devices[0]["alive"], "the one that left")
+        self.presence.tune(Settings(ping_every=0.01))
+        await self.working(self.presence)
+        await until(lambda: len(self.asked) > 2, "the next rounds")
+        self.there.clear()
+        await self.finds(self.presence, lambda devices: devices and not devices[0]["alive"], "the one that left")
+
+    async def test_another_rhythm_starts_with_a_round(self) -> None:
+        self.presence.follow(("192.168.1.10",))
+        await self.working(self.presence)
+        await until(lambda: len(self.asked) == 1, "the first round")
+        self.presence.tune(Settings())
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(self.asked), 1, "the same rhythm changes nothing")
+        self.presence.tune(Settings(ping_every=30))
+        await until(lambda: len(self.asked) == 2, "a round at once")
+        self.assertEqual(self.presence.report()["every"], 30)
 
     async def test_a_question_that_cannot_leave_says_nothing_and_stops_no_other(self) -> None:
         def ask(address: str) -> float | None:

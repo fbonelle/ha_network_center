@@ -45,6 +45,8 @@ class Publisher:
         self.unsent: dict[tuple[Kind, str], None] = {}
         # The health last published: frames and drops a minute, clients heard.
         self._health_told: tuple[int, int, int] | None = None
+        # The level of the log last published: it is also set for the whole agent, from Network Center.
+        self._level_told: str | None = None
 
     async def publish(self, topic: str, payload: str) -> bool:
         """Publish one retained message; whether the broker received it."""
@@ -61,7 +63,7 @@ class Publisher:
         for topic, payload in contract.own_configs():
             await self.publish(topic, payload)
         await self.publish(contract.analysis_topic, self._state.analysis_told)
-        await self.publish(contract.log_level_topic, logs.current_level())
+        await self.level(always=True)
         await self.health(always=True)
         for n in range(1, SLOTS + 1):
             await self.publish(contract.slot_topic(n), slot_text(self._state.slots[n - 1]))
@@ -164,6 +166,13 @@ class Publisher:
             follow=state.following,
             follow_since=None if state.follow_since is None else state.time.wall(state.follow_since),
         ))
+
+    async def level(self, *, always: bool = False) -> None:
+        """The level of the log, once it is another one."""
+        current = logs.current_level()
+        if always or current != self._level_told:
+            self._level_told = current
+            await self.publish(self._state.require_contract().log_level_topic, current)
 
     async def health(self, always: bool = False) -> None:
         """What the listener measured of itself over the last minute, and the clients it hears now.

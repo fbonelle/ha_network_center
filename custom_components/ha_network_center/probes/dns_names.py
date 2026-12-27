@@ -19,6 +19,7 @@ import dns.asyncquery
 import dns.exception
 import dns.message
 import dns.rcode
+import dns.rdata
 import dns.rdatatype
 import dns.reversename
 
@@ -29,8 +30,10 @@ _LOGGER = logging.getLogger(__name__)
 DNS_PORT, MDNS_PORT = 53, 5353
 # Unanswered questions in a row after which a name server is left alone until the next reading.
 MAX_SILENT = 3
-# Taken when the module loads, which reads files, rather than at the first question.
+# Taken when the module loads, which reads files, rather than at the first question, while the event loop waits:
+# the way dnspython speaks, and how it reads each type of record an answer may hold.
 _BACKEND = dns.asyncbackend.get_backend("asyncio")
+dns.rdata.load_all_types()
 
 
 async def _ask(server: str, port: int, address: str) -> tuple[str | None, bool]:

@@ -10,7 +10,8 @@ from functions.bench import BOTH, NOWHERE, PHONE, PRINTER, Bench
 from harness import HOST, until
 from hnc_agent.core.host import Neighbour
 from hnc_agent.functions import names
-from hnc_agent.functions.names import ASK_EVERY, Names
+from hnc_agent.core.settings import Settings
+from hnc_agent.functions.names import Names
 
 
 class Snmp:
@@ -69,7 +70,7 @@ class Asked(Bench):
         self.neighbours.append(Neighbour("02:00:5e:00:00:12", "192.168.1.12", 1.0))
         await until(lambda: len(self.netbios) == 3, "the one that arrived")
         self.assertEqual(self.netbios[-1], "192.168.1.12", "the others were asked today")
-        self.time[0] += ASK_EVERY + 1
+        self.time[0] += 86_401
         await until(lambda: len(self.netbios) == 6, "the next day")
         self.assertEqual(self.names.report(), {"every": 86400, "count": 2}, "one that says nothing is not listed")
 
@@ -80,8 +81,19 @@ class Asked(Bench):
         self.assertEqual((len(self.woken[0]), own in self.woken[0]), (HOST.networks[0].address.network.num_addresses - 3, False))
         await asyncio.sleep(0.05)
         self.assertEqual(len(self.woken), 1)
-        self.time[0] += names.ASK_EVERY
+        self.time[0] += 86_400
         await until(lambda: len(self.woken) == 2, "the next day")
+
+    async def test_a_shorter_rhythm_asks_again_the_devices_that_are_due(self) -> None:
+        self.neighbours = [Neighbour(PRINTER, "192.168.1.10", 5.0)]
+        await self.working(self.names)
+        await until(lambda: len(self.netbios) == 1, "the first question")
+        self.time[0] += 3_700
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(self.netbios), 1, "asked an hour ago, once a day")
+        self.names.tune(Settings(ask_every=3_600))
+        await until(lambda: len(self.netbios) == 2, "due every hour")
+        self.assertEqual(self.names.report()["every"], 3_600)
 
     async def test_only_a_device_that_is_there_on_a_network_of_the_host_is_asked(self) -> None:
         self.host = BOTH

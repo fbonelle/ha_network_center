@@ -10,6 +10,11 @@ type ThresholdValues = Record<string, number>;
 function periodText(language: string, value: number, unit: "hour" | "day") {
   return value.toLocaleString(language, {style: "unit", unit, unitDisplay: "long"});
 }
+/** A duration in its largest whole unit: "30 seconds", "5 minutes", "7 days"; under a second, in fractions of one. */
+function spanText(language: string, seconds: number, unitDisplay: "long" | "short" = "long") {
+  const [size, unit] = ([[86400, "day"], [3600, "hour"], [60, "minute"]] as const).find(([length]) => seconds >= length && seconds % length === 0) ?? [1, "second"];
+  return (seconds / size).toLocaleString(language, {style: "unit", unit, unitDisplay});
+}
 /** How long ago a moment was, in the largest unit that fits: "2 minutes ago", "3 hours ago". */
 function agoText(language: string, at: number, bare = false) {
   const age = Math.max(0, Date.now() / 1000 - at);

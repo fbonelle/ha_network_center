@@ -27,6 +27,7 @@ import logging
 
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 DEFAULT_LEVEL = "INFO"
+_LOGGER = logging.getLogger(__name__)
 # Every logger of the listener is a child of this one.
 ROOT = "hnc_agent"
 # The loggers of the libraries the listener uses, held at WARNING by name as well as through
@@ -61,6 +62,16 @@ def set_level(level: str) -> str:
     applied = level_of(level)
     logging.getLogger(ROOT).setLevel(applied)
     return applied
+
+
+def change_level(wanted: str, until: str = "") -> None:
+    """Apply another level and say so, while the more talkative of the two applies; ``until`` says how long it holds."""
+    former = current_level()
+    if LEVELS.index(wanted) < LEVELS.index(former):
+        set_level(wanted)
+    if wanted != former:
+        _LOGGER.info("Log level changed: from=%s to=%s%s", former, wanted, until)
+    set_level(wanted)
 
 
 def current_level() -> str:

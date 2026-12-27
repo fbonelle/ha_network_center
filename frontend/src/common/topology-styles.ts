@@ -1186,7 +1186,7 @@ const designStyles = `
   .overview-access-points {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
   .overview-access-points h3 {margin:0}
   .overview-access-points > :not(h3,.overview-points) {flex-basis:100%;margin-block:0}
-  .overview-points {flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+  .overview-points {flex:1 1 min(20rem,100%);min-width:0;display:flex;flex-wrap:wrap;gap:6px}
   .overview-point {display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;
     font-size:var(--nc-font-s);cursor:pointer;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
   .overview-point:hover {background:var(--lt-raised-hover)}

@@ -9,6 +9,7 @@ from unittest import mock
 from functions.bench import BOTH, NOWHERE, PHONE, PRINTER, Bench
 from harness import HOST, until
 from hnc_agent.core.host import Host, Neighbour
+from hnc_agent.core.settings import Settings
 from hnc_agent.functions import sweep
 from hnc_agent.functions.sweep import Sweep
 
@@ -23,11 +24,11 @@ class TheSweep(Bench):
             self.time[0] += 9
             return len(targets)
 
-        for patch in (mock.patch.object(sweep, "resolve_addresses", resolve), mock.patch.object(sweep, "CONFIRMED_AFTER", 0.0),
-                      mock.patch.object(sweep, "SWEEP_EVERY", 0.01)):
+        for patch in (mock.patch.object(sweep, "resolve_addresses", resolve), mock.patch.object(sweep, "CONFIRMED_AFTER", 0.0)):
             patch.start()
             self.addCleanup(patch.stop)
         self.sweep = Sweep(self.clock, self.changed, self.read_host, self.read_neighbours)
+        self.sweep.tune(Settings(sweep_every=0.01))
 
     async def test_every_address_but_its_own_is_asked_and_who_answered_is_told(self) -> None:
         self.neighbours = [Neighbour(PRINTER, "192.168.1.10", 2.0), Neighbour(PHONE, "192.168.1.11", 400.0), Neighbour(PHONE, "172.30.0.2", 1.0)]

@@ -41,7 +41,7 @@ from .runtime.channel_watch import analysis_store
 from .runtime.coordinator import Runtime
 from .runtime.inventory_monitor import InventoryMonitor, history_store
 from .runtime.source_watch import SourceWatch
-from .runtime.setting_changes import AGENT_FOLLOWED, AGENT_FUNCTIONS, LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
+from .runtime.setting_changes import AGENT_SETTINGS, LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .sources.listeners import listener_name, told_radio
 from .sources.wan import wan_settings
 from .storage.journal import record_change
@@ -219,10 +219,10 @@ def _tell_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 listener = change["key"].removeprefix(LISTENER_RADIO)
                 if name := listener_name(dr.async_get(hass), listener) or runtime.agent_watch.listener_name(listener):
                     change["subject"] = name
-            elif change["key"].startswith((AGENT_FUNCTIONS, AGENT_FOLLOWED)):
-                agent = runtime.agent_watch.hub.agents.get(change["key"].partition(".")[2])
+            elif change["key"].startswith(AGENT_SETTINGS):
+                agent = runtime.agent_watch.hub.agents.get(change["key"].split(".")[1])
                 if agent is not None and agent.info is not None:
-                    change["subject"] = agent.info.name
+                    change["subject"] = runtime.agent_watch.name(agent)
         origin = current_origin()
         record_change(hass, entry.entry_id, "settings_changed", key=entry.entry_id, name="", sources=[origin],
                       count=len(changes), facts={"settings": changes})

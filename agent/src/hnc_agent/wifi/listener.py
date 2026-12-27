@@ -185,8 +185,15 @@ class WifiListener:
         reads = (capture is not None and capture.running) or await self._recover(now)
         return reads and not self.state.deaf
 
+    def tune(self, config: WifiConfig) -> None:
+        """Take another time on each channel, and another silence after which a client is away."""
+        self.state.config = config
+        self.state.tracker.away_after = config.away_after
+        self.state.plan_changed.set()
+
     async def measure(self, now: float) -> None:
         """Publish what the listener measures of itself, and write its summary, each when it is due."""
+        await self.publisher.level()
         if now >= self._measure_due:
             self._measure_due = now + delays.MEASURE_EVERY
             self._measure_rates(now)

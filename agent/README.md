@@ -19,6 +19,8 @@ Agents**. All are off when you install it.
 | **Ping** | Whether the equipment you chose answers | One ping a minute per equipment |
 | **Wi-Fi listening** | Which access point serves each Wi-Fi client, and how busy the channels are | Nothing, it listens. It needs a spare Wi-Fi card |
 
+These rhythms are the usual ones: you change them from Network Center (see [Settings](#settings)).
+
 The agent asks only the private networks its host is attached to, never the Internet, and changes
 nothing on any device. It does not look for open ports.
 
@@ -65,7 +67,7 @@ secrets:
 network of the containers.
 
 `latest` follows the highest version released. To stay on a version you chose, put its number
-instead (`2026.12.3.18`), the one of the integration.
+instead (`2026.12.3.19`), the one of the integration.
 
 ### Without a broker: the direct connection
 
@@ -109,6 +111,16 @@ entities keep their names and their history. The former image stays at 2026.12.3
 
 ## Settings
 
+**From Network Center.** **Configuration → Agents → Agent settings…** holds the name of the agent, the
+level of its log, and how often the sweep and the ping start again; Bonjour, UPnP and the names follow
+the rhythm of **Names and makers**, under **Network sources**. **Settings…**, beside **Wi-Fi
+listening**, holds the radio to follow, the time spent on each channel and how long a client is not
+heard before it is away. Each change applies at once and survives a restart of the agent. What you
+choose there comes before the variables below; choosing the value marked as the default gives it back
+to them.
+
+**In the compose file.**
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AGENT_NAME` | the name of the host | The name of the agent in Network Center. |
@@ -118,7 +130,7 @@ entities keep their names and their history. The former image stays at 2026.12.3
 | `MQTT_HOST`, `MQTT_PORT` | required without a key, `1883` | The broker. With TLS, give the port the broker listens on for it (usually `8883`): the default stays `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | none | Broker credentials; `MQTT_PASSWORD` is accepted, a secret file is better. The password is sent as given, spaces included; from a file, only the line ending after it is taken off. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, none | TLS to the broker, with the system or the given authority. Without TLS the password and everything published cross the network in clear: fine on your own network, to avoid between two networks. |
-| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. See [Reading the log](#reading-the-log). |
+| `LOG_LEVEL` | `INFO` | The level of the log at the start: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Network Center can change it: see [Reading the log](#reading-the-log). |
 | `WIFI_INTERFACE` | none | The Wi-Fi card to listen with. Without it the agent does everything else. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Wi-Fi listening: Home Assistant's MQTT discovery prefix. |
 | `AWAY_AFTER_SECONDS` | `900` | Wi-Fi listening: a client not heard for this long is away (30–86,400). The card listens to each channel in turn and many devices talk every few minutes only: a shorter delay turns them away while they are there. |
@@ -146,6 +158,35 @@ of different releases work together: a function an older agent does not have is 
    agent that is offline. An agent on a direct connection leaves nothing on a broker: remove it from
    Network Center, which then forgets its key.
 
+## The firewall of the machine
+
+A firewall lets out the questions of the agent, but may keep the answers and the announcements away.
+Three functions wait for them: **Bonjour**, **UPnP**, and the [direct
+connection](#without-a-broker-the-direct-connection). When Bonjour or UPnP asked and heard nobody,
+its line in **Configuration → Agents** says so.
+
+| Function | What to let in |
+| --- | --- |
+| Bonjour (mDNS) | UDP port 5353 |
+| UPnP | UDP port 1900 (the announcements), and UDP packets that come **from** port 1900 (the answers) |
+| Direct connection | TCP port 28473, from the Home Assistant host only |
+
+With `firewalld` (Fedora, Red Hat, openSUSE), for Bonjour and UPnP:
+
+```sh
+sudo firewall-cmd --permanent --add-service=mdns --add-service=ssdp --add-service=upnp-client
+sudo firewall-cmd --reload
+```
+
+With `ufw` (Ubuntu, Debian), where `192.168.1.0/24` stands for your network:
+
+```sh
+sudo ufw allow proto udp from 192.168.1.0/24 to any port 5353,1900
+sudo ufw allow proto udp from 192.168.1.0/24 port 1900 to any
+```
+
+Open them on your own network only. The other functions need nothing.
+
 ## When something does not work
 
 A function that cannot work stays off, says why in **Configuration → Agents**, and never stops the
@@ -159,6 +200,7 @@ others. The agent looks again by itself, less and less often, and at once with *
 | The Wi-Fi card does not exist, or is not a Wi-Fi card | Check `WIFI_INTERFACE` with `ip link`. |
 | The Wi-Fi is off on this machine | A switch of the machine, or its firmware, turned the radio off. If the system did, `rfkill unblock wifi` turns it on again. The agent does not do it for you. |
 | The card cannot listen to every exchange | Its driver has no monitor mode: another card is needed. |
+| Nothing heard so far | Bonjour or UPnP asked and nobody answered: see [The firewall of the machine](#the-firewall-of-the-machine). |
 | The card carries the network of the agent | Listening would cut the agent off: use another card, or connect the machine with a cable. |
 
 **An agent on a direct connection that Network Center cannot reach.** The card says why: *cannot
@@ -189,7 +231,7 @@ topic, at any level.
 | `DEBUG` | Its decisions: each sweep and each question with its counts, each pass over the Wi-Fi channels. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.18 starting: language=en wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.19 starting: language=en wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
@@ -201,8 +243,10 @@ With Wi-Fi listening, a radio is named by its place in the lists Network Center 
 Home Assistant. A client is named by a number (`client=12`) that only means something until the
 agent restarts. A sweep of the channels says why it runs: `first_sweep`, `no_radio_heard`,
 `radio_not_found`, `radio_silent`, `periodic` (every six hours) or `followed_radio_silent`. The
-**Log level** entity of the listener's device in Home Assistant changes the level while the agent
-runs; the agent returns to `LOG_LEVEL` when it restarts.
+level is changed under **Configuration → Agents → Agent settings…** and stays after a restart: go back
+to **Normal** once you have found what you were looking for, the card of the agent recalls it until
+then. The **Log level** entity of the listener's device in Home Assistant changes it too, until the
+agent restarts or is set from Network Center.
 
 ## The broker account
 

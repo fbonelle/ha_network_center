@@ -1,5 +1,5 @@
-"""Panel commands about the agents: turn a function on or off, choose what a ping follows, look at a card again, say what
-a new network is, remove an agent.
+"""Panel commands about the agents: turn a function on or off, set how it works, choose what a ping follows, look at a card
+again, say what a new network is, remove an agent.
 
 All are for administrators. What an agent is asked is kept in the options of the entry, and
 the agent is told by the hub (``agents/hub.py``) as soon as it is there to hear it.
@@ -16,13 +16,15 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
 from ..agents.direct_link import Target, new_key
-from ..agents.messages import FUNCTIONS
+from ..agents.messages import FUNCTIONS, LOG_LEVEL, LOG_LEVELS
 from ..agents.places import network_key, with_network_left, without_networks_of
-from ..agents.settings import FOLLOWED_LIMIT, with_settings, without_agent
+from ..agents.settings import DECIDED_BOUNDS, FOLLOWED_LIMIT, with_settings, without_agent
+from ..agents.settings import NAME_LIMIT as AGENT_NAME_LIMIT
 from ..model.address_plan import NETWORK_OWNERS
 from ..model.document import NODE, _uuid
 from ..model.models import meaningful_hostname
 from ..model.topology import parse_nodes
+from ..probes.names import readable
 from ..runtime.setting_changes import setting_origin, watched
 from ..storage.journal import record_change
 from .websocket_api import _entry
@@ -64,6 +66,42 @@ async def set_agent_function(hass: HomeAssistant, connection: ActiveConnection, 
             entry.options, agent.agent_id, functions=[key for key in FUNCTIONS if key in wanted]))
     await watch.apply(entry.options)
     _LOGGER.info("Agent function %s: function=%s", "turned on" if msg["on"] else "turned off", msg["function"])
+    connection.send_result(msg["id"], {"agents": watch.rows()})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_agent_settings",
+    vol.Required("agent_id"): AGENT_ID,
+    # None goes back to what the agent has of its own.
+    vol.Optional("name"): vol.Any(None, vol.All(str, vol.Length(max=AGENT_NAME_LIMIT))),
+    vol.Optional("values"): {
+        vol.Optional(LOG_LEVEL): vol.Any(None, vol.In(LOG_LEVELS)),
+        **{vol.Optional(key): vol.Any(None, vol.All(int, vol.Range(min=low, max=high))) for key, (low, high) in DECIDED_BOUNDS.items()},
+    },
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def set_agent_settings(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Name an agent, or set its log and how often it works; what is not given stays as it is."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    watch, given = entry.runtime_data.agent_watch, msg.get("values", {})
+    agent = watch.hub.agents.get(msg["agent_id"])
+    if agent is None or agent.info is None or not given.keys() <= agent.info.settings.keys():
+        connection.send_error(msg["id"], "not_found", "This agent has no such setting")
+        return
+    changed: dict[str, Any] = {}
+    if "name" in msg:
+        # The name it has of its own is no name given to it.
+        name = " ".join(readable(msg["name"] or "").split())
+        changed["name"] = name if name and name != agent.info.name else None
+    if given:
+        values = {**watch.settings.get(agent.agent_id, {}).get("values", {}), **given}
+        changed["values"] = {key: value for key, value in values.items() if value is not None} or None
+    with setting_origin("panel"):
+        hass.config_entries.async_update_entry(entry, options=with_settings(entry.options, agent.agent_id, **changed))
+    await watch.apply(entry.options)
+    _LOGGER.info("Agent set: settings=%s", ",".join(sorted([*given, *(["name"] if "name" in msg else [])])) or "none")
     connection.send_result(msg["id"], {"agents": watch.rows()})
 
 

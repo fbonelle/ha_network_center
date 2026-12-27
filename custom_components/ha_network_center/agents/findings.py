@@ -15,7 +15,7 @@ from typing import Any
 
 from ..probes.names import usable_name
 from .hub import Agent
-from .messages import DHCP, MDNS, NAMES, PING, SWEEP, UPNP, AgentNetwork, Device
+from .messages import DHCP, MDNS, NAMES, PING, SETTING_BOUNDS, SWEEP, UPNP, AgentNetwork, Device
 from .places import Place
 
 # Where each network of an agent lies.
@@ -23,10 +23,8 @@ Places = Callable[[str, AgentNetwork], Place]
 
 # The name the sources of a device give the agents by.
 AGENT = "agent"
-# A device is there for as long after it was last seen: two sweeps, and the time one takes.
-THERE_SECONDS = 660.0
-# A sweep that ended longer ago than this no longer says who is there.
-SWEEP_SECONDS = 660.0
+# How often an agent sweeps unless it says otherwise, and the time one sweep takes at most.
+SWEEP_EVERY, ONE_SWEEP = 300.0, 60.0
 # How long an address an agent gave is read as the one a device has now, and how recently a device
 # nobody else knows must have been seen to be listed as a new one.
 ADDRESS_SECONDS, NEW_SECONDS = 3600.0, 86400.0
@@ -71,6 +69,17 @@ class Finding:
         return next((item.place for item in self.addresses if item.place.site is None), self.addresses[0].place if self.addresses else Place())
 
 
+def _there_seconds(agent: Agent) -> float:
+    """How long after it was last seen a device is there: two sweeps of this agent, and the time one takes.
+
+    A sweep that ended longer ago than that no longer says who is there either.
+    """
+    state = agent.info.functions.get(SWEEP) if agent.info is not None else None
+    low, high = SETTING_BOUNDS["sweep_every"]
+    every = min(max(state.figures.get("every", SWEEP_EVERY), low), high) if state is not None else SWEEP_EVERY
+    return 2 * every + ONE_SWEEP
+
+
 def _known_macs(agent: Agent) -> dict[str, str]:
     """The MAC address an agent gives each IP address, the latest reading of it."""
     found: dict[str, tuple[float, str]] = {}
@@ -111,25 +120,26 @@ def findings(agent: Agent, now: float, places: Places) -> dict[str, Finding]:
                 taken[mac] = max(device.at, taken.get(mac, 0.0))
         _describe(item, function, device)
     swept = agent.info.functions[SWEEP].figures.get("at") if agent.works(SWEEP) and agent.info is not None else None
+    there = _there_seconds(agent)
     for item in found.values():
-        item.addresses = _addresses(held[item.mac], taken.get(item.mac, 0.0), networks)
-        if agent.online and now - item.at <= THERE_SECONDS:
+        item.addresses = _addresses(held[item.mac], taken.get(item.mac, 0.0), networks, there)
+        if agent.online and now - item.at <= there:
             item.home = True
-        elif swept is not None and now - swept <= SWEEP_SECONDS and item.at < swept:
+        elif swept is not None and now - swept <= there and item.at < swept:
             item.home = False
     return found
 
 
-def _addresses(held: Mapping[str, float], taken: float, networks: Collection[tuple[IPv4Network, Place]]) -> tuple[Address, ...]:
+def _addresses(held: Mapping[str, float], taken: float, networks: Collection[tuple[IPv4Network, Place]], there: float) -> tuple[Address, ...]:
     """The addresses a device has, the latest first.
 
-    A machine may hold several at once: all those seen since the sweep before the latest one are
+    A machine may hold several at once: all those seen within ``there`` seconds of the latest one are
     its own, unless it took a new one from the DHCP server meanwhile (``taken``). An address that
     is on no network of the agent is not one it can have there.
     """
     placed = [Address(ip, at, place) for ip, at in held.items()
               if (place := next((place for network, place in networks if IPv4Address(ip) in network), None)) is not None]
-    since = max(max((item.at for item in placed), default=0.0) - THERE_SECONDS, taken)
+    since = max(max((item.at for item in placed), default=0.0) - there, taken)
     return tuple(sorted((item for item in placed if item.at >= since), key=lambda item: (-item.at, item.ip)))
 
 

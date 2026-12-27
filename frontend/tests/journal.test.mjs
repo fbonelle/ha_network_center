@@ -243,7 +243,16 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"channel_analysis_hourly",before:false,after:true}]});
   assert.equal(wording.action(freed),"Agents","the radio to follow belongs to the agents");
   assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : désactivé → activé · depuis le panneau$/);
-  // What an agent is asked is named with that agent, each function by its name.
+  // What an agent is asked is named with that agent: a function on or off, a setting with its unit, what it takes back as its own.
+  const agentSet=line("settings_changed",{count:6,sources:["panel"],settings:[
+    {key:"agent.02005e00aa01.upnp",subject:"Garage",before:false,after:true},{key:"agent.02005e00aa01.followed",subject:"Garage",before:0,after:3},
+    {key:"agent.02005e00aa01.log_level",subject:"Garage",before:null,after:"DEBUG"},{key:"agent.02005e00aa01.wifi_dwell_ms",subject:"Garage",before:250,after:null},
+    {key:"agent.02005e00aa01.ping_every",subject:"Garage",before:30,after:120},{key:"agent.02005e00aa01.name",subject:"Garage",before:null,after:"Garage"}]});
+  assert.equal(wording.action(agentSet),"Agents");
+  assert.equal(wording.details(agentSet,0).replace(/\s/g," "),"UPnP · Garage : désactivé → activé · Équipements suivis par le ping · Garage : 0 → 3 · "
+    +"Niveau de journal · Garage : par défaut → Détaillé (recherche de panne) · Temps passé sur chaque canal · Garage : 0,25 seconde → par défaut · "
+    +"Ping des équipements choisis · Garage : 30 secondes → 2 minutes · Nom · Garage : par défaut → Garage · depuis le panneau");
+  // A line an earlier version wrote lists the functions together.
   const agentAsked=line("settings_changed",{count:2,sources:["panel"],settings:[{key:"agent_functions.02005e00aa01",subject:"Garage",before:null,after:["sweep","mdns"]},
     {key:"agent_followed.02005e00aa01",subject:"Garage",before:0,after:3}]});
   assert.equal(wording.action(agentAsked),"Agents");

@@ -49,7 +49,9 @@ const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
 interface JournalSettingChange {key: string; before: unknown; after: unknown; subject?: string}
 /** The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener. */
 const journalListenerRadio = "listener_radio.";
-const journalAgentFunctions = "agent_functions.", journalAgentFollowed = "agent_followed.";
+// What one agent is asked: this, the agent, then a function, "followed", "name" or a setting. A line written by
+// 2026.12.3.18 lists the functions of an agent together instead, and how many equipment it follows.
+const journalAgentSettings = "agent.", journalAgentFunctions = "agent_functions.", journalAgentFollowed = "agent_followed.";
 
 /** Journal families, in the order of their summary tiles. */
 const journalFamilies = ["faults", "availability", "internet", "interventions", "wifi", "discovery", "trends", "system"] as const;
@@ -195,7 +197,7 @@ class JournalWording {
       if (changes.length === 1) return this.settingChange(changes[0]);
       // A save of one Configuration section is named after it; a save across sections counts its settings.
       const groups = new Set(changes.map(change => change.key.startsWith("thresholds.") ? "thresholds"
-        : [journalListenerRadio, journalAgentFunctions, journalAgentFollowed].some(start => change.key.startsWith(start)) ? "agents" : journalSettingGroups[change.key] ?? "other"));
+        : [journalListenerRadio, journalAgentSettings, journalAgentFunctions, journalAgentFollowed].some(start => change.key.startsWith(start)) ? "agents" : journalSettingGroups[change.key] ?? "other"));
       const group = groups.size === 1 ? (this.m.settings.sections as Record<string, string>)[[...groups][0]] : undefined;
       return group ?? this.plural(pluralForms(system, "settings"), changes.length);
     }
@@ -278,10 +280,17 @@ class JournalWording {
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
       : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
       // What an agent is asked is named with that agent.
+      : change.key.startsWith(journalAgentSettings) ? [this.agentSettingName(change.key), change.subject].filter(Boolean).join(" · ")
       : change.key.startsWith(journalAgentFunctions) ? [system.names.agent_functions, change.subject].filter(Boolean).join(" · ")
       : change.key.startsWith(journalAgentFollowed) ? [system.names.agent_followed, change.subject].filter(Boolean).join(" · ")
       : ({...this.m.network_controls, ...this.m.supervision_fields, ...system.names} as Record<string, string>)[change.key] ?? change.key;
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
+  }
+  /** What is set in an agent, as its card and its windows name it. */
+  private agentSettingName(key: string) {
+    const words = this.m.agents, kind = key.slice(key.lastIndexOf(".") + 1);
+    return ({...words.functions, followed: this.m.journal.system.names.agent_followed, name: words.name_label, log_level: words.log_label, sweep_every: words.functions.sweep,
+      ping_every: words.ping_label, wifi_dwell_ms: words.dwell_label, wifi_away_after: words.away_label} as Record<string, string>)[kind] ?? kind;
   }
   /** A setting's value in the reader's words: on or off, a duration, a threshold with its unit, entity names. */
   private settingValue(key: string, raw: unknown): string {
@@ -293,8 +302,13 @@ class JournalWording {
         ? radioName(language, String(radio.name ?? ""), radio.band_ghz, typeof radio.index === "number" ? radio.index : undefined)
         : this.m.listeners.follow_auto_value;
     }
-    // A threshold back to its default is no longer stored; any other absent value is none.
-    if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") ? system.default : system.none;
+    // A threshold back to its default is no longer stored, nor what an agent takes back as its own; any other absent value is none.
+    if (raw === null || raw === undefined || raw === "") return key.startsWith("thresholds.") || key.startsWith(journalAgentSettings) ? system.default : system.none;
+    if (key.startsWith(journalAgentSettings) && typeof raw !== "boolean") {
+      const kind = key.slice(key.lastIndexOf(".") + 1);
+      return kind in agentSettingChoices ? agentSettingText(this.m, language, kind as AgentSetting, raw as string | number)
+        : typeof raw === "number" ? raw.toLocaleString(language) : String(raw);
+    }
     if (typeof raw === "boolean") return raw ? system.on : system.off;
     if (Array.isArray(raw)) return raw.length ? raw.map(item => this.settingItem(key, String(item))).join(", ") : system.none;
     if (typeof raw === "object") return this.plural(pluralForms(system, "rules"), Number((raw as {count?: unknown}).count ?? 0));

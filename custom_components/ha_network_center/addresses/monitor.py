@@ -56,6 +56,7 @@ from ..model.probe_schedule import due, interval_hours, next_cycle, start_hour
 from ..model.thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
 from ..model.topology import parse_nodes
+from ..probes.announced import names_a_device
 from ..probes.dns_names import reverse_names
 from ..probes.names import named_by_mac, readable
 from ..probes.networks import is_private, private_resolver
@@ -145,6 +146,15 @@ def _forget_registry(state: dict[str, Any]) -> bool:
     if not isinstance(kept, dict) or kept.get("source") != "oui" or kept.get("value") not in NO_VENDOR:
         return False
     state.pop("manufacturer")
+    return True
+
+
+def _forget_announced(state: dict[str, Any]) -> bool:
+    """Drop the model an earlier version read from an announcement that names no device, without a Journal line."""
+    kept = state.get("model")
+    if not isinstance(kept, dict) or kept.get("source") not in ("mdns", "ssdp") or names_a_device("model", str(kept.get("value", ""))):
+        return False
+    state.pop("model")
     return True
 
 
@@ -684,7 +694,7 @@ class AddressMonitor(Interruptible):
         """
         key = record["node_id"]
         line = None
-        corrected = _forget_tool(state, row) or _forget_registry(state)
+        corrected = any([_forget_tool(state, row), _forget_registry(state), _forget_announced(state)])
         identity = reported_identity(self.hass, row, record)
         probed = self.probes.results_for(row["macs"])
         # What SNMP reads fills what no source gives, above the vendor of the MAC prefix only.

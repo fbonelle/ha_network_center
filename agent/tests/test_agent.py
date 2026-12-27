@@ -17,9 +17,10 @@ from unittest import mock
 
 import aiohttp
 import aiomqtt
-from harness import AGENT, AGENT_BASE, DIRECT_KEY, HOST, WRITTEN_KEY, Broker, FakeCapture, FakeCard, KeepingBroker, connect, in_session, quicken, until
+from harness import AGENT, AGENT_BASE, BASE, DIRECT_KEY, HOST, WRITTEN_KEY, Broker, FakeCapture, FakeCard, KeepingBroker, connect, in_session, quicken, until
 from hnc_agent import __version__
 from hnc_agent.core import host as host_module
+from hnc_agent.core import logs
 from hnc_agent.core.config import load
 from hnc_agent.core.host import Host, Neighbour
 from hnc_agent.functions import arrivals, presence, sweep
@@ -331,6 +332,44 @@ class Found(Bench):
         self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": []}))
         await until(lambda: topic not in self.own.kept, "nothing left on the broker")
         self.assertEqual(self.info()["functions"]["sweep"]["state"], "off")
+
+    async def test_what_is_set_applies_at_once_and_is_taken_back_after_a_restart(self) -> None:
+        found = await self.start(FakeCard(), listening=True, WIFI_INTERFACE="wlan0", LOG_LEVEL="WARNING")
+        await self.becomes("on")
+        own = {"log_level": "WARNING", "sweep_every": 300, "ping_every": 60, "ask_every": 86_400, "wifi_dwell_ms": 1_000, "wifi_away_after": 900}
+        self.assertEqual(self.info()["settings"], own, "the values of its own")
+        self.addCleanup(logs.set_level, logs.current_level())
+        asked = {"log_level": "DEBUG", "sweep_every": 900, "ping_every": 30, "ask_every": 3_600, "wifi_dwell_ms": 250, "wifi_away_after": 600}
+        self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["wifi", "sweep"], "followed": [], "settings": asked}))
+        await until(lambda: json.loads(self.own.kept[f"{AGENT_BASE}/config"]).get("settings") == asked, "what it applies")
+        listening = found.wifi_function.listener
+        assert listening is not None
+        self.assertEqual((logs.current_level(), listening.state.config.dwell, listening.state.tracker.away_after), ("DEBUG", 0.25, 600.0))
+        await until(lambda: self.info()["functions"]["sweep"].get("every") == 900, "the rhythm of the sweep")
+        self.assertEqual({key: self.info()["functions"][key]["every"] for key in ("ping", "mdns", "upnp", "names")},
+                         {"ping": 30, "mdns": 3_600, "upnp": 3_600, "names": 3_600})
+        self.assertEqual(self.info()["settings"], own, "they stay its own")
+        # The level its listener says in Home Assistant follows.
+        await until(lambda: self.listening.last(f"{BASE}/log_level") == "DEBUG", "the level of the listener")
+        # A level chosen there meanwhile is left alone by what changes something else.
+        self.listening.send(f"{BASE}/log_level/set", "ERROR")
+        await until(lambda: logs.current_level() == "ERROR", "the level chosen in Home Assistant")
+        self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["wifi"], "followed": [], "settings": asked}))
+        await until(lambda: json.loads(self.own.kept[f"{AGENT_BASE}/config"])["functions"] == ["wifi"], "the next order")
+        self.assertEqual(logs.current_level(), "ERROR")
+
+    async def test_a_setting_no_longer_asked_goes_back_to_its_own(self) -> None:
+        self.own.kept[f"{AGENT_BASE}/config"] = json.dumps({"functions": [], "followed": [], "settings": {"sweep_every": 60, "log_level": "ERROR"}})
+        self.addCleanup(logs.set_level, logs.current_level())
+        await self.start()
+        await until(lambda: self.info().get("functions", {}).get("sweep", {}).get("every") == 60, "taken back from the last run")
+        self.assertEqual(logs.current_level(), "ERROR")
+        for refused in ({"sweep_every": 1}, {"log_level": "LOUD"}, []):
+            self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": ["dhcp"], "followed": [], "settings": refused}))
+        self.own.send(f"{AGENT_BASE}/config/set", json.dumps({"functions": [], "followed": []}))
+        await until(lambda: self.info()["functions"]["sweep"]["every"] == 300, "its own rhythm")
+        self.assertEqual(json.loads(self.own.kept[f"{AGENT_BASE}/config"]), {"functions": [], "followed": []})
+        self.assertEqual((logs.current_level(), self.info()["functions"]["dhcp"]["state"]), ("INFO", "off"), "a refused order changes nothing")
 
     async def test_a_device_removed_from_network_center_leaves_every_function(self) -> None:
         found = await self.start()

@@ -263,13 +263,15 @@ class AgentHub:
                 await self._forget(agent, agent.to_forget)
             if (wanted := self._wanted(agent)) is None:
                 continue
-            # A function an older agent does not have is not asked of it.
-            wanted = Asked(wanted.functions & frozenset(agent.info.functions), wanted.followed)
+            # What an older agent does not have is not asked of it.
+            wanted = Asked(wanted.functions & frozenset(agent.info.functions), wanted.followed,
+                           {key: value for key, value in wanted.settings.items() if key in agent.info.settings})
             if wanted == agent.applied or (agent.asked is not None and agent.asked[0] == wanted and now - agent.asked[1] < ASK_AGAIN_SECONDS):
                 continue
             agent.asked = (wanted, now)
             if await self._send(agent, "config", wanted.message()):
-                _LOGGER.info("Agent asked: functions=%s, followed=%d", ",".join(sorted(wanted.functions)) or "none", len(wanted.followed))
+                _LOGGER.info("Agent asked: functions=%s, followed=%d, settings=%d", ",".join(sorted(wanted.functions)) or "none",
+                             len(wanted.followed), len(wanted.settings))
             else:
                 agent.asked = None
 
