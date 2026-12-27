@@ -134,7 +134,7 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
       button.id = "lan-record-tab-" + name;
       button.setAttribute("aria-controls", this.detailContent.id);
       button.dataset.tab = name;
-      button.textContent = name === "impact" ? this.messages.impact.tab : name === "life" ? lifePeriod(this.locale.language, 30) : labels[name];
+      button.textContent = name === "impact" ? this.messages.impact.tab : labels[name];
       button.onclick = () => {
         if (this.record.tab === name) return;
         this.record.tab = name;

@@ -269,7 +269,7 @@ In the explorer each row starts with the IP address of its equipment, or its MAC
 
 Select a node to open its details. **Observer path** highlights the declared physical route from the observer. A disconnected node shows that no declared path is available. The record reads in titled groups, **Addresses**, **Location**, **Hardware** and **State**; where a value comes from, or when it was read, stands on a second, quieter line. Its footer is one row: **Maintenance…** and **Edit** stay in view (in a narrow column **Maintenance…** moves into **More**), and **More** holds the other commands: attaching the device to another parent, declaring it switched off on purpose or withdrawing that declaration, opening it in the other views of **Network** (**Show in explorer**, **Show on schematic**, **Show in constellation**, **Show on the map**), opening its device in Home Assistant and, last, [removing it](#remove-equipment). Outside the **Network** tab the record gives the **Upstream path** of the device instead of the other views.
 
-The record reads in tabs: **Overview**, **Diagnostics**, **Last 24 h** and [**30 days**](#the-last-30-days-of-an-equipment), with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
+The record reads in tabs: **Overview**, **Diagnostics**, **Last 24 h** and [**Stability**](#the-last-30-days-of-an-equipment), with [**Impact**](#what-stops-with-an-equipment) for an equipment others are attached to. In a device's details, **Attach to…** opens the same dialog as the table, on the current parent; it stands on the line of the views in the list and the explorer, and behind **More** everywhere else. The overview names the device's tracking and, once the inventory was read, the optional entities it publishes and the reports attached to it; **Tracking and reports…** opens the same window as the inventory, over the view you are in, and **Compare and merge…** in that window compares the device with another record.
 
 ### Wi-Fi tab
 
@@ -1008,7 +1008,7 @@ The **Last 24 h** tab reads Home Assistant Recorder when it is first shown. It g
 
 ![The last 30 days of a client in its record](screenshots/equipment-life-en.png)
 
-The **30 days** tab of a record tells whether an equipment is steady. Choose **7 days** or **30 days**.
+The **Stability** tab of a record tells whether an equipment is steady. Choose the period on its first line, **7 days** or **30 days**. A period is counted in calendar days, today included: seven days are today and the six days before it, so the tab shows seven cells.
 
 - **Two figures**: the share of the measured time it was online, and its outages.
 - **Day by day**: one cell per day, red after an outage. A hatched day was partly not measured, because Home Assistant was stopped or the equipment was asleep or under maintenance: that time is never counted as an outage.

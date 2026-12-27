@@ -75,6 +75,7 @@ class EquipmentLife {
 
   constructor(private host: LifeHost) {
     this.element.className = "equipment-life";
+    this.period.className = "life-period";
     this.status.setAttribute("role", "status");
     this.body.className = "life-body";
     this.element.append(this.period, this.status, this.body);
@@ -87,11 +88,16 @@ class EquipmentLife {
     if (this.messages !== messages || this.language !== language) {
       this.messages = messages;
       this.language = language;
-      const choice = shellSegmented(messages.duration, [7, 30].map(days => ({value: String(days), label: lifePeriod(language, days)})), String(this.days), value => {
+      // One line: what is chosen on the left, the two periods on the right, small. The tab above
+      // names no period, so nothing on the screen says "30 days" twice.
+      const name = qualityElement("span", "", messages.life.period);
+      // The group carries the same words as its accessible name: read once, not twice.
+      name.setAttribute("aria-hidden", "true");
+      const choice = shellSegmented(messages.life.period, [7, 30].map(days => ({value: String(days), label: lifePeriod(language, days)})), String(this.days), value => {
         this.days = Number(value);
         void this.load();
       });
-      this.period.replaceChildren(choice);
+      this.period.replaceChildren(name, choice);
       if (this.answer && former?.node_id === node.node_id) this.draw();
     }
     if (former?.node_id !== node.node_id) {
@@ -269,6 +275,9 @@ const lifeStyles = `
   /* The last days of an equipment, in its record. */
   .equipment-life {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;margin:0;padding:8px 0 0;border:0;background:none}
   .equipment-life p {margin:0}
+  .life-period {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-width:0;color:var(--secondary-text-color);font-size:var(--nc-font-m)}
+  .life-period .nc-segmented {display:inline-grid;padding:3px;gap:2px;border-radius:20px}
+  .life-period .nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
   .equipment-life > [role=status]:empty {display:none}
   .equipment-life[aria-busy] > .life-body {opacity:.6}
   .life-body {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}

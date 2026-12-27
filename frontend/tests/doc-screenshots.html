@@ -1992,6 +1992,14 @@ if (cardViews[view]) {
     const open = async id => { deep(`[data-live-node="${id}"]`).click(); await settle(400); };
     if (asked() !== "client1:30" || cards() !== "days,places,signal,lines") throw new Error("The period was read as " + asked() + " and shows " + cards());
     if (figure("outages") !== "1" || !/^99[.,]9/.test(figure("online"))) throw new Error("The figures read " + figure("online") + " and " + figure("outages"));
+    // The tab names what it tells, without a period: the period is chosen on one line of the tab, in a small group at its end.
+    const lifeTab = deep('.record-tabs [data-tab="life"]'), periodLine = life().querySelector(".life-period"), periodGroup = periodLine.querySelector("[role=radiogroup]");
+    const lineBox = periodLine.getBoundingClientRect(), groupBox = periodGroup.getBoundingClientRect(), nameBox = periodLine.firstElementChild.getBoundingClientRect();
+    if (lifeTab.textContent !== panel.messages.record_tabs.life || /\d/.test(lifeTab.textContent) || [...periodGroup.children].some(radio => radio.textContent === lifeTab.textContent))
+      throw new Error("The tab is named " + lifeTab.textContent);
+    if (periodLine.firstElementChild.textContent !== words.period || periodGroup.getAttribute("aria-label") !== words.period || groupBox.height > 40 || groupBox.width > lineBox.width * 0.7
+        || Math.abs(groupBox.right - lineBox.right) > 1 || Math.abs((groupBox.top + groupBox.bottom) - (nameBox.top + nameBox.bottom)) > 12)
+      throw new Error("The period is not chosen on one line: " + [Math.round(groupBox.width), Math.round(groupBox.height), Math.round(lineBox.width)].join());
     const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
     if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
       throw new Error("The days read " + states.join());
