@@ -120,9 +120,13 @@ class SettingsLayout {
     console.debug("[ha_network_center] Opened a Configuration section: section=%s", section);
     this.update();
     this.reveal();
-    // Its own details stay open: the section is the whole content.
-    for (const details of this.panels.get(section)!.querySelectorAll<HTMLDetailsElement>(":scope > details")) details.open = true;
+    this.unfold();
     this.host.shown(section);
+  }
+
+  /** The details of the open section stay open: they are the whole content. */
+  private unfold() {
+    for (const details of this.panels.get(this.section)!.querySelectorAll<HTMLDetailsElement>(":scope > details")) details.open = true;
   }
 
   /**
@@ -141,7 +145,11 @@ class SettingsLayout {
   update() {
     // The strip of sections starts again at its first one each time the tab comes back into view.
     const inView = this.element.getClientRects().length > 0;
-    if (inView && !this.inView) this.reveal();
+    if (inView && !this.inView) {
+      this.reveal();
+      // The first section is in view without having been chosen.
+      this.unfold();
+    }
     this.inView = inView;
     const m = this.host.messages();
     const s = m.settings;

@@ -14,6 +14,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from typing import Any
 
+from .core import logs
 from .core.config import Config
 from .core.function import UNAVAILABLE, Function, Runner
 from .core.host import Host
@@ -43,6 +44,8 @@ class Agent:
         self._changed = asyncio.Event()
         self.runners = {function.key: Runner(function, self._changed.set) for function in functions(self.read_host, self._changed.set)}
         self.asked = Asked()
+        # The level the log was last asked: another one chosen meanwhile in Home Assistant holds until the next restart.
+        self._level = config.settings.log_level
         self.host = Host(None, None, (), frozenset())
         self._networks = Networks()
         # One reading after the other: an older one never comes after a newer one.
@@ -90,8 +93,13 @@ class Agent:
     # What it is asked ------------------------------------------------------------------------
 
     def apply(self) -> None:
-        """Turn each function as it is asked."""
+        """Set the log and each function as they are asked."""
+        settings = self._config.settings.asked(self.asked.settings)
+        if settings.log_level != self._level:
+            self._level = settings.log_level
+            logs.change_level(settings.log_level)
         for key, runner in self.runners.items():
+            runner.function.tune(settings)
             runner.function.follow(self.asked.followed)
             runner.turn(key in self.asked.functions)
 
@@ -103,12 +111,16 @@ class Agent:
         self._restored = True
         if not kept:
             _LOGGER.info("Nothing was kept of what this agent was asked: functions=%s", _names(self.asked.functions))
-        elif (asked := read_asked(kept[-1][1].decode("utf-8", errors="replace"), self.runners)) is None:
+        elif (asked := self._read(kept[-1][1].decode("utf-8", errors="replace"))) is None:
             _LOGGER.warning("What was kept of what this agent was asked could not be read; it is asked again by Network Center")
         else:
             self.asked = asked
-            _LOGGER.info("Taken back from the last run: functions=%s followed=%d", _names(asked.functions), len(asked.followed))
+            _LOGGER.info("Taken back from the last run: functions=%s followed=%d settings=%d", _names(asked.functions), len(asked.followed), len(asked.settings))
         self.apply()
+
+    def _read(self, payload: str) -> Asked | None:
+        """What an order asks of this agent."""
+        return read_asked(payload, self.runners, self._config.settings.given())
 
     def orders(self) -> Mapping[str, Order]:
         """The orders Network Center may give, by topic."""
@@ -117,13 +129,15 @@ class Agent:
 
     async def set_asked(self, payload: str) -> None:
         """Run the functions named from now on, and only those."""
-        asked = read_asked(payload, self.runners)
+        asked = self._read(payload)
         if asked is None:
             _LOGGER.warning("An order was refused: it does not follow the form of what an agent is asked")
         else:
             self.asked = asked
             self.apply()
-            _LOGGER.info("Asked by Network Center: functions=%s followed=%d%s", _names(asked.functions), len(asked.followed),
+            # The figures of a function say its rhythm, whether or not it is on.
+            self._changed.set()
+            _LOGGER.info("Asked by Network Center: functions=%s followed=%d settings=%d%s", _names(asked.functions), len(asked.followed), len(asked.settings),
                          f" unknown_here={len(asked.unknown)}" if asked.unknown else "")
         await self._tell(self._require_topics().config, self.asked.message(), always=True)
 
@@ -185,7 +199,7 @@ class Agent:
             self._moved = not all([await self._tell(topics.found(key), "") for key in self.runners])
         functions = {key: {"state": runner.state, **({"reason": runner.reason} if runner.reason else {}), **runner.function.report()}
                      for key, runner in self.runners.items()}
-        info = info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions)
+        info = info_message(self._config.name or socket.gethostname(), self._link.encrypted, self.host.networks, functions, self._config.settings.given())
         # The time goes with what is new, and is no news by itself.
         await self._tell(topics.info, dump({**info, "clock": round(self._clock())}), dump(info))
         for key, runner in self.runners.items():

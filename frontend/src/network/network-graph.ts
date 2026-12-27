@@ -377,14 +377,24 @@ class NetworkGraph {
 
   /** The view that shows these equipment, or all of them, whole on the stage. */
   private framing(ids?: string[]) {
-    const points = (ids ?? [...this.layout.points.keys()]).flatMap(id => this.layout.points.get(id) ?? []);
+    const framed = ids ?? [...this.layout.points.keys()], points = framed.flatMap(id => this.layout.points.get(id) ?? []);
     if (!points.length || !this.size.width) return undefined;
     const xs = points.map(point => point.x), ys = points.map(point => point.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    // Clear of the names on each side.
+    // Clear of the names on each side. That of a carrier stands under it, centred: it is given its whole width.
     const {width, height} = this.size, side = width > 600 ? 74 : 44, margin = {left: side, right: side, top: 34, bottom: 44};
-    const zoom = Math.min(1.25, Math.max(graphFitLength / this.spread(), Math.min(
-      Math.max(60, width - margin.left - margin.right) / (right - left || 1), Math.max(60, height - margin.top - margin.bottom) / (bottom - top || 1))));
+    const carriers = framed.flatMap(id => {
+      const point = this.layout.points.get(id), held = this.buttons.get(id);
+      return point && held?.hub ? [{x: point.x, half: held.width / 2 + graphNameGap}] : [];
+    });
+    let zoom = 1;
+    // The room a name takes depends on the zoom, and the zoom on that room: a few rounds settle both.
+    for (let round = 0; round < 4; round++) {
+      zoom = Math.min(1.25, Math.max(graphFitLength / this.spread(), Math.min(
+        Math.max(60, width - margin.left - margin.right) / (right - left || 1), Math.max(60, height - margin.top - margin.bottom) / (bottom - top || 1))));
+      margin.left = Math.max(side, ...carriers.map(({x, half}) => half - (x - left) * zoom));
+      margin.right = Math.max(side, ...carriers.map(({x, half}) => half - (right - x) * zoom));
+    }
     return {zoom, x: (width + margin.left - margin.right) / 2 - (left + right) / 2 * zoom,
       y: (height + margin.top - margin.bottom) / 2 - (top + bottom) / 2 * zoom};
   }
@@ -543,7 +553,8 @@ class NetworkGraph {
         const place = box(side);
         const around = {left: place.left - graphNameGap, right: place.right + graphNameGap, top: place.top, bottom: place.bottom};
         let cost = taken.some(other => covers(around, other)) ? 100 : 0;
-        if (place.left < 0 || place.right > this.size.width || place.top < 0 || place.bottom > this.size.height) cost += 3;
+        // A name the edge of the stage would cut is not readable either.
+        if (place.left < 0 || place.right > this.size.width || place.top < 0 || place.bottom > this.size.height) cost += 20;
         for (const dot of dots) if (dot.id !== id && covers(around, dot)) cost += dot.hub ? 20 : held.hub ? 1 : 20;
         if (!best || cost < best.cost) best = {side, cost, box: place};
         if (!cost) break;

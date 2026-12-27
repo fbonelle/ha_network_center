@@ -20,7 +20,8 @@ test("each weak point says what depends on it and who would take over", () => {
   assert.equal(note({cut: 2}, "access_point"), "Aucune autre borne ne prendrait le relais");
   assert.equal(note({cut: 1, movable: 3, others: 1}, "access_point"), "1 autre borne diffuse le même réseau");
   assert.equal(note({movable: 3, others: 2}, "switch"), "2 autres bornes diffusent le même réseau");
-  assert.equal(note({cut: 2}, "switch"), "", "the counts already say it");
+  assert.equal(note({cut: 2}, "switch"), "Rien d’autre ne les relie au réseau");
+  assert.equal(note({}, "switch"), "", "nothing depends on it");
 });
 
 test("an alert that cannot leave outranks the devices cut off", () => {
@@ -43,7 +44,7 @@ test("only an attachment, a radio or the place of Home Assistant asks for a new 
 test("every language words each note", () => {
   for (const language of languages) {
     const m = topologyLocale(language).messages;
-    for (const [more, kind] of [[{local: 2, silences: true}, "gateway"], [{cut: 2}, "router"], [{cut: 2}, "access_point"], [{movable: 5, others: 5}, "switch"]])
+    for (const [more, kind] of [[{local: 2, silences: true}, "gateway"], [{cut: 2}, "router"], [{cut: 2}, "access_point"], [{cut: 2}, "switch"], [{movable: 5, others: 5}, "switch"]])
       assert.ok(impactNote(m, language, carrier(more), kind).length > 5 && !impactNote(m, language, carrier(more), kind).includes("{"), language);
   }
 });

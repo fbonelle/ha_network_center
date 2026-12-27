@@ -78,7 +78,11 @@ class Broker:
         # Whatever a test makes the agent say, it says it as its contract writes it.
         said = topic.removeprefix(f"{AGENT_BASE}/")
         if payload and said in _CONTRACT:
-            follows_contract(said, json.loads(payload))
+            told = json.loads(payload)
+            if "wifi_dwell_ms" in told.get("settings", {}):
+                # The tests stay on a channel for less time than anybody may ask.
+                told["settings"]["wifi_dwell_ms"] = max(120, told["settings"]["wifi_dwell_ms"])
+            follows_contract(said, told)
         self.published.append((topic, payload))
 
     async def subscribe(self, topic: str, qos: int = 0) -> None:

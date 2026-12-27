@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -48,11 +49,12 @@ class Announced(Bench):
     async def asyncSetUp(self) -> None:
         self.on_loopback()
         self.page, self.status, self.read = PAGE, 200, 0
+        self.pages: dict[str, str] = {}
         Listener.all = []
 
         async def answer(request: web.Request) -> web.Response:
             self.read += 1
-            return web.Response(text=self.page, status=self.status, headers={"Location": "/other"} if self.status == 302 else {})
+            return web.Response(text=self.pages.get(request.match_info["page"], self.page), status=self.status, headers={"Location": "/other"} if self.status == 302 else {})
 
         served = web.Application()
         served.router.add_get("/{page}", answer)
@@ -89,6 +91,52 @@ class Announced(Bench):
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
         self.assertIs(listener.open, False)
+
+    async def test_the_same_page_speaks_for_a_box_whatever_the_order(self) -> None:
+        def page(kind: str, model: str) -> str:
+            return PAGE.replace("InternetGatewayDevice", kind).replace("Demo box", kind).replace("<modelName>Box 7</modelName>", model and f"<modelName>{model}</modelName>")
+
+        self.pages = {"b.xml": page("MediaServer", "Demo media"), "c.xml": page("InternetGatewayDevice", "Box 7"),
+                      "a.xml": page("WFADevice", "Wi-Fi Protected Setup Router"), "d.xml": page("Basic", "")}
+
+        async def read(function: Upnp, listener: Listener, name: str) -> dict[str, Any]:
+            before = self.read
+            listener.announce(self.url(name))
+            await until(lambda: self.read == before + 1 and self.url(name) in function._pages.get("127.0.0.1", (None, {}))[1], "the page")
+            return {key: value for key, value in self.devices(function)[0].items() if key not in ("ip", "at")}
+
+        box = {"type": "InternetGatewayDevice", "manufacturer": "Acme", "model": "Box 7", "name": "InternetGatewayDevice"}
+        for order in itertools.permutations(self.pages):
+            function = Upnp(self.clock, self.changed, self.read_host, self.read_neighbours)
+            run = await self.working(function)
+            said = [await read(function, Listener.all[-1], name) for name in order]
+            self.assertEqual(said[-1], box, order)
+            self.assertNotIn("Wi-Fi Protected Setup Router", [item.get("model") for item in said])
+            run.cancel()
+            await asyncio.gather(run, return_exceptions=True)
+        # A page the box no longer names is given up, and what it said goes with it.
+        await self.working(function)
+        self.time[0] += 3 * 86400
+        self.assertEqual(await read(function, Listener.all[-1], "a.xml"), {"manufacturer": "Acme"})
+        for index in range(2 * upnp.PAGES_LIMIT):
+            function._whole("127.0.0.1", f"{index}.xml", {"type": "Basic"})
+        self.assertEqual(len(function._pages["127.0.0.1"][1]), upnp.PAGES_LIMIT)
+        # Another device takes the address: the pages of the former one say nothing of it.
+        self.neighbours = [Neighbour(BOX, "127.0.0.1", 1.0)]
+        await read(function, Listener.all[-1], "c.xml")
+        self.assertEqual(self.devices(function)[0]["model"], "Box 7")
+        self.neighbours = [Neighbour("02:00:5e:00:aa:77", "127.0.0.1", 1.0)]
+        said = await read(function, Listener.all[-1], "b.xml")
+        self.assertEqual((said["mac"], said["model"], said["type"]), ("02:00:5e:00:aa:77", "Demo media", "MediaServer"))
+        function.leave(())
+        self.assertEqual(function._pages, {})
+
+    async def test_nobody_heard_is_told_once_it_has_asked(self) -> None:
+        with mock.patch.object(upnp, "ASKED_AGAIN_AFTER", 0.05):
+            await self.working(self.upnp)
+            self.assertEqual(self.upnp.report(), {"every": 86400, "count": 0}, "it is still asking")
+            await until(lambda: "at" in self.upnp.report(), "the end of the questions")
+        self.assertEqual(self.upnp.report()["count"], 0)
 
     async def test_a_page_that_is_not_the_one_of_the_device_is_never_read(self) -> None:
         await self.working(self.upnp)

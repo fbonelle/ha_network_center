@@ -113,17 +113,9 @@ class Orders:
 
     async def set_log_level(self, payload: str) -> None:
         """Apply the level chosen in Home Assistant; it holds until the service restarts."""
-        topic = self._state.require_contract().log_level_topic
-        wanted, former = payload.strip().upper(), logs.current_level()
-        if wanted not in logs.LEVELS:
-            _LOGGER.warning("A log level was refused: it is none of the levels of the listener; the level stays %s", former)
-            await self._publisher.publish(topic, former)
-            return
-        # The change is told while the more talkative of the two levels applies.
-        quieter = logs.LEVELS.index(wanted) > logs.LEVELS.index(former)
-        if not quieter:
-            logs.set_level(wanted)
-        if wanted != former:
-            _LOGGER.info("Log level changed: from=%s to=%s (until the next restart)", former, wanted)
-        logs.set_level(wanted)
-        await self._publisher.publish(topic, wanted)
+        wanted = payload.strip().upper()
+        if wanted in logs.LEVELS:
+            logs.change_level(wanted, " (until the next restart)")
+        else:
+            _LOGGER.warning("A log level was refused: it is none of the levels of the listener; the level stays %s", logs.current_level())
+        await self._publisher.level(always=True)

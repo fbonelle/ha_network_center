@@ -210,7 +210,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -235,18 +235,21 @@ const agentName = (french, english) => fr ? french : english;
 const demoVersion = () => customElements.get("network-center-tree-card")?.integrationVersion ?? "";
 const garageNetwork = {network: "192.168.50.0/24", address: "192.168.50.20", router: "192.168.50.1", router_mac: "02:00:5e:10:00:50", elsewhere: true, devices: 12,
   ...(unknownNetwork ? {unknown: true} : {})};
+// What each agent has of its own. Among the troubles, one was asked for a detailed log and forgotten that way.
+const agentSettings = decided => Object.fromEntries(Object.entries({log_level: "INFO", sweep_every: 300, ping_every: 60, wifi_dwell_ms: 1000, wifi_away_after: 900})
+  .map(([key, own]) => [key, {value: decided[key] ?? own, own}]));
 const demoAgents = view === "agentadd" ? [] : [
-  {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0",
+  {id: "02005e00aa01", name: agentName("Agent du bureau", "Office agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 23, listener: "02005e30ff01", interface: "wlan0", settings: agentSettings(troubledAgents ? {log_level: "DEBUG"} : {}),
     networks: [{network: "192.0.2.0/24", address: "192.0.2.20", router: "192.0.2.1", router_id: "router", devices: 23}], followed: ["nas", "printer"],
     ...(view === "agentfollow" ? {followed: ["nas", "printer", "phone1"], same_addresses: ["phone1"]} : {}),
     functions: agentFunctionsOf({sweep: on({every: 300, count: 23}), dhcp: on({}), mdns: on({count: 11}), upnp: on({count: 5}),
       ...(view === "agentfollow" ? {ping: on({every: 60, count: 2, answering: 1})} : {}),
       wifi: troubledAgents ? {on: true, state: "unavailable", reason: "no_monitor"} : on({})})},
-  {id: "02005e00aa02", name: agentName("Agent du garage", "Garage agent"), mode: "direct", online: !troubledAgents, encrypted: true, version: demoVersion(), devices: 12,
+  {id: "02005e00aa02", name: agentName("Agent du garage", "Garage agent"), mode: "direct", online: !troubledAgents, encrypted: true, version: demoVersion(), devices: 12, settings: agentSettings({}),
     address: "192.168.50.20", port: 28473, networks: [garageNetwork], ...(troubledAgents ? {gone_at: now - 5400, trouble: "unreachable"} : {}),
     functions: agentFunctionsOf({sweep: on({every: 300, count: 12}), dhcp: on({}), mdns: on({count: 4}), names: on({count: 3}), ping: on({every: 60, count: 3, answering: 3})})},
   ...(troubledAgents ? [
-    {id: "02005e00aa03", name: agentName("Agent de l’atelier", "Workshop agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 7,
+    {id: "02005e00aa03", name: agentName("Agent de l’atelier", "Workshop agent"), mode: "mqtt", online: true, encrypted: false, version: demoVersion(), devices: 7, settings: agentSettings({}),
       networks: [{network: "192.168.60.0/24", address: "192.168.60.20", elsewhere: true, devices: 7}], functions: agentFunctionsOf({sweep: on({every: 300, count: 7})})},
     {id: "02005e00aa04", name: agentName("Agent de la remise", "Shed agent"), mode: "direct", online: false, encrypted: true, trouble: "refused", address: "192.168.70.20", port: 28473,
       devices: 0, networks: [], functions: {}}] : [])];
@@ -619,6 +622,15 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         publishDelta({agents: snapshot.agents.map(agent => agent.id !== message.agent_id ? agent
           : {...agent, functions: {...agent.functions, [message.function]: {...agent.functions[message.function], on: message.on, state: message.on ? "on" : "off"}}})});
         return {agents: snapshot.agents};
+      case "ha_network_center/set_agent_settings": {
+        (window.sent ??= []).push(message);
+        if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
+        const values = (settings, given) => Object.fromEntries(Object.entries(settings).map(([key, item]) => [key, key in given ? {...item, value: given[key] ?? item.own} : item]));
+        publishDelta({agents: snapshot.agents.map(agent => agent.id !== message.agent_id ? agent : {...agent,
+          ...("name" in message ? {name: message.name ?? agent.own_name ?? agent.name, ...(message.name ? {own_name: agent.own_name ?? agent.name} : {own_name: undefined})} : {}),
+          settings: values(agent.settings, message.values ?? {})})});
+        return {agents: snapshot.agents};
+      }
       case "ha_network_center/check_agent_function": case "ha_network_center/answer_agent_network": case "ha_network_center/connect_agent":
         (window.sent ??= []).push(message);
         if (window.refuseAgents) throw {code: window.refuseAgents, message: "refused"};
@@ -870,6 +882,7 @@ if (cardViews[view]) {
     root.querySelector(".nc-settings").scrollIntoView({block: "start"});
     const card = root.querySelector(".agent-card");
     if (view === "agentlistener") card.querySelector('[data-agent-key$=":wifi:settings"]').click();
+    if (view === "agentcontrols") card.querySelector('[data-agent-key$=":controls"]').click();
     if (view === "agentfollow") card.querySelector('[data-agent-key$=":ping:choose"]').click();
     if (view === "agentadd") {
       root.querySelector(".agent-add").click();

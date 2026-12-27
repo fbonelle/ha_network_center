@@ -575,6 +575,8 @@ const dialogShellStyles = `
   .nc-menu-item:focus-visible,.nc-toast button:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
   .nc-dialog-footer {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--divider-color);
     background:color-mix(in srgb,var(--primary-text-color) 3%,var(--card-background-color,Canvas))}
+  /* A window that saves as it goes has no command: nothing stands under its body. */
+  .nc-dialog-footer:not(:has(button)) {display:none}
   .nc-dialog-nav {display:flex;align-items:center;gap:8px}
   .nc-dialog-position {display:flex;flex-direction:column;align-items:center;min-width:88px;font-size:var(--nc-font-m);
     font-variant-numeric:tabular-nums}
@@ -687,7 +689,19 @@ const dialogShellStyles = `
   .agent-window-facts small {color:var(--secondary-text-color)}
   .agent-window-list {margin:0 0 8px 30px;min-height:40px;min-width:0;max-width:calc(100% - 30px);padding:4px 8px;font:inherit;color:var(--primary-text-color);
     background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}
-  :is(.agent-window-list,.agent-link-form)[hidden] {display:none}
+  :is(.agent-window-list,.agent-link-form,.agent-settings-group)[hidden] {display:none}
+  .agent-settings-group {margin:0;padding:0 14px;border:1px solid var(--divider-color);border-radius:12px}
+  .agent-settings-group > h4 {margin:0;padding:12px 0 4px;font-size:var(--nc-font-m);font-weight:500;line-height:20px}
+  .agent-setting {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,15.5rem);align-items:center;gap:6px 16px;padding:10px 0;overflow-wrap:anywhere}
+  .agent-setting + :is(.agent-setting,.agent-loud-note) {border-block-start:1px solid var(--divider-color)}
+  .agent-setting b {display:block;font-size:var(--nc-font-m);font-weight:400;line-height:20px}
+  .agent-setting small {display:block;margin-top:2px;font-size:var(--nc-font-s);line-height:1.4;color:var(--secondary-text-color)}
+  .agent-setting :is(select,input[type=text]) {box-sizing:border-box;width:100%;min-width:0;min-height:40px;margin:0;padding:4px 10px;font:inherit;font-size:var(--nc-font-m);
+    color:var(--primary-text-color);background:var(--card-background-color,#fff);border:1px solid var(--divider-color);border-radius:8px}
+  .agent-setting :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  .agent-setting-fixed {justify-self:end;font-size:var(--nc-font-m);color:var(--secondary-text-color)}
+  .agent-setting + .agent-loud-note {margin:0 0 12px;padding:8px 12px;font-size:var(--nc-font-s);line-height:1.45;color:var(--primary-text-color);
+    background:var(--lt-warning-bg,rgba(240,180,41,.14));border:1px solid color-mix(in srgb,var(--warning-color,#f0b429) 60%,transparent);border-radius:8px}
   .agent-link-form {display:grid;gap:14px}
   .agent-link-address {display:grid;grid-template-columns:minmax(0,1fr) 8rem;gap:12px}
   .agent-link-address label {display:grid;gap:6px;min-width:0}
@@ -703,6 +717,8 @@ const dialogShellStyles = `
   @media (max-width:420px) {
     .agent-link-address {grid-template-columns:minmax(0,1fr)}
     .agent-window .nc-stale-list label {grid-template-columns:auto minmax(0,1fr)}
+    .agent-setting {grid-template-columns:minmax(0,1fr)}
+    .agent-setting-fixed {justify-self:start}
     .agent-window .nc-stale-list small {grid-column:2}
   }
   .nc-assign-choices {display:grid;gap:2px;margin:0 0 12px;padding:0;border:0}
@@ -833,6 +849,7 @@ const dialogShellStyles = `
     .nc-dialog-body {padding:4px 16px 16px;gap:20px}
     .nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect {margin-inline:16px}
     .nc-dialog-footer {padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+    .nc-dialog:not(:has(.nc-dialog-footer button)) .nc-dialog-body {padding-bottom:calc(16px + env(safe-area-inset-bottom))}
     /* The reason a button stays greyed keeps its own line above the buttons. */
     .nc-dialog-note {flex-basis:100%;text-align:start}
     .nc-dialog-actions {flex:1}

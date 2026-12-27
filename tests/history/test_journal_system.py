@@ -115,19 +115,22 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_settings_of_an_agent_are_told_with_its_name(self):
         agent, server = "02005e00aa01", str(UUID(int=2))
         before = watched({"agents": {agent: {"functions": []}, "no agent": {"functions": ["sweep"]}}}, {})
-        entry = SimpleNamespace(entry_id="test", options={"agents": {agent: {"functions": ["ping", "sweep"], "followed": [server]}}}, data={},
-                                runtime_data=SimpleNamespace(settings_seen=before, agent_watch=SimpleNamespace(hub=SimpleNamespace(agents={
-                                    agent: SimpleNamespace(info=SimpleNamespace(name="Demo garage"))}))))
+        entry = SimpleNamespace(entry_id="test", options={"agents": {agent: {
+            "functions": ["ping", "sweep"], "followed": [server], "name": "Demo garage", "values": {"log_level": "DEBUG", "sweep_every": 900}}}}, data={},
+                                runtime_data=SimpleNamespace(settings_seen=before, agent_watch=SimpleNamespace(
+                                    name=lambda _agent: "Demo garage", hub=SimpleNamespace(agents={agent: SimpleNamespace(info=SimpleNamespace(name="demo"))}))))
         with patch.object(integration, "record_change") as record:
             integration._tell_settings(MagicMock(), entry)
             entry.runtime_data.agent_watch.hub.agents.clear()
             entry.options = {}
             integration._tell_settings(MagicMock(), entry)
         first, second = (call.kwargs["facts"]["settings"] for call in record.call_args_list)
-        self.assertEqual(first, [
-            {"key": f"agent_functions.{agent}", "subject": "Demo garage", "before": None, "after": ["ping", "sweep"]},
-            {"key": f"agent_followed.{agent}", "subject": "Demo garage", "before": 0, "after": 1}])
-        self.assertEqual([item["after"] for item in second], [None, 0], "an agent that was removed is asked nothing any more")
+        self.assertEqual({item["key"].removeprefix(f"agent.{agent}."): (item["subject"], item["before"], item["after"]) for item in first}, {
+            "ping": ("Demo garage", False, True), "sweep": ("Demo garage", False, True), "followed": ("Demo garage", 0, 1),
+            "log_level": ("Demo garage", None, "DEBUG"), "sweep_every": ("Demo garage", None, 900), "name": ("Demo garage", None, "Demo garage")})
+        self.assertEqual({item["key"].rpartition(".")[2]: item["after"] for item in second},
+                         {"ping": False, "sweep": False, "followed": 0, "log_level": None, "sweep_every": None, "name": None},
+                         "an agent that was removed is asked nothing any more")
         self.assertNotIn("subject", second[0])
 
 

@@ -82,7 +82,7 @@ class Heard(Bench):
         await until(lambda: len(self.joined.sent) >= 4, "the questions of the day")
         await asyncio.sleep(0.05)
         self.assertEqual(self.joined.sent, [[bonjour._KINDS], [KIND]] * 2, "two questions, each sent twice")
-        self.assertEqual(self.bonjour.report(), {"every": 86400, "count": 1})
+        self.assertEqual(self.bonjour.report(), {"every": 86400, "at": 1_700_001_000, "count": 1})
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
         self.assertTrue(self.joined.closed)
@@ -93,6 +93,29 @@ class Heard(Bench):
             self.joined.hear([record])
         found = self.devices(self.bonjour)
         self.assertEqual((found[0]["name"], found[0]["services"], found[0]["model"]), ("Printer", ["_ipp._tcp · 631"], "Demo"))
+
+    async def test_what_a_bridge_offers_is_not_the_host(self) -> None:
+        def service(kind: str, name: str, text: bytes, port: int = 5000) -> list[DNSRecord]:
+            name, kind = f"{name}.{kind}.local.", kind + ".local."
+            return [DNSService(name, 33, 1, 120, 0, 0, port, HOSTNAME), DNSPointer(kind, 12, 1, 120, name), DNSText(name, 16, 1, 120, text)]
+
+        def said(*parts: str) -> bytes:
+            return b"".join(bytes([len(part)]) + part.encode() for part in parts)
+
+        host = DNSAddress(HOSTNAME, 1, 1, 120, ip_address("192.168.1.10").packed)
+        await self.working(self.bonjour)
+        # One accessory is the device itself, several are what a bridge offers.
+        self.joined.hear([host, *service("_hap._tcp", "One", said("md=Demo lamp", "ci=5"))])
+        self.assertEqual(self.devices(self.bonjour)[0]["model"], "Demo lamp")
+        self.joined.hear(service("_hap._tcp", "Two", said("md=Demo plug", "ci=7")))
+        self.assertNotIn("model", self.devices(self.bonjour)[0], "what was read before several were heard is given up")
+
+    async def test_nobody_heard_is_told_once_it_has_asked(self) -> None:
+        with mock.patch.object(bonjour, "KINDS_AFTER", 0.05):
+            await self.working(self.bonjour)
+            self.assertEqual(self.bonjour.report(), {"every": 86400, "count": 0}, "it is still asking")
+            await until(lambda: "at" in self.bonjour.report(), "the end of the questions")
+        self.assertEqual(self.bonjour.report()["count"], 0)
 
     async def test_only_an_address_of_a_network_of_the_host_counts(self) -> None:
         await self.working(self.bonjour)

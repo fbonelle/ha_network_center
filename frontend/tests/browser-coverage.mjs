@@ -437,6 +437,8 @@ try {
       const start = await read();
       assert.ok(Object.keys(start.at).length > 20 && inside(start),"The whole network does not open on the stage");
       assert.ok(start.names.length > 4 && apart(start.names),"Two names cover each other on the map");
+      const cut = ({names,frame}) => names.filter(({left,right,top,bottom}) => left < frame.left - 1 || right > frame.right + 1 || top < frame.top - 1 || bottom > frame.bottom + 1).map(({id}) => id);
+      assert.deepEqual(cut(start),[],"The edge of the stage cuts a name");
       const hubs = Object.keys(start.at).filter(id => start.at[id].hub), [one,other] = [hubs[0],hubs.at(-1)];
       const far = ({at}) => Math.hypot(at[one].x - at[other].x,at[one].y - at[other].y);
       // A point of the stage without any equipment around it.

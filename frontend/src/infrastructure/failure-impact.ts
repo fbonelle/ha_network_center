@@ -71,7 +71,9 @@ function impactNote(m: TopologyMessages, language: string, item: ImpactCarrier, 
     item.local ? counted(pluralForms(words, "note_local"), item.local)
       : item.movable ? counted(pluralForms(words, "note_others"), item.others)
         : item.cut && owner ? words.note_router
-          : item.cut && kind === "access_point" ? words.note_alone : ""].filter(Boolean).join(" · ");
+          : item.cut && kind === "access_point" ? words.note_alone
+            // A switch, or anything else others are plugged into: their cable goes there and nowhere else.
+            : item.cut ? words.note_only : ""].filter(Boolean).join(" · ");
 }
 
 /** A block that says one thing first: a title with its icon, then what it means. */

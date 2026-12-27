@@ -5,12 +5,14 @@ from __future__ import annotations
 from unittest import TestCase
 from unittest.mock import MagicMock
 
-from custom_components.ha_network_center.agents.findings import THERE_SECONDS, Findings, newest
+from custom_components.ha_network_center.agents.findings import Findings, newest
 from custom_components.ha_network_center.agents.hub import AgentHub
 from custom_components.ha_network_center.agents.places import Place
 from .bench import ALONE, BOX, GARAGE, NOW, OFFICE, PHONE, PRINTER, FakeLink, device, found, introduce
 
 HOST = "02:00:5e:00:aa:01"
+# Two sweeps five minutes apart, and the time one takes.
+THERE_SECONDS = 660
 
 
 class FindingsCase(TestCase):
@@ -45,6 +47,13 @@ class Presence(FindingsCase):
         introduce(self.hub, self.link, on=("sweep",))
         self.says(sweep=found(device(10, at=NOW - 400)))
         self.assertTrue(self.read().presence((PRINTER,))[0]["home"])
+
+    def test_the_rhythm_of_the_sweep_says_when_a_device_left(self):
+        for every, there in ((60, 180), (3_600, 7_260), (1, 180), (10**9, 7_260), ("often", 660)):
+            introduce(self.hub, self.link, on=("sweep",), functions={"sweep": {"state": "on", "at": NOW, "every": every}})
+            self.says(sweep=found(device(10, at=NOW - there), device(11, PHONE, NOW - there - 1)))
+            read = self.read()
+            self.assertEqual([read.presence((mac,))[0]["home"] for mac in (PRINTER, PHONE)], [True, False], every)
 
     def test_without_a_sweep_silence_says_nothing(self):
         introduce(self.hub, self.link, on=("mdns",))

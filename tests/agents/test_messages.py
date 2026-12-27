@@ -17,6 +17,7 @@ from custom_components.ha_network_center.agents.messages import (
     read_asked,
     read_found,
     read_info,
+    read_values,
 )
 from .bench import BOX, CARD, NOW, PHONE, PRINTER, device, found, info
 
@@ -77,6 +78,19 @@ class Orders(TestCase):
 
 
 class Found(TestCase):
+    def test_a_setting_that_cannot_be_is_left_out_alone(self):
+        own = {"log_level": "INFO", "sweep_every": 300, "ping_every": 60, "ask_every": 86_400, "wifi_dwell_ms": 1_000, "wifi_away_after": 900}
+        self.assertEqual(read_values(own), own)
+        self.assertEqual(read_values({**own, "log_level": "LOUD", "sweep_every": 1, "ping_every": 60.0, "ask_every": True, "of_a_later_version": 3}),
+                         {"wifi_dwell_ms": 1_000, "wifi_away_after": 900})
+        for raw in (None, [], "INFO", 3, {"log_level": ["INFO"]}):
+            self.assertEqual(read_values(raw), {}, repr(raw))
+        told = read_info(info(settings=own), NOW)
+        self.assertEqual((told and told.settings, read_info(info(), NOW).settings), (own, {}), "an agent of an earlier version has none")
+        asked = Asked(frozenset({"ping"}), (), {"sweep_every": 60, "log_level": "DEBUG"})
+        self.assertEqual(asked.message(), '{"functions":["ping"],"followed":[],"settings":{"log_level":"DEBUG","sweep_every":60}}')
+        self.assertEqual(read_asked(asked.message().encode()), asked)
+
     def test_each_function_says_its_own_facts(self):
         said = {"hostname": "phone", "vendor": "v", "name": "Printer", "model": "P1", "manufacturer": "Acme", "type": "MediaRenderer", "netbios": "PC",
                 "dns": "pc.lan", "snmp": "sw", "description": "OS", "services": ["_ipp._tcp · 631"], "alive": True, "ms": 3.2}
@@ -85,6 +99,12 @@ class Found(TestCase):
             with self.subTest(function=function):
                 (read,) = read_found(function, found(device(10, **said)), NOW)
                 self.assertEqual((set(read.facts), read.services, read.alive), (facts, ("_ipp._tcp · 631",) if function == "mdns" else (), True if function == "ping" else None))
+
+    def test_what_an_earlier_agent_took_for_a_model_is_left_out(self):
+        (read,) = read_found("upnp", found(device(10, type="WFADevice", model="Wi-Fi Protected Setup Router", manufacturer="Acme")), NOW)
+        self.assertEqual(dict(read.facts), {"manufacturer": "Acme"})
+        (read,) = read_found("mdns", found(device(10, name="Files", model="MacPro7,1@ECOLOR=226,226,224")), NOW)
+        self.assertEqual(dict(read.facts), {"name": "Files"})
 
     def test_a_device_that_cannot_be_is_left_out_alone(self):
         good = device(10)

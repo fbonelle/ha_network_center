@@ -19,6 +19,8 @@ Agents**. Toutes sont coupées à l'installation.
 | **Ping** | Si les équipements choisis répondent | Un ping par minute et par équipement |
 | **Écoute Wi-Fi** | Quelle borne sert chaque client Wi-Fi, et l'occupation des canaux | Rien, elle écoute. Il lui faut une carte Wi-Fi libre |
 
+Ces rythmes sont les habituels : vous les changez depuis Centre réseau (voir [Réglages](#réglages)).
+
 L'agent n'interroge que les réseaux privés auxquels sa machine est branchée, jamais Internet, et ne
 modifie aucun appareil. Il ne cherche pas les ports ouverts.
 
@@ -65,7 +67,7 @@ secrets:
 celui des conteneurs.
 
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
-à la place (`2026.12.3.18`), celui de l'intégration.
+à la place (`2026.12.3.19`), celui de l'intégration.
 
 ### Sans serveur MQTT : la connexion directe
 
@@ -110,6 +112,16 @@ Wi-Fi** : ses entités gardent leur nom et leur historique. L'ancienne image res
 
 ## Réglages
 
+**Depuis Centre réseau.** **Configuration → Agents → Réglages de l'agent…** contient le nom de l'agent,
+le niveau de son journal, et le rythme du balayage et du ping ; Bonjour, UPnP et les noms suivent le
+rythme de **Noms et fabricants**, dans **Sources réseau**. **Réglages…**, à côté de **Écoute Wi-Fi**,
+contient la radio à suivre, le temps passé sur chaque canal et le délai au bout duquel un client qu'on
+n'entend plus est dit parti. Chaque changement s'applique tout de suite et reste après un redémarrage
+de l'agent. Ce que vous y choisissez passe avant les variables ci-dessous ; reprendre la valeur marquée
+par défaut leur rend la main.
+
+**Dans le fichier compose.**
+
 | Variable | Par défaut | Rôle |
 | --- | --- | --- |
 | `AGENT_NAME` | le nom de la machine | Le nom de l'agent dans Centre réseau. |
@@ -119,7 +131,7 @@ Wi-Fi** : ses entités gardent leur nom et leur historique. L'ancienne image res
 | `MQTT_HOST`, `MQTT_PORT` | obligatoire sans clé, `1883` | Le serveur MQTT. Avec TLS, donnez le port sur lequel le serveur l'écoute (en général `8883`) : la valeur par défaut reste `1883`. |
 | `MQTT_USERNAME`, `MQTT_PASSWORD_FILE` | aucun | Identifiants MQTT ; `MQTT_PASSWORD` est accepté, un fichier secret est préférable. Le mot de passe est envoyé tel qu'il est donné, espaces compris ; depuis un fichier, seule la fin de ligne qui le suit est retirée. |
 | `MQTT_TLS`, `MQTT_CA_FILE` | `false`, aucun | TLS vers le serveur, avec l'autorité du système ou celle donnée. Sans TLS, le mot de passe et tout ce qui est publié traversent le réseau en clair : sans conséquence sur votre propre réseau, à éviter entre deux réseaux. |
-| `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Voir [Lire le journal](#lire-le-journal). |
+| `LOG_LEVEL` | `INFO` | Le niveau du journal au démarrage : `DEBUG`, `INFO`, `WARNING` ou `ERROR`. Centre réseau peut le changer : voir [Lire le journal](#lire-le-journal). |
 | `WIFI_INTERFACE` | aucune | La carte de l'écoute Wi-Fi. Sans elle, l'agent fait tout le reste. |
 | `DISCOVERY_PREFIX` | `homeassistant` | Écoute Wi-Fi : préfixe de découverte MQTT de Home Assistant. |
 | `AWAY_AFTER_SECONDS` | `900` | Écoute Wi-Fi : un client non entendu depuis ce délai est absent (30 à 86 400). La carte écoute chaque canal tour à tour et beaucoup d'appareils ne parlent que toutes les quelques minutes : un délai plus court les déclare absents alors qu'ils sont là. |
@@ -148,6 +160,35 @@ pas n'est simplement pas proposée.
    pour un agent hors ligne. Un agent en connexion directe ne laisse rien sur un serveur MQTT :
    retirez-le de Centre réseau, qui oublie alors sa clé.
 
+## Le pare-feu de la machine
+
+Un pare-feu laisse sortir les questions de l'agent, mais peut retenir les réponses et les annonces.
+Trois fonctions les attendent : **Bonjour**, **UPnP**, et la [connexion
+directe](#sans-serveur-mqtt--la-connexion-directe). Quand Bonjour ou UPnP a posé sa question sans
+entendre personne, sa ligne dans **Configuration → Agents** le dit.
+
+| Fonction | Ce qu'il faut laisser entrer |
+| --- | --- |
+| Bonjour (mDNS) | Le port UDP 5353 |
+| UPnP | Le port UDP 1900 (les annonces), et les paquets UDP qui viennent **du** port 1900 (les réponses) |
+| Connexion directe | Le port TCP 28473, depuis la machine de Home Assistant seulement |
+
+Avec `firewalld` (Fedora, Red Hat, openSUSE), pour Bonjour et UPnP :
+
+```sh
+sudo firewall-cmd --permanent --add-service=mdns --add-service=ssdp --add-service=upnp-client
+sudo firewall-cmd --reload
+```
+
+Avec `ufw` (Ubuntu, Debian), où `192.168.1.0/24` est à remplacer par votre réseau :
+
+```sh
+sudo ufw allow proto udp from 192.168.1.0/24 to any port 5353,1900
+sudo ufw allow proto udp from 192.168.1.0/24 port 1900 to any
+```
+
+N'ouvrez ces ports que sur votre propre réseau. Les autres fonctions n'ont besoin de rien.
+
 ## Quand quelque chose ne marche pas
 
 Une fonction impossible reste coupée, dit pourquoi dans **Configuration → Agents**, et n'arrête
@@ -162,6 +203,7 @@ jamais les autres. L'agent recontrôle seul, de moins en moins souvent, et tout 
 | La carte Wi-Fi n'existe pas, ou n'est pas une carte Wi-Fi | Vérifiez `WIFI_INTERFACE` avec `ip link`. |
 | Le Wi-Fi est désactivé sur cette machine | Un interrupteur de la machine, ou son micrologiciel, a coupé la radio. Si c'est le système, `rfkill unblock wifi` la rallume. L'agent ne le fait pas à votre place. |
 | La carte ne sait pas écouter tous les échanges | Son pilote n'a pas de mode moniteur : il faut une autre carte. |
+| Rien entendu pour le moment | Bonjour ou UPnP a posé sa question et personne n'a répondu : voir [Le pare-feu de la machine](#le-pare-feu-de-la-machine). |
 | La carte relie l'agent au réseau | L'écouter couperait l'agent : prenez une autre carte, ou reliez la machine par câble. |
 
 **Un agent en connexion directe que Centre réseau n'arrive pas à joindre.** La carte dit pourquoi : il
@@ -194,7 +236,7 @@ est en anglais. Aucune ligne ne porte d'adresse, de nom ni de sujet MQTT, à auc
 | `DEBUG` | Ses décisions : chaque balayage et chaque question avec ses chiffres, chaque passage sur les canaux Wi-Fi. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.18 starting: language=fr wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.19 starting: language=fr wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
@@ -206,8 +248,10 @@ Avec l'écoute Wi-Fi, une radio est désignée par sa place dans les listes qu'�
 dans Home Assistant. Un client est désigné par un numéro (`client=12`) qui n'a de sens que jusqu'au
 redémarrage de l'agent. Un balayage des canaux dit pourquoi il a lieu : `first_sweep`,
 `no_radio_heard`, `radio_not_found`, `radio_silent`, `periodic` (toutes les six heures) ou
-`followed_radio_silent`. L'entité **Niveau de journal** de l'appareil de l'écouteur, dans Home
-Assistant, change le niveau pendant que l'agent tourne ; il revient à `LOG_LEVEL` à son redémarrage.
+`followed_radio_silent`. Le niveau se change dans **Configuration → Agents → Réglages de l'agent…** et
+reste après un redémarrage : revenez à **Normal** une fois la panne trouvée, la carte de l'agent le
+rappelle jusque-là. L'entité **Niveau de journal** de l'appareil de l'écouteur, dans Home Assistant, le
+change aussi, jusqu'au redémarrage de l'agent ou au prochain réglage dans Centre réseau.
 
 ## Le compte MQTT de l'agent
 

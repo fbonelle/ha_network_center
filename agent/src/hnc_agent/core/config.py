@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .health import DEFAULT_HEALTH_FILE
+from .logs import DEFAULT_LEVEL, level_of
+from .settings import BOUNDS, Settings
 from .strings import LANGUAGES
 
 _INTERFACE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
@@ -78,6 +80,14 @@ class Config:
     # None without a Wi-Fi card: listening is optional.
     wifi: WifiConfig | None
     health_file: Path
+    log_level: str = DEFAULT_LEVEL
+
+    @property
+    def settings(self) -> Settings:
+        """The values the agent has of its own for what can be set while it runs."""
+        wifi = self.wifi
+        return Settings(log_level=self.log_level) if wifi is None else Settings(
+            log_level=self.log_level, wifi_dwell_ms=round(wifi.dwell * 1000), wifi_away_after=round(wifi.away_after))
 
 
 class _Settings:
@@ -162,6 +172,7 @@ def load(env: Mapping[str, str] | None = None) -> Config:
         direct=direct,
         wifi=_wifi(given, name, language),
         health_file=Path(given.text("HEALTH_FILE") or DEFAULT_HEALTH_FILE),
+        log_level=level_of(given.text("LOG_LEVEL")),
     )
 
 
@@ -209,7 +220,7 @@ def _wifi(given: _Settings, name: str, language: str) -> WifiConfig | None:
         discovery_prefix=prefix,
         # Hopping between channels, the card hears each radio a fraction of the time, and many
         # devices talk every few minutes only: a shorter silence is seldom a departure.
-        away_after=float(given.number("AWAY_AFTER_SECONDS", 900, 30, 86_400)),
+        away_after=float(given.number("AWAY_AFTER_SECONDS", 900, *BOUNDS["wifi_away_after"])),
         forget_after=float(given.number("FORGET_AFTER_DAYS", 7, 1, 365) * 86_400),
-        dwell=given.number("DWELL_MS", 1_000, 120, 5_000) / 1000,
+        dwell=given.number("DWELL_MS", 1_000, *BOUNDS["wifi_dwell_ms"]) / 1000,
     )

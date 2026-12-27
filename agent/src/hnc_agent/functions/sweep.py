@@ -1,6 +1,6 @@
 """The address sweep: who is on the networks of the host, with each device's IP and MAC address.
 
-Every five minutes, one empty packet goes to each address of the private networks the host is
+Every five minutes unless set otherwise, one empty packet goes to each address of the private networks the host is
 attached to, 510 at most (``probes/sweep.py``). The kernel resolves each one, and its neighbour
 table says who answered, and when.
 """
@@ -15,11 +15,12 @@ from ipaddress import IPv4Network
 from ..core.clock import Clock
 from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
+from ..core.pace import Pace
+from ..core.settings import Settings
 from ..probes.sweep import resolve_addresses, whole_networks
 from .finds import Finds
 
 _LOGGER = logging.getLogger(__name__)
-SWEEP_EVERY = 300.0
 # A neighbour the kernel knew already is asked again five seconds after the packet (delay_first_probe_time),
 # three times one second apart: the table says who is there once that has passed.
 CONFIRMED_AFTER = 7.0
@@ -39,6 +40,7 @@ class Sweep(Function):
         self._read_host = read_host
         self._read_neighbours = read_neighbours
         self._finds = Finds(clock, changed)
+        self._pace = Pace(Settings().sweep_every)
         # When the last sweep ended, on the clock of the delays, and how many devices answered it.
         self._swept: float | None = None
         self._answered = 0
@@ -55,11 +57,11 @@ class Sweep(Function):
         await self._targets()
 
     async def run(self, working: Callable[[], None]) -> None:
-        """Sweep every five minutes."""
+        """Sweep again and again."""
         working()
         while True:
             await self._sweep()
-            await asyncio.sleep(SWEEP_EVERY)
+            await self._pace.wait()
 
     async def _sweep(self) -> None:
         """Ask every address once, and read who answered."""
@@ -79,10 +81,14 @@ class Sweep(Function):
         self._finds.say()
         _LOGGER.debug("Sweep done: asked=%d sent=%d answered=%d in %.0f s", len(targets), sent, answered, now - started)
 
+    def tune(self, settings: Settings) -> None:
+        """How often to sweep."""
+        self._pace.change(settings.sweep_every)
+
     def report(self) -> dict[str, object]:
         """How often it asks, and what the last sweep found."""
         done = {} if self._swept is None else {"at": round(self._time.wall(self._swept)), "count": self._answered}
-        return {"every": round(SWEEP_EVERY), **done}
+        return {"every": round(self._pace.every), **done}
 
     def found(self) -> dict[str, object] | None:
         """Every device that answered a sweep, with when it last did."""

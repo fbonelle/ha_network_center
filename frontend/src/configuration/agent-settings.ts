@@ -1,15 +1,15 @@
 // Configuration › Agents: what sees the network from another machine on behalf of Network Center.
 //
 // One card per agent (`agent-card.ts`), with its functions and their switches, each saved at once.
-// The Wi-Fi listener of an agent is set in a window opened from its card. The listeners that run
+// The settings of an agent and those of its Wi-Fi listening each have a window, opened from its
+// card (`agent-tuning.ts`). The listeners that run
 // in no agent (an ESPHome device, for instance) keep a block of their own, under the switch that
 // reads them all. Without an agent nor a listener, the section says that it is optional.
 
-interface AgentSettingsHost {
-  hass(): TopologyHass | undefined;
-  snapshot(): Snapshot | undefined;
-  messages(): TopologyMessages;
-  language(): string;
+/** How often the listeners are read again while they are in view, in milliseconds: no snapshot tells their figures. */
+const listenersReadEvery = 15_000;
+
+interface AgentSettingsHost extends AgentWindowHost {
   /** The listeners as they were read last; undefined before the first reading. */
   listeners(): ListenerRow[] | undefined;
   /** One line of a source, drawn as in the detail of the first page. */
@@ -27,8 +27,9 @@ class AgentSettings {
   private blocks = document.createElement("div");
   private add = document.createElement("button");
   private drawn = "";
-  // The window of one agent's listener, while it is open.
-  private listenerWindow?: {shell: DialogShell; agent: string};
+  // The window that sets one agent, or its Wi-Fi listening, while it is open.
+  private window?: AgentTuningWindow;
+  private reading?: number;
   // The switch being saved: another one waits, and it keeps what was asked until the answer.
   private saving?: string;
 
@@ -96,7 +97,8 @@ class AgentSettings {
     const checked = [...cards].flatMap(card => [...card.querySelectorAll<HTMLInputElement>("input")].map(input => String(input.checked)));
     const drawn = [m.agents.intro, line?.outerHTML ?? "", ...cards.map(card => card.outerHTML), ...checked, ...blocks.map(block => block.outerHTML), ...chosen].join("\n");
     const input = line?.querySelector("input"), former = this.switches.querySelector("input");
-    this.updateListenerWindow();
+    this.window?.update();
+    this.keepReading();
     if (drawn === this.drawn) {
       // A refused switch goes back to the state in force.
       if (input && former) former.checked = input.checked;
@@ -128,11 +130,30 @@ class AgentSettings {
     return block;
   }
 
+  /** Reads the listeners again now and then while they are in view, but never under a list that is being used. */
+  private keepReading() {
+    const root = this.element.getRootNode() as ShadowRoot | Document;
+    const watched = () => (!!this.window?.shell.dialog.open || this.element.getClientRects().length > 0)
+      && (!!this.host.listeners()?.length || this.agents().some(agent => agent.functions.wifi?.on));
+    if (this.reading !== undefined || !watched()) return;
+    this.reading = window.setTimeout(() => {
+      this.reading = undefined;
+      if (!watched()) return;
+      if (document.hidden || this.blocks.contains(root.activeElement)) this.keepReading();
+      else void this.host.read();
+    }, listenersReadEvery);
+  }
+
+  /** The declared radios a listener may follow. */
+  private radios(listener: ListenerRow): FollowableRadio[] {
+    return followableRadios(this.host.messages(), this.host.language(), this.host.snapshot()?.nodes ?? [], listener.bands ?? []);
+  }
+
   /** One listener's block, with the radio it follows and what it hears. */
   private listenerBlock(listener: ListenerRow): HTMLElement {
-    const m = this.host.messages(), language = this.host.language(), snapshot = this.host.snapshot(), source = this.source();
-    return listenerBlock(m, language, listener, followableRadios(m, language, snapshot?.nodes ?? [], listener.bands ?? []),
-      source && source.state !== "off" ? (bssid, list) => void this.follow(listener, bssid, list) : undefined, snapshot?.version);
+    const source = this.source();
+    return listenerBlock(this.host.messages(), this.host.language(), listener, this.radios(listener),
+      source && source.state !== "off" ? (bssid, list) => void this.follow(listener, bssid, list) : undefined, this.host.snapshot()?.version);
   }
 
   // What the commands of a card do ---------------------------------------------------------------
@@ -146,6 +167,7 @@ class AgentSettings {
         {type: "ha_network_center/set_agent_function", agent_id: agent.id, function: key, on}, "Agent function"),
       check: (agent, key) => void this.ask(agent.id + ":" + key + ":check",
         {type: "ha_network_center/check_agent_function", agent_id: agent.id, function: key}, "Agent check"),
+      controls: agent => this.show(new AgentControlsWindow(this.host, agent.id, () => { this.window = undefined; })),
       settings: agent => this.showListener(now(agent)),
       choose: agent => this.showFollowed(now(agent)),
       remove: agent => this.showRemoval(now(agent)),
@@ -177,32 +199,17 @@ class AgentSettings {
     }
   }
 
-  /** The settings of the listener that runs in an agent, over the section. */
-  private showListener(agent: AgentRow) {
-    const m = this.host.messages(), shell = new DialogShell("agent-window", m.record.close);
-    shell.setHeader({icon: "mdi:access-point", title: m.agents.functions.wifi, subtitle: agent.name});
-    shell.setSaveMode("now", m.settings.save_now);
-    shell.onClosed = () => {
-      shell.dialog.remove();
-      this.listenerWindow = undefined;
-    };
-    this.listenerWindow = {shell, agent: agent.id};
-    this.updateListenerWindow();
-    shell.show(this.element.getRootNode());
-    shell.focusTitle();
+  private show(window: AgentTuningWindow) {
+    this.window = window;
+    window.open(this.element.getRootNode());
   }
 
-  private updateListenerWindow() {
-    const open = this.listenerWindow;
-    if (!open) return;
-    const agent = this.agents().find(item => item.id === open.agent);
-    const listener = this.host.listeners()?.find(item => !!item.id && item.id === agent?.listener);
-    if (!listener) return;
-    const block = this.listenerBlock(listener), former = open.shell.body.firstElementChild;
-    if (former?.outerHTML === block.outerHTML && former.querySelector("select")?.value === block.querySelector("select")?.value) return;
-    const held = !!former?.querySelector("select:focus");
-    open.shell.body.replaceChildren(block);
-    if (held) this.list(listener.id!)?.focus({preventScroll: true});
+  /** The settings of the listener that runs in an agent, over the section. */
+  private showListener(agent: AgentRow) {
+    this.show(new AgentListenerWindow(this.host, agent.id,
+      () => this.host.listeners()?.find(item => !!item.id && item.id === agent.listener),
+      listener => listenerBlock(this.host.messages(), this.host.language(), listener, this.radios(listener), undefined, this.host.snapshot()?.version),
+      listener => this.radios(listener), (listener, bssid, list) => void this.follow(listener, bssid, list), () => { this.window = undefined; }));
   }
 
   /** The equipment the ping of an agent follows, chosen in a window. */
@@ -236,7 +243,7 @@ class AgentSettings {
 
   private list(listener: string) {
     const place = `select[data-listener="${CSS.escape(listener)}"]`;
-    return this.listenerWindow?.shell.body.querySelector<HTMLSelectElement>(place) ?? this.element.querySelector<HTMLSelectElement>(place);
+    return this.window?.shell.body.querySelector<HTMLSelectElement>(place) ?? this.element.querySelector<HTMLSelectElement>(place);
   }
 
   /** The listeners could not be read: the section says so and offers to try again. */
@@ -253,7 +260,7 @@ class AgentSettings {
    * keeps the focus; a refusal is told above, and the list shows what holds.
    */
   private async follow(listener: ListenerRow, bssid: string | null, list: HTMLSelectElement) {
-    const hass = this.host.hass(), words = this.host.messages().listeners, shell = this.listenerWindow?.shell;
+    const hass = this.host.hass(), words = this.host.messages().listeners, shell = this.window?.shell;
     if (!hass || !listener.id) return;
     this.status.replaceChildren();
     shell?.clearBanner();
@@ -269,10 +276,10 @@ class AgentSettings {
     }
     // The list on screen holds what was chosen: it is always written again, from what holds.
     this.drawn = "";
-    this.listenerWindow?.shell.body.replaceChildren();
+    if (this.window instanceof AgentListenerWindow) this.window.forget();
     const read = await this.host.read();
     if (refusal && read) {
-      if (this.listenerWindow) this.listenerWindow.shell.showBanner("warning", this.host.messages().record.conflict_title, refusal);
+      if (this.window) this.window.shell.showBanner("warning", this.host.messages().record.conflict_title, refusal);
       else this.status.textContent = refusal;
     }
     const focused = this.list(listener.id);

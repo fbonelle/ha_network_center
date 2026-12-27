@@ -208,10 +208,12 @@ const panelStyleSheet = `
       .agent-cards:empty {display:none}
       .agent-card {min-width:0;margin:0;padding:14px 18px;border:1px solid var(--divider-color);border-radius:16px;overflow-wrap:anywhere}
       .agent-card[data-attention] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 70%,transparent)}
-      .agent-head {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding-bottom:12px}
+      .agent-head {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 14px;padding-bottom:12px}
       .agent-head > ha-icon {--mdc-icon-size:26px;color:var(--secondary-text-color)}
       .agent-head h4 {margin:0;font-size:var(--nc-font-l,16px);font-weight:500;line-height:1.3}
       .agent-head small {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .agent-head > .agent-state {grid-column:4}
+      .agent-loud {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .agent-state {display:inline-flex;align-items:center;gap:8px;min-height:28px;padding:0 12px;border:1px solid var(--divider-color);border-radius:14px;font-size:var(--nc-font-s);white-space:nowrap}
       .agent-state::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--success-color,#43a047)}
       .agent-state[data-state=away]::before {border-radius:1px;transform:rotate(45deg);background:var(--warning-color,#b17822)}
@@ -244,6 +246,7 @@ const panelStyleSheet = `
       .agent-none > a {justify-self:start;min-height:28px;line-height:28px;color:var(--lt-accent-ink,var(--primary-color))}
       @container (max-width:640px) {
         .agent-card {padding-inline:14px}
+        .agent-head > .agent-command {grid-column:2 / -1;grid-row:2;justify-self:start}
         .agent-functions .agent-command {grid-column:1;grid-row:3;justify-self:start}
         .agent-functions input[role=switch] {grid-column:3;grid-row:1 / span 2}
         .agent-link {flex-wrap:wrap}

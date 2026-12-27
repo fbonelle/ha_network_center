@@ -166,6 +166,20 @@ class Asking(HubCase):
         await self.settle()
         self.assertEqual(self.orders(), [{"functions": ["sweep"], "followed": []}])
 
+    async def test_only_what_an_agent_has_to_set_is_asked_of_it(self):
+        introduce(self.hub, self.link, settings={"log_level": "INFO", "sweep_every": 300})
+        self.wanted[OFFICE] = Asked(frozenset(), (), {"sweep_every": 900, "wifi_dwell_ms": 250})
+        await self.hub.enforce()
+        self.assertEqual(self.link.sent, [(OFFICE, "config", '{"functions":[],"followed":[],"settings":{"sweep_every":900}}')])
+        self.hub.take(self.link, OFFICE, "config", self.link.sent[-1][2].encode())
+        await self.hub.enforce()
+        self.assertEqual(len(self.link.sent), 1, "it says that it applies it")
+        # An agent of an earlier version names no setting: it is not asked the same thing for ever.
+        introduce(self.hub, self.link, GARAGE)
+        self.wanted[GARAGE] = Asked(frozenset(), (), {"sweep_every": 900})
+        await self.hub.enforce()
+        self.assertEqual(len(self.link.sent), 1)
+
     async def test_a_link_that_fails_is_told_once_and_the_order_leaves_again(self):
         self.wanted[OFFICE] = Asked(frozenset({"sweep"}))
         self.link.error = OSError("192.168.7.5 refused")

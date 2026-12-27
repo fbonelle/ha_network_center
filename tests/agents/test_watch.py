@@ -261,6 +261,31 @@ class Commands(WatchCase):
         await self.ask(agent_commands.set_agent_function, agent_id=OFFICE, function="sweep", on=False)
         self.assertEqual(self.entry.options["agents"][OFFICE], {"functions": ["mdns"]})
 
+    async def test_an_agent_is_named_and_set(self):
+        own = {"log_level": "INFO", "sweep_every": 300, "ping_every": 60, "ask_every": 86_400}
+        introduce(self.watch.hub, self.link, on=("sweep",), settings=own)
+        self.assertEqual(self.watch.rows()[0]["settings"], {key: {"value": own[key], "own": own[key]} for key in ("log_level", "sweep_every", "ping_every")})
+        self.assertEqual(await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, name="  Attic \n agent ", values={"sweep_every": 900}), [])
+        self.assertEqual(self.entry.options, {"agents": {OFFICE: {"name": "Attic agent", "values": {"sweep_every": 900}}}})
+        # What it runs stays as it said, and the interrogation cycle goes with what is set.
+        self.assertEqual(self.link.sent[-1], (OFFICE, "config", '{"functions":["sweep"],"followed":[],"settings":{"ask_every":86400,"sweep_every":900}}'))
+        row = self.target.send_result.call_args.args[1]["agents"][0]
+        self.assertEqual((row["name"], row["own_name"], row["settings"]["sweep_every"]), ("Attic agent", "Office", {"value": 900, "own": 300}))
+        self.assertEqual(self.watch.listener_name(CARD), "Attic agent")
+        await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, values={"log_level": "DEBUG"})
+        self.assertEqual(self.entry.options["agents"][OFFICE]["values"], {"sweep_every": 900, "log_level": "DEBUG"}, "one at a time")
+        await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, name=None, values={"log_level": None, "sweep_every": None})
+        self.assertEqual(self.entry.options, {"agents": {OFFICE: {}}}, "back to its own")
+        self.assertNotIn("own_name", self.watch.rows()[0])
+        await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, name="Office")
+        self.assertEqual(self.entry.options, {"agents": {OFFICE: {}}}, "the name it has already is none given to it")
+        # The cycle an administrator changes is asked of it too.
+        await self.watch.apply({**self.entry.options, "probe_interval_hours": 6})
+        self.assertIn('"ask_every":21600', self.link.sent[-1][2])
+        for agent_id, values in ((GARAGE, {}), (OFFICE, {"wifi_dwell_ms": 250})):
+            self.assertEqual(await self.ask(agent_commands.set_agent_settings, agent_id=agent_id, values=values), ["not_found"])
+        await self.settle()
+
     async def test_an_unknown_agent_or_function_is_refused(self):
         self.assertEqual(await self.ask(agent_commands.set_agent_function, agent_id=OFFICE, function="sweep", on=True), ["not_found"])
         introduce(self.watch.hub, self.link, functions={"sweep": {"state": "off"}})

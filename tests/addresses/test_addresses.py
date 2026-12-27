@@ -634,6 +634,21 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list],
                          "what replaces the tool is a first identity, not a change")
 
+    async def test_a_model_read_from_an_announcement_that_names_no_device_leaves_without_a_line(self):
+        monitor = AddressMonitor(self.hass, self.entry)
+        monitor.nodes[self.node] = {"manufacturer": {"value": "Example Works", "source": "ssdp"}, "model": {"value": "Wi-Fi Protected Setup Router", "source": "ssdp"}}
+        monitor.nodes[self.other] = {"model": {"value": "HASS Bridge 4F", "source": "mdns"}}
+        self.rows[:] = [row(self.node, [], macs=[MAC]), row(self.other, [], macs=[OTHER], identity=[{"field": "model", "value": "EX-1", "source": "mdns"}])]
+        with patch("custom_components.ha_network_center.addresses.monitor.parse_nodes"):
+            await monitor.run()
+            self.assertEqual((monitor.nodes[self.node]["manufacturer"]["value"], monitor.nodes[self.node].get("model")), ("Example Works", None), "its maker stays")
+            self.assertEqual(monitor.nodes[self.other]["model"], {"value": "EX-1", "source": "mdns"})
+            self.assertNotIn("identity_updated", [call.kwargs["kind"] for call in self.record.call_args_list])
+            # What Home Assistant itself says of a device is left alone, whatever its words.
+            self.rows[1]["identity"] = [{"field": "model", "value": "HASS Bridge 4F", "source": "registry"}]
+            await monitor.run()
+        self.assertEqual(monitor.nodes[self.other]["model"], {"value": "HASS Bridge 4F", "source": "registry"})
+
     async def test_a_manufacturer_read_from_a_prefix_that_names_no_maker_leaves_without_a_line(self):
         monitor = AddressMonitor(self.hass, self.entry)
         kept = {"value": "IEEE Registration Authority", "source": "oui"}

@@ -221,6 +221,7 @@
           candidates:[{field:"model",value:"Camera 4",sources:["registry"]}],facts:[{field:"model",value:"Camera 4",source:"registry"}],
           read_at:"2026-03-29T15:00:00Z",router:"Archer",ap:null,band:null,link:"wifi",observations:{}};
         if (type === "ha_network_center/network_sources") {
+          window.sourceReads = (window.sourceReads ?? 0) + 1;
           if (window.sourceFault) throw Error("synthetic sources failure");
           if (message.change) {
             window.arpEnabled=message.change.enabled;
@@ -279,9 +280,10 @@
         }
         // What is asked about an agent is kept, and refused when a check says so; its key is synthetic.
         if (type === "ha_network_center/new_agent_key") return {key:"k".repeat(43)};
-        if (/^ha_network_center\/(?:set_agent_function|check_agent_function|set_agent_followed|remove_agent|answer_agent_network|connect_agent)$/.test(type)) {
+        if (/^ha_network_center\/(?:set_agent_function|set_agent_settings|check_agent_function|set_agent_followed|remove_agent|answer_agent_network|connect_agent)$/.test(type)) {
           (window.agentCalls ??= []).push(message);
           if (window.agentRefusal) throw {code:window.agentRefusal};
+          if (type.endsWith("set_agent_settings")) return {agents:window.agentAnswer(message)};
           // A new router takes the name the agent read of it; one that was there keeps its own.
           return type.endsWith("answer_agent_network") && message.answer!=="skip" ? {node_id:message.node_id ?? "added", name:message.node_id ? "Known router" : "Demo Box 5"} : {node_id:null};
         }
@@ -3492,6 +3494,7 @@
         const discovery = configPage.querySelector(".discovery-settings");
         const watching = settingsPanel("supervision").querySelector(".setting-rows");
         const observing = snapshot.nodes.find(node=>node.node_id===snapshot.observer_node_id);
+        assert(supervision.open && supervision.querySelector("input").getClientRects().length, "The first section must show its delays without being chosen");
         assert(settingsTab("supervision").getAttribute("aria-selected")==="true" && watching.querySelector('[data-control="supervision_enabled"]')
           && watching.querySelector(".source-setting small").textContent===(observing ? "Observateur : "+observing.name : "Aucun observateur choisi")
           && watching.querySelector(".source-setting button").getAttribute("aria-label")==="Modifier… Réseau surveillé depuis",
@@ -3637,7 +3640,7 @@
         const followOptions = [...followList().options].map(option => option.textContent);
         assert(listenerBlocks[0].querySelector(".source-listener-follow span").textContent==="Radio à suivre" &&
           followList().getAttribute("aria-label")==="Radio à suivre · Garage listener" && followList().value==="" &&
-          followOptions.join(" | ")===["Automatique : toutes les radios, à tour de rôle", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
+          followOptions.join(" | ")===["Automatique (toutes)", `${nodes[0].name} · 2,4 GHz`, `${nodes[0].name} · 5 GHz – 1`,
             `${nodes[0].name} · 5 GHz – 2 (canal 100)`, `${nodes[1].name} · 5 GHz`].join(" | ") &&
           [...followList().querySelectorAll("optgroup")].map(group => group.label).join()===[nodes[0].name, nodes[1].name].join() &&
           !listenerBlocks[1].querySelector("select") && !agentsPage.textContent.includes("02:00:00"),
@@ -3777,6 +3780,80 @@
         agentButton("Enregistrer").click(); await settle();
         assert(!agentWindow() && window.agentCalls[0].node_ids.length===0 && window.agentCalls[0].previous.length===2, "What is out of reach must be given up: "+JSON.stringify(window.agentCalls));
         shownAgents[0].followed = [];
+        // The settings of an agent: each is saved at once, alone; its own value is given back to it, and the window follows what is answered.
+        const ownSettings = {log_level:"INFO", sweep_every:300, ping_every:60, wifi_dwell_ms:1000, wifi_away_after:700};
+        shownAgents[0].settings = Object.fromEntries(Object.entries(ownSettings).map(([key, own]) => [key, {value:own, own}]));
+        window.agentAnswer = message => {
+          const agent = shownAgents[0];
+          if ("name" in message) { agent.own_name ??= agent.name; agent.name = message.name ?? agent.own_name; }
+          for (const [key, value] of Object.entries(message.values ?? {})) agent.settings = {...agent.settings, [key]:{...agent.settings[key], value:value ?? agent.settings[key].own}};
+          return shownAgents.map(item => ({...item}));
+        };
+        window.agentCalls = [];
+        publishAgents(); await settle();
+        assert(!agentControl("02005e00aa02:controls") && !agentsPage.querySelector(".agent-loud"), "An agent that is refused cannot be set, and a usual log is not told");
+        agentControl(office+"controls").click(); await settle();
+        const setting = key => agentWindow().querySelector('select[data-setting="'+key+'"]'), chosenText = key => setting(key).selectedOptions[0].textContent.replace(/\s/g, " ");
+        const agentName = () => agentWindow().querySelector('input[type="text"]');
+        assert([...agentWindow().querySelectorAll(".agent-setting b")].map(name => name.textContent).join("|")===
+            "Nom|Niveau de journal|Balayage des adresses|Ping des équipements choisis|Bonjour, UPnP et noms" && chosenText("log_level")==="Normal (par défaut)" &&
+          chosenText("sweep_every")==="5 minutes (par défaut)" && chosenText("ping_every")==="1 minute (par défaut)" && agentName().value==="Office agent" &&
+          agentWindow().querySelector(".agent-setting-fixed").textContent.replace(/\s/g, " ")==="1 jour" && !agentWindow().querySelector(".agent-loud-note") && !agentWindow().querySelector("footer button"),
+          "The settings of an agent must be told with what it has of its own: "+agentWindow().textContent);
+        const chooseSetting = (key, value) => { setting(key).focus(); setting(key).value = value; setting(key).dispatchEvent(new Event("change")); };
+        chooseSetting("log_level", "DEBUG"); await settle();
+        assert(JSON.stringify(window.agentCalls)===JSON.stringify([{type:"ha_network_center/set_agent_settings", agent_id:"02005e00aa01", values:{log_level:"DEBUG"}}]) &&
+          setting("log_level").value==="DEBUG" && agentWindow().querySelector(".agent-loud-note") && panelRoot.activeElement===setting("log_level"),
+          "A setting must be saved alone and keep the focus, a detailed log being told: "+JSON.stringify(window.agentCalls)+" / "+panelRoot.activeElement?.outerHTML.slice(0,80));
+        publishAgents(); await settle();
+        assert(agentsPage.querySelector(".agent-loud")?.textContent==="journal détaillé", "The card must tell a detailed log");
+        window.agentCalls = [];
+        chooseSetting("log_level", "INFO"); await settle();
+        assert(window.agentCalls[0].values.log_level===null && !agentWindow().querySelector(".agent-loud-note"), "The value the agent has of its own must be given back to it: "+JSON.stringify(window.agentCalls));
+        window.agentRefusal = "not_found";
+        chooseSetting("sweep_every", "60"); await settle();
+        assert(setting("sweep_every").value==="300" && agentWindow().querySelector(".nc-dialog-banner")?.textContent && panelRoot.activeElement===setting("sweep_every"),
+          "A refused setting must be told, and the list must show what holds");
+        delete window.agentRefusal; window.agentCalls = [];
+        agentName().focus(); agentName().value = "  Cellar agent "; agentName().dispatchEvent(new Event("change")); await settle();
+        assert(window.agentCalls[0].name==="Cellar agent" && agentWindow().querySelector(".nc-dialog-subtitle").textContent==="Cellar agent" && agentWindow().querySelector(".nc-dialog-banner").hidden,
+          "A name must be saved without its spaces and shown at once: "+JSON.stringify(window.agentCalls));
+        agentName().value = ""; agentName().dispatchEvent(new Event("change")); await settle();
+        assert(window.agentCalls[1].name===null && agentName().placeholder==="Office agent", "A name taken out must give the agent its own back: "+JSON.stringify(window.agentCalls));
+        agentWindow().close(); await settle();
+        // Its Wi-Fi listening: what is heard is read again while the window is open, and a value outside the choices stays among them.
+        Object.assign(shownAgents[0], {listener:"020000000001", functions:{...shownAgents[0].functions, wifi:{on:true, state:"on"}}});
+        delete window.listenerRows;
+        publishAgents(); await panel.refreshSources(); await settle();
+        window.agentCalls = [];
+        const realTimeout = window.setTimeout;
+        let readAgain;
+        window.setTimeout = (run, wait, ...rest) => wait===15000 ? (readAgain = run, 1) : realTimeout(run, wait, ...rest);
+        panel.agentSettings.reading = undefined;
+        agentControl(office+"wifi:settings").click(); await settle();
+        await panel.refreshSources(); await settle();
+        assert([...agentWindow().querySelectorAll(".agent-setting b")].map(name => name.textContent).join("|")==="Radio à suivre|Temps passé sur chaque canal|Dire un appareil parti après" &&
+          chosenText("wifi_dwell_ms")==="1 seconde (par défaut)" && setting("wifi_dwell_ms").options[0].textContent.replace(/\s/g, " ")==="0,25 seconde" &&
+          setting("wifi_away_after").value==="700" && setting("wifi_away_after").options.length===6 && agentWindow().querySelector('select[data-listener]').value==="",
+          "The listening of an agent must have its three settings: "+agentWindow().textContent);
+        const figuresRead = window.sourceReads;
+        assert(typeof readAgain==="function" && figuresRead > 0, "The listeners must be read again while their window is open");
+        readAgain(); await settle();
+        assert(window.sourceReads===figuresRead+1, "The figures of a listener must be read again: "+window.sourceReads);
+        window.setTimeout = realTimeout;
+        panel.agentSettings.reading = undefined;
+        chooseSetting("wifi_dwell_ms", "250"); await settle();
+        assert(JSON.stringify(window.agentCalls[0].values)==='{"wifi_dwell_ms":250}' && setting("wifi_dwell_ms").value==="250", "The time on a channel must be saved: "+JSON.stringify(window.agentCalls));
+        agentWindow().close(); await settle();
+        // An agent of an earlier version can be named, and nothing else.
+        const laterSettings = shownAgents[0].settings;
+        delete shownAgents[0].settings; delete shownAgents[0].listener;
+        window.listenerRows = [];
+        publishAgents(); await panel.refreshSources(); await settle();
+        agentControl(office+"controls").click(); await settle();
+        assert(!agentWindow().querySelector("select") && agentName() && agentWindow().textContent.includes("une fois cet agent mis à jour"), "An older agent must say what it lacks: "+agentWindow().textContent);
+        agentWindow().close(); await settle();
+        shownAgents[0].settings = laterSettings;
         // An agent whose key is refused can take another one, or be removed.
         window.agentCalls = [];
         agentControl("02005e00aa02:connect").click(); await settle();

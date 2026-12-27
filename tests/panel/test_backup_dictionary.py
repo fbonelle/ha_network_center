@@ -20,6 +20,8 @@ from uuid import UUID
 
 import probatio as vol
 
+from custom_components.ha_network_center.agents.messages import LOG_LEVEL
+from custom_components.ha_network_center.agents.settings import DECIDED_BOUNDS, AgentSettings
 from custom_components.ha_network_center.const import LOST_SOURCES, PROFILE_FIELDS, SUPERVISION_CHANGED_AT, SUPERVISION_ENABLED
 from custom_components.ha_network_center.model.document import (
     MAX_NODES, NODE_FIELDS, configuration, export_yaml, parse_import_yaml, prepare_import)
@@ -242,6 +244,8 @@ class DictionaryTests(TestCase):
         rules = OPTIONS["alert_rules"].values()
         self.assertEqual(max(map(set, rules), key=len), {marker.schema for marker in ALERT_RULE})
         self.assertEqual({scope.partition(":")[0] for scope in OPTIONS["alert_rules"]}, {"device", "network", "area", "label"})
+        agent = max(OPTIONS["agents"].values(), key=len)
+        self.assertEqual((set(agent), set(agent["values"])), (set(AgentSettings.__annotations__), {LOG_LEVEL, *DECIDED_BOUNDS}))
         self.assertEqual({field for profile in OPTIONS["identity_profiles"].values() for field in profile}, set(PROFILE_FIELDS))
         self.assertEqual({review["status"] for review in OPTIONS["inventory_report_reviews"].values()}, {"confirmed", "rejected"})
         self.assertEqual(set(OPTIONS["thresholds"]), set(SPEC))

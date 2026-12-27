@@ -20,11 +20,12 @@ from ..agents.direct_link import DirectLink, Target
 from ..agents.direct_store import direct_payload, direct_store, read_direct
 from ..agents.findings import Findings
 from ..agents.hub import Agent, AgentHub
-from ..agents.messages import FUNCTIONS, PING, WIFI, AgentNetwork, Asked
+from ..agents.messages import ASK_EVERY, FUNCTIONS, PING, WIFI, AgentNetwork, Asked
 from ..agents.mqtt_link import MqttLink
 from ..agents.places import Place, networks_left, place
 from ..agents.settings import AgentSettings, read_settings
 from ..inventory.listener_forget import withdraw_listener
+from ..model.probe_schedule import interval_hours
 from ..sources.direct_listeners import DirectListener
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
 
@@ -58,6 +59,8 @@ class AgentWatch:
         self._listener_told = listener_told
         self.left: list[str] = []
         self.settings: dict[str, AgentSettings] = {}
+        # How often the devices are asked who they are, in seconds: the interrogation cycle, for the agents too.
+        self.ask_every = interval_hours({}) * 3600
         self.hub = AgentHub(hass, self.publish, arrived, self.wanted)
         # The agents called with a key, and where these connections are kept.
         self._store = direct_store(hass, entry_id)
@@ -75,7 +78,7 @@ class AgentWatch:
 
     async def start(self, options: Mapping[str, Any]) -> None:
         """Reach the agents from now on, with the settings kept."""
-        self.settings, self.left = read_settings(options), networks_left(options)
+        self.settings, self.left, self.ask_every = read_settings(options), networks_left(options), interval_hours(options) * 3600
         self.running = True
         await self.hub.start([self._mqtt, *await self._restore()])
 
@@ -111,7 +114,11 @@ class AgentWatch:
 
     def listener_name(self, listener_id: str) -> str | None:
         """The name of the agent a Wi-Fi listener runs in, or None when no agent holds it."""
-        return next((agent.info.name for agent in self.hub.agents.values() if agent.info is not None and agent.info.listener == listener_id), None)
+        return next((self.name(agent) for agent in self.hub.agents.values() if agent.info is not None and agent.info.listener == listener_id), None)
+
+    def name(self, agent: Agent) -> str:
+        """The name of an agent: the one given here, else the one of its own."""
+        return self.settings.get(agent.agent_id, {}).get("name") or (agent.info.name if agent.info is not None else "")
 
     def _kept(self) -> dict[str, Any]:
         self._save_waits = False
@@ -194,9 +201,9 @@ class AgentWatch:
 
     async def apply(self, options: Mapping[str, Any]) -> None:
         """Take the settings an administrator just saved, and send what changed."""
-        settings, left = read_settings(options), networks_left(options)
-        if (settings, left) != (self.settings, self.left):
-            self.settings, self.left = settings, left
+        settings, left, ask_every = read_settings(options), networks_left(options), interval_hours(options) * 3600
+        if (settings, left, ask_every) != (self.settings, self.left, self.ask_every):
+            self.settings, self.left, self.ask_every = settings, left, ask_every
             self.publish()
             await self.hub.enforce()
 
@@ -210,10 +217,14 @@ class AgentWatch:
         return agent.applied.functions if agent.applied is not None else frozenset()
 
     def wanted(self, agent: Agent) -> Asked | None:
-        """What an agent is asked, once somebody decided something of it."""
+        """What an agent is asked, once somebody decided something of it, given back since or not."""
         if agent.agent_id not in self.settings:
             return None
-        return Asked(self.functions(agent), self.followed(agent))
+        return Asked(self.functions(agent), self.followed(agent), self.values(agent))
+
+    def values(self, agent: Agent) -> dict[str, str | int]:
+        """The settings an agent is asked: those decided here, and the interrogation cycle."""
+        return {**self.settings.get(agent.agent_id, {}).get("values", {}), ASK_EVERY: self.ask_every}
 
     def followed(self, agent: Agent) -> tuple[str, ...]:
         """The addresses an agent follows: those of the equipment chosen for it, as their records give them now."""
@@ -389,7 +400,7 @@ class AgentWatch:
         info, asked = agent.info, self.functions(agent)
         assert info is not None  # an agent that has said nothing of itself is not shown
         row: dict[str, Any] = {
-            "id": agent.agent_id, "name": info.name, "mode": agent.link.mode, "online": agent.online,
+            "id": agent.agent_id, "name": self.name(agent), "mode": agent.link.mode, "online": agent.online,
             "encrypted": info.encrypted, "devices": len({device.mac or device.ip for found in agent.found.values() for device in found}),
             "networks": [self._network(agent, network) for network in info.networks],
             "functions": {},
@@ -402,6 +413,12 @@ class AgentWatch:
                            ("same_addresses", self._same_addresses(agent) or None)):
             if value is not None:
                 row[key] = value
+        if row["name"] != info.name:
+            row["own_name"] = info.name
+        if info.settings:
+            # Each setting as it is asked, else as the agent has it of its own.
+            decided = self.settings.get(agent.agent_id, {}).get("values", {})
+            row["settings"] = {key: {"value": decided.get(key, own), "own": own} for key, own in info.settings.items() if key != ASK_EVERY}
         if isinstance(agent.link, DirectLink):
             row.update(address=agent.link.target.address, port=agent.link.target.port)
             if not agent.online and agent.link.trouble:
