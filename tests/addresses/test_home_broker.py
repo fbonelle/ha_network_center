@@ -26,7 +26,7 @@ ADAPTERS = [
 class PlaceTests(TestCase):
     def test_a_broker_on_this_machine_is_found_at_its_address(self):
         for host, resolved in (("core-mosquitto", "172.30.33.4"), ("core-mosquitto.local.hass.io", "172.30.33.4"), ("localhost", "127.0.0.1"),
-                               ("127.0.0.1", "127.0.0.1"), ("0.0.0.0", "0.0.0.0"), ("172.30.33.4", "172.30.33.4")):
+                               ("127.0.0.1", "127.0.0.1"), ("0.0.0.0", "0.0.0.0"), ("::1", None), ("::", None), ("::ffff:127.0.0.1", None), ("172.30.33.4", "172.30.33.4")):
             with self.subTest(host=host):
                 self.assertEqual(seen_from_elsewhere(host, resolved, HOME, CONTAINERS), HOME)
                 self.assertIsNone(seen_from_elsewhere(host, resolved, None, CONTAINERS), "the address of this machine is not known")
@@ -44,6 +44,10 @@ class PlaceTests(TestCase):
     def test_a_name_that_does_not_resolve_is_proposed_only_when_it_is_a_whole_one(self):
         self.assertEqual(seen_from_elsewhere("broker.example.org", None, HOME, CONTAINERS), "broker.example.org")
         self.assertIsNone(seen_from_elsewhere("mosquitto", None, HOME, CONTAINERS))
+
+    def test_an_address_of_one_link_is_not_proposed(self):
+        for host in ("fe80::1%eth0", "fe80::1"):
+            self.assertIsNone(seen_from_elsewhere(host, None, HOME, CONTAINERS))
 
     def test_the_container_networks_are_those_of_the_machine_whether_enabled_or_not(self):
         self.assertEqual([str(network) for network in container_networks(ADAPTERS)], ["172.30.32.0/23", "172.30.232.0/23"])
@@ -74,7 +78,7 @@ class ReadTests(IsolatedAsyncioTestCase):
         self.assertEqual(await self.read(), {"host": HOME, "port": 8883, "tls": True})
 
     async def test_the_port_of_websockets_is_not_the_one_of_an_agent(self):
-        self.data.update(transport="websockets", port=9001)
+        self.data.update(transport="websockets", port=9001, certificate="auto")
         self.assertEqual(await self.read(), {"host": HOME, "port": None, "tls": False})
 
     async def test_the_address_of_the_machine_is_one_of_the_home(self):

@@ -36,7 +36,9 @@ class AgentInstall {
   private readonly missing = document.createElement("small");
   private readonly password: HTMLElement;
   private mode: "mqtt" | "direct" = "mqtt";
-  private tls = false;
+  /** The port on which Home Assistant's own broker is encrypted, when it is. */
+  private encrypted: number | null = null;
+  private portTyped = false;
 
   /**
    * ``link`` holds what the window keeps of a direct connection: the address of the machine and
@@ -60,6 +62,7 @@ class AgentInstall {
     this.host = field("", 253);
     this.brokerPort = field(String(brokerPort), 5);
     this.brokerPort.inputMode = "numeric";
+    this.brokerPort.addEventListener("input", () => { this.portTyped = true; });
     this.user = field("network-center-agent", 128);
     this.card = field("wlan0", 15);
     link.port.addEventListener("input", () => this.update());
@@ -113,18 +116,17 @@ class AgentInstall {
     this.update();
   }
 
-  /** Propose the broker of Home Assistant, unless the reader already typed one. */
+  /** Propose the broker of Home Assistant, over nothing the reader already typed: neither the address nor the port. */
   propose(broker: AgentBroker) {
-    if (this.host.value.trim()) return;
-    this.host.value = broker.host ?? "";
-    if (broker.port !== null) this.brokerPort.value = String(broker.port);
-    this.tls = broker.tls;
+    if (!this.host.value.trim()) this.host.value = broker.host ?? "";
+    if (broker.port !== null && !this.portTyped) this.brokerPort.value = String(broker.port);
+    this.encrypted = broker.tls ? broker.port : null;
     this.update();
   }
 
   private given(): AgentAnswers {
     return {mode: this.mode, name: this.name.value, language: topologyCatalogLanguage(this.language) ?? "en", host: this.host.value, brokerPort: this.brokerPort.value,
-      user: this.user.value, tls: this.tls, agentPort: this.link.port.value, ...(this.wifi.checked ? {card: this.card.value} : {})};
+      user: this.user.value, tls: this.encrypted === Number(this.brokerPort.value), agentPort: this.link.port.value, ...(this.wifi.checked ? {card: this.card.value} : {})};
   }
 
   private lines(): ComposePiece[][] {

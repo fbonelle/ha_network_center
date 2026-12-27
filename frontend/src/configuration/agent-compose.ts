@@ -11,7 +11,7 @@ interface AgentAnswers {
   brokerPort: string;
   /** The account on the broker; empty for a broker without accounts. */
   user: string;
-  /** Whether Home Assistant's own connection to that broker is encrypted. */
+  /** Whether the broker is encrypted on that port. */
   tls: boolean;
   agentPort: string;
   /** The Wi-Fi card to listen with; undefined without Wi-Fi listening. */

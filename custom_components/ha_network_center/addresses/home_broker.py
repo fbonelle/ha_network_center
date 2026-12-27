@@ -52,17 +52,22 @@ def seen_from_elsewhere(host: str, resolved: str | None, own: str | None, contai
     address of that machine on the network of the home.
     """
     try:
-        ip_address(host)
-        named = False
+        written = ip_address(host)
     except ValueError:
-        named = True
+        written = None
+    if written is not None and (written.is_loopback or written.is_unspecified):
+        # Whatever its version: on another machine, that address is the other machine.
+        return own
+    if written is not None and written.version == 6 and written.is_link_local:
+        # It holds on one link, through a card of this machine alone.
+        return None
     if resolved is None:
         # Without an address, a name of a single word may be known here alone.
-        return host if not named or "." in host else None
+        return host if written is not None or "." in host else None
     address = IPv4Address(resolved)
-    if address.is_loopback or address.is_unspecified or any(address in network for network in containers):
+    if address.is_loopback or any(address in network for network in containers):
         return own
-    return host if not named or "." in host else resolved
+    return host if written is not None or "." in host else resolved
 
 
 async def _resolved(hass: HomeAssistant, host: str) -> str | None:
@@ -76,7 +81,7 @@ async def _resolved(hass: HomeAssistant, host: str) -> str | None:
 
 
 async def home_broker(hass: HomeAssistant) -> dict[str, Any]:
-    """The broker of Home Assistant: its host for another machine, its port, and whether the connection is encrypted."""
+    """The broker of Home Assistant: its host for another machine, its port, and whether that port is encrypted."""
     if not (entries := hass.config_entries.async_loaded_entries("mqtt")):
         return dict(_NO_BROKER)
     # Loaded, so that its library is there.
@@ -95,6 +100,7 @@ async def home_broker(hass: HomeAssistant) -> dict[str, Any]:
         own = source if any(source == str(interface.ip) for interface in interfaces) else str(interfaces[0].ip)
     seen = seen_from_elsewhere(host, await _resolved(hass, host), own, containers)
     _LOGGER.debug("Broker of Home Assistant read for a new agent: found=%s, as_given=%s", seen is not None, seen == host)
-    # An agent speaks MQTT over TCP: the port of a connection over WebSockets is not the one it needs.
-    port = None if data.get(mqtt.CONF_TRANSPORT) == "websockets" else data.get("port")
-    return {"host": seen, "port": port, "tls": bool(data.get(mqtt.CONF_CERTIFICATE))}
+    if data.get(mqtt.CONF_TRANSPORT) == "websockets":
+        # An agent speaks MQTT over TCP: the port of WebSockets, and what protects it, say nothing of the one it needs.
+        return {**_NO_BROKER, "host": seen}
+    return {"host": seen, "port": data.get("port"), "tls": bool(data.get(mqtt.CONF_CERTIFICATE))}

@@ -3745,7 +3745,13 @@
         window.agentBroker = {host:"192.0.2.10", port:8883, tls:true};
         agentsPage.querySelector(".agent-add").click();
         typeInto(answerField("Adresse du serveur MQTT"), "broker.example.org"); await settle();
-        assert(/MQTT_HOST: broker.example.org\n      MQTT_USERNAME/.test(composeFile()), "What was typed must stay: "+composeFile());
+        assert(/MQTT_HOST: broker.example.org\n      MQTT_PORT: 8883\n      MQTT_TLS: "true"\n      MQTT_USERNAME/.test(composeFile()), "What was typed must stay, the port and the encryption being told: "+composeFile());
+        typeInto(answerField("Port"), "1883");
+        assert(/MQTT_HOST: broker.example.org\n      MQTT_USERNAME/.test(composeFile()), "The encryption is the one of the port that has it: "+composeFile());
+        agentWindow().close(); await settle();
+        agentsPage.querySelector(".agent-add").click();
+        typeInto(answerField("Port"), "1884"); await settle();
+        assert(/MQTT_HOST: 192.0.2.10\n      MQTT_PORT: 1884\n      MQTT_USERNAME/.test(composeFile()), "A port that was typed must stay: "+composeFile());
         agentWindow().close(); await settle();
         agentsPage.querySelector(".agent-add").click(); await settle();
         assert(answerField("Port").value==="8883" && /MQTT_HOST: 192.0.2.10\n      MQTT_PORT: 8883\n      MQTT_TLS: "true"\n      MQTT_USERNAME: network-center-agent\n/.test(composeFile()) &&
