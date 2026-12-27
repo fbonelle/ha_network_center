@@ -114,8 +114,6 @@ class LanTopologyView extends HTMLElement {
   wifiSort: "name" | "signal" = "name";
   wifiWeakOnly = false;
   topologyButton = document.createElement("button");
-  conflictSection = document.createElement("details");
-  conflictSummary = document.createElement("summary");
   incidentsButton = document.createElement("button");
   incidentControls = document.createElement("div");
   activeIncidents = document.createElement("button");
@@ -143,7 +141,6 @@ class LanTopologyView extends HTMLElement {
     {view:"network_graph", type:"network-center-map-card"},
     {view:"wifi", type:"network-center-wifi-card"},
     {view:"incidents", type:"network-center-incidents-card"},
-    {view:"conflicts", type:"network-center-conflicts-card"},
   ] as const;
   readonly navigationButtons = new Map<TopologyView, HTMLButtonElement>();
   readonly viewSwitch = document.createElement("div");
@@ -214,17 +211,7 @@ class LanTopologyView extends HTMLElement {
   discoveryWindowSettings?: DiscoverySettings;
   // The settings window in view, if any: its controls follow the published settings.
   settingsWindow?: DialogShell;
-  networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
-    count: inconsistencyCount(this.snapshot),
-    // The inconsistencies category shows their review in place of the inventory list.
-    element: this.conflictSection,
-    show: visible => {
-      this.conflictSection.hidden = !visible;
-      this.conflictSection.open = visible;
-      // Out of the list's place, the review waits on the page, hidden.
-      if (!visible) this.inventoryPage.append(this.conflictSection);
-    },
-  }), nodeId => {
+  networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), nodeId => {
     // A configured device's record, asked from its tracking window, takes its place in the
     // same window: the tracking window steps aside, unseen, and comes back with the way back.
     this.networkInventory.stepAside();
@@ -345,6 +332,8 @@ class LanTopologyView extends HTMLElement {
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;
+  // The window of the inconsistencies, while it is open: drawn again when the network says something else of them.
+  inconsistencyList?: () => void;
   // The finding about the protection of a network just reviewed: its button keeps the focus through the redraw.
   findingFocus?: string;
   supervisionSettings = new SupervisionSettings({

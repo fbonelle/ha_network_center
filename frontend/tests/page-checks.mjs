@@ -10,7 +10,7 @@
 export const WINDOWS = 3;
 
 /** Every screen of the panel and every card a phone shows. */
-const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","life","inventory","administration","configuration",
+const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","comparison","life","inventory","administration","configuration",
   "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
   "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -54,9 +54,9 @@ export function pageChecks() {
     ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) pages.push({language,width,shot,check});
   // What stops with an equipment: the weak points of the network, then the record of one of them.
   // Then the Wi-Fi advice beside the clients, the channels heard, the file to print, the updates,
-  // the week beside the day of the Journal, and the last days of a client.
+  // the week and the comparison of two days beside the day of the Journal, and the last days of a client.
   for (const [shot,check,languages] of [["weakpoints","impact",["en","fr","uk"]],["advice","advice",["en","fr"]],["channels","channels",["en","fr","uk"]],["networkfile","networkfile",["en","fr"]],
-    ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["life","life",["en","fr","uk"]]]) {
+    ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["comparison","compare",["en","fr","uk"]],["life","life",["en","fr","uk"]]]) {
     for (const language of languages) pages.push({language,width:{en:1300,fr:390,uk:360}[language],height:900,shot,check});
   }
   // The information sources on the first page: the drawing, its counts on a phone, their detail,

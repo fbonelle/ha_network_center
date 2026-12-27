@@ -126,6 +126,9 @@ const workshopStyles = `
     .update-action > .nc-button {margin-inline-start:-12px}
   }
   .nc-table-footer {margin:0;padding:12px 20px;border-top:1px solid var(--divider-color);font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The commands that stand under the table: quiet, on one line that wraps. */
+  .nc-table-beyond {display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 8px 8px}
+  .nc-table-beyond .nc-button {white-space:normal;text-align:start}
   @container (max-width:760px) {
     .nc-row-head {display:none}
     .nc-row {grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"check name tracking" ". parent parent" ". presence settings";

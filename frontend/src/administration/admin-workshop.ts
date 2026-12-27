@@ -3,8 +3,8 @@
 // The workshop reads the published snapshot; every write goes through the integration's
 // admin commands or its native options flow, never around them.
 
-type WorkshopTab = "todo" | "equipment" | "maintenance" | "attachments" | "import";
-const workshopTabs: WorkshopTab[] = ["todo", "equipment", "maintenance", "attachments", "import"];
+type WorkshopTab = "todo" | "equipment" | "maintenance" | "import";
+const workshopTabs: WorkshopTab[] = ["todo", "equipment", "maintenance", "import"];
 
 interface AdminWorkshopHost {
   hass(): TopologyHass | undefined;
@@ -183,9 +183,7 @@ class AdminWorkshop {
     const number = (count: number) => count.toLocaleString(this.host.language());
     const todo = this.todoCount(snapshot);
     const active = this.activeMaintenance(snapshot).length + snapshot.nodes.filter(node => node.switched_off).length;
-    const waiting = this.host.waitingNodeIds().length;
-    const counts: Record<WorkshopTab, number> = {todo, equipment: snapshot.nodes.length, maintenance: active,
-      attachments: waiting, import: 0};
+    const counts: Record<WorkshopTab, number> = {todo, equipment: snapshot.nodes.length, maintenance: active, import: 0};
     for (const tab of workshopTabs) {
       const button = this.buttons.get(tab)!;
       const label = document.createElement("span");
@@ -206,7 +204,6 @@ class AdminWorkshop {
     if (this.tab === "todo") this.renderTodo();
     else if (this.tab === "equipment") this.renderEquipment();
     else if (this.tab === "maintenance") this.renderMaintenance();
-    else if (this.tab === "attachments") this.renderAttachments();
     else this.renderImport();
   }
 
@@ -465,9 +462,15 @@ class AdminWorkshop {
     footer.textContent = shown.length || !term
       ? fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: ordered.length.toLocaleString(language)})
       : fillText(w.empty_search, {query: this.query.trim()});
+    // Under the table, what acts on devices named another way than by ticking them: a pasted list of addresses.
+    const beyond = document.createElement("div");
+    beyond.className = "nc-table-beyond";
+    const pasted = this.button(m.placement.attach_from_list, "quiet", () => this.host.openPlacement());
+    pasted.setAttribute("aria-haspopup", "dialog");
+    beyond.append(pasted);
     const box = document.createElement("div");
     box.className = "nc-table-box";
-    box.append(header, table, bar, footer);
+    box.append(header, table, bar, footer, beyond);
     replaceShown(panel, [this.equipmentSwitch(), box]);
     // The search field is the same element from one drawing to the next: moved into the new table, it lost the focus.
     if (typing) this.searchInput.focus({preventScroll: true});
@@ -671,42 +674,6 @@ class AdminWorkshop {
   // ── Maintenance and switch-offs ────────────────────────────────────────────────
 
   // ── Attachments ────────────────────────────────────────────────────────────────
-
-  private renderAttachments() {
-    const panel = this.panels.get("attachments")!;
-    const snapshot = this.host.snapshot()!;
-    const m = this.host.messages();
-    const language = this.host.language();
-    const box = document.createElement("section");
-    box.className = "nc-workshop-box";
-    const title = document.createElement("h3");
-    title.textContent = m.panel_tasks.bulk;
-    const text = document.createElement("p");
-    text.textContent = unplacedSummary(m.home, language, countUnplaced(displayNodes(snapshot.nodes))) || m.admin_summary.all_placed;
-    const waiting = this.host.waitingNodeIds();
-    const actions = document.createElement("div");
-    actions.className = "nc-todo-actions";
-    if (waiting.length) actions.append(this.button(fillText(m.placement.choose_waiting, {count: waiting.length.toLocaleString(language)}),
-      "primary", () => this.host.openWaitingPlacement(waiting)));
-    actions.append(this.button(m.placement.paste, "secondary", () => this.host.openPlacement()));
-    const hint = document.createElement("p");
-    hint.className = "nc-field-help";
-    hint.textContent = m.placement.hint;
-    box.append(title, text, actions, hint);
-    // Whether a router withholds its clients' access points, with the way to its settings.
-    const sources = document.createElement("section");
-    sources.className = "nc-workshop-box";
-    const sourcesTitle = document.createElement("h3");
-    sourcesTitle.textContent = m.discovery.sources;
-    const sourcesText = document.createElement("p");
-    sourcesText.textContent = this.host.sourcesSummary();
-    sources.append(sourcesTitle, sourcesText, this.button(m.open_sources, this.host.sourcesNeedAttention() ? "primary" : "secondary",
-      () => this.host.openSources()));
-    const grid = document.createElement("div");
-    grid.className = "nc-workshop-columns";
-    grid.append(box, sources);
-    replaceShown(panel, [grid], true);
-  }
 
   // ── Import and backup ──────────────────────────────────────────────────────────
 

@@ -46,6 +46,7 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
   const configurationChanged = snapshot.configuration_revision !== previous?.configuration_revision;
   if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
   this.applyMotion();
+  this.inconsistencyList?.();
   if (!previous && this.manage) this.openAddressedEquipment(snapshot);
   const adopted = this.selectionState.takePending();
   const selected = this.selection ?? adopted;
@@ -124,7 +125,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   if ("lan" in delta.changes || "wan" in delta.changes) this.renderOverview();
   if (this.manage) this.renderNotices();
   if (this.selection === "wan" && "wan" in delta.changes) this.renderInternetDetails();
-  if (isPanelPage(this.view) || (this.manage && this.view === "conflicts")) this.renderMaintenance();
+  if (isPanelPage(this.view)) this.renderMaintenance();
   if (this.manage) return;
   const statuses: Record<string, string> = this.messages.statuses;
   if (this.selection && (Object.hasOwn(delta.node_changes, this.selection) || "incidents" in delta.changes ||

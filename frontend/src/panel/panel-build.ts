@@ -115,7 +115,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.openPanelView = openView;
     for (const {view} of this.navigationCards) {
       // Secondary views of a group are reached through the view switch, not the tab bar.
-      if (view === "conflicts" || view === "explorer" || view === "network_map" || view === "network_graph" || view === "diagram") continue;
+      if (view === "explorer" || view === "network_map" || view === "network_graph" || view === "diagram") continue;
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.view = view;
@@ -160,19 +160,6 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
   });
 
   if (this.manage) {
-    this.conflictSection.className = "inventory-conflicts";
-    this.conflictSection.append(this.conflictSummary);
-    // The inconsistencies show only once their category is chosen, so that Inventory names them
-    // once, among its categories, and not again as a closed section under the list.
-    this.conflictSection.hidden = true;
-    this.conflictSection.ontoggle = () => {
-      this.conflictSection.hidden = !this.conflictSection.open;
-      // Folded by hand, the review gives its place back to the list.
-      if (!this.conflictSection.open) this.networkInventory.leaveInconsistencies();
-      if (this.view !== "inventory" && this.view !== "conflicts") return;
-      console.debug("[ha_network_center] Network inconsistencies disclosure", this.conflictSection.open);
-      this.render();
-    };
     this.adminButton.type = "button";
     this.adminButton.dataset.view = "administration";
     this.adminButton.onclick = () => this.openAdministration();
@@ -264,7 +251,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     const trigger = this.view === "conflicts"
       ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)
       : named(selected) ?? (this.view === "overview" ? named(this.sourceOfSilence(selected)) : undefined);
-    const target = trigger ?? (this.manage && this.view === "conflicts" ? this.conflictSummary : this.view === "incidents" ? incidentFocus : this.search);
+    const target = trigger ?? (this.view === "incidents" ? incidentFocus : this.search);
     target.focus({preventScroll:true});
     if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
     else if (this.view === "explorer") this.explorer.restorePosition(this.list);

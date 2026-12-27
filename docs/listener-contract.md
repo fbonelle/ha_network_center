@@ -416,7 +416,7 @@ A radio's `channel_width` and `standard` are offered in the radio window, never 
 the administrator, and the BSSID a client is heard with tells which radio of its access point
 serves it. A radio's `security`, `roaming` and load are shown on the record of its equipment;
 a network broadcast without a password, or protected differently by its access points, is
-listed among the inconsistencies of the inventory, and a channel or a protection that changes
+listed among the inconsistencies to review, and a channel or a protection that changes
 and holds is told in the Journal. Under **Configuration → Agents**, each listener
 says how well it hears the declared radios it is given (the levels of a Wi-Fi signal, from
 the signal of each radio), which ones weakly, and the frames it hears and drops a minute.

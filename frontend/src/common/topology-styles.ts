@@ -884,8 +884,6 @@ const designStyles = `
   .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
   .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
   .inventory-report ul {padding-inline-start:1.25rem}
-  .inventory-instead > * {margin-block:0}
-  .inventory-instead > .inventory-report > summary {display:none}
   .inventory-report li {margin-block:.35rem}
   /* The Journal starts where the other tabs do. */
   .changes-area.view-content,.changes-area .network-changes {margin:0;padding:0;border:0;box-shadow:none;background:transparent}

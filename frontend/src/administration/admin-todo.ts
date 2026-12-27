@@ -56,8 +56,12 @@ function adminWorkshopStaleFaults(this: AdminWorkshop, snapshot: Snapshot) {
     .sort((a, b) => a.since - b.since);
 }
 
+/**
+ * What is to review between what is declared and what is observed: each contradiction on an
+ * equipment, and each finding about the protection of the Wi-Fi networks nobody marked as seen.
+ */
 function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
-  return snapshot.nodes.filter(node => (node.wifi_issues ?? []).length > 0).length;
+  return inconsistencyCount(snapshot);
 }
 
 function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
@@ -331,7 +335,9 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     cards.push(this.card("warning", fillText(w2.todo_title, {count: total.toLocaleString(language)}),
       fillText(w2.todo_lead, {parts: parts.join(", ")})
         + (absent ? " " + fillText(w2.todo_absent, {count: absent.toLocaleString(language)}) : ""),
-      [this.button(w2.todo_place, "secondary", () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)]))]));
+      // The questions, device by device; or a pasted list of addresses, for many devices at once.
+      [this.button(w2.todo_place, "secondary", () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)])),
+        this.button(m.placement.from_list, "quiet", () => this.host.openPlacement())]));
   }
   const contradictions = this.contradictions(snapshot);
   if (contradictions) {

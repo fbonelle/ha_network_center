@@ -126,9 +126,9 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | **Wi-Fi** | Clients by access point and band, with their signal, and the advice on channels and signals. |
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
-| **Journal** | What happened on the network, day by day, and the week in a page. |
-| **Inventory** | The device review (to review, new, configured, ignored), the network inconsistencies, discovery and the comparison of two days. |
-| **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs**, **Attachments** and **Import and backup**. |
+| **Journal** | What happened on the network, day by day, the week in a page, and what changed between two days. |
+| **Inventory** | The device review (to review, new, configured, ignored) and discovery. |
+| **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs** and **Import and backup**. |
 | **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Notifications**, **Thresholds** and **Display**. These settings apply to every user. |
 
 ## Prerequisites

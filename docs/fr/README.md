@@ -126,9 +126,9 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
-| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
-| **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
-| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
+| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, la semaine en une page, et ce qui a changé entre deux jours. |
+| **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés) et la découverte. |
+| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts** et **Import et sauvegarde**. |
 | **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis

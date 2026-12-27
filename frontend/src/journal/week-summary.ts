@@ -322,9 +322,15 @@ const weekStyles = `
   /* The week has no day to choose, no filter and no line of its own: the header keeps its title and its switch. */
   .network-changes[data-mode=week] > :not(header,.week-summary) {display:none!important}
   .network-changes[data-mode=week] > header > .change-controls {display:none}
+  /* The comparison of two days has its own days and its own reading: the header keeps its title and its switch. */
+  .network-changes[data-mode=compare] > :not(header,.journal-comparison) {display:none!important}
+  .network-changes[data-mode=compare] > header > :is(.change-controls,button) {display:none}
+  .journal-comparison > * {margin-block:0}
+  .journal-comparison > .inventory-report > summary {display:none}
+  .journal-comparison > [role=status]:empty {display:none}
   @container (max-width:599px) {
     .network-changes > header > .view-switch {order:0;grid-column:1/-1;margin-block:6px 0}
-    .network-changes[data-mode=week] > header > .view-switch {grid-column:1}
+    .network-changes:is([data-mode=week],[data-mode=compare]) > header > .view-switch {grid-column:1}
     .network-changes[data-mode=week] > header > button {order:0;margin-block:0}
     .network-changes > .week-summary {order:1;margin-block:8px}
     .week-figures {grid-template-columns:repeat(2,minmax(0,1fr))}

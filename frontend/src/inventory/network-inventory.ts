@@ -88,10 +88,6 @@ class NetworkInventory {
   // The line that opened the record in view: several questions can concern one equipment.
   private line = "";
   private category: InventoryCategory|undefined;
-  // The network inconsistencies are a category too: their review then takes the place of the list.
-  private inconsistent = false;
-  // So is the comparison of two days: it keeps the days chosen while it is in view.
-  private comparison?: HTMLDetailsElement;
   private query = "";
   private filtersExpanded = false;
   // The category whose list was drawn last: drawn again, that list keeps its place.
@@ -104,7 +100,6 @@ class NetworkInventory {
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
-              private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
               private openNode: (nodeId: string) => void = () => {},
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
@@ -192,7 +187,6 @@ class NetworkInventory {
     const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
     if (this.element.getClientRects().length) {
       this.category = category;
-      this.comparison = undefined;
       this.selected = row.key;
       this.open = true;
       this.draw();
@@ -324,40 +318,10 @@ class NetworkInventory {
   // Administration › To do opens the category its card counts.
   showCategory(category: InventoryCategory) {
     this.closeDialog();
-    this.leaveInconsistencies(false);
-    this.comparison = undefined;
     this.category = category;
     this.query = "";
     this.open = true;
     if (this.data) this.draw();
-  }
-  /** Shows the network inconsistencies in place of the list, as their category does. */
-  showInconsistencies() {
-    this.closeDialog();
-    this.inconsistent = true;
-    this.comparison = undefined;
-    this.open = true;
-    if (this.data) this.draw();
-    this.inconsistencies().show(true);
-  }
-  /** Shows what changed between two days in place of the list, as its category does. */
-  private showComparison() {
-    const hass = this.hass();
-    if (!hass || !this.messages || this.comparison) return;
-    this.closeDialog();
-    this.leaveInconsistencies(false);
-    this.comparison = inventoryReport(hass, this.messages, key => void this.openEquipment(key).then(found => {
-      if (!found) this.status.textContent = this.messages?.panel_tasks.removed ?? "";
-    }));
-    this.comparison.open = true;
-    this.draw();
-  }
-  /** Leaves the inconsistencies for the list of a category; `redraw` when the list must come back at once. */
-  leaveInconsistencies(redraw = true) {
-    if (!this.inconsistent) return;
-    this.inconsistent = false;
-    this.inconsistencies().show(false);
-    if (redraw && this.data) this.draw();
   }
   /**
    * What waits in the inventory, for Administration › To do: decisions to take and new
@@ -371,8 +335,6 @@ class NetworkInventory {
   }
   reset() {
     this.closeDialog();
-    this.inconsistent = false;
-    this.comparison = undefined;
     this.category = undefined;
     this.query = "";
     this.generation++;
@@ -386,7 +348,6 @@ class NetworkInventory {
     if (m === this.messages) return;
     this.messages = m;
     this.element.setAttribute("aria-label",m.inventory.title);
-    this.comparison = undefined;
     this.draw();
   }
   // A read superseded by a newer one (opening the section while a device is being
@@ -455,13 +416,6 @@ class NetworkInventory {
       scan.next ? fillText(m.next_scan, {when: ago(scan.next)}) : "",
       scan.last ? (scan.changes ? fillText(pluralText(pluralForms(m, "changes"), language, scan.changes), {count: scan.changes.toLocaleString(language)}) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
-  }
-  /** What a category shows in the place of the list: it scrolls as the list does, under what stands above it. */
-  private instead(content: HTMLElement) {
-    const place = document.createElement("div");
-    place.className = "inventory-instead";
-    place.append(content);
-    return place;
   }
   /** What scrolls the list: the list itself, or the whole page where it has no height of its own (a phone). */
   private scroller(list: HTMLElement) {
@@ -544,23 +498,13 @@ class NetworkInventory {
       const count = key === "duplicates" ? categories.duplicates.reduce((n,item)=>n + reviewCount(item),0) : categories[key].length;
       const button = inventoryButton(names[key] + " · " + number(count),()=>{
         this.closeDialog();
-        this.leaveInconsistencies(false);
-        this.comparison = undefined;
         this.category = key;
         this.query = "";
         this.draw();
       });
-      button.setAttribute("aria-pressed",String(!this.inconsistent && !this.comparison && this.category === key));
+      button.setAttribute("aria-pressed",String(this.category === key));
       actions.append(button);
     }
-    // The network inconsistencies are a category of their own, and so is the comparison of two
-    // days: what they show takes the place of the list.
-    const inconsistencies = this.inconsistencies();
-    const conflicts = inventoryButton(labels.workflow.inconsistencies + " · " + number(inconsistencies.count),()=>this.showInconsistencies());
-    conflicts.setAttribute("aria-pressed",String(this.inconsistent));
-    const compared = inventoryButton(labels.workflow.comparison,()=>this.showComparison());
-    compared.setAttribute("aria-pressed",String(!!this.comparison));
-    actions.append(conflicts,compared);
     top.prepend(actions);
     // Where the categories slide on one line, the one in view is brought whole into it.
     const chosen = actions.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -570,10 +514,7 @@ class NetworkInventory {
       if (start < actions.scrollLeft || end > actions.scrollLeft + actions.clientWidth) actions.scrollLeft = (start + end - actions.clientWidth) / 2;
     }
     const category = this.category;
-    if (this.comparison) main.append(this.instead(this.comparison));
-    else if (this.inconsistent) {
-      if (inconsistencies.element) main.append(this.instead(inconsistencies.element));
-    } else if (category) {
+    if (category) {
       const search = document.createElement("input"), list = document.createElement("div");
       search.type = "search";
       search.placeholder = labels.panel_tasks.filter_inventory;

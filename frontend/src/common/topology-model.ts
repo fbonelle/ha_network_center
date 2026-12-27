@@ -654,8 +654,8 @@ function heardRoaming(heard: HeardRadio[] | undefined): string[] | undefined {
 }
 
 /**
- * What the Inconsistencies of the inventory count: what the declarations contradict, on each
- * equipment, and the findings about the protection of the networks that nobody marked as seen.
+ * The inconsistencies to review, as Administration counts them: what the declarations contradict,
+ * on each equipment, and the findings about the protection of the networks that nobody marked as seen.
  */
 function inconsistencyCount(snapshot: {nodes?: {wifi_issues?: string[]}[]; wifi_security?: SecurityFinding[]} | undefined): number {
   return (snapshot?.nodes ?? []).reduce((count, node) => count + (node.wifi_issues?.length ?? 0), 0)

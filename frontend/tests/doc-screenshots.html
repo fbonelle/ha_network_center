@@ -207,7 +207,7 @@ const addressPlans = planned ? [{node_id: "router", network: "192.168.50.0/24", 
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 // Configuration shots open one section each; network shots pick a view of the Network tab.
 const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
-  pasted: "administration", comparison: "inventory",
+  pasted: "administration", comparison: "journal",
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
@@ -937,10 +937,11 @@ if (cardViews[view]) {
     block.scrollIntoView({block: "start"});
   }
   if (view === "comparison") {
-    // The comparison of two days, in the place of the inventory list, with each of its parts unfolded.
-    [...root.querySelectorAll(".inventory-page .inventory-groups button")].at(-1).click();
-    const report = root.querySelector(".inventory-page details.inventory-report");
-    if (!report) throw new Error("The inventory comparison is missing");
+    // The comparison of two days, a view of the Journal, with each of its parts unfolded.
+    root.querySelector('.network-changes [data-journal-mode="compare"]').click();
+    await settle(300);
+    const report = root.querySelector(".network-changes .journal-comparison details.inventory-report");
+    if (!report) throw new Error("The comparison of two days is missing");
     await settle(400);
     for (const part of report.querySelectorAll("details")) part.open = true;
     await settle(200);
@@ -948,10 +949,10 @@ if (cardViews[view]) {
   }
   if (view === "pasted") {
     // A pasted client list: three lines read, the two devices they name as cards, the first one answered.
-    root.querySelector('.nc-workshop [role="tab"][data-tab="attachments"]').click();
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
     await settle(200);
-    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="attachments"] button')]
-      .find(button => button.textContent.trim() === panel.messages.placement.paste).click();
+    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="equipment"] .nc-table-beyond button')]
+      .find(button => button.textContent.trim() === panel.messages.placement.attach_from_list).click();
     await settle(300);
     const dialog = [...root.querySelectorAll("dialog.waiting-placement")].find(item => item.open && item.querySelector("textarea"));
     if (!dialog) throw new Error("The pasted list window did not open");
@@ -1616,6 +1617,47 @@ if (cardViews[view]) {
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
   }
+  if (params.get("check") === "compare") {
+    // The comparison of two days beside the day and the week of the Journal: it takes the place
+    // of the day, names what changed, opens a device over the Journal, and gives the day back.
+    const host = deep(".network-changes").getRootNode(), journal = host.querySelector(".network-changes");
+    const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
+    const words = panel.messages;
+    const modes = [...host.querySelectorAll("[data-journal-mode]")].map(button => button.textContent).join("|");
+    if (modes !== [words.week.mode_day, words.week.mode, words.workflow.comparison].join("|")) throw new Error("The views of the Journal read " + modes);
+    const report = () => journal.querySelector(".journal-comparison > details.inventory-report");
+    if (journal.dataset.mode !== "compare" || mode("compare").getAttribute("aria-pressed") !== "true" || !report()?.open) throw new Error("The comparison is not in view");
+    if (journal.querySelector("header").firstElementChild.textContent !== words.insights.report) throw new Error("The title does not name the comparison: " + journal.querySelector("header").textContent);
+    if ([...journal.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol,.week-summary")].some(shown)) throw new Error("The day or the week stays beside the comparison");
+    if (shown(report().querySelector(":scope > summary"))) throw new Error("The comparison keeps a title to fold it by");
+    const camera = nodes.find(item => item.node_id === "camera").name;
+    if (report().querySelectorAll("select").length !== 2 || !report().textContent.includes(camera) || !report().textContent.includes("192.0.2.23")) throw new Error("The comparison lacks its days or its change: " + report().textContent.slice(0, 200));
+    if (document.documentElement.scrollWidth > innerWidth + 1 || report().scrollWidth > report().clientWidth + 1) throw new Error("The comparison is wider than its place");
+    // A device the comparison names opens over the Journal: the tab and the comparison stay.
+    const named = [...report().querySelectorAll("button")].find(button => button.textContent === camera);
+    named.focus();
+    named.click();
+    await settle(600);
+    const tab = root.querySelector('nav [data-view="journal"]');
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, opened = record?.querySelector("dialog.detail-dialog[open]");
+    if (!opened || record.querySelector("#lan-node-details").textContent !== camera || tab.getAttribute("aria-pressed") !== "true" || journal.dataset.mode !== "compare" || !report()?.isConnected) throw new Error("A device of the comparison should open its record over the Journal: " + !!opened);
+    record.querySelector(".inspector-close").click();
+    await settle(400);
+    if (opened.open || host.activeElement !== named) throw new Error("Closing the record should give the focus back to the device of the comparison");
+    // The days chosen hold while the comparison is in view: a revision of the network draws nothing again.
+    const kept = report();
+    publish({});
+    await settle(300);
+    if (report() !== kept) throw new Error("A revision of the network drew the comparison again");
+    // The day comes back with its navigation, the choice keeping the focus; the comparison then forgets its days.
+    mode("day").focus();
+    mode("day").click();
+    await settle(500);
+    if (journal.dataset.mode !== "day" || report() || !shown(journal.querySelector(".change-controls")) || host.activeElement !== mode("day")) throw new Error("The day did not come back from the comparison");
+    mode("compare").click();
+    await settle(500);
+    if (!report()?.open || report() === kept) throw new Error("The comparison did not open again from its first days");
+  }
   if (params.get("check") === "week") {
     // The week beside the day: its figures and lists, a record opened over the Journal, the switch
     // that sends it with its day and hour, a refusal, an unreadable history, then the day again.
@@ -2139,7 +2181,7 @@ if (cardViews[view]) {
       if (tried < 4) throw new Error(place + ": only " + tried + " controls could be tried");
     };
     if (view === "administration") {
-      for (const tab of ["todo", "equipment", "maintenance", "attachments"]) {
+      for (const tab of ["todo", "equipment", "maintenance"]) {
         root.querySelector("#nc-workshop-tab-" + tab).click();
         await settle(250);
         await probe("Administration, " + tab);
@@ -2155,14 +2197,17 @@ if (cardViews[view]) {
       if (list() !== before) throw new Error("A revision that changes nothing shown drew the Maintenance section again: an open list would close");
       // Two drawings can say the same about other devices: one phone is placed while a client starts
       // waiting. The command that stayed in sight acts on the network as it is, not as it was drawn.
-      root.querySelector("#nc-workshop-tab-attachments").click();
+      root.querySelector("#nc-workshop-tab-todo").click();
       await settle(250);
-      const place = () => root.querySelector('.nc-workshop-panel[data-tab="attachments"] .nc-button[data-kind="primary"]');
-      const said = place()?.textContent;
-      if (!said) throw new Error("Attachments offers no device to place");
+      const words = panel.messages.waiting_placement;
+      const placeCard = () => [...root.querySelectorAll('.nc-workshop-panel[data-tab="todo"] .nc-todo-card')]
+        .find(card => card.querySelector("h3").textContent.startsWith(words.todo_title.replace("{count}", "")));
+      const place = () => [...placeCard().querySelectorAll(".nc-button")].find(button => button.textContent === words.todo_place);
+      const said = placeCard()?.textContent;
+      if (!said) throw new Error("To do offers no device to place");
       publishDelta({}, {phone1: {parent_id: "ap"}, client8: {parent_id: null, observed_wifi_parent_id: null, network_router_id: "router"}});
       await settle(200);
-      if (place().textContent !== said) throw new Error("The attachments no longer say the same: this check proves nothing (“" + place().textContent + "”)");
+      if (placeCard().textContent !== said) throw new Error("The card no longer says the same: this check proves nothing (“" + placeCard().textContent + "”)");
       place().click();
       await settle(400);
       const asked = root.querySelector("dialog[open]")?.textContent ?? "";
@@ -2225,20 +2270,8 @@ if (cardViews[view]) {
     root.querySelector("dialog.inventory-record .nc-dialog-close").click();
     await settle(300);
     if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place once the record closed: " + list().scrollTop);
-    // The comparison of two days takes the place of the list, and a category brings it back.
-    [...page.querySelectorAll(".inventory-groups button")].at(-1).click();
-    await settle(400);
-    if (list() || !page.querySelector(".inventory-report")?.open || page.querySelectorAll('.inventory-groups [aria-pressed="true"]').length !== 1) throw new Error("The comparison does not take the place of the list");
-    // A comparison longer than the page.
-    const long = document.createElement("div");
-    long.style.height = "900px";
-    page.querySelector(".inventory-report").append(long);
-    await settle(200);
-    const instead = page.querySelector(".inventory-instead");
-    if (!scrolls(instead) || scrolls(page) || instead.getBoundingClientRect().top < top().bottom) throw new Error("The comparison alone should scroll, under what stands above it");
-    [...page.querySelectorAll(".inventory-groups button")][2].click();
-    await settle(300);
-    if (!list() || page.querySelector(".inventory-report")) throw new Error("The list did not come back from the comparison");
+    // Nothing but a list of devices stands in the inventory: the comparison of two days is a view of the Journal.
+    if (page.querySelector(".inventory-report,.inventory-instead") || page.querySelectorAll(".inventory-groups button").length !== 4) throw new Error("The inventory should offer its four categories of devices only");
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

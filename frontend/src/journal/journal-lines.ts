@@ -21,6 +21,8 @@ interface JournalDay {
 }
 /** What a subject link opens: a configured record, or an inventory key for a record that never was one. */
 interface JournalSubject {node_id?: string | null; key?: string; name: string}
+/** What the Journal tab shows: one day, the last seven, or what changed between two days. */
+type JournalMode = "day" | "week" | "compare";
 
 /** The lines of a change an administrator made, marked apart from the observations. */
 const journalActionKinds = new Set(["equipment_added", "equipment_removed", "equipment_moved", "tracking_changed", "equipment_merged", "mac_replaced",

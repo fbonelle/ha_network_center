@@ -49,17 +49,15 @@ const panelStyleSheet = `
       .quality-page > details > summary {display:none}
       .inventory-page > .wifi-inventory {box-sizing:border-box;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
       /* On a screen with the room, what stands above the list stays in place and the list alone
-         scrolls, or what takes its place: its scrollbar runs along it only. Elsewhere, on a phone, the whole page
+         scrolls: its scrollbar runs along it only. Elsewhere, on a phone, the whole page
          scrolls, the list keeping no height of its own. */
       @media (min-height:560px) {
         @container (min-width:740px) {
-          .administration.inventory-page:has(.inventory-results,.inventory-instead):not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
-          .inventory-page:has(.inventory-results,.inventory-instead) > .wifi-inventory {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-          .inventory-page:has(.inventory-results,.inventory-instead) :is(.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .administration.inventory-page:has(.inventory-results):not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
+          .inventory-page:has(.inventory-results) > .wifi-inventory {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .inventory-page:has(.inventory-results) :is(.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
           .inventory-page .inventory-top {flex:none}
-          .inventory-page :is(.inventory-results,.inventory-instead) {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline-end:-10px;padding-inline-end:10px}
-          /* Room for the outline of a command that has the focus, at the edge of what scrolls. */
-          .inventory-page .inventory-instead {margin-inline-start:-4px;padding:4px 10px 4px 4px}
+          .inventory-page .inventory-results {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline-end:-10px;padding-inline-end:10px}
         }
       }
       /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */

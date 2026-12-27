@@ -97,7 +97,6 @@ function lanTopologyOpenConfiguration(this: LanTopologyView) {
 }
 
 function lanTopologyOpenAdministration(this: LanTopologyView, nodeId?: string) {
-  if (nodeId) this.conflictSection.open = false;
   this.navigation.go("administration");
   // A device given here opens Maintenance and switch-offs with that device chosen.
   if (nodeId && this.snapshot?.nodes.some(node => node.node_id === nodeId)) this.adminWorkshop.show("maintenance", nodeId);
@@ -193,7 +192,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   }
   // The header keeps the same content and height on every tab.
   const active = this.view === "journal" ? this.journalButton : this.view === "configuration" ? this.configButton :
-    this.view === "quality" ? this.qualityButton : this.view === "inventory" || this.view === "conflicts" ? this.inventoryTab :
+    this.view === "quality" ? this.qualityButton : this.view === "inventory" ? this.inventoryTab :
     this.view === "administration" ? this.adminButton : this.navigationButtons.get(panelViewGroup(this.view) ?? this.view);
   if (active && this.lastPanelTab !== active) {
     this.lastPanelTab = active;
@@ -244,10 +243,9 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.qualityButton.textContent = this.messages.tabs.quality;
   this.qualityButton.setAttribute("aria-pressed", String(this.view === "quality"));
   this.inventoryTab.textContent = this.messages.tabs.inventory;
-  this.inventoryTab.setAttribute("aria-pressed", String(this.view === "inventory" || this.view === "conflicts"));
+  this.inventoryTab.setAttribute("aria-pressed", String(this.view === "inventory"));
   this.changesArea.hidden = this.view !== "journal" || !this.snapshot;
   this.networkChanges.update(this.messages, !this.changesArea.hidden);
-  this.conflictSummary.textContent = this.messages.conflicts + " (" + inconsistencyCount(this.snapshot) + ")";
   if (embedded && this.current) {
     this.adminButton.textContent = this.messages.administration;
     this.configButton.textContent = this.messages.configuration;
@@ -255,9 +253,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.configuration.hidden = true;
     this.workspace.hidden = true;
     this.administration.hidden = this.qualityPage.hidden = true;
-    // The inconsistencies view lives in the Inventory tab.
-    this.inventoryPage.hidden = embedded.view !== "conflicts";
-    if (this.inventoryPage.hidden) this.conflictSection.open = false;
+    this.inventoryPage.hidden = true;
     this.adminButton.setAttribute("aria-pressed","false");
     this.positionInspector();
     const known = this.embeddedCards.get(embedded.view);
@@ -276,7 +272,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       card.setConfig({show_header:false,editable:true});
       card.hass = this.current;
       this.embeddedCards.set(embedded.view,card);
-      (embedded.view === "conflicts" ? this.conflictSection : this.shadowRoot!).append(card);
+      this.shadowRoot!.append(card);
       card.adoptSelection(carried);
     } else if (card.hidden) {
       card.hidden = false;
@@ -284,11 +280,10 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       (embedded.view === "diagram" ? card.diagramViewport : card.list).scrollTop = card.embeddedScroll;
       card.adoptSelection(carried);
     }
-    if (embedded.view !== "conflicts") return;
+    return;
   }
-  const conflictsOpen = this.view === "conflicts";
   const admin = this.view === "administration";
-  const inventory = this.view === "inventory" || conflictsOpen;
+  const inventory = this.view === "inventory";
   const quality = this.view === "quality";
   const settings = this.view === "configuration";
   this.adminButton.textContent = this.messages.administration;
@@ -602,15 +597,26 @@ function lanTopologySecurityFindingRows(this: LanTopologyView, open: (nodeId: st
   });
 }
 
-/** The declarations the router contradicts over Administration: each opens its record over this window. */
+/**
+ * The inconsistencies over Administration: the findings about the protection of the Wi-Fi networks,
+ * then what the declarations contradict, each opening its record over this window. The list follows
+ * the network while the window is open, and the control in use keeps the focus.
+ */
 function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
   const m = this.messages, labels: Record<string, string> = m.wifi_issue, hints: Record<string, string> = m.wifi_issue_hints;
-  const shell = settingsWindowShell(this, m.workflow.inconsistencies, m.card_descriptions.conflicts, "mdi:alert-circle-outline");
+  const shell = settingsWindowShell(this, m.workflow.inconsistencies, m.card_descriptions.conflicts, "mdi:alert-circle-outline",
+    () => { this.inconsistencyList = undefined; });
   const list = document.createElement("div");
   list.className = "nc-issue-list";
-  list.append(...this.securityFindingRows(id => this.showRecord(id)));
-  for (const node of this.snapshot?.nodes ?? []) {
-    for (const issue of node.wifi_issues ?? []) {
+  let listed: string | undefined;
+  const draw = () => {
+    const issues = (this.snapshot?.nodes ?? []).flatMap(node => (node.wifi_issues ?? []).map(issue => ({node, issue})));
+    // Drawn again only when it would say something else: a finding marked as seen has drawn itself meanwhile.
+    const says = JSON.stringify([this.snapshot?.wifi_security ?? [], issues.map(({node, issue}) => [node.node_id, node.name, issue])]);
+    if (says === listed) return;
+    listed = says;
+    const rows: Node[] = this.securityFindingRows(id => this.showRecord(id));
+    for (const {node, issue} of issues) {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "nc-issue-row";
@@ -621,10 +627,12 @@ function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
       row.append(name, what);
       if (hints[issue]) row.append(Object.assign(document.createElement("small"), {textContent: hints[issue]}));
       row.onclick = () => { this.showRecord(node.node_id); };
-      list.append(row);
+      rows.push(row);
     }
-  }
-  if (!list.childElementCount) list.textContent = m.no_conflicts;
+    replaceShown(list, rows.length ? rows : [document.createTextNode(m.no_conflicts)]);
+  };
+  draw();
+  this.inconsistencyList = draw;
   shell.body.replaceChildren(list);
   shell.show(this.shadowRoot!);
   shell.focusTitle();
