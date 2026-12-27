@@ -137,8 +137,11 @@ class RadioChangeTracker:
         self.held: dict[tuple[str, str, str], Any] = {}
         # Local day (YYYY-MM-DD) → radio (equipment, first BSSID) → its changes of channel that day.
         self.moves: dict[str, dict[tuple[str, str], Moves]] = {}
-        # The local day of the readings observed last: ``settle`` counts what held on it.
+        # The local day of the readings observed last.
         self._day: str | None = None
+        # The local day the change that began each candidate was counted on: a change that holds
+        # after midnight is one of the day it was heard, not of the day it settled.
+        self._began: dict[tuple[str, str, str], str] = {}
         # Set when only the counts of ``moves`` changed since they were last saved: they wait for the grouped write.
         self.counted = False
         # The value seen since, when it was first seen and when it was last seen.
@@ -173,8 +176,11 @@ class RadioChangeTracker:
                 self.dirty = True
             elif reading.value == self.held[key]:
                 self.candidate.pop(key, None)
+                self._began.pop(key, None)
             elif key not in self.candidate or self.candidate[key][0] != reading.value:
                 self.candidate[key] = (reading.value, now, now)
+                if day is not None:
+                    self._began[key] = day
             else:
                 self.candidate[key] = (reading.value, self.candidate[key][1], now)
 
@@ -201,9 +207,11 @@ class RadioChangeTracker:
             for other in together:
                 since = min(since, self.candidate.pop(other)[1])
                 self.held[other] = after
-                if (moved := self.moves.get(self._day or "", {}).get(other[1:])) is not None and other[0] == CHANNEL:
+                began = self._began.pop(other, None) or self._day or ""
+                if (moved := self.moves.get(began, {}).get(other[1:])) is not None and other[0] == CHANNEL:
                     # This change held: it has its own Journal line, and is not one of an unsettled radio.
-                    moved.held += 1
+                    # It is credited to the day it was counted on, which a wait over midnight has left.
+                    moved.held = min(moved.held + 1, moved.count)
                 reading = self._readings.get(other)
                 # An equipment whose two radios of one band changed together is named once, without a place.
                 members[other[1]] = None if other[1] in members else reading.place if reading else None
@@ -254,6 +262,8 @@ class RadioChangeTracker:
             for key in [key for key in store if key not in declared]:
                 del store[key]
                 self.dirty = True
+        for key in [key for key in self._began if key not in self.candidate]:
+            del self._began[key]
         for radios in self.moves.values():
             for radio in [radio for radio in radios if (CHANNEL, *radio) not in declared]:
                 del radios[radio]

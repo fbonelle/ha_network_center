@@ -2115,6 +2115,23 @@ if (cardViews[view]) {
       revisions[0]();
       await settle(150);
       if (list() !== before) throw new Error("A revision that changes nothing shown drew the Maintenance section again: an open list would close");
+      // Two drawings can say the same about other devices: one phone is placed while a client starts
+      // waiting. The command that stayed in sight acts on the network as it is, not as it was drawn.
+      root.querySelector("#nc-workshop-tab-attachments").click();
+      await settle(250);
+      const place = () => root.querySelector('.nc-workshop-panel[data-tab="attachments"] .nc-button[data-kind="primary"]');
+      const said = place()?.textContent;
+      if (!said) throw new Error("Attachments offers no device to place");
+      publishDelta({}, {phone1: {parent_id: "ap"}, client8: {parent_id: null, observed_wifi_parent_id: null, network_router_id: "router"}});
+      await settle(200);
+      if (place().textContent !== said) throw new Error("The attachments no longer say the same: this check proves nothing (“" + place().textContent + "”)");
+      place().click();
+      await settle(400);
+      const asked = root.querySelector("dialog[open]")?.textContent ?? "";
+      root.querySelector("dialog[open]")?.close();
+      if (!asked.includes("Client 8") || asked.includes("Phone 1"))
+        throw new Error("The command of a section that says the same acted on the devices it was drawn with");
+      await settle(200);
       // Ticking a box of the equipment table draws it again: the box keeps the focus.
       root.querySelector("#nc-workshop-tab-equipment").click();
       await settle(250);

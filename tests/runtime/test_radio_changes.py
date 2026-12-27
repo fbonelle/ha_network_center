@@ -272,6 +272,21 @@ class TrackerTests(TestCase):
         self.assertEqual(len(told), 1)
         self.assertEqual([(item["count"], item["unheld"]) for item in tracker.unsettled(["2026-12-20"])], [(1, 0)])
 
+    def test_a_change_that_holds_after_midnight_is_credited_to_the_day_it_was_heard(self):
+        tracker = RadioChangeTracker()
+        # Five changes that do not hold, then a sixth, heard just before midnight, that holds after it.
+        self.flap(tracker, "2026-12-20", 1000, [100, 116, 100, 132, 100, 116])
+        tracker.observe(radio_readings(radio_nodes(house()), heard(R_5B=(149, None))), 2000, "2026-12-20")
+        self.assertEqual(tracker.settle(2000, STABLE, WINDOW), [])
+        tracker.observe(radio_readings(radio_nodes(house()), heard(R_5B=(149, None))), 2000 + STABLE, "2026-12-21")
+        self.assertEqual(len(tracker.settle(2000 + STABLE, STABLE, WINDOW)), 1, "the change is told once it has held")
+        self.assertEqual([(item["count"], item["unheld"]) for item in tracker.unsettled(["2026-12-20"])], [(6, 5)],
+                         "the day it was heard on no longer counts it among those that did not hold")
+        self.assertEqual(tracker.unsettled(["2026-12-21"]), [], "the day it settled on heard no change")
+        # A later change of the new day is not given the credit of that one.
+        self.flap(tracker, "2026-12-21", 90000, [100, 149])
+        self.assertEqual([(item["count"], item["unheld"]) for item in tracker.unsettled(["2026-12-21"])], [(2, 2)])
+
     def test_the_channels_kept_and_the_days_kept_are_bounded(self):
         tracker = RadioChangeTracker()
         self.flap(tracker, "2026-12-20", 1000, [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108])

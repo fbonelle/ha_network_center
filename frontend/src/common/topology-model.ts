@@ -464,6 +464,27 @@ function sameShown(shown: readonly Node[], drawn: readonly Node[]): boolean {
   return before.length === after.length && before.every((field, index) => controlState(field) === controlState(after[index]));
 }
 
+/** The fields a drawing that says the same keeps in place: taken out of the page, an open list would close. */
+const keptFields = "input, select, textarea";
+
+/**
+ * Gives a drawing that says the same as the new one the commands of the new one.
+ *
+ * A command holds what it was drawn with, the devices a button acts on for instance: two drawings
+ * can say the same about different devices, and a command left in place would act on the network
+ * as it was. Every element is therefore taken from the new drawing, but the fields and what holds
+ * them. A field keeps its own handler: it may act on the field itself and on the state of the
+ * view, never on what a revision of the network changes.
+ */
+function adoptCommands(shown: readonly Node[], drawn: readonly Node[]) {
+  shown.forEach((node, index) => {
+    const fresh = drawn[index];
+    if (node === fresh) return;
+    if (!(node instanceof Element) || !(node.matches(keptFields) || node.querySelector(keptFields))) (node as ChildNode).replaceWith(fresh);
+    else if (!node.matches(keptFields)) adoptCommands([...node.childNodes], [...fresh.childNodes]);
+  });
+}
+
 /**
  * Shows a new drawing of what `host` holds without taking the control in use from under the reader.
  *
@@ -473,14 +494,14 @@ function sameShown(shown: readonly Node[], drawn: readonly Node[]): boolean {
  * card that is done), the focus goes to the control that now stands at its place, so that the
  * keyboard never starts again from the top of the page.
  *
- * With `keepSame`, a drawing that says the same as the one shown is left aside: what is shown stays,
- * with a list that is open and the place of the pointer. Only for a drawing nothing else holds: a
- * view that keeps its own elements to fill them later would fill the ones left aside. Returns whether
- * the drawing was replaced.
+ * With `keepSame`, a drawing that says the same as the one shown keeps its fields and what holds
+ * them, so that a list that is open stays open, and takes everything else from the new drawing (see
+ * `adoptCommands`). Only for a drawing nothing else holds: a view that keeps its own elements to
+ * fill them later would fill the ones left aside. Returns whether the whole drawing was replaced.
  */
 function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = false): boolean {
   const shown = [...host.childNodes];
-  if (keepSame && sameShown(shown, drawn)) return false;
+  const same = keepSame && sameShown(shown, drawn);
   const root = host.getRootNode();
   const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
   let key: string | undefined, place = 0, position = 0;
@@ -490,13 +511,15 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = fals
     place = controls.filter(control => controlKey(control) === key).indexOf(active);
     position = controls.indexOf(active);
   }
-  host.replaceChildren(...drawn);
-  if (key !== undefined) {
+  if (same) adoptCommands(shown, drawn);
+  else host.replaceChildren(...drawn);
+  // A field that stayed in place still has the focus: only a control that left is stood in for.
+  if (key !== undefined && !(active && host.contains(active))) {
     const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
     const alike = controls.filter(control => controlKey(control) === key);
     (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
   }
-  return true;
+  return !same;
 }
 
 /** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
