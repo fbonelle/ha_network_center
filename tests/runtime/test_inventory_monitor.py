@@ -85,6 +85,81 @@ class MonitorTests(IsolatedAsyncioTestCase):
             await target.close()
             store.async_save.assert_awaited_once()
 
+    def test_an_identity_nothing_names_is_dated_then_forgotten_and_one_named_again_is_not(self):
+        seen = {"key:a", "mac:a", "key:b", "mac:b", "key:c"}
+        # A ledger of an earlier version holds no day: what this scan does not name counts from today.
+        absent, forgotten = monitor.absences(seen, {"key:a", "mac:a"}, {}, 20_000, 365)
+        self.assertEqual((absent, forgotten), ({"key:b": 20_000, "mac:b": 20_000, "key:c": 20_000}, set()))
+        # The day it left is kept while it stays away; named again, it is no longer away.
+        absent, forgotten = monitor.absences(seen, {"key:a", "mac:a", "key:c"}, absent, 20_100, 365)
+        self.assertEqual((absent, forgotten), ({"key:b": 20_000, "mac:b": 20_000}, set()))
+        # To the day: 364 days away it is kept, 365 days away it is forgotten.
+        self.assertEqual(monitor.absences(seen, {"key:a"}, absent, 20_364, 365)[1], set())
+        absent, forgotten = monitor.absences(seen, {"key:a"}, {**absent, "mac:a": 20_300, "key:c": 20_100}, 20_365, 365)
+        self.assertEqual((absent, forgotten), ({"mac:a": 20_300, "key:c": 20_100}, {"key:b", "mac:b"}))
+        # A day ahead of the clock, a day of an identity the ledger no longer holds and the time set by an administrator.
+        self.assertEqual(monitor.absences({"key:b"}, (), {"key:b": 30_000, "key:gone": 1}, 20_000, 365), ({"key:b": 20_000}, set()))
+        self.assertEqual(monitor.absences({"key:b"}, (), {"key:b": 19_970}, 20_000, 30), ({}, {"key:b"}))
+        self.assertEqual(monitor.named([row("a", "m1", reports=[row("r", "m2")]), row("b", "m3", device=None)]),
+                         {"key:a", "mac:m1", "key:r", "key:b", "mac:m3"})
+
+    async def test_a_device_nothing_names_for_the_time_set_is_forgotten_and_discovered_again(self):
+        """The ledger of the devices seen once is no longer kept for ever: a passing device leaves it, and comes back as a new one."""
+        hass = MagicMock()
+        hass.async_add_executor_job = AsyncMock(return_value=[])
+        entry = SimpleNamespace(entry_id="test", options={DISCOVERY_EVENTS: True, AUTO_DISCOVERY: True}, runtime_data=None)
+        store = AsyncMock()
+        store.async_load.return_value = None
+        store.async_delay_save = MagicMock()
+        owner, passing = row("owner", "first", node="owner", policy="supervise"), row("passing", "second", ips=["192.168.1.9"])
+        rows = [owner, passing]
+        clock = SimpleNamespace(now=monitor.dt_util.utcnow())
+        with patch.object(monitor, "history_store", return_value=store), patch.object(monitor, "preview"), \
+                patch.object(monitor, "presentation", side_effect=lambda _snapshot: {"rows": rows}), \
+                patch.object(monitor.dt_util, "utcnow", side_effect=lambda: clock.now), \
+                patch.object(monitor, "record_change"):
+            target = InventoryMonitor(hass, entry)
+            await target.restore()
+            await target.scan()
+            self.assertEqual((target.seen, target.absent, target.addresses), ({"key:owner", "mac:first", "key:passing", "mac:second"}, {}, {"passing": "192.168.1.9"}))
+            rows.remove(passing)
+            await target.scan()
+            day = int(clock.now.timestamp() // 86400)
+            self.assertEqual(target.absent, {"key:passing": day, "mac:second": day})
+            store.async_save.reset_mock()
+            clock.now += monitor.timedelta(days=364)
+            with self.assertNoLogs(monitor._LOGGER, "INFO"):
+                await target.scan(automatic=True)
+            self.assertIn("mac:second", target.seen)
+            # A restart in between keeps the day it left, read field by field.
+            written = target.current()
+            self.assertEqual(written["absent"], {"key:passing": day, "mac:second": day})
+            store.async_load.return_value = {**written, "absent": {**written["absent"], "key:owner": "yesterday", "mac:first": True, 5: 3, "key:x": -1}}
+            target = InventoryMonitor(hass, entry)
+            await target.restore()
+            self.assertEqual(target.absent, {"key:passing": day, "mac:second": day})
+            clock.now += monitor.timedelta(days=1)
+            with self.assertLogs(monitor._LOGGER, "INFO") as logs:
+                await target.scan(automatic=True)
+            self.assertEqual((target.seen, target.absent, target.addresses), ({"key:owner", "mac:first"}, {}, {}))
+            self.assertIn("Forgot identities no source has named for the time set: count=2, days=365", [record.getMessage() for record in logs.records])
+            self.assertFalse(any(private in "".join(logs.output) for private in ("passing", "second", "192.168")))
+            self.assertEqual(store.async_save.await_args.args[0]["seen"], ["key:owner", "mac:first"], "written at once: the ledger changed")
+            hass.bus.async_fire.assert_not_called()
+            # Seen again, it goes through the discovery like a device never seen.
+            rows.append(passing)
+            await target.scan(automatic=True)
+            self.assertEqual([call.args[0] for call in hass.bus.async_fire.call_args_list], ["ha_network_center_device_discovered"])
+            # The time an administrator set is the one that counts.
+            entry.runtime_data = MagicMock(thresholds={**monitor.THRESHOLDS, monitor.FORGET_SEEN_DAYS: 30}, snapshot={"nodes": []}, observer_id=None, offline_since={},
+                                           health={}, **{"detailed_nodes.return_value": [], "journal.resolved": ()})
+            rows.remove(passing)
+            await target.scan(automatic=True)
+            clock.now += monitor.timedelta(days=30)
+            with patch.object(monitor, "host_network", AsyncMock(return_value={})):
+                await target.scan(automatic=True)
+            self.assertEqual(target.seen, {"key:owner", "mac:first"})
+
     async def test_journal_skips_baseline_and_ambiguous_ip_and_survives_reload(self):
         hass = MagicMock()
         hass.async_add_executor_job = AsyncMock(return_value=[])

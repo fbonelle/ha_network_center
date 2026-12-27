@@ -148,7 +148,7 @@ const topologyMessagesCs = {
       "stale_ignored_days": "Ignorovaná karta navržena k odstranění po",
       "backbone_review_days": "Změna adresy páteře ke kontrole po dobu",
       "last_radio_days": "Poslední známý přístupový bod uchován po dobu",
-      "link_unknown_days": "Dotaz na neznámé spojení po"
+      "link_unknown_days": "Dotaz na neznámé spojení po", "forget_seen_days": "Zařízení, které už nic nehlásí, zapomenuto po"
     },
     "units": {
       "dbm": "dBm",

@@ -236,6 +236,28 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.published()["snmp"], {"state": "unavailable", "reason": "library"})
         self.assertEqual(self.published()["mdns"]["state"], "ok")
 
+    async def test_a_device_removed_while_it_is_asked_keeps_nothing_and_fails_nothing(self):
+        """A question takes seconds, and a device can be removed meanwhile: its answer is dropped, those of the others are kept."""
+        removed = ["02:00:00:00:00:05"]
+
+        async def answer(ip):
+            if ip == "192.168.1.45":
+                self.assertTrue(self.monitor.probes.forget(removed))
+            return "nas-salon", True
+
+        self.mdns.side_effect = answer
+        await self.probe(1000.0)
+        results = self.monitor.probes.results
+        self.assertNotIn(probe_key(removed), results)
+        self.assertEqual(results[probe_key([MAC])]["mdns"]["name"], "nas-salon")
+        self.assertEqual(self.published()["mdns"], {"state": "ok", "asked": 4, "answered": 4, "at": 1000.0})
+        # Found again by a later reading, it is asked like a device never asked.
+        self.mdns.side_effect = None
+        self.mdns.reset_mock()
+        await self.probe(1060.0)
+        self.assertEqual(self.asked(self.mdns), ["192.168.1.45"])
+        self.assertEqual(results[probe_key(removed)]["mdns"]["name"], "nas-salon")
+
     async def test_a_device_not_seen_for_thirty_days_is_forgotten(self):
         await self.probe(1000.0)
         await self.probe(1000.0 + 31 * 86400, self.rows[:1])

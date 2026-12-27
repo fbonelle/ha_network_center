@@ -141,7 +141,7 @@ const topologyMessagesPtBr = {
       "stale_ignored_days": "Ficha ignorada sugerida para remoção após",
       "backbone_review_days": "Mudança de endereço da infraestrutura a revisar por",
       "last_radio_days": "Último ponto de acesso conhecido mantido por",
-      "link_unknown_days": "Conexão desconhecida perguntada após"
+      "link_unknown_days": "Conexão desconhecida perguntada após", "forget_seen_days": "Dispositivo que nada mais detecta esquecido após"
     },
     "units": {
       "dbm": "dBm",

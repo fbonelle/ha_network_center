@@ -141,7 +141,7 @@ const topologyMessagesFi = {
       "stale_ignored_days": "Ohitettua korttia ehdotetaan poistettavaksi, kun on kulunut",
       "backbone_review_days": "Runkoverkon osoitemuutos tarkistettavana",
       "last_radio_days": "Viimeksi tunnettu tukiasema säilytetään",
-      "link_unknown_days": "Tuntematonta yhteyttä kysytään, kun on kulunut"
+      "link_unknown_days": "Tuntematonta yhteyttä kysytään, kun on kulunut", "forget_seen_days": "Laite, jota mikään ei enää ilmoita, unohdetaan, kun on kulunut"
     },
     "units": {
       "dbm": "dBm",

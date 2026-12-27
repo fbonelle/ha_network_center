@@ -894,8 +894,11 @@ Partout où Centre réseau qualifie une lecture de bonne, lente, ancienne ou ins
 | | Changement d’adresse d’ossature à revoir pendant | 7 jours |
 | | Dernière borne connue gardée | 30 jours |
 | | Liaison inconnue demandée après | 3 jours |
+| | Appareil que plus rien ne signale oublié après | 365 jours |
 
 Quatre paires gardent leur ordre, et la rubrique dit laquelle ne va pas : un bon signal au-dessus d’un signal faible, le temps de réponse rapide sous le temps lent, le temps de réponse lent sous la latence jugée échouée, la disponibilité en vert au-dessus de celle en orange. Les limites des sondes (balayage des adresses, DNS inverse et sondes d’identification) et les limites techniques restent fixes. Les valeurs que ce guide cite ailleurs sont ces valeurs par défaut.
+
+Le dernier délai du tableau concerne les appareils vus une fois. Centre réseau se souvient de chacun, pour n’annoncer un appareil comme nouveau qu’une seule fois. Quand plus rien ne signale un appareil depuis ce délai (un an par défaut : ni Home Assistant, ni un routeur, ni un cache, ni une écoute Wi-Fi), il est oublié, comme le téléphone de passage d’un invité : revu ensuite, il est annoncé comme un nouvel appareil. Un appareil que quelque chose liste encore n’est jamais oublié, aussi longtemps qu’il reste absent.
 
 ## Alertes
 

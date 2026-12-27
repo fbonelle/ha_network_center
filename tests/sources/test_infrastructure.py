@@ -109,6 +109,38 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
             self.assertEqual((publish.call_count, publish.call_args.args[2]), (2, "recurring_lan"))
             cancel()
 
+    async def test_a_damaged_line_kept_for_the_journal_is_set_aside_and_the_one_behind_it_leaves(self):
+        """The file of the patterns is read like the others: one line that cannot be written holds neither the next one nor the search."""
+        from homeassistant.config_entries import ConfigEntryState
+        from custom_components.ha_network_center.history import quality_monitor as monitor
+        now = datetime(2026,12,4,10,0,tzinfo=UTC)
+        hass = MagicMock()
+        hass.config.components = {"recorder"}
+        runtime = SimpleNamespace(wan_settings={},source_states={},snapshot={},observer_id=None,thresholds=dict(THRESHOLDS))
+        entry = SimpleNamespace(state=ConfigEntryState.LOADED,options={},runtime_data=runtime,entry_id="demo")
+        sound = {"kind":"recurring_wan","facts":{"change_id":"c2","occurred_at":now.isoformat(),"key":"demo","node":None,"name":"Home Assistant",
+                                                    "sources":["sensor.demo_wan"],"after":"08:00–12:00 · 2026-12-03"}}
+        data = {"day":"2026-12-03","keys":["wan/8"],"limits":[THRESHOLDS[key] for key in monitor.PATTERN_THRESHOLDS],
+                "pending":[{"kind":"recurring_latency"},"private text",{"kind":"recurring_wan","facts":{"name":"Private name"}},sound]}
+        store = AsyncMock()
+        store.async_load.side_effect=lambda: dict(data)
+        store.async_save.side_effect=data.update
+        recorder = MagicMock()
+        recorder.async_add_executor_job = AsyncMock(return_value={"patterns":[{"kind":"wan","hour":8,"dates":["2026-12-03"]}]})
+        with (patch.object(monitor,"async_track_time_change"), patch.object(monitor,"async_call_later") as later,
+              patch.object(monitor,"pattern_store",return_value=store), patch.object(monitor,"get_instance",return_value=recorder),
+              patch.object(monitor.er,"async_get") as registry, patch.object(monitor,"journal_committed",new_callable=AsyncMock),
+              patch.object(monitor,"record_change") as publish):
+            registry.return_value.async_get_entity_id.side_effect=lambda domain, platform, uid:"sensor."+uid
+            cancel = monitor.schedule_quality(hass,entry)
+            with self.assertLogs(monitor._LOGGER,"WARNING") as logs:
+                await later.call_args.args[2](now)
+            cancel()
+        self.assertEqual([(call.args[2], call.kwargs["change_id"]) for call in publish.call_args_list], [("recurring_wan","c2")])
+        self.assertEqual((data["pending"], data["day"], data["keys"]), ([], "2026-12-04", ["wan/8"]), "and the search of the day is made")
+        self.assertEqual([record.getMessage() for record in logs.records], ["Recurring patterns set aside: reason=unreadable, count=3"])
+        self.assertNotIn("rivate", "".join(logs.output))
+
     async def test_two_degradations_resume_only_unacknowledged_event_after_restart(self):
         from homeassistant.config_entries import ConfigEntryState
         from custom_components.ha_network_center.history import quality_monitor as monitor

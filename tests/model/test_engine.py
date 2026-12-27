@@ -213,6 +213,30 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(evaluate(topology, [configured, fallback], now=0, grace_period=0)[CLIENT].own,
                          Status.OFFLINE)
 
+    def test_a_strict_equipment_with_an_imposed_source_ignores_every_other_source(self):
+        """The kind of source is imposed, not the entity: what another kind of source says is not read, whatever it says."""
+        target = replace(self.topology.nodes[CLIENT], state_source=Source.KUMA, strict=True)
+        topology = Topology(target if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        other = observation(CLIENT, True, provider="alternate")
+        imposed = replace(observation(CLIENT, False, provider="kuma"), source=Source.KUMA)
+        self.assertEqual(evaluate(topology, [other], now=0)[CLIENT].own, Status.UNKNOWN, "another source alone says nothing")
+        states = evaluate(topology, [other, imposed], now=0, grace_period=0)
+        self.assertEqual((states[CLIENT].own, states[CLIENT].reason), (Status.OFFLINE, evaluate(topology, [imposed], now=0, grace_period=0)[CLIENT].reason),
+                         "the imposed source decides alone, without a contradiction")
+        # Both an entity and a kind imposed: an observation has to be both.
+        both = replace(target, state_entity="binary_sensor.synthetic_selected")
+        topology = Topology(both if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        self.assertEqual(evaluate(topology, [imposed], now=0, grace_period=0)[CLIENT].own, Status.UNKNOWN, "the right kind, another entity")
+        named = replace(other, entity_id="binary_sensor.synthetic_selected")
+        self.assertEqual(evaluate(topology, [named], now=0, grace_period=0)[CLIENT].own, Status.UNKNOWN, "the right entity, another kind")
+        self.assertEqual(evaluate(topology, [replace(imposed, entity_id="binary_sensor.synthetic_selected")], now=0, grace_period=0)[CLIENT].own, Status.OFFLINE)
+        # Without strictness another source is read: alone it decides, and its answer still counts against the imposed one.
+        loose = replace(target, strict=False)
+        topology = Topology(loose if node.node_id == CLIENT else node for node in self.topology.nodes.values())
+        self.assertEqual(evaluate(topology, [other], now=0)[CLIENT].own, Status.ONLINE)
+        states = evaluate(topology, [other, imposed], now=0, grace_period=0)
+        self.assertEqual((states[CLIENT].own, states[CLIENT].reason), (Status.ONLINE, "contradictory_observations"))
+
     def test_late_upstream_failure_closes_the_duplicate_downstream_incident(self):
         client_failure = observation(CLIENT, False)
         initial = evaluate(self.topology, [client_failure], now=0, grace_period=0)

@@ -216,6 +216,49 @@ def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
     return state, rejected
 
 
+# The Journal lines the daily search for recurring patterns writes.
+PATTERN_KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degraded")
+
+
+def _pattern_line(raw: Any) -> dict[str, Any] | None:
+    """One Journal line of a recurring pattern as its store keeps it: its kind, then what the Journal is told."""
+    if not isinstance(raw, Mapping) or not isinstance(facts := raw.get("facts"), Mapping):
+        return None
+    line = decode_pending_change({**facts, "kind": raw.get("kind")}, PATTERN_KINDS)
+    return None if line is None else {"kind": line["kind"], "facts": {key: value for key, value in line.items() if key != "kind"}}
+
+
+def decode_patterns(raw: Any) -> tuple[dict[str, Any], int]:
+    """What the daily search for recurring patterns kept, and how many of its parts were set aside.
+
+    The day of the last search, the patterns it found (``keys``), the thresholds it was made
+    with (``limits``) and the Journal lines still to write (``pending``). A line that cannot
+    be written as it is is set aside alone: the ones behind it still leave. A day that cannot
+    be read is none, so the search is made again. Patterns or thresholds that cannot be read
+    leave nothing to compare the next search with: they come back as no pattern under no
+    threshold, which makes that search take what it finds as it is, without a Journal line,
+    rather than tell every pattern as a new one.
+    """
+    if not isinstance(raw, Mapping):
+        return {}, 0 if raw is None else 1
+    kept: dict[str, Any] = {}
+    rejected = 0
+    if "day" in raw:
+        if isinstance(raw["day"], str):
+            kept["day"] = raw["day"]
+        else:
+            rejected += 1
+    keys, limits = raw.get("keys"), raw.get("limits")
+    sound = ("keys" not in raw or _texts(keys)) and ("limits" not in raw or isinstance(limits, list) and all(is_finite(item) for item in limits))
+    if not sound:
+        rejected += 1
+        kept.update(keys=[], limits=[])
+    else:
+        kept.update({name: list(raw[name]) for name in ("keys", "limits") if name in raw})
+    kept["pending"], set_aside = decode_list(raw.get("pending"), _pattern_line)
+    return kept, rejected + set_aside
+
+
 def decode_list[T](raw: Any, decode: Callable[[Any], T | None]) -> tuple[list[T], int]:
     """The records of a stored list that can be read, and how many were set aside."""
     if not isinstance(raw, list):

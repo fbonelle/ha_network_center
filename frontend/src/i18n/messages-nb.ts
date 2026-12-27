@@ -141,7 +141,7 @@ const topologyMessagesNb = {
       "stale_ignored_days": "Ignorert kort foreslås fjernet etter",
       "backbone_review_days": "Endret stamnettadresse til gjennomgang i",
       "last_radio_days": "Sist kjente tilgangspunkt beholdes i",
-      "link_unknown_days": "Ukjent tilkobling spørres om etter"
+      "link_unknown_days": "Ukjent tilkobling spørres om etter", "forget_seen_days": "Enhet som ingenting lenger melder, glemmes etter"
     },
     "units": {
       "dbm": "dBm",

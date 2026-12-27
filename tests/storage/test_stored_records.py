@@ -6,6 +6,7 @@ from unittest import TestCase
 
 from custom_components.ha_network_center.storage.journal import KINDS
 from custom_components.ha_network_center.storage.stored_records import (
+    decode_patterns,
     decode_address_state,
     decode_list,
     decode_pending_change,
@@ -38,6 +39,44 @@ class PendingChangeTests(TestCase):
         self.assertEqual(decode_list([LINE, {"kind": "x"}, LINE], lambda raw: decode_pending_change(raw, KINDS)), ([LINE, LINE], 1))
         self.assertEqual(decode_list(None, lambda raw: raw), ([], 0), "nothing stored is nothing to set aside")
         self.assertEqual(decode_list({"a": 1}, lambda raw: raw), ([], 1), "a document of the wrong shape is set aside whole")
+
+
+class PatternTests(TestCase):
+    """What the daily search for recurring patterns kept, read back field by field."""
+
+    LINE = {"kind": "recurring_latency", "facts": {"change_id": "c1", "occurred_at": "2026-12-27T08:05:00+00:00", "key": "demo", "node": None,
+                                                 "name": "Home Assistant", "sources": ["sensor.latency"], "after": "16:00–20:00 · 2026-12-25"}}
+    KEPT = {"day": "2026-12-27", "keys": ["latency/16"], "limits": [3, 2.0, 30], "pending": [LINE]}
+
+    def test_what_was_written_reads_back_as_it_was_and_shares_nothing(self):
+        read, rejected = decode_patterns(self.KEPT)
+        self.assertEqual((read, rejected), (self.KEPT, 0))
+        self.assertIsNot(read["pending"][0]["facts"], self.LINE["facts"])
+        self.assertEqual(decode_patterns(None), ({}, 0), "nothing kept yet")
+        self.assertEqual(decode_patterns({}), ({"pending": []}, 0))
+        self.assertEqual(decode_patterns({"day": "2026-12-27", "keys": []}), ({"day": "2026-12-27", "keys": [], "pending": []}, 0),
+                         "a file of a version that kept no thresholds")
+
+    def test_a_line_that_cannot_be_written_is_set_aside_alone(self):
+        sound = {"kind": "recurring_wan", "facts": {**self.LINE["facts"], "change_id": "c2"}}
+        damaged = ("x", None, 5, {}, {"kind": "recurring_latency"}, {"kind": "recurring_latency", "facts": []}, {"kind": "ip_changed", "facts": self.LINE["facts"]},
+                   {"kind": ["recurring_latency"], "facts": self.LINE["facts"]}, {**self.LINE, "facts": {**self.LINE["facts"], "sources": "sensor.latency"}},
+                   {**self.LINE, "facts": {key: value for key, value in self.LINE["facts"].items() if key != "name"}},
+                   {**self.LINE, "facts": {**self.LINE["facts"], "count": "many"}})
+        read, rejected = decode_patterns({**self.KEPT, "pending": [*damaged, sound]})
+        self.assertEqual((read["pending"], rejected), ([sound], len(damaged)), "the line behind them still leaves")
+        # A field a later version added is left out, and the line kept: the Journal is told what this version knows.
+        later = {"kind": "recurring_lan", "later": 1, "facts": {**self.LINE["facts"], "severity": "high", "kind": "other"}}
+        self.assertEqual(decode_patterns({"pending": [later]}), ({"pending": [{"kind": "recurring_lan", "facts": self.LINE["facts"]}]}, 0))
+        self.assertEqual(decode_patterns({"pending": "all of them"}), ({"pending": []}, 1))
+
+    def test_a_day_patterns_or_thresholds_that_cannot_be_read_leave_nothing_to_compare_with(self):
+        self.assertEqual(decode_patterns({**self.KEPT, "day": 20261227}), ({key: value for key, value in self.KEPT.items() if key != "day"}, 1))
+        for field, value in (("keys", "latency/16"), ("keys", [16]), ("limits", "3"), ("limits", [3, "2", 30]), ("limits", [10 ** 400]), ("limits", [float("nan")])):
+            read, rejected = decode_patterns({**self.KEPT, field: value})
+            self.assertEqual((read["keys"], read["limits"], read["pending"], rejected), ([], [], [self.LINE], 1), (field, value))
+        for whole in ("damaged", 3, [self.KEPT]):
+            self.assertEqual(decode_patterns(whole), ({}, 1))
 
 
 class AddressStateTests(TestCase):

@@ -141,7 +141,7 @@ const topologyMessagesHu = {
       "stale_ignored_days": "Mellőzött adatlap eltávolításának felajánlása ennyi után",
       "backbone_review_days": "Gerinchálózati címváltozás ellenőrzésre vár eddig",
       "last_radio_days": "Az utolsó ismert hozzáférési pont megőrzése eddig",
-      "link_unknown_days": "Kérdés az ismeretlen kapcsolatról ennyi után"
+      "link_unknown_days": "Kérdés az ismeretlen kapcsolatról ennyi után", "forget_seen_days": "Már semmi által nem jelzett eszköz elfelejtése ennyi után"
     },
     "units": {
       "dbm": "dBm",

@@ -141,7 +141,7 @@ const topologyMessagesSv = {
       "stale_ignored_days": "Ignorerat kort föreslås för borttagning efter",
       "backbone_review_days": "Ändrad stomnätsadress att granska i",
       "last_radio_days": "Senast kända åtkomstpunkt behålls i",
-      "link_unknown_days": "Okänd länk efterfrågas efter"
+      "link_unknown_days": "Okänd länk efterfrågas efter", "forget_seen_days": "Enhet som inget längre rapporterar glöms efter"
     },
     "units": {
       "dbm": "dBm",

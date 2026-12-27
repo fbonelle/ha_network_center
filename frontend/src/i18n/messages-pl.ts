@@ -148,7 +148,7 @@ const topologyMessagesPl = {
       "stale_ignored_days": "Ignorowana karta proponowana do usunięcia po",
       "backbone_review_days": "Zmiana adresu szkieletu do sprawdzenia przez",
       "last_radio_days": "Ostatni znany punkt dostępowy przechowywany przez",
-      "link_unknown_days": "Pytanie o nieznane połączenie po"
+      "link_unknown_days": "Pytanie o nieznane połączenie po", "forget_seen_days": "Urządzenie, którego nic już nie zgłasza, zapominane po"
     },
     "units": {
       "dbm": "dBm",

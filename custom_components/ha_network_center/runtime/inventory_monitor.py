@@ -29,6 +29,8 @@ from ..inventory.listener_forget import forget_clients
 from ..inventory.network_inventory import neighbor_reader, presentation, preview
 from ..inventory.removed_devices import MAX_REMOVED, decode_trace, settle
 from ..model.declared_radios import bssid
+from ..model.thresholds import DEFAULTS as THRESHOLDS
+from ..model.thresholds import FORGET_SEEN_DAYS
 from ..sources.infrastructure import host_network, infrastructure_sample
 from ..sources.network_info import add_vendors
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -55,15 +57,41 @@ def history_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, 1, f"ha_network_center.{entry_id}.discovery", private=True)
 
 
+def _identities(row: Mapping[str, Any]) -> set[str]:
+    """What a device is known by in the ledger of the discovery: its key, its hardware addresses, its Home Assistant device."""
+    keys = {"key:" + row["key"], *("mac:" + m for m in row["macs"])}
+    if row["device"]:
+        keys.add("key:" + row["device"])
+    return keys
+
+
+def named(rows: Iterable[Mapping[str, Any]]) -> set[str]:
+    """Every identity a scan holds: those of its devices and of the reports attached to them."""
+    return {key for row in rows for key in (*_identities(row), *("key:" + report["key"] for report in row["reports"]))}
+
+
+def absences(seen: Collection[str], present: Collection[str], absent: Mapping[str, int], today: int, days: float) -> tuple[dict[str, int], set[str]]:
+    """Since which day nothing names each identity of the ledger a scan does not hold, and those to forget.
+
+    The ledger says which devices were seen once, so that one is told as new a single time.
+    Nothing else ever took an identity out of it but a removal: every hardware address that
+    showed up one day, the made-up ones of passing phones included, stayed for good. An
+    identity that no source has named for ``days`` days is forgotten: seen again, it is a
+    new device. One the ledger holds without a day, as a ledger of an earlier version does,
+    counts from today, and so does a day that lies ahead of the clock.
+    """
+    since = {key: min(absent.get(key, today), today) for key in seen if key not in present}
+    forgotten = {key for key, day in since.items() if today - day >= days}
+    return {key: day for key, day in since.items() if key not in forgotten}, forgotten
+
+
 def sightings(rows: Iterable[Mapping[str, Any]], known: Collection[str]) -> tuple[set[str], list[tuple[str, Mapping[str, Any], str | None]]]:
     """Deduplicate by known identity or hardware address; never by name or address lease."""
     seen = set(known)
     changes: list[tuple[str, Mapping[str, Any], str | None]] = []
     # Record configured equipment first, including its registry reports.
     for row in sorted(rows, key=lambda item: not item["node"]):
-        keys = {"key:" + row["key"], *("mac:" + m for m in row["macs"])}
-        if row["device"]:
-            keys.add("key:" + row["device"])
+        keys = _identities(row)
         if (row["policy"] == "review" and not row.get("conflict") and not row.get("report_review")
                 and seen.isdisjoint(keys)):
             changes.append(("device_discovered", row, None))
@@ -174,9 +202,11 @@ def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
 
     The time of the last scan, its count of changes and the inventory kept for the current
     day are replaced at every scan; the days kept (a new day, a day dropped) still matter.
+    Since when nothing names an identity moves as devices come and go: an identity that is
+    forgotten for it leaves the ledger, which matters.
     """
     days = data.get("days")
-    return {**{key: value for key, value in data.items() if key not in ("last", "count", "days")},
+    return {**{key: value for key, value in data.items() if key not in ("last", "count", "days", "absent")},
             "days": sorted(days) if isinstance(days, dict) else []}
 
 
@@ -193,6 +223,8 @@ class InventoryMonitor:
         self.outputs: list[dict[str, Any]] = []
         self.pending: list[dict[str, Any]] = []
         self.seen: set[str] | None = None
+        # Since which day (days since the epoch) nothing names each identity of the ledger the last scan did not hold.
+        self.absent: dict[str, int] = {}
         self.last: str | None = None
         self.count = 0
         self.addresses: dict[str, Any] = {}
@@ -245,6 +277,10 @@ class InventoryMonitor:
                 if len(self.outputs) != len(outputs):
                     _LOGGER.warning("Discarded malformed discovery delivery records: count=%d", len(outputs) - len(self.outputs))
             self.seen = set(data["seen"])
+            kept = data.get("absent")
+            # Read field by field: a day that cannot be one is as if nothing had been kept, and counts from the next scan.
+            self.absent = {key: day for key, day in kept.items() if isinstance(key, str) and isinstance(day, int)
+                           and not isinstance(day, bool) and 0 <= day < 10 ** 6} if isinstance(kept, dict) else {}
             addresses = data.get("addresses")
             if isinstance(addresses, dict):
                 self.addresses = {k: v for k, v in addresses.items() if isinstance(k, str) and isinstance(v, str)}
@@ -380,6 +416,13 @@ class InventoryMonitor:
             now = dt_util.utcnow()
             addresses, moves = address_moves(rows, self.addresses)
             runtime = getattr(self.entry, "runtime_data", None)
+            limits = getattr(runtime, "thresholds", None) or THRESHOLDS
+            absent, forgotten = absences(seen, named(rows), self.absent, int(now.timestamp() // 86400), limits[FORGET_SEEN_DAYS])
+            if forgotten:
+                # Seen again, each is a new device: it goes through the discovery like one never seen.
+                seen -= forgotten
+                addresses = {key: ip for key, ip in addresses.items() if "key:" + key not in forgotten}
+                _LOGGER.info("Forgot identities no source has named for the time set: count=%d, days=%d", len(forgotten), limits[FORGET_SEEN_DAYS])
             sample = capture(rows, {"nodes": runtime.detailed_nodes()} if runtime else {}, getattr(self.entry, "data", {}).get("nodes", []),
                              now.isoformat(), neighbors, runtime.journal.resolved if runtime else (), runtime.offline_since if runtime else {})
             today = dt_util.as_local(now).date().isoformat()
@@ -435,7 +478,8 @@ class InventoryMonitor:
             pending = self.pending + batch
             payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
             self.stage = "store"
-            await self.writes.save({**payload, "pending": pending, "outputs": outputs, "removed": removed})
+            await self.writes.save({**payload, "pending": pending, "outputs": outputs, "removed": removed, "absent": absent})
+            self.absent = absent
             self.removed = removed
             self.outputs = outputs
             self.found.update({item["id"]: newcomers for item in found_outputs if item["kind"] == "notification"})
@@ -595,7 +639,7 @@ class InventoryMonitor:
         return self.payload(self.seen, self.addresses, self.last, self.count, self.days, self.recognized)
 
     def payload(self, seen: Collection[str] | None, addresses: dict[str, Any], last: str | None, count: int, days: dict[str, Any], recognized: Collection[str]) -> dict[str, Any]:
-        return {"seen": None if seen is None else sorted(seen), "removed": self.removed,
+        return {"seen": None if seen is None else sorted(seen), "absent": self.absent, "removed": self.removed,
                 **({"to_forget": sorted(self.to_forget)} if self.to_forget else {}), "addresses": addresses, "last": last, "count": count,
                 "days": days, "recognized": sorted(recognized), "pending": self.pending, "outputs": self.outputs}
 
@@ -658,6 +702,7 @@ class InventoryMonitor:
         gone = set(keys)
         if self.seen is not None:
             self.seen = self.seen.difference({"key:" + key for key in gone}, {"mac:" + mac for mac in macs})
+            self.absent = {key: day for key, day in self.absent.items() if key in self.seen}
         self.addresses = {key: ip for key, ip in self.addresses.items() if key not in gone}
         self.days = {day: without_devices(sample, gone) for day, sample in self.days.items()}
         # An event or a notification still to deliver tells nothing of a device that is gone.

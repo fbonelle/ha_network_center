@@ -893,8 +893,11 @@ Wherever Network Center calls a reading good, slow, old or unstable, the limit i
 | | Backbone address change to review for | 7 days |
 | | Last known access point kept for | 30 days |
 | | Unknown link asked about after | 3 days |
+| | Device nothing reports any more forgotten after | 365 days |
 
 Four pairs keep their order, and the section says which one is wrong: a good signal above a weak one, the fast response time under the slow one, the slow response time under the failed latency, the green availability above the orange one. The limits of the probes (the address sweep, reverse DNS and the identification probes) and the technical limits stay fixed. The figures this guide quotes elsewhere are these defaults.
+
+The last delay of the table concerns the devices seen once. Network Center remembers each of them, so that a device is announced as new a single time. Once nothing has named a device for that delay (a year by default: neither Home Assistant, nor a router, nor a cache, nor a Wi-Fi listener), it is forgotten, as the passing phone of a guest is: seen again after that, it is announced as a new device. A device something still lists is never forgotten, however long it stays away.
 
 ## Alerts
 

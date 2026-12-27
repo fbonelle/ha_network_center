@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ..model.declared_radios import ssid
+from ..model.finite import is_finite
 from ..model.models import Source
 
 if TYPE_CHECKING:
@@ -184,9 +185,10 @@ class Tracker:
 
 def _rate(value: Any, factor: float) -> float | None:
     """A negotiated rate in Mbit/s, or nothing for a figure that cannot be one."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if not is_finite(value):
+        # Not a number, or a whole number too large to compute with: an attribute can hold either.
         return None
-    rate = float(value) * factor
+    rate = value * factor
     return round(rate, 1) if math.isfinite(rate) and 0 < rate <= 100_000 else None
 
 

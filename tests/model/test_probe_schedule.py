@@ -69,3 +69,30 @@ class ScheduleTests(unittest.TestCase):
         self.assertTrue(due(1000.0, 1100.0, 24, None, forced_at=1050.0))
         self.assertFalse(due(1060.0, 1100.0, 24, None, forced_at=1050.0), "asked since the request")
         self.assertTrue(due("damaged", 1100.0, 24, None), "a time that cannot be read means never asked")
+        # The exact boundary: a device asked at the very moment of the request was asked for it.
+        self.assertFalse(due(1050.0, 1100.0, 24, None, forced_at=1050.0))
+        self.assertTrue(due(1049.999, 1100.0, 24, None, forced_at=1050.0))
+        # With an hour fixed too, the request wins over a cycle the device was already asked in.
+        asked = at(2026, 12, 20, 3, 5)
+        self.assertFalse(due(asked, at(2026, 12, 20, 9), 24, 3))
+        self.assertTrue(due(asked, at(2026, 12, 20, 9), 24, 3, forced_at=at(2026, 12, 20, 8)))
+        self.assertFalse(due(at(2026, 12, 20, 8, 1), at(2026, 12, 20, 9), 24, 3, forced_at=at(2026, 12, 20, 8)), "once")
+
+    def test_a_cycle_of_one_day_is_a_calendar_day_and_its_boundaries_are_exact(self):
+        """Twenty-four hours are one calendar day, not 86,400 seconds: the cycle opens at its hour in summer as in winter."""
+        self.assertEqual(cycle_start(at(2026, 6, 1, 12), 24, 3), at(2026, 6, 1, 3), "03:00 in summer too, not 04:00")
+        self.assertEqual(next_cycle(at(2026, 6, 1, 12), 24, 3), at(2026, 6, 2, 3))
+        # The night the clocks go forward, the day is 23 hours long; the night they go back, 25.
+        self.assertEqual(next_cycle(at(2026, 3, 28, 12), 24, 3) - cycle_start(at(2026, 3, 28, 12), 24, 3), 23 * 3600)
+        self.assertEqual(next_cycle(at(2026, 10, 24, 12), 24, 4) - cycle_start(at(2026, 10, 24, 12), 24, 4), 25 * 3600)
+        # A device asked at the very second its cycle opened was asked in it; one second earlier, in the one before.
+        opened = at(2026, 12, 20, 3)
+        self.assertFalse(due(opened, at(2026, 12, 20, 4), 24, 3))
+        self.assertTrue(due(opened - 1, at(2026, 12, 20, 4), 24, 3))
+        self.assertTrue(due(opened, at(2026, 12, 21, 3), 24, 3), "and is asked again the second the next one opens")
+        self.assertFalse(due(opened, at(2026, 12, 21, 3) - 1, 24, 3))
+        # Forty-eight hours are two calendar days, and twenty-three hours are no day at all.
+        self.assertEqual(next_cycle(at(2026, 6, 1, 12), 48, 3) - cycle_start(at(2026, 6, 1, 12), 48, 3), 48 * 3600)
+        self.assertEqual(cycle_start(at(2026, 6, 1, 12), 23, 3), at(2026, 6, 1, 3))
+        self.assertEqual(cycle_start(at(2026, 6, 2, 2, 30), 23, 3), at(2026, 6, 2, 2), "the second cycle of the day, one hour long")
+        self.assertEqual(next_cycle(at(2026, 6, 2, 2, 30), 23, 3), at(2026, 6, 2, 3))

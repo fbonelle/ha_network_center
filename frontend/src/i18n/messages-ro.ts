@@ -148,7 +148,7 @@ const topologyMessagesRo = {
       "stale_ignored_days": "Fișă ignorată propusă spre eliminare după",
       "backbone_review_days": "Schimbare de adresă a infrastructurii de verificat timp de",
       "last_radio_days": "Ultimul punct de acces cunoscut păstrat timp de",
-      "link_unknown_days": "Legătură necunoscută întrebată după"
+      "link_unknown_days": "Legătură necunoscută întrebată după", "forget_seen_days": "Dispozitiv pe care nimic nu-l mai semnalează uitat după"
     },
     "units": {
       "dbm": "dBm",

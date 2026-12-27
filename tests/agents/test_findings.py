@@ -61,6 +61,15 @@ class Presence(FindingsCase):
         self.assertEqual(self.read().presence((PRINTER,))[0]["quality"], "stale")
         introduce(self.hub, self.link, on=("sweep",), at=NOW - 5000)
         self.assertEqual(self.read().presence((PRINTER,))[0]["quality"], "stale", "a sweep that stopped long ago does not either")
+        # Even for a device that sweep itself no longer found: an old sweep says nothing of now.
+        self.says(mdns=found(device(10, at=NOW - 9000, name="Printer")))
+        told = self.read().presence((PRINTER,))[0]
+        self.assertEqual((told["quality"], "home" in told), ("stale", False))
+        # The same sweep, made just now, says that the device left.
+        introduce(self.hub, self.link, on=("sweep",), at=NOW - THERE_SECONDS)
+        self.assertEqual([(item["quality"], item["home"]) for item in self.read().presence((PRINTER,))], [("observed", False)])
+        introduce(self.hub, self.link, on=("sweep",), at=NOW - THERE_SECONDS - 1)
+        self.assertEqual(self.read().presence((PRINTER,))[0]["quality"], "stale", "one second older, it is no longer recent")
 
     def test_an_agent_that_is_away_says_nothing_of_anyone(self):
         introduce(self.hub, self.link, on=("sweep",))
@@ -136,6 +145,15 @@ class Described(FindingsCase):
         self.says(sweep=found(device(10, PRINTER, NOW - 4000), device(10, PHONE)), mdns=found(device(10, None, name="phone")))
         read = self.read()
         self.assertEqual((read.by_mac[PHONE][0].names["mdns"]["name"], read.by_mac[PRINTER][0].names), ("phone", {}))
+        # The latest reading decides, not the last one listed: the same readings the other way round say the same.
+        self.says(sweep=found(device(10, PHONE), device(10, PRINTER, NOW - 4000)), mdns=found(device(10, None, name="phone")))
+        read = self.read()
+        self.assertEqual((read.by_mac[PHONE][0].names["mdns"]["name"], read.by_mac[PRINTER][0].names), ("phone", {}))
+        # And across two functions, whichever of them is read first.
+        self.says(sweep=found(device(10, PRINTER, NOW - 4000)), dhcp=found(device(10, PHONE)), mdns=found(device(10, None, name="phone")))
+        self.assertEqual(self.read().by_mac[PHONE][0].names["mdns"]["name"], "phone")
+        self.says(sweep=found(device(10, PHONE)), dhcp=found(device(10, PRINTER, NOW - 4000)), mdns=found(device(10, None, name="phone")))
+        self.assertEqual(self.read().by_mac[PHONE][0].names["mdns"]["name"], "phone")
 
     def test_the_latest_name_of_each_kind_wins(self):
         introduce(self.hub, self.link)

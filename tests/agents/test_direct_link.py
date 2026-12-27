@@ -439,7 +439,14 @@ class Keys(TestCase):
         self.assertEqual((context.verify_mode, context.get_ca_certs(), context.minimum_version), (ssl.CERT_REQUIRED, [], ssl.TLSVersion.TLSv1_3))
 
     def test_an_address_of_the_internet_is_never_called(self):
-        for address, usable in (("192.168.7.5", True), ("100.101.1.2", True), ("8.8.8.8", False), ("agent.example", False), ("172.32.0.1", False), ("", False)):
+        # A private address, one of an overlay network, or the machine itself; the first and last address of each block, and those beside them.
+        blocks = (("10.0.0.0", "10.255.255.255", "9.255.255.255", "11.0.0.0"), ("172.16.0.0", "172.31.255.255", "172.15.255.255", "172.32.0.0"),
+                  ("192.168.0.0", "192.168.255.255", "192.167.255.255", "192.169.0.0"), ("100.64.0.0", "100.127.255.255", "100.63.255.255", "100.128.0.0"),
+                  ("127.0.0.0", "127.255.255.255", "126.255.255.255", "128.0.0.0"))
+        for first, last, before, after in blocks:
+            self.assertEqual([Target(address, 28473, KEY).usable for address in (first, last, before, after)], [True, True, False, False], first)
+        for address, usable in (("192.168.7.5", True), ("100.101.1.2", True), ("127.0.0.1", True), ("8.8.8.8", False), ("agent.example", False), ("172.32.0.1", False),
+                                ("", False), ("169.254.1.1", False), ("0.0.0.0", False), ("::1", False), ("192.168.7.5 ", False)):
             self.assertEqual(Target(address, 28473, KEY).usable, usable, address)
         self.assertFalse(Target("192.168.7.5", 0, KEY).usable)
 

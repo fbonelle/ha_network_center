@@ -16,7 +16,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
 from ..addresses.home_broker import home_broker
-from ..agents.direct_link import Target, new_key
+from ..agents.direct_link import REFUSED, Target, new_key, read_key
 from ..agents.messages import FUNCTIONS, LOG_LEVEL, LOG_LEVELS
 from ..agents.places import network_key, with_network_left, without_networks_of
 from ..agents.settings import DECIDED_BOUNDS, FOLLOWED_LIMIT, with_settings, without_agent
@@ -223,7 +223,9 @@ async def agent_broker(hass: HomeAssistant, connection: ActiveConnection, msg: d
     vol.Required("type"): "ha_network_center/connect_agent",
     vol.Required("address"): vol.All(str, vol.Length(max=15)),
     vol.Required("port"): vol.All(int, vol.Range(min=1, max=65_535)),
-    vol.Required("key"): vol.All(str, vol.Length(max=64)),
+    # Whatever is sent as a key is taken here and judged below: Home Assistant writes in its log the value a schema
+    # refuses, and hides a password or a token there, not a field of this name.
+    vol.Required("key"): object,
     # An agent already known, whose key changes or that spoke through the broker.
     vol.Optional("agent_id"): AGENT_ID,
 })
@@ -233,8 +235,13 @@ async def connect_agent(hass: HomeAssistant, connection: ActiveConnection, msg: 
     """Call an agent with a key, and keep the connection once it has answered."""
     if not (entry := _entry(hass, connection, msg)):
         return
-    target = Target(msg["address"], msg["port"], msg["key"])
-    refused = await entry.runtime_data.agent_watch.connect(target, msg.get("agent_id")) if target.usable else "invalid_address"
+    key = msg["key"]
+    if not isinstance(key, str) or read_key(key) is None:
+        # What is no key matches none: nobody is called, and nothing of it is kept or written.
+        refused: str | None = REFUSED
+    else:
+        target = Target(msg["address"], msg["port"], key)
+        refused = await entry.runtime_data.agent_watch.connect(target, msg.get("agent_id")) if target.usable else "invalid_address"
     if refused is not None:
         _LOGGER.info("Direct connection refused: reason=%s", refused)
         connection.send_error(msg["id"], refused, "The agent was not added")

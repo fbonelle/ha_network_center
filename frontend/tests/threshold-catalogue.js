@@ -138,6 +138,12 @@ window.thresholdCatalogue = {
   "min": 1,
   "max": 90,
   "decimals": 0
+ },
+ "forget_seen_days": {
+  "default": 365,
+  "min": 30,
+  "max": 3650,
+  "decimals": 0
  }
 };
 window.thresholdOrdered = [["signal_fair_dbm", "signal_good_dbm"], ["response_fast_ms", "response_slow_ms"], ["response_slow_ms", "latency_failed_ms"], ["availability_fair_percent", "availability_good_percent"]];

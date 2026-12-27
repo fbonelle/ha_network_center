@@ -366,7 +366,7 @@ class AlertQueue:
 
     def _work(self, now: float) -> bool:
         """Whether there is anything to do: a line to write, a message to send, something to show or to settle."""
-        if self.pending_notices and any(self._notice_due(notice, now) for notice in self.pending_notices.values()):
+        if self.pending_notices and any(self._notice_due(notice, now) or self._notice_to_show(notice) for notice in self.pending_notices.values()):
             return True
         if not self.outages:
             return self.alert_shown is not None
@@ -399,8 +399,12 @@ class AlertQueue:
             for token in list(self.pending_notices):
                 if self.delivery_closing:
                     return
-                if (notice := self.pending_notices.get(token)) is not None and self._notice_due(notice, now):
+                if (notice := self.pending_notices.get(token)) is None:
+                    continue
+                if self._notice_due(notice, now):
                     await self._send_notice(token, notice, now)
+                elif self._notice_to_show(notice):
+                    self._show_notice(notice)
             self._show(now)
             self._settle(now)
             await self._save_alerts()
@@ -581,6 +585,11 @@ class AlertQueue:
             return LOCAL in targets or not notice["shown"]
         return any(target == LOCAL or target not in self.reaches or now >= self.reaches[target].next for target in targets)
 
+    def _notice_to_show(self, notice: Notice) -> bool:
+        """Whether Home Assistant is to show a notification that cannot leave yet: a recipient of it is known to be out of
+        reach until its next attempt, and the silent hours do not hold it."""
+        return not notice["shown"] and not self._quiet(notice["origin"]) and any(target in self.reaches for target in self._notice_targets(notice))
+
     async def _send_notice(self, token: str, notice: Notice, now: float) -> None:
         """Tell each recipient that does not have it; Home Assistant shows it as soon as one is out of reach.
 
@@ -613,9 +622,8 @@ class AlertQueue:
     def _show_notice(self, notice: Notice) -> None:
         if not notice["shown"]:
             notice["shown"] = True
-            # A message about versions, or about the week, names devices, a line each: a name writes no Markdown and each line stays one.
-            text = escaped(notice["message"]) if notice["purpose"] in ("version", "week") else notice["message"]
-            persistent_notification.async_create(self.hass, text, title=notice["title"], notification_id=notice["notification_id"])
+            # Home Assistant renders Markdown: the name of an equipment, of a room or of a label writes none, and each line stays one.
+            persistent_notification.async_create(self.hass, escaped(notice["message"]), title=notice["title"], notification_id=notice["notification_id"])
 
     def scope_name(self, scope: str) -> str:
         from homeassistant.helpers import area_registry as ar
