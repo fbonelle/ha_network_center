@@ -1033,25 +1033,18 @@ const topologyMessagesHu = {
     "coherence_one": "{count} ellentmondás vár áttekintésre a megadott és a megfigyelt adatok között.",
     "coherence_other": "{count} ellentmondás vár áttekintésre a megadott és a megfigyelt adatok között.",
     "coherence_action": "Ellentmondások ellenőrzése…",
-    "inventory_title": "Leltár",
+    "inventory_title": "Rendezendő eszközök",
     "fresh_one": "{count} új eszköz vár besorolásra",
     "fresh_other": "{count} új eszköz vár besorolásra",
     "review_one": "{count} ellenőrizendő egyezés",
     "review_other": "{count} ellenőrizendő egyezés",
-    "inventory_action": "Eszközök besorolása…",
+    "inventory_action": "Megjelenítés",
     "equipment_title": "Beállított eszközök",
-    "search": "Név, helyiség, cím…",
-    "add": "Hozzáadás",
-    "add_title": "Eszköz hozzáadása",
+    "add": "Adatlap hozzáadása…",
     "add_blank": "Üres adatlap",
-    "add_blank_hint": "Minden mezőt Ön tölt ki",
-    "add_inventory": "A leltárból",
-    "add_inventory_hint": "A hálózaton látott új eszközök",
-    "col_device": "Eszköz",
     "col_parent": "Csatolva ehhez",
     "col_tracking": "Követés",
-    "col_presence": "Jelenlét",
-    "col_settings": "Saját beállítások",
+    "presence_line": "Jelenlét: {source}",
     "select_all": "Az összes látható kijelölése",
     "select_row": "{name} kijelölése",
     "selected_one": "{count} kijelölve",
@@ -1546,9 +1539,7 @@ const topologyMessagesHu = {
   },
   "inventory_list": {
     "device": "Eszköz",
-    "maker": "Gyártó",
     "seen": "Látta",
-    "decide": "Döntésre vár",
     "private": "privát",
     "seen_by": "látta: {names}",
     "same": "Ugyanaz az eszköz, mint „{name}”?",
@@ -1575,8 +1566,7 @@ const topologyMessagesHu = {
     "wifi_other": "{count} talált entitás"
   },
   "workflow": {
-    "to_review": "Ellenőrizendő",
-    "new_short": "Új",
+    "to_sort": "Rendezendő",
     "configured": "Beállított",
     "ignored": "Mellőzött",
     "inconsistencies": "Ellentmondások",
@@ -1928,8 +1918,7 @@ const topologyMessagesHu = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Minőség",
-    "inventory": "Leltár"
+    "quality": "Minőség"
   },
   "network_title": "Hálózat",
   "record_tabs": {

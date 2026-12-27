@@ -45,7 +45,7 @@ test("what asks for a look, line by line", () => {
   assert.deepEqual(point({kind: "unstable", node_id: "a", name: "Hall", count: 9}), ["Hall · change souvent d’état", "9 fois"]);
   assert.deepEqual(point({kind: "weak", clients: ["a", "b"], names: ["Enceinte", "Prise"], signal_dbm: -91}), ["Signal Wi-Fi faible : Enceinte, Prise", "−91 dBm"]);
   assert.deepEqual(point({kind: "wifi", count: 2}), ["Conseils Wi-Fi à lire : 2", "Wi-Fi › Conseils"]);
-  assert.deepEqual(point({kind: "waiting", count: 3}), ["Nouveaux appareils à trier : 3", "Inventaire"]);
+  assert.deepEqual(point({kind: "waiting", count: 3}), ["Nouveaux appareils à trier : 3", "Administration › Appareils"]);
   assert.equal(point({kind: "fault_open", node_id: "a", name: "Hall", since: 1798000000})[0], "Hall · Ne répond plus");
 });
 

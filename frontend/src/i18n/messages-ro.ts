@@ -1120,27 +1120,20 @@ const topologyMessagesRo = {
     "coherence_few": "{count} neconcordanțe de verificat între ce este declarat și ce este observat.",
     "coherence_other": "{count} de neconcordanțe de verificat între ce este declarat și ce este observat.",
     "coherence_action": "Verificați neconcordanțele…",
-    "inventory_title": "Inventar",
+    "inventory_title": "Dispozitive de sortat",
     "fresh_one": "{count} dispozitiv nou așteaptă să fie sortat",
     "fresh_few": "{count} dispozitive noi așteaptă să fie sortate",
     "fresh_other": "{count} de dispozitive noi așteaptă să fie sortate",
     "review_one": "{count} potrivire de verificat",
     "review_few": "{count} potriviri de verificat",
     "review_other": "{count} de potriviri de verificat",
-    "inventory_action": "Sortați aceste dispozitive…",
+    "inventory_action": "Afișează",
     "equipment_title": "Dispozitive configurate",
-    "search": "Nume, cameră, adresă…",
-    "add": "Adăugați",
-    "add_title": "Adăugați un dispozitiv",
+    "add": "Adaugă o fișă…",
     "add_blank": "Fișă goală",
-    "add_blank_hint": "Toate câmpurile, completate de dvs.",
-    "add_inventory": "Din inventar",
-    "add_inventory_hint": "Dispozitivele noi văzute în rețea",
-    "col_device": "Dispozitiv",
     "col_parent": "Conectat la",
     "col_tracking": "Urmărire",
-    "col_presence": "Prezență",
-    "col_settings": "Setări proprii",
+    "presence_line": "Prezență: {source}",
     "select_all": "Selectați tot ce este afișat",
     "select_row": "Selectați {name}",
     "selected_one": "{count} selectat",
@@ -1675,9 +1668,7 @@ const topologyMessagesRo = {
   },
   "inventory_list": {
     "device": "Dispozitiv",
-    "maker": "Producător",
     "seen": "Văzut de",
-    "decide": "De decis",
     "private": "privată",
     "seen_by": "văzut de {names}",
     "same": "Același dispozitiv ca „{name}”?",
@@ -1706,8 +1697,7 @@ const topologyMessagesRo = {
     "wifi_other": "{count} de entități găsite"
   },
   "workflow": {
-    "to_review": "De verificat",
-    "new_short": "Noi",
+    "to_sort": "De sortat",
     "configured": "Configurate",
     "ignored": "Ignorate",
     "inconsistencies": "Neconcordanțe",
@@ -2075,8 +2065,7 @@ const topologyMessagesRo = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Calitate",
-    "inventory": "Inventar"
+    "quality": "Calitate"
   },
   "network_title": "Rețea",
   "record_tabs": {

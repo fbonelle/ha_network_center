@@ -168,7 +168,7 @@ const topologyMessagesEs = {
   "workshop": {
     "tabs": {
       "todo": "Pendiente",
-      "equipment": "Equipos",
+      "equipment": "Dispositivos",
       "maintenance": "Mantenimiento y apagados",
       "import": "Importación y copia"
     },
@@ -194,25 +194,18 @@ const topologyMessagesEs = {
     "coherence_one": "{count} incoherencia por revisar entre lo declarado y lo observado.",
     "coherence_other": "{count} incoherencias por revisar entre lo declarado y lo observado.",
     "coherence_action": "Ver las incoherencias…",
-    "inventory_title": "Inventario",
+    "inventory_title": "Dispositivos por clasificar",
     "fresh_one": "{count} dispositivo nuevo espera clasificación",
     "fresh_other": "{count} dispositivos nuevos esperan clasificación",
     "review_one": "{count} coincidencia por revisar",
     "review_other": "{count} coincidencias por revisar",
-    "inventory_action": "Clasificar estos dispositivos…",
+    "inventory_action": "Mostrar",
     "equipment_title": "Equipos configurados",
-    "search": "Nombre, estancia, dirección…",
-    "add": "Añadir",
-    "add_title": "Añadir un equipo",
+    "add": "Añadir una ficha…",
     "add_blank": "Ficha en blanco",
-    "add_blank_hint": "Todos los campos, a rellenar por usted",
-    "add_inventory": "Desde el inventario",
-    "add_inventory_hint": "Los dispositivos nuevos vistos en la red",
-    "col_device": "Equipo",
     "col_parent": "Vinculado a",
     "col_tracking": "Seguimiento",
-    "col_presence": "Presencia",
-    "col_settings": "Ajustes propios",
+    "presence_line": "Presencia: {source}",
     "select_all": "Seleccionar todo",
     "select_row": "Seleccionar {name}",
     "selected_one": "{count} seleccionado",
@@ -550,12 +543,11 @@ const topologyMessagesEs = {
     "import_data": "Restaurar o importar",
     "today": "Hoy"
   },
-  "inventory_list": {"device": "Dispositivo", "maker": "Fabricante", "seen": "Visto por", "decide": "Por decidir", "private": "privada", "seen_by": "visto por {names}", "same": "¿El mismo dispositivo que «{name}»?", "interface": "Probable interfaz de «{name}»", "known": "Quizá «{name}» con una dirección nueva", "configure": "Ajustar…"},
+  "inventory_list": {"device": "Dispositivo", "seen": "Visto por", "private": "privada", "seen_by": "visto por {names}", "same": "¿El mismo dispositivo que «{name}»?", "interface": "Probable interfaz de «{name}»", "known": "Quizá «{name}» con una dirección nueva", "configure": "Ajustar…"},
   "source_list": {"search": "Buscar una fuente", "all": "Todas {count}", "check": "Por comprobar {count}", "off": "Desactivadas {count}", "announced": "Lo que anuncian los dispositivos", "asked": "Lo que Centro de red les pregunta", "read_every": "se releen cada {interval}", "default_value": "{value} (por defecto)", "maker": "Fabricante según la MAC"},
   "source_settings": {"internet": "Acceso a Internet (WAN)", "missing": "Home Assistant no tiene uno de los sensores elegidos. Elija otro, o añada la integración que lo proporciona.", "sensors": "Sensores leídos: {list}", "sensors_none": "Ningún sensor elegido", "connectivity": "conexión", "rates": "tráfico", "latency": "latencia", "line_one": "{count} medición de la línea", "line_other": "{count} mediciones de la línea", "observer": "Red vigilada desde", "observer_is": "Observador: {name}", "observer_none": "Ningún observador elegido", "change": "Modificar…", "wifi_one": "{count} entidad encontrada", "wifi_other": "{count} entidades encontradas"},
   "workflow": {
-    "to_review": "Por revisar",
-    "new_short": "Nuevos",
+    "to_sort": "Por clasificar",
     "configured": "Configurados",
     "ignored": "Ignorados",
     "inconsistencies": "Incoherencias",
@@ -825,8 +817,7 @@ const topologyMessagesEs = {
     "other": "{count} sin conexión"
   },
   "tabs": {
-    "quality": "Calidad",
-    "inventory": "Inventario"
+    "quality": "Calidad"
   },
   "network_title": "Red",
   "record_tabs": {

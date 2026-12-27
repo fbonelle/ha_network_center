@@ -1604,7 +1604,7 @@ const designStyles = `
   .inventory-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .inventory-toolbar > input[type=search] {flex:1 1 12rem;min-width:0;height:40px;min-height:40px;margin:0;padding-inline:16px;border-radius:20px}
   .inventory-discovery {display:flex;flex-wrap:wrap;gap:8px}
-  .inventory-toolbar :is(.secondary-action,.inventory-tool) {margin:0;min-height:40px;border-radius:20px;font-size:var(--nc-font-m);font-weight:400}
+  .inventory-toolbar :is(.secondary-action,.inventory-tool,.inventory-add) {margin:0;min-height:40px;border-radius:20px;font-size:var(--nc-font-m);font-weight:400}
   .inventory-toolbar .inventory-tool,.inventory-filters.fold-menu > summary {padding:8px 16px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color,CanvasText);
     font:inherit;font-size:var(--nc-font-m);cursor:pointer}
   .inventory-filters.fold-menu > summary {min-height:40px;border-radius:20px}
@@ -1624,8 +1624,14 @@ const designStyles = `
   .inventory-line {cursor:pointer}
   .inventory-line:hover {background:var(--lt-raised-hover)}
   .inventory-table .inventory-name {min-height:36px;min-width:8rem;margin:0;font-size:var(--nc-font-m);overflow-wrap:anywhere}
-  .inventory-table :is(.inventory-ip,.inventory-mac) {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .inventory-table :is(.inventory-maker,.inventory-tracking,.inventory-seen) {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-table .inventory-addresses {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .inventory-table .inventory-addresses > * {display:block}
+  .inventory-table .inventory-mac {color:var(--secondary-text-color)}
+  .inventory-table :is(.inventory-parent,.inventory-seen) {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-table .inventory-tracking > * {display:block;width:fit-content}
+  .inventory-table .inventory-tracking > .inventory-question {margin-block-start:4px}
+  /* A shortcut among the states: the same equipment by another criterion, drawn apart. */
+  .inventory-groups > .inventory-shortcut {border:1px dashed var(--divider-color)}
   .inventory-quiet {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .inventory-note-line {display:block;padding-block-end:6px}
   .inventory-question {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color,#212121))}

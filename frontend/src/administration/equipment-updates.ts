@@ -161,7 +161,7 @@ class EquipmentUpdates {
       }
       return line;
     };
-    table.append(row("columnheader", m.workshop.col_device, words.installed, words.latest, ""));
+    table.append(row("columnheader", m.inventory_list.device, words.installed, words.latest, ""));
     for (const {node, update, several} of ready) {
       const device = document.createElement("span"), name = document.createElement("button");
       device.className = "update-name";

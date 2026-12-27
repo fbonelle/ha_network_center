@@ -1,5 +1,5 @@
-// Administration, the network workshop: what to do, what is configured, what is paused,
-// what to attach and what to import, each in its own section of one sub-navigation.
+// Administration, the network workshop: what to do, the devices, what is paused and what to
+// import, each in its own section of one sub-navigation.
 // The workshop reads the published snapshot; every write goes through the integration's
 // admin commands or its native options flow, never around them.
 
@@ -34,7 +34,10 @@ interface AdminWorkshopHost {
   /** Opens the window that removes equipment, with what depends on it. */
   removeEquipment(request: RemovalRequest): void;
   openPlacement(): void;
-  openInventory(category: InventoryCategory): void;
+  /** The list of devices, which the Devices section shows: its states, its tools and its records. */
+  devices(): NetworkInventory;
+  /** Opens the tracking and the reports of a configured equipment over the list. */
+  openTracking(nodeId: string): void;
   openInconsistencies(): void;
   inventoryCounts(): Promise<{review: number; fresh: number} | undefined>;
   sourcesSummary(): string;
@@ -97,8 +100,6 @@ class AdminWorkshop {
   // The To do lists an administrator unfolded: the equipment lacking an address, the names to give.
   expandedLists = new Set<string>();
   private selected = new Set<string>();
-  private query = "";
-  private equipmentMode: "list" | "updates" = "list";
   private readonly updates: EquipmentUpdates;
   expandedStale = false;
   maintenanceScope: "device" | "network" = "device";
@@ -109,11 +110,18 @@ class AdminWorkshop {
   private dialog?: DialogShell;
   private trackingEffect?: SettingEffect;
   private fileInput = document.createElement("input");
-  private searchInput = document.createElement("input");
 
   constructor(readonly host: AdminWorkshopHost) {
     this.element.className = "nc-workshop";
     this.updates = new EquipmentUpdates(host, () => this.renderEquipment());
+    // The list of devices asks the tree of the configured equipment, and their updates, of this workshop.
+    host.devices().configured = {
+      count: term => this.matching(term).shown.length,
+      // Before the first revision there is no equipment to list yet.
+      table: term => this.host.snapshot() ? this.equipmentTable(term) : document.createElement("div"),
+      updates: () => ({waiting: this.updates.waiting, view: () => this.updates.draw()}),
+      add: () => this.host.openOptions("add_node", this.host.messages().workshop.add_blank),
+    };
     this.updates.focusDevice = index => this.panels.get("equipment")!
       .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
     this.nav.className = "nc-workshop-nav";
@@ -143,11 +151,8 @@ class AdminWorkshop {
       this.show(workshopTabs[index]);
       this.buttons.get(workshopTabs[index])?.focus();
     });
-    this.searchInput.type = "search";
-    this.searchInput.addEventListener("input", () => {
-      this.query = this.searchInput.value;
-      this.renderEquipment();
-    });
+    // The list of devices stands in its section from the start: its windows open over any tab, from the page it is in.
+    this.panels.get("equipment")!.append(host.devices().element);
     this.fileInput.type = "file";
     this.fileInput.accept = ".yaml,.yml,text/yaml,application/yaml,text/plain";
     this.fileInput.hidden = true;
@@ -246,34 +251,6 @@ class AdminWorkshop {
   }
 
   /** The records or their updates, with how many wait to be installed. */
-  private equipmentSwitch(): HTMLElement {
-    const m = this.host.messages(), waiting = this.updates.waiting, modes = document.createElement("div");
-    modes.className = "view-switch equipment-modes";
-    modes.setAttribute("role", "group");
-    modes.setAttribute("aria-label", m.plan.mode_label);
-    for (const [mode, label] of [["list", m.workshop.tabs.equipment],
-      ["updates", m.updates.mode + (waiting ? " (" + waiting.toLocaleString(this.host.language()) + ")" : "")]] as const) {
-      const choice = document.createElement("button");
-      choice.type = "button";
-      choice.dataset.kept = "mode-" + mode;
-      choice.textContent = label;
-      choice.setAttribute("aria-pressed", String(this.equipmentMode === mode));
-      choice.onclick = () => {
-        if (this.equipmentMode === mode) return;
-        this.equipmentMode = mode;
-        console.debug("[ha_network_center] Equipment view changed: mode=%s", mode);
-        this.renderEquipment();
-      };
-      modes.append(choice);
-    }
-    return modes;
-  }
-
-  private trackingLabel(tracking: string | undefined) {
-    const w = this.host.messages().workshop;
-    return tracking === "ignore" ? w.tracking_ignore : tracking === "observe" ? w.tracking_observe : w.tracking_supervise;
-  }
-
   private presenceLabel(node: TopologyNode) {
     const w = this.host.messages().workshop;
     const setup = node.setup;
@@ -324,39 +301,55 @@ class AdminWorkshop {
     return {text: [names.get(node.parent_id), [node.link === "wired" ? link.toLocaleLowerCase(language) : link, speed].filter(Boolean).join(" ")].join(" · "), warning: false};
   }
 
+  /** Gives the focus back to the cell that says who sees an equipment, once its tracking window closes. */
+  focusSeenBy(nodeId: string) {
+    this.update();
+    this.panels.get("equipment")!.querySelector<HTMLElement>('.nc-row[data-node="' + CSS.escape(nodeId) + '"] .nc-seen-by')?.focus({preventScroll: true});
+  }
+
+  /** Shows the devices to sort, from the card that counts them. */
+  showDevicesToSort() {
+    this.tab = "equipment";
+    this.host.devices().showList("sort");
+    this.update();
+    this.buttons.get("equipment")?.focus({preventScroll: true});
+  }
+
   private renderEquipment() {
-    const panel = this.panels.get("equipment")!;
-    const snapshot = this.host.snapshot();
-    if (!snapshot || this.tab !== "equipment") return;
+    if (!this.host.snapshot() || this.tab !== "equipment") return;
     this.updates.read();
-    // Drawn again at each revision and at each tick of a box: the control in use keeps the focus (see ``replaceShown``).
-    if (this.equipmentMode === "updates") {
-      replaceShown(panel, [this.equipmentSwitch(), this.updates.draw()]);
-      return;
-    }
-    // Read before the search field moves into the new table: moving it drops the focus.
-    const root = this.element.getRootNode();
-    const typing = root instanceof ShadowRoot && root.activeElement === this.searchInput;
+    // The section is the list of devices: read when it comes into view, and drawn again at each
+    // revision and at each tick of a box, the control in use keeping the focus.
+    const devices = this.host.devices();
+    devices.localize(this.host.messages());
+    devices.open = true;
+    devices.redraw();
+  }
+
+  /** The configured equipment the words name, from the root to the clients, with all of them for the footer. */
+  private matching(term: string) {
+    const snapshot = this.host.snapshot(), language = this.host.language(), devices = this.host.devices();
+    const ordered = treeOrder(snapshot?.nodes ?? [], language);
+    // A search looks where the columns show: the name, the room, the addresses, the role, and who sees the equipment.
+    const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type),
+      ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
+    return {ordered, shown};
+  }
+
+  /**
+   * The table of the configured equipment, under the columns of the list of devices: one row per
+   * record, selection first, then the bar of what the selected rows can do together.
+   */
+  private equipmentTable(term: string) {
+    const snapshot = this.host.snapshot()!;
     const m = this.host.messages();
     const w = m.workshop;
     const language = this.host.language();
+    const devices = this.host.devices();
     const names = new Map(snapshot.nodes.map(node => [node.node_id, node.name]));
     const parents = new Set(snapshot.nodes.map(node => node.parent_id).filter((id): id is string => !!id));
     for (const id of [...this.selected]) if (!names.has(id)) this.selected.delete(id);
-    const ordered = treeOrder(snapshot.nodes, language);
-    const term = this.query.trim().toLocaleLowerCase(language);
-    const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type)]
-      .some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
-    // Header: title, search and the Add menu.
-    const header = document.createElement("div");
-    header.className = "nc-table-header";
-    const title = document.createElement("h3");
-    title.textContent = w.equipment_title;
-    this.searchInput.placeholder = w.search;
-    this.searchInput.setAttribute("aria-label", w.search);
-    const add = this.button(w.add, "primary", () => this.openAddMenu());
-    add.setAttribute("aria-haspopup", "dialog");
-    header.append(title, this.searchInput, add);
+    const {ordered, shown} = this.matching(term);
     // Selection bar: what the selected rows can do together. It follows the table in the page.
     const bar = document.createElement("div");
     bar.className = "nc-selection-bar";
@@ -412,8 +405,7 @@ class AdminWorkshop {
       element.append(text);
       return element;
     };
-    head.append(cell(all, "columnheader"), cell(w.col_device, "columnheader"), cell(w.col_parent, "columnheader"),
-      cell(w.col_tracking, "columnheader"), cell(w.col_presence, "columnheader"), cell(w.col_settings, "columnheader"));
+    head.append(cell(all, "columnheader"), ...deviceColumns(m).map(title => cell(title, "columnheader")));
     table.append(head);
     for (const {node, depth} of shown) {
       const row = document.createElement("div");
@@ -435,33 +427,49 @@ class AdminWorkshop {
       name.textContent = node.name;
       name.onclick = () => this.host.openOptions(node.node_id, node.name);
       const kind = document.createElement("small");
-      // Role and room, then the IP address, or the MAC address when no IP is known.
-      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area, equipmentAddress(m, node)]
-        .filter(Boolean).join(" · ");
+      // Role and room: the addresses have their own column.
+      kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area].filter(Boolean).join(" · ");
       const device = cell(name, "cell", "nc-cell-name");
       device.style.setProperty("--depth", String(Math.min(depth, 6)));
       device.append(kind);
       const parent = this.parentLabel(node, names, parents);
       const parentCell = cell(parent.text, "cell", "nc-cell-parent");
       parentCell.toggleAttribute("data-warning", parent.warning);
-      const chips = this.chips(node);
-      const settings = document.createElement("span");
-      settings.className = "nc-row-chips";
-      if (chips.length) for (const text of chips) {
-        const chip = document.createElement("span");
-        chip.className = "nc-chip";
-        chip.textContent = text;
-        settings.append(chip);
-      } else settings.textContent = w.none;
-      row.append(cell(check), device, parentCell, cell(this.trackingLabel(node.setup?.tracking), "cell", "nc-cell-tracking"),
-        cell(this.presenceLabel(node), "cell", "nc-cell-presence"), cell(settings, "cell", "nc-cell-settings"));
+      // The first address of each kind, as the other states of the list write them.
+      const macs = node.mac_addresses ?? [];
+      const ip = document.createElement("span"), mac = document.createElement("small");
+      ip.textContent = node.ip ?? w.none;
+      mac.textContent = macs.length ? macs[0] + (macs.length > 1 ? " +" + (macs.length - 1).toLocaleString(language) : "") : w.none;
+      const addresses = cell(ip, "cell", "nc-cell-addresses");
+      addresses.append(mac);
+      // The tracking as a state, then how the presence is read and the settings of its own.
+      const tracking = cell(deviceState(node.setup?.tracking === "observe" ? "observe" : node.setup?.tracking === "ignore" ? "ignore" : "supervise", m),
+        "cell", "nc-cell-tracking");
+      const how = document.createElement("small");
+      how.textContent = [fillText(w.presence_line, {source: this.presenceLabel(node)}), ...this.chips(node)].join(" · ");
+      tracking.append(how);
+      // Who sees the equipment, once the inventory was read: the way to its tracking and its reports.
+      const seen = devices.seenBy(node.node_id);
+      const seenCell = cell("", "cell", "nc-cell-seen");
+      if (seen) {
+        const told = [...seen.names, seen.reports ? this.host.plural(pluralForms(m.record, "reports_attached"), seen.reports) : ""].filter(Boolean).join(" · ");
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "nc-link nc-seen-by";
+        open.textContent = told || w.none;
+        // What the cell opens, then whom it concerns and what it says.
+        open.setAttribute("aria-label", [m.record_tabs.tracking, node.name, told].filter(Boolean).join(" · "));
+        open.onclick = () => this.host.openTracking(node.node_id);
+        seenCell.append(open);
+      } else seenCell.textContent = w.none;
+      row.append(cell(check), device, addresses, parentCell, tracking, seenCell);
       table.append(row);
     }
     const footer = document.createElement("p");
     footer.className = "nc-table-footer";
     footer.textContent = shown.length || !term
       ? fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: ordered.length.toLocaleString(language)})
-      : fillText(w.empty_search, {query: this.query.trim()});
+      : fillText(w.empty_search, {query: term});
     // Under the table, what acts on devices named another way than by ticking them: a pasted list of addresses.
     const beyond = document.createElement("div");
     beyond.className = "nc-table-beyond";
@@ -470,13 +478,10 @@ class AdminWorkshop {
     beyond.append(pasted);
     const box = document.createElement("div");
     box.className = "nc-table-box";
-    box.append(header, table, bar, footer, beyond);
-    replaceShown(panel, [this.equipmentSwitch(), box]);
-    // The search field is the same element from one drawing to the next: moved into the new table, it lost the focus.
-    if (typing) this.searchInput.focus({preventScroll: true});
+    box.append(table, bar, footer, beyond);
+    return box;
   }
 
-  /** The starting points of a new record, each with the source it comes from. */
   /** One line of a menu: what it opens, with a word on what it does; a choice closes the menu and runs. */
   private menuEntry(shell: DialogShell, title: string, hint: string, action: () => void) {
     const button = document.createElement("button");
@@ -505,27 +510,6 @@ class AdminWorkshop {
       entry.toggleAttribute("data-danger", !!command.danger);
       list.append(entry);
     }
-    shell.body.replaceChildren(list);
-    shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
-    shell.show(this.element.getRootNode() as Node);
-  }
-
-  private openAddMenu() {
-    const m = this.host.messages();
-    const w = m.workshop;
-    const shell = this.dialogShell();
-    shell.setHeader({icon: "mdi:plus-network-outline", title: w.add_title});
-    const list = document.createElement("div");
-    list.className = "nc-menu-list";
-    const entry = (title: string, hint: string, action: () => void) => this.menuEntry(shell, title, hint, action);
-    const step = (target: string, title: string) => () => this.host.openOptions(target, title);
-    list.append(
-      // The inventory already gathers Home Assistant devices, router trackers and DHCP
-      // leases: a new record starts from what the inventory has seen, or blank.
-      entry(w.add_inventory, w.add_inventory_hint, () => this.host.openInventory("new_devices")),
-      entry(w.add_blank, w.add_blank_hint, step("add_node", w.add_blank)),
-    );
-    shell.clearBanner();
     shell.body.replaceChildren(list);
     shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
     shell.show(this.element.getRootNode() as Node);

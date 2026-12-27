@@ -1120,27 +1120,20 @@ const topologyMessagesPl = {
     "coherence_few": "{count} niespójności do sprawdzenia między tym, co zadeklarowano, a tym, co zaobserwowano.",
     "coherence_other": "{count} niespójności do sprawdzenia między tym, co zadeklarowano, a tym, co zaobserwowano.",
     "coherence_action": "Sprawdź niespójności…",
-    "inventory_title": "Inwentarz",
+    "inventory_title": "Urządzenia do posortowania",
     "fresh_one": "{count} nowe urządzenie czeka na posortowanie",
     "fresh_few": "{count} nowe urządzenia czekają na posortowanie",
     "fresh_other": "{count} nowych urządzeń czeka na posortowanie",
     "review_one": "{count} dopasowanie do sprawdzenia",
     "review_few": "{count} dopasowania do sprawdzenia",
     "review_other": "{count} dopasowań do sprawdzenia",
-    "inventory_action": "Posortuj te urządzenia…",
+    "inventory_action": "Pokaż",
     "equipment_title": "Skonfigurowane urządzenia",
-    "search": "Nazwa, pomieszczenie, adres…",
-    "add": "Dodaj",
-    "add_title": "Dodaj urządzenie",
+    "add": "Dodaj kartę…",
     "add_blank": "Pusta karta",
-    "add_blank_hint": "Każde pole wypełniasz samodzielnie",
-    "add_inventory": "Z inwentarza",
-    "add_inventory_hint": "Nowe urządzenia widziane w sieci",
-    "col_device": "Urządzenie",
     "col_parent": "Przyłączone do",
     "col_tracking": "Śledzenie",
-    "col_presence": "Obecność",
-    "col_settings": "Własne ustawienia",
+    "presence_line": "Obecność: {source}",
     "select_all": "Zaznacz wszystkie widoczne",
     "select_row": "Zaznacz {name}",
     "selected_one": "{count} zaznaczone",
@@ -1675,9 +1668,7 @@ const topologyMessagesPl = {
   },
   "inventory_list": {
     "device": "Urządzenie",
-    "maker": "Producent",
     "seen": "Widziane przez",
-    "decide": "Do decyzji",
     "private": "prywatny",
     "seen_by": "widziane przez: {names}",
     "same": "To samo urządzenie co „{name}”?",
@@ -1706,8 +1697,7 @@ const topologyMessagesPl = {
     "wifi_other": "{count} znalezionych encji"
   },
   "workflow": {
-    "to_review": "Do sprawdzenia",
-    "new_short": "Nowe",
+    "to_sort": "Do posortowania",
     "configured": "Skonfigurowane",
     "ignored": "Ignorowane",
     "inconsistencies": "Niespójności",
@@ -2075,8 +2065,7 @@ const topologyMessagesPl = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Jakość",
-    "inventory": "Inwentarz"
+    "quality": "Jakość"
   },
   "network_title": "Sieć",
   "record_tabs": {

@@ -1033,25 +1033,18 @@ const topologyMessagesNb = {
     "coherence_one": "{count} avvik å gå gjennom mellom det som er angitt og det som observeres.",
     "coherence_other": "{count} avvik å gå gjennom mellom det som er angitt og det som observeres.",
     "coherence_action": "Gå gjennom avvikene…",
-    "inventory_title": "Oversikt",
+    "inventory_title": "Enheter som skal sorteres",
     "fresh_one": "{count} ny enhet venter på å bli sortert",
     "fresh_other": "{count} nye enheter venter på å bli sortert",
     "review_one": "{count} treff til gjennomgang",
     "review_other": "{count} treff til gjennomgang",
-    "inventory_action": "Sorter disse enhetene…",
+    "inventory_action": "Vis",
     "equipment_title": "Konfigurerte enheter",
-    "search": "Navn, rom, adresse…",
-    "add": "Legg til",
-    "add_title": "Legg til en enhet",
+    "add": "Legg til en oppføring…",
     "add_blank": "Tomt kort",
-    "add_blank_hint": "Alle felt, fylt ut av deg",
-    "add_inventory": "Fra oversikten",
-    "add_inventory_hint": "De nye enhetene som er sett på nettverket",
-    "col_device": "Enhet",
     "col_parent": "Koblet til",
     "col_tracking": "Oppfølging",
-    "col_presence": "Tilstedeværelse",
-    "col_settings": "Egne innstillinger",
+    "presence_line": "Tilstedeværelse: {source}",
     "select_all": "Velg alle som vises",
     "select_row": "Velg {name}",
     "selected_one": "{count} valgt",
@@ -1546,9 +1539,7 @@ const topologyMessagesNb = {
   },
   "inventory_list": {
     "device": "Enhet",
-    "maker": "Produsent",
     "seen": "Sett av",
-    "decide": "Må avgjøres",
     "private": "privat",
     "seen_by": "sett av {names}",
     "same": "Samme enhet som «{name}»?",
@@ -1575,8 +1566,7 @@ const topologyMessagesNb = {
     "wifi_other": "{count} entiteter funnet"
   },
   "workflow": {
-    "to_review": "Til gjennomgang",
-    "new_short": "Nye",
+    "to_sort": "Skal sorteres",
     "configured": "Konfigurerte",
     "ignored": "Ignorerte",
     "inconsistencies": "Avvik",
@@ -1928,8 +1918,7 @@ const topologyMessagesNb = {
     "other": "{count} frakoblet"
   },
   "tabs": {
-    "quality": "Kvalitet",
-    "inventory": "Oversikt"
+    "quality": "Kvalitet"
   },
   "network_title": "Nettverk",
   "record_tabs": {

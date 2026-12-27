@@ -761,7 +761,7 @@ class InventoryRecordDialog {
     title.id = "nc-separation-title";
     title.textContent = fillText(r.separate_question, {name: named});
     box.setAttribute("aria-labelledby", title.id);
-    const lines = [fillText(r.separate_effect, {category: m.workflow.new_short}), fillText(r.separate_gives, {name: row.name, addresses})].map(text => {
+    const lines = [fillText(r.separate_effect, {category: m.workflow.to_sort}), fillText(r.separate_gives, {name: row.name, addresses})].map(text => {
       const line = document.createElement("p");
       line.textContent = text;
       return line;

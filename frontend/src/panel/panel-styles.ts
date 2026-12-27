@@ -47,17 +47,17 @@ const panelStyleSheet = `
         .filter-chip-group + .filter-chip-group {padding-inline-start:0; border-inline-start:0; padding-block-start:10px; border-block-start:1px solid var(--divider-color)}
       }
       .quality-page > details > summary {display:none}
-      .inventory-page > .wifi-inventory {box-sizing:border-box;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
-      /* On a screen with the room, what stands above the list stays in place and the list alone
-         scrolls: its scrollbar runs along it only. Elsewhere, on a phone, the whole page
-         scrolls, the list keeping no height of its own. */
+      /* The list of devices, in the Devices section of Administration. On a screen with the room,
+         what stands above the list stays in place and the list alone scrolls: its scrollbar runs
+         along it only. Elsewhere, on a phone, the whole page scrolls, the list keeping no height of its own. */
       @media (min-height:560px) {
         @container (min-width:740px) {
-          .administration.inventory-page:has(.inventory-results):not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
-          .inventory-page:has(.inventory-results) > .wifi-inventory {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-          .inventory-page:has(.inventory-results) :is(.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
-          .inventory-page .inventory-top {flex:none}
-          .inventory-page .inventory-results {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline-end:-10px;padding-inline-end:10px}
+          .administration:has(> .nc-workshop > .nc-workshop-panel[data-tab=equipment]:not([hidden]) .inventory-results):not([hidden]) {display:flex;flex-direction:column;overflow:hidden}
+          .administration > .nc-workshop:has(> .nc-workshop-panel[data-tab=equipment]:not([hidden]) .inventory-results) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .nc-workshop-panel[data-tab=equipment]:has(.inventory-results):not([hidden]),
+          .nc-workshop-panel[data-tab=equipment]:has(.inventory-results) :is(.wifi-inventory,.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+          .administration > .nc-workshop > .nc-workshop-nav,.nc-workshop-panel[data-tab=equipment] .inventory-top {flex:none}
+          .nc-workshop-panel[data-tab=equipment] .inventory-results {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
         }
       }
       /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */

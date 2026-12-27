@@ -352,7 +352,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     ].filter(Boolean);
     if (parts.length) {
       cards.push(this.card("info", w.inventory_title, parts.join(" · "),
-        [this.button(w.inventory_action, "secondary", () => this.host.openInventory(review ? "duplicates" : "new_devices"))]));
+        // The devices to sort are a state of the list of devices: the card shows it, in the same tab.
+        [this.button(w.inventory_action, "secondary", () => this.showDevicesToSort())]));
     }
   } else if (!this.inventoryRead) {
     // The inventory is read once, when To do is first shown.

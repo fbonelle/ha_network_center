@@ -23,19 +23,18 @@ test("A name a probe obtained is proposed with its probe for a device known by i
   assert.equal(line({name:"02:00:00:00:00:10"}), "");
 });
 
-test("What waits for an answer takes one line per question, as its category counts them",()=>{
+test("What waits for an answer takes one line per question, as the list counts them",()=>{
   const report = (key, name, review) => ({key, name, ...(review ? {report_review:{owner:"nas", status:review}} : {})});
   const nas = {key:"nas", name:"NAS", node:"nas", reports:[report("lan2","nas-lan2"), report("dlna","nas-dlna"), report("old","nas-old","confirmed")]};
   const radio = {key:"radio", name:"Hall 5G", suggested_owner:"hall"}, hall = {key:"hall", name:"Hall", node:"hall"};
   const phone = {key:"new", name:"Android", known_as:"nas"};
-  const lines = inventoryEntries([nas, radio, phone], "duplicates", [nas, radio, hall, phone], topologyMessagesEn);
+  const lines = inventoryEntries([nas, radio, phone], [nas, radio, hall, phone], topologyMessagesEn);
   // A report shows itself, and its name opens the equipment it concerns.
   assert.deepEqual([...lines].map(({item, shown, question}) => [item.key, shown.name, question]), [
     ["nas", "nas-lan2", "The same device as “NAS”?"], ["nas", "nas-dlna", "The same device as “NAS”?"],
     ["radio", "Hall 5G", "Probably an interface of “Hall”"], ["new", "Android", "Perhaps “NAS” under a new address"]]);
-  // The other categories list the records themselves.
-  assert.deepEqual([...inventoryEntries([nas, hall], "known", [nas, hall], topologyMessagesEn)].map(({item, shown, question}) => [item.key, shown.key, question]),
-    [["nas", "nas", undefined], ["hall", "hall", undefined]]);
+  // A device that asks nothing has no line of its own here: the list gives it the question of a new device.
+  assert.deepEqual(inventoryEntries([hall], [nas, hall], topologyMessagesEn), []);
 });
 
 test("A manufacturer no source reports names where it comes from",()=>{

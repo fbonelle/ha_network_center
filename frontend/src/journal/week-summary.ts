@@ -98,7 +98,7 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   }
   // The tab that answers is named, never opened: a click inside the Journal stays in it.
   return point.kind === "wifi" ? {parts: [fillText(w.wifi, {count: number(point.count)})], detail: m.wifi + " › " + m.wifi_advice.mode}
-    : {parts: [fillText(w.waiting, {count: number(point.count)})], detail: m.workshop.inventory_title};
+    : {parts: [fillText(w.waiting, {count: number(point.count)})], detail: m.administration + " › " + m.workshop.tabs.equipment};
 }
 
 /** The words of what changed. */

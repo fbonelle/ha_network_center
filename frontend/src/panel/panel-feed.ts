@@ -65,10 +65,12 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
 // inventory no longer holds is told.
 function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snapshot) {
   const named = new URLSearchParams(location.search), key = named.get("equipment");
-  if (!key) {
-    if (this.view === "inventory" && named.get("category") === "new_devices") this.networkInventory.showCategory("new_devices");
-    return;
+  // An address that names the list of devices opens that section of Administration, on the devices to sort when it says so.
+  if (this.navigation.takeDevices() && this.view === "administration") {
+    this.adminWorkshop.show("equipment");
+    if (named.get("category") === "new_devices") this.networkInventory.showList("sort");
   }
+  if (!key) return;
   const configured = snapshot.nodes.some(n => n.node_id === key);
   if (this.view === "administration" || !configured) {
     this.networkInventory.localize(this.messages);

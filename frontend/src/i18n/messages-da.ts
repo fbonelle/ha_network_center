@@ -1033,25 +1033,18 @@ const topologyMessagesDa = {
     "coherence_one": "{count} uoverensstemmelse at gennemgå mellem det angivne og det observerede.",
     "coherence_other": "{count} uoverensstemmelser at gennemgå mellem det angivne og det observerede.",
     "coherence_action": "Gennemse uoverensstemmelserne…",
-    "inventory_title": "Oversigt",
+    "inventory_title": "Enheder, der skal sorteres",
     "fresh_one": "{count} ny enhed venter på at blive sorteret",
     "fresh_other": "{count} nye enheder venter på at blive sorteret",
     "review_one": "{count} match til gennemsyn",
     "review_other": "{count} match til gennemsyn",
-    "inventory_action": "Sortér disse enheder…",
+    "inventory_action": "Vis",
     "equipment_title": "Konfigurerede enheder",
-    "search": "Navn, rum, adresse…",
-    "add": "Tilføj",
-    "add_title": "Tilføj en enhed",
+    "add": "Tilføj en post…",
     "add_blank": "Tomt kort",
-    "add_blank_hint": "Alle felter, udfyldt af dig",
-    "add_inventory": "Fra oversigten",
-    "add_inventory_hint": "De nye enheder, der er set på netværket",
-    "col_device": "Enhed",
     "col_parent": "Tilsluttet til",
     "col_tracking": "Opfølgning",
-    "col_presence": "Tilstedeværelse",
-    "col_settings": "Egne indstillinger",
+    "presence_line": "Tilstedeværelse: {source}",
     "select_all": "Vælg alle viste",
     "select_row": "Vælg {name}",
     "selected_one": "{count} valgt",
@@ -1546,9 +1539,7 @@ const topologyMessagesDa = {
   },
   "inventory_list": {
     "device": "Enhed",
-    "maker": "Producent",
     "seen": "Set af",
-    "decide": "Skal afgøres",
     "private": "privat",
     "seen_by": "set af {names}",
     "same": "Samme enhed som “{name}”?",
@@ -1575,8 +1566,7 @@ const topologyMessagesDa = {
     "wifi_other": "{count} entiteter fundet"
   },
   "workflow": {
-    "to_review": "Til gennemsyn",
-    "new_short": "Nye",
+    "to_sort": "Skal sorteres",
     "configured": "Konfigurerede",
     "ignored": "Ignorerede",
     "inconsistencies": "Uoverensstemmelser",
@@ -1928,8 +1918,7 @@ const topologyMessagesDa = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Kvalitet",
-    "inventory": "Oversigt"
+    "quality": "Kvalitet"
   },
   "network_title": "Netværk",
   "record_tabs": {

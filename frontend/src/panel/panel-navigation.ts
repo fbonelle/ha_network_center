@@ -4,7 +4,6 @@ interface LanTopologyView {
   syncPanelAddress: typeof lanTopologySyncPanelAddress;
   openNativeOptions: typeof lanTopologyOpenNativeOptions;
   openQuality: typeof lanTopologyOpenQuality;
-  openInventory: typeof lanTopologyOpenInventory;
   openJournal: typeof lanTopologyOpenJournal;
   wireEmbeddedView: typeof lanTopologyWireEmbeddedView;
   showRecord: typeof lanTopologyShowRecord;
@@ -33,7 +32,6 @@ interface LanTopologyView {
 LanTopologyView.prototype.syncPanelAddress = lanTopologySyncPanelAddress;
 LanTopologyView.prototype.openNativeOptions = lanTopologyOpenNativeOptions;
 LanTopologyView.prototype.openQuality = lanTopologyOpenQuality;
-LanTopologyView.prototype.openInventory = lanTopologyOpenInventory;
 LanTopologyView.prototype.openJournal = lanTopologyOpenJournal;
 LanTopologyView.prototype.wireEmbeddedView = lanTopologyWireEmbeddedView;
 LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
@@ -73,13 +71,6 @@ function lanTopologyOpenQuality(this: LanTopologyView) {
   this.navigation.go("quality");
   this.render();
   console.debug("[ha_network_center] Opened network quality");
-}
-
-function lanTopologyOpenInventory(this: LanTopologyView) {
-  this.clearDetails();
-  this.navigation.go("inventory");
-  this.render();
-  console.debug("[ha_network_center] Opened network inventory");
 }
 
 function lanTopologyOpenJournal(this: LanTopologyView) {
@@ -192,7 +183,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   }
   // The header keeps the same content and height on every tab.
   const active = this.view === "journal" ? this.journalButton : this.view === "configuration" ? this.configButton :
-    this.view === "quality" ? this.qualityButton : this.view === "inventory" ? this.inventoryTab :
+    this.view === "quality" ? this.qualityButton :
     this.view === "administration" ? this.adminButton : this.navigationButtons.get(panelViewGroup(this.view) ?? this.view);
   if (active && this.lastPanelTab !== active) {
     this.lastPanelTab = active;
@@ -242,8 +233,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.journalButton.setAttribute("aria-pressed", String(this.view === "journal"));
   this.qualityButton.textContent = this.messages.tabs.quality;
   this.qualityButton.setAttribute("aria-pressed", String(this.view === "quality"));
-  this.inventoryTab.textContent = this.messages.tabs.inventory;
-  this.inventoryTab.setAttribute("aria-pressed", String(this.view === "inventory"));
   this.changesArea.hidden = this.view !== "journal" || !this.snapshot;
   this.networkChanges.update(this.messages, !this.changesArea.hidden);
   if (embedded && this.current) {
@@ -253,7 +242,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.configuration.hidden = true;
     this.workspace.hidden = true;
     this.administration.hidden = this.qualityPage.hidden = true;
-    this.inventoryPage.hidden = true;
     this.adminButton.setAttribute("aria-pressed","false");
     this.positionInspector();
     const known = this.embeddedCards.get(embedded.view);
@@ -283,7 +271,6 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     return;
   }
   const admin = this.view === "administration";
-  const inventory = this.view === "inventory";
   const quality = this.view === "quality";
   const settings = this.view === "configuration";
   this.adminButton.textContent = this.messages.administration;
@@ -297,11 +284,9 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.optionsLink.title = this.messages.opens_in_home_assistant;
   this.deviceMaintenance.textContent = this.messages.maintenance + "…";
   this.deviceMaintenance.disabled = this.busy;
-  this.workspace.hidden = (admin || inventory || quality || settings || this.view === "journal") && !!this.snapshot;
+  this.workspace.hidden = (admin || quality || settings || this.view === "journal") && !!this.snapshot;
   this.administration.hidden = !admin || !this.snapshot;
-  this.inventoryPage.hidden = !inventory || !this.snapshot;
   this.qualityPage.hidden = !quality || !this.snapshot;
-  if (inventory) this.networkInventory.open = true;
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.
     // The equipment compared in the report opens its record over the report.
@@ -383,7 +368,7 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
       return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
     },
     open: nodeId => {
-      // The window speaks the reader's language even when the Inventory tab was never shown.
+      // The window speaks the reader's language even when the list of devices was never shown.
       this.networkInventory.localize(this.messages);
       return this.networkInventory.openTracking(nodeId, () =>
         card.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));

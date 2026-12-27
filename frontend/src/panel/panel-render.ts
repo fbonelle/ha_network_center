@@ -50,7 +50,7 @@ function lanTopologyRender(this: LanTopologyView) {
   // Switching views slides the new content in.
   const page = this.view;
   if (this.renderedView !== undefined && this.renderedView !== page) {
-    for (const element of [this.workspace, this.administration, this.configuration, this.inventoryPage, this.qualityPage]) {
+    for (const element of [this.workspace, this.administration, this.configuration, this.qualityPage]) {
       element.classList.remove("view-enter");
       void element.offsetWidth;
       element.classList.add("view-enter");

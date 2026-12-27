@@ -1033,25 +1033,18 @@ const topologyMessagesFi = {
     "coherence_one": "{count} ristiriita tarkistettavana ilmoitetun ja havaitun välillä.",
     "coherence_other": "{count} ristiriitaa tarkistettavana ilmoitetun ja havaitun välillä.",
     "coherence_action": "Tarkista ristiriidat…",
-    "inventory_title": "Luettelo",
+    "inventory_title": "Lajiteltavat laitteet",
     "fresh_one": "{count} uusi laite odottaa lajittelua",
     "fresh_other": "{count} uutta laitetta odottaa lajittelua",
     "review_one": "{count} tarkistettava vastaavuus",
     "review_other": "{count} tarkistettavaa vastaavuutta",
-    "inventory_action": "Lajittele nämä laitteet…",
+    "inventory_action": "Näytä",
     "equipment_title": "Määritetyt laitteet",
-    "search": "Nimi, huone, osoite…",
-    "add": "Lisää",
-    "add_title": "Lisää laite",
+    "add": "Lisää tietue…",
     "add_blank": "Tyhjä kortti",
-    "add_blank_hint": "Täytät jokaisen kentän itse",
-    "add_inventory": "Luettelosta",
-    "add_inventory_hint": "Verkossa nähdyt uudet laitteet",
-    "col_device": "Laite",
     "col_parent": "Liitetty kohteeseen",
     "col_tracking": "Seuranta",
-    "col_presence": "Läsnäolo",
-    "col_settings": "Omat asetukset",
+    "presence_line": "Läsnäolo: {source}",
     "select_all": "Valitse kaikki näkyvät",
     "select_row": "Valitse {name}",
     "selected_one": "{count} valittu",
@@ -1546,9 +1539,7 @@ const topologyMessagesFi = {
   },
   "inventory_list": {
     "device": "Laite",
-    "maker": "Valmistaja",
     "seen": "Nähnyt",
-    "decide": "Päätettävä",
     "private": "yksityinen",
     "seen_by": "nähnyt: {names}",
     "same": "Sama laite kuin ”{name}”?",
@@ -1575,8 +1566,7 @@ const topologyMessagesFi = {
     "wifi_other": "{count} entiteettiä löydetty"
   },
   "workflow": {
-    "to_review": "Tarkistettava",
-    "new_short": "Uudet",
+    "to_sort": "Lajiteltavat",
     "configured": "Määritetyt",
     "ignored": "Ohitetut",
     "inconsistencies": "Ristiriidat",
@@ -1928,8 +1918,7 @@ const topologyMessagesFi = {
     "other": "{count} poissa verkosta"
   },
   "tabs": {
-    "quality": "Laatu",
-    "inventory": "Luettelo"
+    "quality": "Laatu"
   },
   "network_title": "Verkko",
   "record_tabs": {

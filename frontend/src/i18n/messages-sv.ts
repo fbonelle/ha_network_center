@@ -1033,25 +1033,18 @@ const topologyMessagesSv = {
     "coherence_one": "{count} avvikelse att granska mellan det som är angivet och det som observeras.",
     "coherence_other": "{count} avvikelser att granska mellan det som är angivet och det som observeras.",
     "coherence_action": "Granska motsägelserna…",
-    "inventory_title": "Inventarium",
+    "inventory_title": "Enheter att sortera",
     "fresh_one": "{count} ny enhet väntar på att sorteras",
     "fresh_other": "{count} nya enheter väntar på att sorteras",
     "review_one": "{count} matchning att granska",
     "review_other": "{count} matchningar att granska",
-    "inventory_action": "Sortera enheterna…",
+    "inventory_action": "Visa",
     "equipment_title": "Konfigurerade enheter",
-    "search": "Namn, rum, adress…",
-    "add": "Lägg till",
-    "add_title": "Lägg till en enhet",
+    "add": "Lägg till en post…",
     "add_blank": "Tomt kort",
-    "add_blank_hint": "Alla fält, ifyllda av dig",
-    "add_inventory": "Från inventariet",
-    "add_inventory_hint": "De nya enheterna som setts i nätverket",
-    "col_device": "Enhet",
     "col_parent": "Ansluten till",
     "col_tracking": "Uppföljning",
-    "col_presence": "Närvaro",
-    "col_settings": "Egna inställningar",
+    "presence_line": "Närvaro: {source}",
     "select_all": "Markera alla som visas",
     "select_row": "Markera {name}",
     "selected_one": "{count} markerad",
@@ -1546,9 +1539,7 @@ const topologyMessagesSv = {
   },
   "inventory_list": {
     "device": "Enhet",
-    "maker": "Tillverkare",
     "seen": "Sedd av",
-    "decide": "Att avgöra",
     "private": "privat",
     "seen_by": "sedd av {names}",
     "same": "Samma enhet som ”{name}”?",
@@ -1575,8 +1566,7 @@ const topologyMessagesSv = {
     "wifi_other": "{count} entiteter hittade"
   },
   "workflow": {
-    "to_review": "Att granska",
-    "new_short": "Nya",
+    "to_sort": "Att sortera",
     "configured": "Konfigurerade",
     "ignored": "Ignorerade",
     "inconsistencies": "Motsägelser",
@@ -1928,8 +1918,7 @@ const topologyMessagesSv = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Kvalitet",
-    "inventory": "Inventarium"
+    "quality": "Kvalitet"
   },
   "network_title": "Nätverk",
   "record_tabs": {

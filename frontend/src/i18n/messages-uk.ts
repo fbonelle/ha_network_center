@@ -1120,27 +1120,20 @@ const topologyMessagesUk = {
     "coherence_few": "{count} розбіжності для перегляду між заявленим і спостережуваним.",
     "coherence_other": "{count} розбіжностей для перегляду між заявленим і спостережуваним.",
     "coherence_action": "Перевірити невідповідності…",
-    "inventory_title": "Інвентар",
+    "inventory_title": "Пристрої до сортування",
     "fresh_one": "{count} новий пристрій чекає на сортування",
     "fresh_few": "{count} нові пристрої чекають на сортування",
     "fresh_other": "{count} нових пристроїв чекають на сортування",
     "review_one": "{count} збіг на перевірку",
     "review_few": "{count} збіги на перевірку",
     "review_other": "{count} збігів на перевірку",
-    "inventory_action": "Сортувати ці пристрої…",
+    "inventory_action": "Показати",
     "equipment_title": "Налаштовані пристрої",
-    "search": "Назва, кімната, адреса…",
-    "add": "Додати",
-    "add_title": "Додати пристрій",
+    "add": "Додати запис…",
     "add_blank": "Порожня картка",
-    "add_blank_hint": "Усі поля заповнюєте ви",
-    "add_inventory": "З інвентарю",
-    "add_inventory_hint": "Нові пристрої, помічені в мережі",
-    "col_device": "Пристрій",
     "col_parent": "Під’єднано до",
     "col_tracking": "Стеження",
-    "col_presence": "Присутність",
-    "col_settings": "Власні налаштування",
+    "presence_line": "Присутність: {source}",
     "select_all": "Вибрати всі показані",
     "select_row": "Вибрати {name}",
     "selected_one": "{count} вибраний",
@@ -1675,9 +1668,7 @@ const topologyMessagesUk = {
   },
   "inventory_list": {
     "device": "Пристрій",
-    "maker": "Виробник",
     "seen": "Бачать",
-    "decide": "Потребує рішення",
     "private": "приватна",
     "seen_by": "бачать: {names}",
     "same": "Той самий пристрій, що й «{name}»?",
@@ -1706,8 +1697,7 @@ const topologyMessagesUk = {
     "wifi_other": "{count} знайдених сутностей"
   },
   "workflow": {
-    "to_review": "На перевірку",
-    "new_short": "Нові",
+    "to_sort": "До сортування",
     "configured": "Налаштовані",
     "ignored": "Проігноровані",
     "inconsistencies": "Невідповідності",
@@ -2075,8 +2065,7 @@ const topologyMessagesUk = {
     "other": "{count} не в мережі"
   },
   "tabs": {
-    "quality": "Якість",
-    "inventory": "Інвентар"
+    "quality": "Якість"
   },
   "network_title": "Мережа",
   "record_tabs": {

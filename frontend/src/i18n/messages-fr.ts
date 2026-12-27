@@ -168,7 +168,7 @@ const topologyMessagesFr = {
   "workshop": {
     "tabs": {
       "todo": "À faire",
-      "equipment": "Équipements",
+      "equipment": "Appareils",
       "maintenance": "Maintenance et arrêts",
       "import": "Import et sauvegarde"
     },
@@ -194,25 +194,18 @@ const topologyMessagesFr = {
     "coherence_one": "{count} incohérence à revoir entre ce qui est déclaré et ce qui est observé.",
     "coherence_other": "{count} incohérences à revoir entre ce qui est déclaré et ce qui est observé.",
     "coherence_action": "Voir les incohérences…",
-    "inventory_title": "Inventaire",
+    "inventory_title": "Appareils à trier",
     "fresh_one": "{count} nouvel appareil attend un tri",
     "fresh_other": "{count} nouveaux appareils attendent un tri",
     "review_one": "{count} correspondance à examiner",
     "review_other": "{count} correspondances à examiner",
-    "inventory_action": "Trier ces appareils…",
+    "inventory_action": "Afficher",
     "equipment_title": "Équipements configurés",
-    "search": "Nom, pièce, adresse…",
-    "add": "Ajouter",
-    "add_title": "Ajouter un équipement",
+    "add": "Ajouter une fiche…",
     "add_blank": "Fiche vierge",
-    "add_blank_hint": "Tous les champs, à remplir vous-même",
-    "add_inventory": "Depuis l’inventaire",
-    "add_inventory_hint": "Les nouveaux appareils vus sur le réseau",
-    "col_device": "Équipement",
     "col_parent": "Rattaché à",
     "col_tracking": "Suivi",
-    "col_presence": "Présence",
-    "col_settings": "Réglages propres",
+    "presence_line": "Présence : {source}",
     "select_all": "Tout sélectionner",
     "select_row": "Sélectionner {name}",
     "selected_one": "{count} sélectionné",
@@ -550,12 +543,11 @@ const topologyMessagesFr = {
     "import_data": "Restaurer ou importer",
     "today": "Aujourd’hui"
   },
-  "inventory_list": {"device": "Appareil", "maker": "Fabricant", "seen": "Vu par", "decide": "À décider", "private": "privée", "seen_by": "vu par {names}", "same": "Même appareil que « {name} » ?", "interface": "Interface probable de « {name} »", "known": "Peut-être « {name} » sous une nouvelle adresse", "configure": "Régler…"},
+  "inventory_list": {"device": "Appareil", "seen": "Vu par", "private": "privée", "seen_by": "vu par {names}", "same": "Même appareil que « {name} » ?", "interface": "Interface probable de « {name} »", "known": "Peut-être « {name} » sous une nouvelle adresse", "configure": "Régler…"},
   "source_list": {"search": "Rechercher une source", "all": "Toutes {count}", "check": "À vérifier {count}", "off": "Coupées {count}", "announced": "Ce que les appareils annoncent", "asked": "Ce que Centre réseau leur demande", "read_every": "relues toutes les {interval}", "default_value": "{value} (par défaut)", "maker": "Fabricant d’après la MAC"},
   "source_settings": {"internet": "Accès Internet (WAN)", "missing": "Home Assistant n’a pas l’un des capteurs choisis. Choisissez-en un autre, ou ajoutez l’intégration qui le fournit.", "sensors": "Capteurs lus : {list}", "sensors_none": "Aucun capteur choisi", "connectivity": "connexion", "rates": "débits", "latency": "latence", "line_one": "{count} mesure de la ligne", "line_other": "{count} mesures de la ligne", "observer": "Réseau surveillé depuis", "observer_is": "Observateur : {name}", "observer_none": "Aucun observateur choisi", "change": "Modifier…", "wifi_one": "{count} entité trouvée", "wifi_other": "{count} entités trouvées"},
   "workflow": {
-    "to_review": "À examiner",
-    "new_short": "Nouveaux",
+    "to_sort": "À trier",
     "configured": "Configurés",
     "ignored": "Ignorés",
     "inconsistencies": "Incohérences",
@@ -825,8 +817,7 @@ const topologyMessagesFr = {
     "other": "{count} hors ligne"
   },
   "tabs": {
-    "quality": "Qualité",
-    "inventory": "Inventaire"
+    "quality": "Qualité"
   },
   "network_title": "Réseau",
   "record_tabs": {

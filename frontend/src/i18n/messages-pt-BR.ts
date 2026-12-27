@@ -1033,25 +1033,18 @@ const topologyMessagesPtBr = {
     "coherence_one": "{count} inconsistência a revisar entre o que foi declarado e o que é observado.",
     "coherence_other": "{count} inconsistências a revisar entre o que foi declarado e o que é observado.",
     "coherence_action": "Revisar as inconsistências…",
-    "inventory_title": "Inventário",
+    "inventory_title": "Dispositivos a classificar",
     "fresh_one": "{count} dispositivo novo aguarda classificação",
     "fresh_other": "{count} dispositivos novos aguardam classificação",
     "review_one": "{count} correspondência a revisar",
     "review_other": "{count} correspondências a revisar",
-    "inventory_action": "Classificar estes dispositivos…",
+    "inventory_action": "Mostrar",
     "equipment_title": "Dispositivos configurados",
-    "search": "Nome, cômodo, endereço…",
-    "add": "Adicionar",
-    "add_title": "Adicionar dispositivo",
+    "add": "Adicionar uma ficha…",
     "add_blank": "Ficha em branco",
-    "add_blank_hint": "Todos os campos, preenchidos por você",
-    "add_inventory": "A partir do inventário",
-    "add_inventory_hint": "Os novos dispositivos vistos na rede",
-    "col_device": "Dispositivo",
     "col_parent": "Conectado a",
     "col_tracking": "Acompanhamento",
-    "col_presence": "Presença",
-    "col_settings": "Ajustes próprios",
+    "presence_line": "Presença: {source}",
     "select_all": "Selecionar todos os exibidos",
     "select_row": "Selecionar {name}",
     "selected_one": "{count} selecionado",
@@ -1546,9 +1539,7 @@ const topologyMessagesPtBr = {
   },
   "inventory_list": {
     "device": "Dispositivo",
-    "maker": "Fabricante",
     "seen": "Visto por",
-    "decide": "A decidir",
     "private": "privado",
     "seen_by": "visto por {names}",
     "same": "O mesmo dispositivo que “{name}”?",
@@ -1575,8 +1566,7 @@ const topologyMessagesPtBr = {
     "wifi_other": "{count} entidades encontradas"
   },
   "workflow": {
-    "to_review": "A revisar",
-    "new_short": "Novos",
+    "to_sort": "A classificar",
     "configured": "Configurados",
     "ignored": "Ignorados",
     "inconsistencies": "Inconsistências",
@@ -1928,8 +1918,7 @@ const topologyMessagesPtBr = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Qualidade",
-    "inventory": "Inventário"
+    "quality": "Qualidade"
   },
   "network_title": "Rede",
   "record_tabs": {

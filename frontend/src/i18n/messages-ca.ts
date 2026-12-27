@@ -168,7 +168,7 @@ const topologyMessagesCa = {
   "workshop": {
     "tabs": {
       "todo": "Per fer",
-      "equipment": "Equips",
+      "equipment": "Dispositius",
       "maintenance": "Manteniment i aturades",
       "import": "Importació i còpia"
     },
@@ -194,25 +194,18 @@ const topologyMessagesCa = {
     "coherence_one": "{count} incoherència per revisar entre el que s’ha declarat i el que s’observa.",
     "coherence_other": "{count} incoherències per revisar entre el que s’ha declarat i el que s’observa.",
     "coherence_action": "Mostra les incoherències…",
-    "inventory_title": "Inventari",
+    "inventory_title": "Dispositius per classificar",
     "fresh_one": "{count} dispositiu nou espera classificació",
     "fresh_other": "{count} dispositius nous esperen classificació",
     "review_one": "{count} coincidència per revisar",
     "review_other": "{count} coincidències per revisar",
-    "inventory_action": "Classifica aquests dispositius…",
+    "inventory_action": "Mostra",
     "equipment_title": "Equips configurats",
-    "search": "Nom, estança, adreça…",
-    "add": "Afegeix",
-    "add_title": "Afegeix un equip",
+    "add": "Afegeix una fitxa…",
     "add_blank": "Fitxa en blanc",
-    "add_blank_hint": "Tots els camps, per omplir vosaltres",
-    "add_inventory": "Des de l’inventari",
-    "add_inventory_hint": "Els dispositius nous vistos a la xarxa",
-    "col_device": "Equip",
     "col_parent": "Vinculat a",
     "col_tracking": "Seguiment",
-    "col_presence": "Presència",
-    "col_settings": "Opcions pròpies",
+    "presence_line": "Presència: {source}",
     "select_all": "Selecciona-ho tot",
     "select_row": "Selecciona {name}",
     "selected_one": "{count} seleccionat",
@@ -550,12 +543,11 @@ const topologyMessagesCa = {
     "import_data": "Restaura o importa",
     "today": "Avui"
   },
-  "inventory_list": {"device": "Dispositiu", "maker": "Fabricant", "seen": "Vist per", "decide": "Per decidir", "private": "privada", "seen_by": "vist per {names}", "same": "El mateix dispositiu que «{name}»?", "interface": "Probable interfície de «{name}»", "known": "Potser «{name}» amb una adreça nova", "configure": "Ajusta…"},
+  "inventory_list": {"device": "Dispositiu", "seen": "Vist per", "private": "privada", "seen_by": "vist per {names}", "same": "El mateix dispositiu que «{name}»?", "interface": "Probable interfície de «{name}»", "known": "Potser «{name}» amb una adreça nova", "configure": "Ajusta…"},
   "source_list": {"search": "Cerca una font", "all": "Totes {count}", "check": "Per comprovar {count}", "off": "Desactivades {count}", "announced": "Allò que anuncien els dispositius", "asked": "Allò que Centre de xarxa els pregunta", "read_every": "es rellegeixen cada {interval}", "default_value": "{value} (per defecte)", "maker": "Fabricant segons la MAC"},
   "source_settings": {"internet": "Accés a Internet (WAN)", "missing": "Home Assistant no té un dels sensors triats. Trieu-ne un altre, o afegiu la integració que el proporciona.", "sensors": "Sensors llegits: {list}", "sensors_none": "Cap sensor triat", "connectivity": "connexió", "rates": "trànsit", "latency": "latència", "line_one": "{count} mesura de la línia", "line_other": "{count} mesures de la línia", "observer": "Xarxa vigilada des de", "observer_is": "Observador: {name}", "observer_none": "Cap observador triat", "change": "Modifica…", "wifi_one": "{count} entitat trobada", "wifi_other": "{count} entitats trobades"},
   "workflow": {
-    "to_review": "Per revisar",
-    "new_short": "Nous",
+    "to_sort": "Per classificar",
     "configured": "Configurats",
     "ignored": "Ignorats",
     "inconsistencies": "Incoherències",
@@ -825,8 +817,7 @@ const topologyMessagesCa = {
     "other": "{count} sense connexió"
   },
   "tabs": {
-    "quality": "Qualitat",
-    "inventory": "Inventari"
+    "quality": "Qualitat"
   },
   "network_title": "Xarxa",
   "record_tabs": {

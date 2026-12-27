@@ -1120,27 +1120,20 @@ const topologyMessagesCs = {
     "coherence_few": "{count} nesrovnalosti k prověření mezi tím, co je deklarováno, a tím, co je pozorováno.",
     "coherence_other": "{count} nesrovnalostí k prověření mezi tím, co je deklarováno, a tím, co je pozorováno.",
     "coherence_action": "Zkontrolovat nesrovnalosti…",
-    "inventory_title": "Inventář",
+    "inventory_title": "Zařízení k roztřídění",
     "fresh_one": "{count} nové zařízení čeká na roztřídění",
     "fresh_few": "{count} nová zařízení čekají na roztřídění",
     "fresh_other": "{count} nových zařízení čeká na roztřídění",
     "review_one": "{count} shoda ke kontrole",
     "review_few": "{count} shody ke kontrole",
     "review_other": "{count} shod ke kontrole",
-    "inventory_action": "Roztřídit tato zařízení…",
+    "inventory_action": "Zobrazit",
     "equipment_title": "Nakonfigurovaná zařízení",
-    "search": "Název, místnost, adresa…",
-    "add": "Přidat",
-    "add_title": "Přidat zařízení",
+    "add": "Přidat záznam…",
     "add_blank": "Prázdná karta",
-    "add_blank_hint": "Všechna pole vyplníte sami",
-    "add_inventory": "Z inventáře",
-    "add_inventory_hint": "Nová zařízení viděná v síti",
-    "col_device": "Zařízení",
     "col_parent": "Připojeno k",
     "col_tracking": "Sledování",
-    "col_presence": "Přítomnost",
-    "col_settings": "Vlastní nastavení",
+    "presence_line": "Přítomnost: {source}",
     "select_all": "Vybrat vše zobrazené",
     "select_row": "Vybrat {name}",
     "selected_one": "{count} vybrané",
@@ -1675,9 +1668,7 @@ const topologyMessagesCs = {
   },
   "inventory_list": {
     "device": "Zařízení",
-    "maker": "Výrobce",
     "seen": "Vidí ho",
-    "decide": "K rozhodnutí",
     "private": "soukromá",
     "seen_by": "vidí ho {names}",
     "same": "Totéž zařízení jako „{name}“?",
@@ -1706,8 +1697,7 @@ const topologyMessagesCs = {
     "wifi_other": "{count} nalezených entit"
   },
   "workflow": {
-    "to_review": "Ke kontrole",
-    "new_short": "Nová",
+    "to_sort": "K roztřídění",
     "configured": "Nakonfigurovaná",
     "ignored": "Ignorovaná",
     "inconsistencies": "Nesrovnalosti",
@@ -2075,8 +2065,7 @@ const topologyMessagesCs = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Kvalita",
-    "inventory": "Inventář"
+    "quality": "Kvalita"
   },
   "network_title": "Síť",
   "record_tabs": {

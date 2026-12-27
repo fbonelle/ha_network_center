@@ -892,9 +892,9 @@ const supervisionRanges: Record<SupervisionSetting, [number, number]> = {
 
 // Pages of the panel that are not views of the network: quality, journal, inventory,
 // actions, then settings.
-type PanelPage = "quality" | "journal" | "inventory" | "administration" | "configuration";
+type PanelPage = "quality" | "journal" | "administration" | "configuration";
 function isPanelPage(view: string | null | undefined): view is PanelPage {
-  return view === "quality" || view === "journal" || view === "inventory" || view === "administration" || view === "configuration";
+  return view === "quality" || view === "journal" || view === "administration" || view === "configuration";
 }
 
 function panelViewGroup(view: TopologyView | PanelPage): PanelViewGroup | undefined {

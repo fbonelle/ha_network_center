@@ -116,7 +116,7 @@ The eleven network cards require administrator access. With its default settings
 
 The sidebar panel is enabled by default. To take it out of the sidebar, open **Settings → Devices & services → Network Center → Configure → Display** and turn off **Show Network Center in the sidebar**. The change applies without a restart. Lovelace cards and monitoring remain available, and the integration’s card in **Settings → Devices & services** still opens the panel.
 
-Open **Network Center** with an administrator account. The panel has ten tabs. A click inside a tab never leaves that tab: an equipment opens its record beside the view or in a window over it. [Sidebar guide](docs/user-guide.md#use-the-sidebar-panel)
+Open **Network Center** with an administrator account. The panel has nine tabs. A click inside a tab never leaves that tab: an equipment opens its record beside the view or in a window over it. [Sidebar guide](docs/user-guide.md#use-the-sidebar-panel)
 
 | Tab | What you find there |
 | --- | --- |
@@ -127,8 +127,7 @@ Open **Network Center** with an administrator account. The panel has ten tabs. A
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
 | **Journal** | What happened on the network, day by day, the week in a page, and what changed between two days. |
-| **Inventory** | The device review (to review, new, configured, ignored) and discovery. |
-| **Administration** | **To do**, **Equipment** with its updates, **Maintenance and switch-offs** and **Import and backup**. |
+| **Administration** | **To do**, **Devices** (one list of every device: to sort, configured, ignored, with discovery and the updates), **Maintenance and switch-offs** and **Import and backup**. |
 | **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Notifications**, **Thresholds** and **Display**. These settings apply to every user. |
 
 ## Prerequisites
@@ -159,7 +158,7 @@ Updating the files of an already loaded integration takes effect after a Core re
 
 | To… | Open |
 | --- | --- |
-| Add, edit, attach or remove equipment, and choose its tracking | The panel, **Administration → Equipment**. **Add** offers the devices the inventory found, or a blank record. |
+| Add, edit, attach or remove equipment, and choose its tracking | The panel, **Administration → Devices**. The devices discovery found wait under **To sort**; **Add a record…** opens a blank record. |
 | Choose the observer | The panel, **Configuration → Supervision** |
 | Choose the Internet (WAN) sources, turn a source on or off | The panel, **Configuration → Network sources** |
 | Set the delays, the alert rules, the thresholds, discovery and the optional probes | The panel, **Configuration** |
@@ -169,10 +168,10 @@ The **observer** is the record that stands for Home Assistant: states are evalua
 
 ### Your first network tree
 
-1. In **Administration → Equipment**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
+1. In **Administration → Devices**, add your router as the root, then an access point as its wired child. Add one Wi-Fi client under that access point if you know it serves that client.
 2. Add the device that runs Home Assistant where it really sits and select it as the observer in **Configuration → Supervision**. For the Wi-Fi client, choose an existing Ping connectivity sensor or Uptime Kuma status entity as its presence source.
 3. Open the **Network** tab, or add the **Network Center · Network schematic** card to a dashboard, and select the client. Check its path, its status and the source named in its record.
-4. Open **Inventory** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
+4. Open **Administration → Devices → To sort** to review the devices Home Assistant already knows, then **Administration → To do** for what remains.
 
 ## Supported integrations
 

@@ -168,7 +168,7 @@ const topologyMessagesEn = {
   "workshop": {
     "tabs": {
       "todo": "To do",
-      "equipment": "Equipment",
+      "equipment": "Devices",
       "maintenance": "Maintenance and switch-offs",
       "import": "Import and backup"
     },
@@ -194,25 +194,18 @@ const topologyMessagesEn = {
     "coherence_one": "{count} inconsistency to review between what is declared and what is observed.",
     "coherence_other": "{count} inconsistencies to review between what is declared and what is observed.",
     "coherence_action": "Review the inconsistencies…",
-    "inventory_title": "Inventory",
+    "inventory_title": "Devices to sort",
     "fresh_one": "{count} new device waits to be sorted",
     "fresh_other": "{count} new devices wait to be sorted",
     "review_one": "{count} match to review",
     "review_other": "{count} matches to review",
-    "inventory_action": "Sort these devices…",
+    "inventory_action": "Show",
     "equipment_title": "Configured equipment",
-    "search": "Name, room, address…",
-    "add": "Add",
-    "add_title": "Add equipment",
+    "add": "Add a record…",
     "add_blank": "Blank record",
-    "add_blank_hint": "Every field, filled in by you",
-    "add_inventory": "From the inventory",
-    "add_inventory_hint": "The new devices seen on the network",
-    "col_device": "Equipment",
     "col_parent": "Attached to",
     "col_tracking": "Tracking",
-    "col_presence": "Presence",
-    "col_settings": "Own settings",
+    "presence_line": "Presence: {source}",
     "select_all": "Select all shown",
     "select_row": "Select {name}",
     "selected_one": "{count} selected",
@@ -550,12 +543,11 @@ const topologyMessagesEn = {
     "import_data": "Restore or import",
     "today": "Today"
   },
-  "inventory_list": {"device": "Device", "maker": "Manufacturer", "seen": "Seen by", "decide": "To decide", "private": "private", "seen_by": "seen by {names}", "same": "The same device as “{name}”?", "interface": "Probably an interface of “{name}”", "known": "Perhaps “{name}” under a new address", "configure": "Set up…"},
+  "inventory_list": {"device": "Device", "seen": "Seen by", "private": "private", "seen_by": "seen by {names}", "same": "The same device as “{name}”?", "interface": "Probably an interface of “{name}”", "known": "Perhaps “{name}” under a new address", "configure": "Set up…"},
   "source_list": {"search": "Find a source", "all": "All {count}", "check": "To check {count}", "off": "Off {count}", "announced": "What the devices announce", "asked": "What Network Center asks them", "read_every": "read again every {interval}", "default_value": "{value} (default)", "maker": "Maker from the MAC address"},
   "source_settings": {"internet": "Internet access (WAN)", "missing": "Home Assistant does not hold one of the chosen sensors. Choose another one, or add the integration that provides it.", "sensors": "Sensors read: {list}", "sensors_none": "No sensor chosen", "connectivity": "connection", "rates": "traffic", "latency": "latency", "line_one": "{count} line measurement", "line_other": "{count} line measurements", "observer": "Network watched from", "observer_is": "Observer: {name}", "observer_none": "No observer chosen", "change": "Change…", "wifi_one": "{count} entity found", "wifi_other": "{count} entities found"},
   "workflow": {
-    "to_review": "To review",
-    "new_short": "New",
+    "to_sort": "To sort",
     "configured": "Configured",
     "ignored": "Ignored",
     "inconsistencies": "Inconsistencies",
@@ -825,8 +817,7 @@ const topologyMessagesEn = {
     "other": "{count} offline"
   },
   "tabs": {
-    "quality": "Quality",
-    "inventory": "Inventory"
+    "quality": "Quality"
   },
   "network_title": "Network",
   "record_tabs": {

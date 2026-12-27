@@ -169,14 +169,12 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.journalButton.type = "button";
     this.journalButton.dataset.view = "journal";
     this.journalButton.onclick = () => this.openJournal();
-    this.qualityButton.type = this.inventoryTab.type = "button";
+    this.qualityButton.type = "button";
     this.qualityButton.dataset.view = "quality";
     this.qualityButton.onclick = () => this.openQuality();
-    this.inventoryTab.dataset.view = "inventory";
-    this.inventoryTab.onclick = () => this.openInventory();
-    // Tab order: overview, infrastructure, network, Wi-Fi, quality, incidents, journal, inventory, administration, configuration.
+    // Tab order: overview, infrastructure, network, Wi-Fi, quality, incidents, journal, administration, configuration.
     nav.insertBefore(this.qualityButton, this.navigationButtons.get("incidents") ?? null);
-    nav.append(this.journalButton, this.inventoryTab, this.adminButton, this.configButton);
+    nav.append(this.journalButton, this.adminButton, this.configButton);
     this.deviceMaintenance.type = "button";
     this.deviceMaintenance.onclick = () => { if (selectsEquipment(this.selection)) this.quickMaintenance(this.selection); };
     this.deviceSwitchedOff.type = "button";

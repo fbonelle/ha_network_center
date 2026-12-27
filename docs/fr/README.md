@@ -116,7 +116,7 @@ Les onze cartes du réseau nécessitent un compte administrateur. Par défaut, l
 
 Le panneau est activé par défaut. Pour le retirer de la barre latérale, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Affichage** et désactivez **Afficher Centre réseau dans la barre latérale**. Le réglage prend effet sans redémarrage. Les cartes Lovelace et la supervision restent actives, et la carte de l’intégration dans **Paramètres → Appareils et services** ouvre toujours le panneau.
 
-Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix onglets. Un clic dans un onglet ne fait jamais quitter cet onglet : un équipement ouvre sa fiche à côté de la vue ou dans une fenêtre par-dessus. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
+Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte neuf onglets. Un clic dans un onglet ne fait jamais quitter cet onglet : un équipement ouvre sa fiche à côté de la vue ou dans une fenêtre par-dessus. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
 
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
@@ -127,8 +127,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
 | **Journal** | Ce qui s’est passé sur le réseau, jour par jour, la semaine en une page, et ce qui a changé entre deux jours. |
-| **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés) et la découverte. |
-| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts** et **Import et sauvegarde**. |
+| **Administration** | **À faire**, **Appareils** (une seule liste de tous les appareils : à trier, configurés, ignorés, avec la découverte et les mises à jour), **Maintenance et arrêts** et **Import et sauvegarde**. |
 | **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
@@ -159,7 +158,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 | Pour… | Ouvrez |
 | --- | --- |
-| Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
+| Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Appareils**. Les appareils trouvés par la découverte attendent sous **À trier** ; **Ajouter une fiche…** ouvre une fiche vierge. |
 | Choisir l’observateur | Le panneau, **Configuration → Supervision** |
 | Choisir les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
 | Régler les délais, les règles d’alerte, les seuils, la découverte et les sondes facultatives | Le panneau, **Configuration** |
@@ -169,10 +168,10 @@ L’**observateur** est la fiche qui représente Home Assistant : les états son
 
 ### Votre premier arbre du réseau
 
-1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
+1. Dans **Administration → Appareils**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
 2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Supervision**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
 3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte **Centre réseau · Schéma du réseau** à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
-4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
+4. Ouvrez **Administration → Appareils → À trier** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
 ## Intégrations prises en charge
 

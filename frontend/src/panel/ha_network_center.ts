@@ -241,9 +241,7 @@ class LanTopologyView extends HTMLElement {
   journalButton = document.createElement("button");
   // Panel tabs of the network quality report and of the device inventory.
   qualityButton = document.createElement("button");
-  inventoryTab = document.createElement("button");
   qualityPage = document.createElement("div");
-  inventoryPage = document.createElement("div");
   configButton = document.createElement("button");
   // The switches of Configuration › Supervision; those of Discovery stand in its own component.
   networkControls = new Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>();
@@ -377,11 +375,12 @@ class LanTopologyView extends HTMLElement {
     openAssignment: ids => this.declareReserved(ids),
     removeEquipment: request => this.removeEquipment(request),
     openPlacement: () => this.openPlacement(),
-    // What Administration asks of the inventory opens over Administration.
-    openInventory: category => {
+    devices: () => this.networkInventory,
+    // The tracking and the reports of an equipment, from its line in the list of devices.
+    openTracking: nodeId => {
       this.networkInventory.localize(this.messages);
-      void this.networkInventory.openQueue(category, () => this.adminWorkshop.update()).then(opened => {
-        if (!opened) this.showToast(this.messages.panel_tasks.none_pending);
+      void this.networkInventory.openTracking(nodeId, () => this.adminWorkshop.focusSeenBy(nodeId), true).then(opened => {
+        if (!opened) this.showToast(this.messages.record.unreadable_text);
       });
     },
     openInconsistencies: () => this.showInconsistenciesWindow(),
@@ -670,7 +669,6 @@ class LanTopologyView extends HTMLElement {
     console.debug("[ha_network_center] Followed the panel address", view);
     if (view === "administration") this.openAdministration();
     else if (view === "quality") this.openQuality();
-    else if (view === "inventory") this.openInventory();
     else if (view === "journal") this.openJournal();
     else if (view === "configuration") this.openConfiguration();
     else this.openPanelView?.(view);

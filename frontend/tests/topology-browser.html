@@ -617,10 +617,14 @@
       document.body.append(panel);
       panel.hass = hass;
       await settle();
-      panel.shadowRoot.querySelector('[data-view="inventory"]').click();
-      const inventory = panel.shadowRoot.querySelector(".inventory-page .wifi-inventory");
+      // The list of devices is a section of Administration; what waits for an answer is one of its states.
+      panel.shadowRoot.querySelector('nav [data-view="administration"]').click();
+      panel.shadowRoot.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+      const inventory = panel.shadowRoot.querySelector('.nc-workshop-panel[data-tab="equipment"] .wifi-inventory');
       await settle();
       inventory.querySelector(".inventory-toolbar button").click();
+      await settle();
+      inventory.querySelector('.inventory-groups [data-list="sort"]').click();
       await settle();
       if (screenshot==="inventory-report") {
         // The comparison of two days is a view of the Journal.
@@ -654,12 +658,18 @@
         const rect = tab.getBoundingClientRect(), nav = tab.parentElement.getBoundingClientRect();
         assert(rect.left >= nav.left-1 && rect.right <= nav.right+1,"Selected tab outside navigation: "+view);
       };
-      // The Inventory tab reads the inventory as it opens: the merge target must exist first.
+      // The list of devices reads the inventory as it opens: the merge target must exist first.
       window.showMergeTarget = true;
-      await visit("inventory");
-      const inv = page.querySelector(".inventory-page .wifi-inventory");
+      const visitDevices = async () => {
+        await visit("administration");
+        page.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+        await settle();
+      };
+      await visitDevices();
+      const inv = page.querySelector('.nc-workshop-panel[data-tab="equipment"] .wifi-inventory');
       await settle();
-      assert(inv.querySelector(".inventory-groups button"), "The Inventory tab must open the review");
+      assert([...inv.querySelectorAll(".inventory-groups [data-list]")].map(b=>b.dataset.list).join()==="sort,known,ignored,updates" && !page.querySelector('nav [data-view="inventory"]'),
+        "The Devices section must open the list, which has no tab of its own");
       // The comparison of two days is a reading of the past: it is a view of the Journal, beside
       // the day and the week, and no longer a category of the inventory.
       assert(![...inv.querySelectorAll(".inventory-groups button")].some(b=>b.textContent==="Comparaison"),"The comparison must no longer be a category of the inventory");
@@ -685,23 +695,37 @@
       await settle();
       assert(journalView.dataset.mode==="day" && !journalView.querySelector(".journal-comparison .inventory-report") &&
         journalView.querySelector(".change-controls").getClientRects().length,"The day must come back from the comparison");
-      await visit("inventory");
+      await visitDevices();
       await settle();
-      // The configured record: its tracking, its reports and the merge.
-      [...inv.querySelectorAll("button")].find(b=>/^Configurés · /.test(b.textContent)).click();
+      // One search for every state of the list: what it finds nowhere is said, and an integration is found by its name.
+      inv.querySelector('.inventory-groups [data-list="sort"]').click();
       await settle();
       const search = inv.querySelector('input[type="search"]');
-      const name = inv.querySelector("[data-item]").textContent;
+      const line = inv.querySelector("[data-item]").textContent;
       search.value="No matching source";
       search.dispatchEvent(new Event("input"));
-      assert(inv.textContent.includes("Aucun résultat"),"Empty search misreported as empty category");
+      assert(inv.textContent.includes("Aucun résultat") && [...inv.querySelectorAll(".inventory-groups [data-list]")].slice(0,3).every(b=>b.textContent.endsWith(" · 0")),
+        "Empty search misreported as an empty state, or a state still counts what the search leaves out");
       [...inv.querySelectorAll("button")].find(b=>b.textContent==="Effacer la recherche").click();
+      assert(page.activeElement===search && search.value==="", "Clearing the search must give it the focus back");
       search.value="TP-Link Router";
       search.dispatchEvent(new Event("input"));
-      assert(inv.querySelector("[data-item]")?.textContent===name,"Visible integration name is not searchable");
-      search.value = name.slice(0,4);
+      assert(inv.querySelector("[data-item]")?.textContent===line && page.activeElement===search,"Visible integration name is not searchable, or typing lost the focus");
+      // A line of the filtered list opens its record; closing it returns to the filtered list, the focus on that line.
+      search.value=line.slice(0,4);
       search.dispatchEvent(new Event("input"));
       inv.querySelector("[data-item]").click();
+      const sorted = inv.getRootNode().querySelector("dialog.inventory-record");
+      assert(sorted?.open && sorted.matches(":modal"), "A line to sort must open its record");
+      sorted.querySelector(".nc-dialog-close").click();
+      await settle();
+      assert(!sorted.open && search.value===line.slice(0,4) && page.activeElement?.dataset.item,"Lost filtered return");
+      search.value="";
+      search.dispatchEvent(new Event("input"));
+      // The configured record: its tracking, its reports and the merge. The row of this fixture
+      // stands for no equipment of the network: its window is opened as the list opens one.
+      const name = "Station météo";
+      page.host.networkInventory.record.open(["sample"], "sample", "known");
       // The record opens in the shared dialog shell: title, facts, then its technical details.
       const record = inv.getRootNode().querySelector("dialog.inventory-record");
       assert(record?.open && record.matches(":modal") && record.querySelector(".nc-dialog-title").textContent === name &&
@@ -739,10 +763,9 @@
       dialog.querySelector(".nc-dialog-close").click();
       await settle();
       assert(!dialog.isConnected && record.open,"Closing the merge must return to the record");
-      // Closing the record returns to the filtered list, focus on the record's row.
       record.querySelector(".nc-dialog-close").click();
       await settle();
-      assert(!record.open && inv.querySelector('input[type="search"]').value===name.slice(0,4) && page.activeElement?.dataset.item,"Lost filtered return");
+      assert(!record.open,"The record must close");
       assert(!window.inventoryDecision && !window.didScan,"Review journey changed inventory");
       await visit("configuration");
       // The sources of the network: a search says when it finds nothing, and a refused switch goes back to what holds.
@@ -1403,20 +1426,30 @@
         recordWindow.querySelector(".inspector-close").click();
         await settle();
         assert(!recordWindow.querySelector("dialog.detail-dialog").open,"The record window did not close");
-        const inventoryTab = panelRoot.querySelector('nav [data-view="inventory"]');
-        inventoryTab.click();
-        const inventoryPage = panelRoot.querySelector(".inventory-page");
+        // The list of devices is a section of Administration: no tab of its own, and one list in three states.
+        assert(!panelRoot.querySelector('nav [data-view="inventory"]') && !panelRoot.querySelector(".inventory-page"), "The inventory must have no tab of its own");
+        const devicesTab = () => panelRoot.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]');
+        const inventoryPage = panelRoot.querySelector('.nc-workshop-panel[data-tab="equipment"]');
+        const openDevices = () => { admin.click(); devicesTab().click(); };
+        const devicesShown = () => !adminPage.hidden && !inventoryPage.hidden && admin.getAttribute("aria-pressed") === "true" && devicesTab().getAttribute("aria-selected") === "true";
         const networkInventory = inventoryPage.querySelector(".wifi-inventory");
-        assert(!inventoryPage.hidden && adminPage.hidden, "Inventory tab did not open its review");
+        const deviceList = name => networkInventory.querySelector('.inventory-groups [data-list="' + name + '"]');
+        openDevices();
+        assert(devicesShown() && devicesTab().textContent.startsWith("Appareils"), "The Devices section did not open: " + devicesTab().textContent);
+        await settle();
+        // It opens on the configured equipment; what waits for an answer is one state away.
+        assert(deviceList("known").getAttribute("aria-pressed") === "true" && networkInventory.querySelector(".inventory-results .nc-table .nc-row[data-node]"),
+          "The list must open on the configured equipment");
+        deviceList("sort").click();
         await settle();
         assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.querySelector("[data-item]").dataset.item === "sample"
-          && /^Même appareil que «/.test(networkInventory.querySelector(".inventory-decide").textContent),"A report must ask its question for the configured equipment");
+          && /^Même appareil que «/.test(networkInventory.querySelector(".inventory-tracking .inventory-question").textContent),"A report must ask its question for the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
         networkInventory.querySelector('.inventory-toolbar button[aria-label="Régler la découverte…"]').click();
         await settle();
         // The discovery settings open as a window over the inventory, with the three discovery switches.
         const discoveryWindow = panelRoot.querySelector("dialog.settings-window");
-        assert(discoveryWindow?.open && !inventoryPage.hidden && inventoryTab.getAttribute("aria-pressed") === "true" && !window.didScan
+        assert(discoveryWindow?.open && devicesShown() && !window.didScan
           && discoveryWindow.querySelectorAll('input[type="checkbox"][role="switch"], .nc-switch-row input').length >= 3
           && discoveryWindow.querySelector(".discovery-settings"),"Inventory shortcut must open the settings over the inventory without scanning");
         assert(discoveryWindow.querySelector('.nc-dialog-save-mode .nc-save-mode[data-mode="now"]')?.textContent==="✓S’applique tout de suite",
@@ -1424,29 +1457,34 @@
         discoveryWindow.querySelector(".nc-dialog-close").click();
         await settle();
         assert(!panelRoot.querySelector("dialog.settings-window"),"The settings window must be removed once closed");
-        networkInventory.querySelector(".inventory-toolbar button").click();
+        const runDiscovery = () => networkInventory.querySelector(".inventory-discovery button").click();
+        runDiscovery();
         await settle();
         assert(window.didScan,"Manual discovery was not requested");
         const inventoryAction = (pattern) => [...networkInventory.querySelectorAll("button")].find(b=>pattern.test(b.textContent));
         window.testMultiple=true;
-        networkInventory.querySelector(".inventory-toolbar button").click();
+        runDiscovery();
         await settle();
         // Two waiting reports and one interface proposal ask for a decision; the report that shares
-        // its address with a single equipment is already accepted and asks for nothing.
-        assert(inventoryAction(/^À examiner · 3$/) &&
-          networkInventory.querySelectorAll(".inventory-results [data-item]").length===3, "One line per decision to take, as counted, and none for a mere conflict");
-        // The columns name what is compared; the last one asks the question of each line.
-        const columns = () => [...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|");
+        // its address with a single equipment is already accepted and asks for nothing. The new
+        // devices wait in the same list, each with the question of a new device.
+        const sortQuestions = () => [...networkInventory.querySelectorAll(".inventory-table tbody .inventory-tracking .inventory-question")].map(cell => cell.textContent);
+        const waitingQuestions = () => sortQuestions().filter(text => !text.startsWith("Que faire de cet appareil"));
+        assert(waitingQuestions().length===3 && deviceList("sort").textContent === "À trier · " + sortQuestions().length &&
+          networkInventory.querySelectorAll(".inventory-results [data-item]").length===sortQuestions().length, "One line per decision to take, as counted, and none for a mere conflict: " + deviceList("sort").textContent);
+        // The columns are those of every state of the list; the tracking asks the question of each line.
+        const columns = () => [...networkInventory.querySelectorAll('.inventory-results [role="columnheader"]')].map(cell => cell.textContent).filter(Boolean).join("|");
         const cells = name => [...networkInventory.querySelectorAll(".inventory-table tbody ." + name)].map(cell => cell.textContent);
-        assert(columns() === "Appareil|Adresse IP|Adresse MAC|Fabricant|À décider", "Wrong columns to review: " + columns());
-        assert(networkInventory.querySelector('.inventory-groups.view-switch [aria-pressed="true"]')?.textContent === "À examiner · 3",
-          "The categories must read as the views of the Network tab do");
+        assert(columns() === "Appareil|Adresses|Rattaché à|Suivi|Vu par", "Wrong columns to sort: " + columns());
+        assert(networkInventory.querySelector('.inventory-groups.view-switch [aria-pressed="true"]') === deviceList("sort") &&
+          [...networkInventory.querySelectorAll(".inventory-table tbody .device-state")].every(pill => pill.textContent === "À trier"),
+          "The states must read as the views of the Network tab do, and each line say its state");
         assert(!networkInventory.querySelector(".inventory-bulk") && !inventoryAction(/^Tout valider/),
           "A match accepted by the backend must not ask for a validation");
-        assert(cells("inventory-decide").some(text => /^Interface probable de «.(Station météo|Weather station).»$/.test(text)),
-          "An interface proposal must name its equipment: " + cells("inventory-decide").join(" / "));
-        assert(cells("inventory-decide").filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
-          "Each waiting report asks its own question: " + cells("inventory-decide").join(" / "));
+        assert(waitingQuestions().some(text => /^Interface probable de «.(Station météo|Weather station).»$/.test(text)),
+          "An interface proposal must name its equipment: " + waitingQuestions().join(" / "));
+        assert(waitingQuestions().filter(text => /^Même appareil que «.(Station météo|Weather station).» \?$/.test(text)).length === 2,
+          "Each waiting report asks its own question: " + waitingQuestions().join(" / "));
         // A line opens the record of its equipment on its own question, and gets the focus back.
         const secondLine = () => networkInventory.querySelector('[data-line="secondAlias"]');
         secondLine().click();
@@ -1455,9 +1493,16 @@
         asking.querySelector(".nc-dialog-close").click();
         await settle();
         assert(panelRoot.activeElement === secondLine(), "Closing the record must give the focus back to the line that opened it");
-        assert(cells("inventory-maker").includes("Synthetic Networks · préfixe MAC"),
-          "A manufacturer deduced from the MAC prefix must name that origin: " + cells("inventory-maker").join(" / "));
-        assert(!inventoryAction(/^Nouveaux · /)?.textContent.endsWith(" 2"), "A proposal waits in the review queue, not among the new devices");
+        assert(cells("inventory-note-line").includes("Synthetic Networks (préfixe MAC)"),
+          "A manufacturer deduced from the MAC prefix must name that origin: " + cells("inventory-note-line").join(" / "));
+        assert(!networkInventory.querySelector('.inventory-results [data-item="iface"]').closest("tr").querySelector(".inventory-question").textContent.startsWith("Que faire"),
+          "A proposal asks its own question, not the one of a new device");
+        // The devices to sort are one queue, the one the search leaves in view: narrowed to this device, it ends with its answer.
+        const narrowed = networkInventory.querySelector('input[type="search"]');
+        const narrow = async words => { narrowed.value = words; narrowed.dispatchEvent(new Event("input")); await settle(); };
+        await narrow("Uplink");
+        assert(networkInventory.querySelectorAll(".inventory-results [data-item]").length === 1 && deviceList("sort").textContent === "À trier · 1",
+          "The search must keep the devices it names, and each state count them: " + deviceList("sort").textContent);
         networkInventory.querySelector('.inventory-results [data-item="iface"]').click();
         const proposalDialog = panelRoot.querySelector("dialog.inventory-record");
         assert(proposalDialog.open && /Probablement une autre interface de (Station météo|Weather station)/.test(proposalDialog.textContent),
@@ -1472,6 +1517,7 @@
           panelRoot.activeElement?.getAttribute("aria-pressed")==="true",
           "An answered record that left must close its window and say so: "+proposalDialog.open+" / "+panelRoot.querySelector(".nc-toast")?.textContent+" / "+panelRoot.activeElement?.outerHTML.slice(0,120));
         window.interfaceAttached = false;
+        await narrow("");
         // The link of a notification reaches the panel while it is already open: Home Assistant
         // changes the address and announces it. The view and the record it names open, from
         // another tab, then again from the same one; an address of another page opens nothing.
@@ -1489,8 +1535,8 @@
         await settle();
         for (const from of ["the Journal", "the Inventory"]) {
           const noticed = await followed(notice.href);
-          assert(noticed?.open && noticed.textContent.includes("Uplink interface") && !inventoryPage.hidden &&
-            inventoryTab.getAttribute("aria-pressed") === "true", "The link of a notification must open its record from " + from);
+          assert(noticed?.open && noticed.textContent.includes("Uplink interface") && devicesShown(),
+            "The link of a notification must open its record over the list of devices, from " + from);
           noticed.close();
           await settle();
         }
@@ -1601,7 +1647,7 @@
         joinedWindow.close();
         await settle();
         // The categories keep clear of the edges of their card, and of the search below them.
-        const inventoryCard = panelRoot.querySelector(".inventory-page > .wifi-inventory").getBoundingClientRect();
+        const inventoryCard = networkInventory.getBoundingClientRect();
         const categoryBox = panelRoot.querySelector(".inventory-groups").getBoundingClientRect();
         const searchBox = panelRoot.querySelector(".inventory-main input[type=search]").getBoundingClientRect();
         assert(categoryBox.top - inventoryCard.top >= 16 && categoryBox.left - inventoryCard.left >= 16 && Math.round(searchBox.top - categoryBox.bottom) >= 12,
@@ -1612,18 +1658,28 @@
         const keptRows = listed.data.rows;
         const phone = (key, mac) => ({key, name:"Synthetic phone", node:null, device:null, policy:"review", sources:["dhcp"], providers:[], ips:[],
           macs:[mac], trackers:[], conflict:false, publish:[]});
-        listed.data.rows = [...keptRows, phone("phone-a","02:00:00:00:00:a1"), phone("phone-b","02:00:00:00:00:a2")];
-        inventoryAction(/^Configurés · /).click();
-        assert([...networkInventory.querySelectorAll(".inventory-table th")].map(cell => cell.textContent).join("|") === "Appareil|Adresse IP|Adresse MAC|Fabricant|Suivi|Vu par" &&
-          networkInventory.querySelector(".inventory-table tbody .inventory-tracking").textContent === "Supervisé" &&
-          networkInventory.querySelector(".inventory-table tbody .inventory-seen").textContent === "DHCP · ARP", "A configured line must give its tracking and who sees it");
-        networkInventory.querySelector(".inventory-table tbody .inventory-ip").click();
+        // The configured equipment under the same columns: the tracking as a state with how the presence is read,
+        // and who sees the equipment, which opens its tracking window.
+        deviceList("known").click();
+        await settle();
+        const wiredRow = () => networkInventory.querySelector('.nc-row[data-node="3"]');
+        assert(columns() === "Appareil|Adresses|Rattaché à|Suivi|Vu par" &&
+          wiredRow().querySelector(".nc-cell-tracking .device-state").textContent === "Supervisé" &&
+          /^Présence\s: /.test(wiredRow().querySelector(".nc-cell-tracking small").textContent) &&
+          wiredRow().querySelector(".nc-cell-addresses").textContent.includes("02:00:00:00:00:30") === false &&
+          wiredRow().querySelector(".nc-seen-by").textContent === "DHCP · ARP", "A configured line must give its tracking and who sees it: " + wiredRow()?.textContent);
+        wiredRow().querySelector(".nc-seen-by").click();
+        await settle();
         await settle();
         const pressedLine = panelRoot.querySelector("dialog.inventory-record");
-        assert(pressedLine.open, "The whole line must open the record");
+        assert(pressedLine.open && devicesShown(), "Who sees an equipment must open its tracking window over the list");
         pressedLine.querySelector(".nc-dialog-close").click();
         await settle();
-        inventoryAction(/^Nouveaux · /).click();
+        assert(panelRoot.activeElement === wiredRow().querySelector(".nc-seen-by"), "Closing the tracking window must give the focus back to who sees the equipment");
+        // The tracking window read the inventory again: the two records of one phone join what it holds now.
+        listed.data.rows = [...listed.data.rows, phone("phone-a","02:00:00:00:00:a1"), phone("phone-b","02:00:00:00:00:a2")];
+        deviceList("sort").click();
+        await settle();
         const folded = networkInventory.querySelector(".inventory-private-group button");
         const foldedLines = () => [...networkInventory.querySelectorAll(".inventory-line[data-grouped]")].map(row => row.hidden).join();
         assert(folded?.textContent === "Synthetic phone · 2 adresses privées" && folded.getAttribute("aria-expanded") === "false" && foldedLines() === "true,true",
@@ -1631,11 +1687,20 @@
         folded.click();
         assert(folded.getAttribute("aria-expanded") === "true" && foldedLines() === "false,false" &&
           /02:00:00:00:00:a1 · privée/.test(networkInventory.querySelector(".inventory-line[data-grouped] .inventory-mac").textContent), "The shared line must unfold them");
+        // A revision of the network draws the configured equipment again and leaves the devices to sort
+        // as they are: the group stays unfolded, its lines are the same elements, and the count of the configured follows.
+        const unfolded = networkInventory.querySelector(".inventory-line[data-grouped]");
+        deviceList("known").textContent = "";
+        panelRoot.host.adminWorkshop.update();
+        assert(networkInventory.querySelector(".inventory-line[data-grouped]") === unfolded && folded.isConnected &&
+          folded.getAttribute("aria-expanded") === "true" && foldedLines() === "false,false" &&
+          deviceList("known").textContent === "Configurés · " + panelRoot.host.snapshot.nodes.length,
+          "A revision must not draw the devices to sort again: " + deviceList("known").textContent);
         listed.data.rows = keptRows;
-        // Several new devices open their category, whatever category was in view.
-        inventoryAction(/^Configurés · /).click();
+        // Several new devices open the devices to sort, whatever state was in view.
+        deviceList("known").click();
         await followed(linked("", "new_devices"));
-        assert(inventoryAction(/^Nouveaux · /).getAttribute("aria-pressed") === "true", "The link of several devices must open the new ones");
+        assert(deviceList("sort").getAttribute("aria-pressed") === "true" && devicesShown(), "The link of several devices must open the devices to sort");
         window.wiredRecord = false;
         // Unsaved changes keep their window and warn once, as its close button does; the link
         // opened again goes on.
@@ -1655,16 +1720,16 @@
         // A page opened from a file cannot change its path: the panel is told it stands at another one.
         const panelPath = panelRoot.host.panelPath;
         panelRoot.host.panelPath = "/another-page";
-        assert(!(await followed(notice.href))?.open && !inventoryPage.hidden,
+        assert(!(await followed(notice.href))?.open && devicesShown(),
           "An address of another page must leave the panel as it is");
         panelRoot.host.panelPath = panelPath;
         history.replaceState(null, "", inventoryAddress);
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
         // The inventory lists devices only: the inconsistencies are reviewed from Administration → To do.
-        assert([...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent.replace(/ · .*/,"")).join()==="À examiner,Nouveaux,Configurés,Ignorés",
-          "The inventory must offer its four categories of devices and nothing else: "+[...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent).join());
-        inventoryAction(/^À examiner · /).click();
+        assert([...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent.replace(/ · .*/,"")).join()==="À trier,Configurés,Ignorés,Mises à jour",
+          "The list must offer its three states and the updates, and nothing else: "+[...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent).join());
+        deviceList("sort").click();
         await settle();
         window.testMultiple=false;
         networkInventory.querySelector(".inventory-toolbar button").click();
@@ -1704,9 +1769,9 @@
         window.showMergeTarget=true;
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
-        inventoryAction(/^Configurés · /).click();
+        // The row of this fixture stands for no equipment of the network: its window is opened as the list opens one.
+        panelRoot.host.networkInventory.record.open(["sample"], "sample", "known");
         await settle();
-        networkInventory.querySelector("[data-item]").click();
         recordAction(/^Comparer et fusionner…$/).click();
         const mergeDialog = panelRoot.querySelector("dialog.inventory-compare");
         const search = mergeDialog.querySelector('input[type="search"]');
@@ -1727,10 +1792,13 @@
         networkInventory.querySelector(".inventory-toolbar button").click();
         await settle();
         // A configured equipment has one window for its tracking and its reports. From the
-        // inventory it opens over the list: the reader stays in the Inventory tab.
-        [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
+        // list of devices it opens over the list: the reader stays in that section.
+        deviceList("known").click();
         await settle();
-        assert(recordDialog.open && recordDialog.matches(":modal") && !inventoryPage.hidden &&
+        wiredRow().querySelector(".nc-seen-by").click();
+        await settle();
+        await settle();
+        assert(recordDialog.open && recordDialog.matches(":modal") && devicesShown() &&
           recordDialog.parentNode===panelRoot &&
           recordDialog.querySelector(".nc-dialog-eyebrow").textContent==="Suivi et signalements" && !recordDialog.querySelector(".nc-dialog-eyebrow").hidden &&
           recordAction(/^Ouvrir la fiche$/) && recordAction(/^Comparer et fusionner…$/),
@@ -1775,7 +1843,7 @@
         await settle();
         await settle();
         const overInventory = panelRoot.querySelector("network-center-tree-card[data-record-window]");
-        assert(recordDialog.open && !inventoryPage.hidden && panelRoot.querySelector('nav [data-view="inventory"]').getAttribute("aria-pressed")==="true" &&
+        assert(recordDialog.open && devicesShown() &&
           overInventory?.selection==="3" && overInventory.shadowRoot.querySelector("dialog.detail-dialog").open &&
           [...overInventory.shadowRoot.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           overInventory.shadowRoot.querySelector(".record-tracking-summary strong").textContent==="Supervisé" &&
@@ -1808,7 +1876,10 @@
           "Closing the record must close the tracking window with it, as one window");
         // An equipment removed meanwhile closes its record, and the tracking window under it
         // with it: that window never stays open, hidden and inert, over the panel.
-        [...networkInventory.querySelectorAll("[data-item]")].find(item=>item.textContent.includes("Wired fixture")).click();
+        deviceList("known").click();
+        await settle();
+        wiredRow().querySelector(".nc-seen-by").click();
+        await settle();
         await settle();
         recordAction(/^Ouvrir la fiche$/).click();
         await settle();
@@ -1831,7 +1902,7 @@
         await settle();
         const recordCard = recordCardHost.shadowRoot;
         const recordTab = name => recordCard.querySelector('.record-tabs [data-tab="'+name+'"]');
-        assert(!recordDialog.open && recordCardHost.selection==="3" && inventoryPage.hidden &&
+        assert(!recordDialog.open && recordCardHost.selection==="3" && !devicesShown() &&
           [...recordCard.querySelectorAll('.record-tabs [role="tab"]')].map(tab=>tab.dataset.tab).join()==="overview,diagnostic,history,life" &&
           recordTab("overview").getAttribute("aria-selected")==="true",
           "The record of a configured equipment must open on its overview, with its tabs");
@@ -1856,7 +1927,7 @@
         trackingBlock().querySelector(".record-tracking-open").click();
         await settle();
         await settle();
-        assert(recordDialog.open && recordDialog.matches(":modal") && inventoryPage.hidden && recordCardHost.selection==="3" &&
+        assert(recordDialog.open && recordDialog.matches(":modal") && !devicesShown() && recordCardHost.selection==="3" &&
           !recordCardHost.hidden && recordCardHost.getClientRects().length>0 &&
           recordDialog.querySelector(".nc-dialog-eyebrow").textContent==="Suivi et signalements" &&
           !recordAction(/^Ouvrir la fiche$/) && recordAction(/^Comparer et fusionner…$/) && !recordDialog.querySelector(".nc-dialog-nav button"),
@@ -1888,12 +1959,13 @@
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         window.inventoryDecision = undefined;
-        panelRoot.querySelector('nav button[data-view="inventory"]').click();
+        openDevices();
         await settle();
         await settle();
         // One list of ignored devices: a device excluded from discovery in an earlier version
         // says so, and comes back from its own line.
-        inventoryAction(/^Ignorés · 1$/).click();
+        assert(deviceList("ignored").textContent === "Ignorés · 1", "The ignored devices must be counted: " + deviceList("ignored").textContent);
+        deviceList("ignored").click();
         await settle();
         const ignoredList = networkInventory.querySelector(".inventory-results");
         assert(ignoredList.textContent.includes("Exclu de la découverte avant la 2026.12.0.4") &&
@@ -1912,9 +1984,12 @@
         // A new device: three answers, Add by default, observed and with the chosen entities.
         networkInventory.querySelector(".inventory-filters input").click();
         await settle();
-        inventoryAction(/^Nouveaux · 1$/).click();
+        deviceList("sort").click();
         await settle();
-        networkInventory.querySelector("[data-item]").click();
+        // A new device waits among the questions, with the question of a new device.
+        const newLines = () => [...networkInventory.querySelectorAll(".inventory-line")].filter(row => row.querySelector(".inventory-question")?.textContent.startsWith("Que faire"));
+        assert(newLines().length === 1, "One new device must wait to be sorted: " + newLines().length);
+        newLines()[0].querySelector("[data-item]").click();
         assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===4 &&
           recordDialog.querySelector(".nc-choice input").checked,"A new device must offer four answers, Add first");
         assert(recordDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="observe","A new device must default to observe");
@@ -2071,8 +2146,10 @@
         assert(tabs.map(tab=>tab.dataset.tab).join()==="todo,equipment,maintenance,import" && !inventoryPage.querySelector(".inventory-conflicts") &&
           !panelRoot.querySelector("network-center-conflicts-card"),
           "Expected four Administration sections, and no review of the inconsistencies in the inventory");
-        // Equipment: a table from the root to the clients, a selection with its actions.
+        // Devices, on the configured ones: a table from the root to the clients, a selection with its actions.
         workshopTab("equipment").click();
+        await settle();
+        deviceList("known").click();
         await settle();
         const equipmentPanel = workshopPanel("equipment");
         const tableRows = [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head)')];
@@ -2255,12 +2332,9 @@
         equipmentRow(2).click();
         publishAll({...snapshot, revision: 86, nodes});
         await settle();
-        // Adding starts from the inventory or from a blank record; removal has one entry, on the selection.
-        [...equipmentPanel.querySelectorAll("button")].find(b=>b.textContent==="Ajouter").click();
-        const addDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        assert(addDialog.open && addDialog.querySelectorAll(".nc-menu-rich").length===2,
-          "Adding must offer the inventory and a blank record only");
-        addDialog.close();
+        // The new devices wait in the same list: adding opens a blank record, from the tools of the list. Removal has one entry, on the selection.
+        const addRecord = [...equipmentPanel.querySelectorAll(".inventory-toolbar button")].find(b=>b.textContent==="Ajouter une fiche…");
+        assert(addRecord?.getAttribute("aria-haspopup")==="dialog" && !panelRoot.querySelector("dialog.workshop-dialog[open]"), "A blank record must be offered among the tools of the list");
         assert(![...equipmentPanel.querySelectorAll("button")].some(b=>b.textContent==="Retirer un équipement…"),
           "Removal must be offered on the selection only");
         // A pasted list is offered under the table whether a device waits or not: it names devices another way than by ticking them.
@@ -4528,9 +4602,9 @@
         // The card behind was drawn again with each count: the command that now stands for the one that opened the window takes the focus.
         assert(!panelRoot.querySelector("dialog.settings-window") && panelRoot.activeElement===reviewButton(),
           "Closing the window must remove it and give the focus back to its command: "+panelRoot.activeElement?.outerHTML.slice(0,120));
-        inventoryTab.click();
+        openDevices();
         await settle();
-        assert(!inventoryPage.hidden && panelRoot.querySelector(".panel-workspace").hidden, "The Inventory tab must come back");
+        assert(devicesShown() && panelRoot.querySelector(".panel-workspace").hidden, "The list of devices must come back");
         const inventory = panelRoot.querySelector(".configuration .wifi-inventory");
         inventory.closest(".source-block").open = true;
         inventory.open = true;
