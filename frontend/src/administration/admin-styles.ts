@@ -89,7 +89,7 @@ const workshopStyles = `
   .nc-cell-addresses {display:grid;gap:2px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums}
   .nc-cell-tracking {display:grid;gap:4px;justify-items:start}
   .nc-cell-seen {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-  .nc-seen-by {min-height:32px;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:start;cursor:pointer;
+  .nc-seen-by {min-height:32px;min-width:24px;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:start;cursor:pointer;
     text-decoration:underline dotted;text-underline-offset:3px}
   .nc-seen-by:hover {color:var(--lt-accent-ink,var(--topology-accent))}
   .nc-seen-by:focus-visible {outline:2px solid var(--topology-accent);outline-offset:2px;border-radius:4px}

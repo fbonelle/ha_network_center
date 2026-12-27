@@ -1668,6 +1668,15 @@
           /^Présence\s: /.test(wiredRow().querySelector(".nc-cell-tracking small").textContent) &&
           wiredRow().querySelector(".nc-cell-addresses").textContent.includes("02:00:00:00:00:30") === false &&
           wiredRow().querySelector(".nc-seen-by").textContent === "DHCP · ARP", "A configured line must give its tracking and who sees it: " + wiredRow()?.textContent);
+        // An equipment nothing but its record names shows a dash there: the way to its tracking window keeps a target of 24 px.
+        const namedAlone = listed.data.rows.find(item => item.node === "3"), keptSources = namedAlone.sources;
+        namedAlone.sources = ["topology"];
+        panelRoot.host.adminWorkshop.update();
+        const dash = wiredRow().querySelector(".nc-seen-by").getBoundingClientRect();
+        assert(wiredRow().querySelector(".nc-seen-by").textContent === "—" && dash.width >= 24 && dash.height >= 24,
+          "The way to the tracking window must keep its target when no source sees the equipment: " + dash.width + " × " + dash.height);
+        namedAlone.sources = keptSources;
+        panelRoot.host.adminWorkshop.update();
         wiredRow().querySelector(".nc-seen-by").click();
         await settle();
         await settle();
