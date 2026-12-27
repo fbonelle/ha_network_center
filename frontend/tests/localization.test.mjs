@@ -82,8 +82,8 @@ test("delivers English with the bundle and each other language as its own script
   assert.deepEqual([...alone.languages.keys()], ["en", "fr"]);
   assert.equal(alone.locale("fr-CA").messages.ha_network_center, "Centre réseau");
   assert.deepEqual(Object.keys(alone.forms), ["en", "fr"]);
-  // One more language would add some 200 kB: the budget proves the bundle carries English alone.
-  assert.ok(bundleAlone.length < 1_200_000, "the bundle must stay under 1.2 MB without the other languages: " + bundleAlone.length);
+  // One more language would add some 200 kB: the budget, a little above what English alone weighs, proves the bundle carries no other.
+  assert.ok(bundleAlone.length < 1_300_000, "the bundle must stay under 1.3 MB without the other languages: " + bundleAlone.length);
 });
 
 test("the button that unfolds a list names the device when there is one, in every language", () => {

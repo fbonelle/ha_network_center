@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant, State
+from homeassistant.util import dt as dt_util
 
 from ..connectors import connector
 from ..model.attachment import serving_router
@@ -40,6 +41,7 @@ from ..sources.wifi_networks import (
     radio_findings,
 )
 from ..storage.journal import record_change
+from ..storage.store_writes import GROUPED_WRITE_SECONDS
 from .attachment_changes import AttachmentTracker
 from .radio_changes import CHANNEL, RadioChangeTracker, declared_subjects, radio_readings
 from .radio_loads import RadioLoads
@@ -285,6 +287,9 @@ class WifiRefresh:
         heard its time follows the refresh; once it is not, the listener gives the time of the
         last frame, which replaces it.
 
+        Nothing is offered either for an access point that is now declared below the equipment:
+        the two would hang from each other, and no view can draw that.
+
         Nothing is offered for a client a reading places now, whether a source names its access
         point or a listener hears it: that reading is the current one, and a last known access
         point dated from the refresh would give its row another time at every refresh, each one a
@@ -316,6 +321,9 @@ class WifiRefresh:
             access_point = UUID(ap)
             if (node is None or node_id in readings.observed_wifi or node_id in placed or node.parent_id or node.is_root
                     or node.link == "wired" or access_point not in self.topology.nodes or now - at >= self.thresholds[LAST_RADIO_DAYS] * 86400):
+                continue
+            if self.topology.roots[access_point] == node_id:
+                # Attached below the equipment since it was last seen with it: each would hang from the other.
                 continue
             router = readings.network_routers.get(node_id)
             if router and str(serving_router(self.topology, access_point)) != router:
@@ -455,6 +463,9 @@ class WifiRefresh:
         another channel) are told on one line, which names the first and counts the others.
         Like the other Wi-Fi changes, a line is dated from the moment it is told.
         Nothing is told while supervision is paused or the listeners' source is off.
+
+        A radio that keeps changing channel never holds one: every change heard is counted on its
+        local day, and the Journal gives such a radio one line a day (see ``RadioChangeTracker.moves``).
         """
         if self.paused_since is not None:
             return
@@ -464,7 +475,8 @@ class WifiRefresh:
             # Radios and networks only leave with the topology: the values held are sorted once for each.
             self._radio_changes_topology = self.topology
             tracker.forget(declared_subjects(self._radio_nodes()))
-        tracker.observe(radio_readings(self._radio_nodes(), readings.heard_radios), now)
+        day = dt_util.as_local(dt_util.utc_from_timestamp(now)).date().isoformat()
+        tracker.observe(radio_readings(self._radio_nodes(), readings.heard_radios), now, day)
         limits = self.thresholds
         for change in tracker.settle(now, limits[ATTACHMENT_STABLE_MINUTES] * 60, limits[BURST_WINDOW_MINUTES] * 60):
             members = [(node, place) for node_id, place in change.members
@@ -488,3 +500,9 @@ class WifiRefresh:
         if tracker.dirty:
             tracker.dirty = False
             self.save_kept(300)
+        if tracker.counted:
+            # Counts alone wait for the grouped write, like the reading times: a radio that keeps changing
+            # channel does not write the store at each change.
+            tracker.counted = False
+            _LOGGER.debug("Radio channel change counted for its day: radios_counted_today=%d", len(tracker.moves.get(day, ())))
+            self.save_kept(GROUPED_WRITE_SECONDS)

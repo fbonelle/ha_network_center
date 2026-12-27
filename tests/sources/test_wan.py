@@ -25,6 +25,27 @@ class WanTests(unittest.TestCase):
         self.assertEqual(read_wan(states, settings, 1000)["quality"]["connectivity"], "stale")
         self.assertEqual(read_wan(states, settings, 999)["status"], "offline")
 
+    def test_a_connectivity_sensor_that_publishes_on_change_holds_while_it_is_available(self):
+        settings = {"wan_connectivity_entity": "binary_sensor.wan", "wan_connectivity_max_age": 300}
+
+        class States(dict):
+            pushed: str | None = "local"
+
+            def publishes_on_change(self, entity_id):
+                return self.pushed
+
+        for value, status in (("on", "online"), ("off", "offline")):
+            with self.subTest(value=value):
+                states = States({"binary_sensor.wan": state(value, domain="binary_sensor", age=3 * 3600, device_class="connectivity")})
+                self.assertEqual(read_wan(states, settings, 1000)["status"], status, "written once, hours ago: it still holds")
+                states.pushed = "cloud"
+                self.assertEqual(read_wan(states, settings, 1000)["status"], status)
+                states.pushed = None
+                report = read_wan(states, settings, 1000)
+                self.assertEqual((report["status"], report["quality"]["connectivity"]), ("unknown", "stale"), "read on a schedule, it is old")
+        gone = States({"binary_sensor.wan": state("unavailable", domain="binary_sensor", age=10, device_class="connectivity")})
+        self.assertEqual(read_wan(gone, settings, 1000)["status"], "unknown", "unavailable, it says nothing")
+
     def test_report_keeps_valid_zero_and_converts_units(self):
         report = read_wan({
             "sensor.download": state("10", unit_of_measurement="MB/s"),

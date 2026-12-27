@@ -2059,6 +2059,69 @@ if (cardViews[view]) {
       deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
     if (left !== "active 28,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
   }
+  if (params.get("check") === "keepfocus") {
+    // A page is drawn again at each revision of the network: the control in use keeps the focus, in every
+    // place that shows the network, and what says the same is not drawn again, so that an open list stays open.
+    const active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const controls = (scope, found = []) => {
+      for (const element of scope.querySelectorAll("*")) {
+        if (element.matches("button, a[href], input, select, [tabindex='0']") && element.getClientRects().length && !element.disabled
+            && !element.closest("nav, .nc-workshop-nav, header")) found.push(element);
+        if (element.shadowRoot) controls(element.shadowRoot, found);
+      }
+      return found;
+    };
+    const named = element => (element.dataset.kept || element.getAttribute("aria-label") || element.textContent || element.tagName).trim().replace(/\s+/g, " ").slice(0, 40);
+    let flips = 0;
+    // What a refresh most often tells: a signal that moved, then a device that stopped or answered again.
+    const revisions = [() => publishDelta({}, {client1: {link_quality: {signal_dbm: -50 - (snapshot.revision % 20), signal_level: "good", signal_source: "router"}}}),
+      () => { const status = ++flips % 2 ? "offline" : "online"; publishDelta({}, {client3: {effective_status: status, own_status: status}}); }];
+    const probe = async place => {
+      const count = controls(root).length;
+      if (!count) throw new Error(place + " shows no control to try");
+      const step = Math.max(1, Math.floor(count / 12));
+      let tried = 0;
+      for (const revision of revisions) {
+        for (let index = 0; index < count; index += step) {
+          const now = controls(root), target = now[Math.min(index, now.length - 1)];
+          if (!target) break;
+          target.focus();
+          if (active() !== target) continue;
+          const said = named(target);
+          revision();
+          await settle(120);
+          tried++;
+          const held = active();
+          if (!held || held === document.body || held === panel) throw new Error(place + ": the focus was lost from “" + said + "” when the network changed");
+        }
+      }
+      if (tried < 4) throw new Error(place + ": only " + tried + " controls could be tried");
+    };
+    if (view === "administration") {
+      for (const tab of ["todo", "equipment", "maintenance", "attachments"]) {
+        root.querySelector("#nc-workshop-tab-" + tab).click();
+        await settle(250);
+        await probe("Administration, " + tab);
+      }
+      // A section that says the same after a revision is not drawn again: the list of devices is the same element.
+      root.querySelector("#nc-workshop-tab-maintenance").click();
+      await settle(250);
+      const list = () => root.querySelector('.nc-workshop-panel[data-tab="maintenance"] select');
+      const before = list();
+      if (!before) throw new Error("Maintenance offers no list of devices");
+      revisions[0]();
+      await settle(150);
+      if (list() !== before) throw new Error("A revision that changes nothing shown drew the Maintenance section again: an open list would close");
+      // Ticking a box of the equipment table draws it again: the box keeps the focus.
+      root.querySelector("#nc-workshop-tab-equipment").click();
+      await settle(250);
+      const boxes = () => [...root.querySelectorAll('.nc-workshop-panel[data-tab="equipment"] .nc-row:not(.nc-row-head) input[type="checkbox"]')];
+      boxes()[1].focus();
+      boxes()[1].click();
+      await settle(150);
+      if (!boxes()[1].checked || active() !== boxes()[1]) throw new Error("A ticked box of the equipment table lost the focus");
+    } else await probe(view);
+  }
   if (params.get("check") === "onelist") {
     // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
     // its scrollbar runs along the list only, and it keeps its place when a record closes.

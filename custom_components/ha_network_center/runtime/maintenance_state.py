@@ -151,6 +151,7 @@ class MaintenanceState:
         rejected += self.attachments.restore(data.get("attachments"), {str(node_id): node_id for node_id in self.topology.nodes})
         # The channel and the protection each radio announced before the restart, kept the same way.
         rejected += self.radio_changes.restore(data.get("radio_changes"))
+        rejected += self.radio_changes.restore_moves(data.get("radio_moves"))
         # The failing sources the Journal was told of: a start does not tell them again.
         self.source_failures, damaged = restore_failures(data.get("source_failures"), dt_util.utcnow().timestamp())
         rejected += damaged
@@ -235,6 +236,7 @@ class MaintenanceState:
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
             "radio_changes": self.radio_changes.export(),
+            "radio_moves": self.radio_changes.export_moves(),
             "source_failures": dict(self.source_failures),
         }
 

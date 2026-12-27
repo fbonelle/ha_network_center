@@ -214,7 +214,7 @@ function lanTopologyAskedText(this: LanTopologyView, key: NetworkControlKey): st
     const sweep = this.snapshot.address_sweep;
     const covered = sweep?.state === "ok" ? this.plural(pluralForms(a, "sweep_ok"), sweep.addresses)
       : sweep?.state === "too_large" ? a.sweep_too_large : sweep?.state === "no_network" ? a.sweep_no_network
-      : sweep?.state === "unavailable" ? a.sweep_unavailable : "";
+      : sweep?.state === "unavailable" ? a.sweep_unavailable : sweep?.state === "isolated" ? a.sweep_isolated : "";
     // Once a sweep has run it also says how many addresses answered, and whether a device
     // among them is unknown to the inventory.
     const heard = sweep?.state === "ok" && sweep.answered != null ? [

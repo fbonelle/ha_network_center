@@ -95,6 +95,8 @@ class SwitchedOffTests(unittest.TestCase):
         target.switched_off = {gone: 5}
         target.attachments.held = {(str(gone), "band"): "5"}
         target.radio_changes.held = {("channel", str(gone), "aa"): "1"}
+        target.radio_changes.restore_moves({"2026-12-24": [[str(gone), "aa", 5.0, None, 7, 0, 1.0, 2.0, [36, 52]]]})
+        self.assertIn(str(gone), str(target.maintenance_payload()["radio_moves"]))
         target.digests.rows = {f"device:{gone}": {"2026-12-24": {"minutes": 1}}, "area:cave": {"2026-12-24": {"minutes": 1}}}
         target.forget_removed()
         self.assertNotIn(str(gone), str(target.maintenance_payload()))

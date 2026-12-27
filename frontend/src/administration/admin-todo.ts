@@ -316,7 +316,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
     .sort((a, b) => a.name.localeCompare(b.name, language, {numeric: true}));
   if (waiting.length || unlinked.length) {
     const w2 = m.waiting_placement;
-    const byId = new Map(snapshot.nodes.map(node => [node.node_id, displayNode(node)]));
+    const byId = new Map(displayNodes(snapshot.nodes).map(node => [node.node_id, node]));
     const wired = waiting.filter(id => { const node = byId.get(id); return !!node && seenWired(node); }).length;
     const days = (snapshot.thresholds?.link_unknown_days ?? 3).toLocaleString(language, {style: "unit", unit: "day", unitDisplay: "long"});
     const parts = [
@@ -325,7 +325,7 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
       unlinked.length ? fillText(this.host.plural(pluralForms(w2, "todo_link"), unlinked.length), {days}) : "",
     ].filter(Boolean);
     // An absent client is never asked: counted apart, so the card says why it is not in the window.
-    const counts = countUnplaced(snapshot.nodes.map(displayNode));
+    const counts = countUnplaced(displayNodes(snapshot.nodes));
     const absent = counts.offline + counts.resting;
     const total = waiting.length + unlinked.length;
     cards.push(this.card("warning", fillText(w2.todo_title, {count: total.toLocaleString(language)}),
@@ -530,7 +530,8 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   const grid = document.createElement("div");
   grid.className = "nc-todo-grid";
   grid.append(...cards);
-  panel.replaceChildren(grid);
+  // Drawn again at each revision: the cards stay when they say the same, and the action in use keeps the focus.
+  replaceShown(panel, [grid], true);
 }
 
 /** Declares several faults switched off on purpose, after one confirmation. */

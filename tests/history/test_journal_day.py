@@ -53,6 +53,35 @@ class FaultTests(unittest.TestCase):
         detail = result["entries"][0]["detail"]
         self.assertEqual((detail["duration"], detail["affected"], detail["absence_alert"]), (2900, ["Camera"], START + 2000))
 
+    def test_an_absence_alert_is_the_note_of_the_fault_of_its_moment(self):
+        def fault(opened, resolved):
+            return {"cause": SWITCH, "affected": [], "opened_at": opened, "resolved_at": resolved, "severity": "normal", "resolution": "reachable"}
+
+        def alert(at, change):
+            return (at, f"2026-01-01T00:00:00 {change}", {"event_type": "absence_alert", "node_id": SWITCH, "change_id": change,
+                                                "equipment_key": SWITCH, "equipment_name": "Switch", "occurred_at": at})
+
+        incidents = [fault(START + 1000, START + 2000), fault(START + 30000, START + 40000), fault(START - 5000, START + 500)]
+        # The second fault of the day is told its own alert, not the first one's; one sent during the grace
+        # of a failure belongs to the fault that opens just after; one of a fault that began before the day too.
+        result = day(incidents=incidents, events=[alert(START + 31000, "a"), alert(START + 940, "b"), alert(START + 100, "c")])
+        noted = {(item["kind"], item["at"]): item["detail"].get("absence_alert") for item in result["entries"]}
+        self.assertEqual(noted, {("fault", START + 30000): START + 31000, ("fault", START + 1000): START + 940,
+                                 ("fault_resolved", START + 500): START + 100})
+        # An alert far from any fault of its equipment stays a line of its own, and so does one of another equipment.
+        result = day(incidents=incidents[:1], events=[alert(START + 20000, "d")])
+        self.assertEqual(kinds(result), [("absence_alert", SWITCH), ("fault", SWITCH)])
+        self.assertNotIn("absence_alert", result["entries"][1]["detail"])
+
+    def test_a_degraded_access_and_an_outage_never_count_the_same_minutes(self):
+        wan = [(START - 1, "online"), (START + 100, "degraded"), (START + 400, "offline"), (START + 1000, "degraded"), (START + 1300, "online"),
+               (START + 5000, "offline")]
+        lines = sorted(day(wan=wan)["entries"], key=lambda item: item["at"])
+        self.assertEqual([(item["kind"], item["at"] - START, item["detail"].get("duration")) for item in lines],
+                         [("internet_degraded", 100, 300), ("internet_down", 400, 600), ("internet_degraded", 1000, 300),
+                          ("internet_down", 5000, None)])
+        self.assertEqual(sum(item["detail"].get("duration") or 0 for item in lines), 1200, "the minutes of the three first lines, once each")
+
     def test_faults_and_maintenance_open_at_midnight_are_the_context(self):
         incident = {"cause": NAS, "affected": [], "opened_at": START - 7200, "resolved_at": None, "severity": "critical"}
         result = day(incidents=[incident], maintenance={"network": [(START - 60, "on")]}, switched_off={PLUG: START - 3600})
@@ -136,6 +165,27 @@ class SourceTests(unittest.TestCase):
                   (START + 60, "b", {**change, "change_id": "2", "occurred_at": START + 30}),
                   (START + 70, "c", {**change, "change_id": "3", "occurred_at": "not a time"})]
         self.assertEqual([item["at"] for item in day(events=events)["entries"]], [START + 70, START + 30, START + 10])
+
+    def test_a_radio_that_kept_changing_channel_has_one_line_for_its_day(self):
+        moved = {"node_id": SWITCH, "band_ghz": 5.0, "index": 2, "count": 37, "unheld": 35, "first": START + 600, "last": START + 7200,
+                 "channels": [100, 116, 132]}
+        quiet = {**moved, "node_id": NAS, "count": 9, "unheld": 5}
+        gone = {**moved, "node_id": "removed"}
+        earlier = {**moved, "node_id": CAMERA, "first": START - 9000, "last": START - 60}
+        result = day(radio_moves=[moved, quiet, gone, earlier])
+        self.assertEqual(kinds(result), [("radio_channel_unstable", SWITCH)])
+        line = result["entries"][0]
+        self.assertEqual((line["family"], line["at"], line["name"], line["routine"]), ("wifi", START + 7200, "Switch", False))
+        self.assertEqual(line["detail"], {"count": 37, "band_ghz": 5.0, "index": 2, "channels": [100, 116, 132]})
+        self.assertEqual(result["counts"]["wifi"], 1)
+        # The number from which a radio is unsettled is the threshold of an unstable device.
+        self.assertEqual(kinds(day(radio_moves=[moved, quiet], unsettled=5)), [("radio_channel_unstable", SWITCH), ("radio_channel_unstable", NAS)])
+        # The same radio asked again has the same line: its identifier does not move with its last change.
+        later = day(radio_moves=[{**moved, "count": 40, "unheld": 38, "last": START + 9000}])["entries"][0]
+        self.assertEqual(later["id"], line["id"])
+        # One equipment's history keeps the line of its own radio, whatever groups its changes of state.
+        self.assertEqual(kinds(day(radio_moves=[moved, {**quiet, "unheld": 9}], node=SWITCH, flapping=1_000_000)),
+                         [("radio_channel_unstable", SWITCH)])
 
     def test_one_equipment_keeps_its_own_lines_and_the_network_ones(self):
         status = {NAS: [(START - 1, "online"), (START + 100, "offline")], PLUG: [(START - 1, "online"), (START + 200, "offline")]}

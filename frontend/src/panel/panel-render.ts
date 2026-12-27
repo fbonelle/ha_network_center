@@ -89,7 +89,7 @@ function lanTopologyRender(this: LanTopologyView) {
   for (const option of this.statusFilter.options) option.text = statuses[option.value] ?? this.messages.all_device_statuses;
   for (const option of this.linkFilter.options) option.text = links[option.value] ?? this.messages.all_device_links;
   const query = this.normalized(this.search.value.trim());
-  let projected = (this.snapshot?.nodes ?? []).map(displayNode);
+  let projected = displayNodes(this.snapshot?.nodes ?? []);
   const {areas,ha_labels,include_nodes,exclude_nodes} = this.config;
   if (areas?.length || ha_labels?.length || include_nodes?.length || exclude_nodes?.length) {
     const matches = new Set(projected.filter(n => (!areas?.length || areas.includes(n.organization?.area ?? "")) &&

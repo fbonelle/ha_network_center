@@ -627,6 +627,15 @@ class MessageTests(TestCase):
         self.assertEqual(self.write([Item("down", None, NOON - 60), Item("down", "NAS", NOON)], NOON, held=True)[1].split("\n")[0],
                          "Internet has been down since 11:59.")
 
+    def test_a_name_that_looks_like_a_placeholder_is_written_as_it_is(self):
+        """A name was read again after it was written: ``{duration}`` in it took the duration of the absence."""
+        away = Item("was", "Rack {duration} {start} {count}", NOON - 7500, NOON - 60)
+        self.assertEqual(self.write([away], NOON), ("Rack {duration} {start} {count} was away for 2 h 04 min", "From 09:55 to 11:59"))
+        down = Item("down", "{name} {parent}", NOON - 600, parent="{start}", behind=0)
+        self.assertEqual(self.write([down], NOON), ("{name} {parent} no longer answers", "Since 11:50 · under {start}"))
+        writer = Writer({"minutes": "{minutes} min {unknown}"})
+        self.assertEqual(writer.say("minutes", minutes="{minutes}"), "{minutes} min {unknown}", "a value is never read again, and what no value fills stays")
+
     def test_a_name_is_one_line_and_writes_no_markdown(self):
         self.assertEqual(plain("a\u202e\n" + "b" * 200), "a " + "b" * 78)
         self.assertEqual(escaped("[x](javascript:1)\n**b**"), "\\[x\\]\\(javascript:1\\)  \n\\*\\*b\\*\\*")

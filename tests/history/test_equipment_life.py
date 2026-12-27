@@ -132,7 +132,12 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         rows = [{"node_id": NODE, "name": "Sensor", "observed_wifi_parent_id": "hall"}, {"node_id": "hall", "name": "Hall"}]
         self.runtime = SimpleNamespace(topology=SimpleNamespace(nodes={node.node_id: node}), thresholds=DEFAULTS, attached_trackers=lambda _: (),
                                        get_snapshot=lambda: {"nodes": rows}, journal=SimpleNamespace(active={}, resolved=[]), switched_off={},
-                                       attachments=SimpleNamespace(journal=list))
+                                       attachments=SimpleNamespace(journal=list),
+                                       radio_changes=SimpleNamespace(unsettled=lambda days: [{
+                                           "node_id": NODE, "band_ghz": 5.0, "index": None, "count": 9, "unheld": 9,
+                                           "first": datetime(2026, 12, 24, 9, 0, tzinfo=UTC).timestamp(),
+                                           "last": datetime(2026, 12, 24, 18, 0, tzinfo=UTC).timestamp(), "channels": [36, 52]}]
+                                           if "2026-12-24" in days else []))
         self.entry = SimpleNamespace(entry_id="entry", runtime_data=self.runtime)
         self.hass = SimpleNamespace(config=SimpleNamespace(components={"recorder"}), states=SimpleNamespace(get=lambda _: None, async_all=lambda _: []))
         self.quality = AsyncMock(return_value=report((DAY, 0, 0)))
@@ -163,6 +168,8 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([call.args[1] for call in self.history.call_args_list], [["sensor.status"], ["event.changes"]], "neither the Internet access nor a switch is read")
         self.assertEqual(self.statistics_read.call_args.args[1:3], (self.now - timedelta(days=30), self.now), "the statistics are kept longer than the states")
         self.quality.assert_awaited_once_with(self.hass, self.entry, 30, NODE, alone=True)
+        # A radio of the equipment that kept changing channel has its line, whatever groups its changes of state.
+        self.assertEqual([line["detail"]["count"] for line in found["lines"] if line["kind"] == "radio_channel_unstable"], [9])
         self.keep = 30
         self.assertNotIn("kept_days", await self.read(7))
 

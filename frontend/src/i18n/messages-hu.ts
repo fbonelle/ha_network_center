@@ -701,7 +701,7 @@ const topologyMessagesHu = {
     "sweep_ok_one": "Pásztázás: {count} cím lekérdezése minden olvasáskor",
     "sweep_ok_other": "Pásztázás: {count} cím lekérdezése minden olvasáskor",
     "sweep_too_large": "Pásztázás: 510 címnél nagyobb hálózat, nincs pásztázva",
-    "sweep_no_network": "Pásztázás: nincs pásztázható privát hálózat",
+    "sweep_no_network": "Pásztázás: nincs pásztázható privát hálózat", "sweep_isolated": "Pásztázás: nem érhető el, a Home Assistant olyan konténerben fut, amely nem a gépe hálózatát használja, ezért nem látja az otthoni hálózatot (a gépen futó ügynök látja)",
     "sweep_unavailable": "Pásztázás: nem érhető el, amíg az ARP-forrás ki van kapcsolva"
   },
   "journal": {
@@ -860,7 +860,7 @@ const topologyMessagesHu = {
       "radio_channel_one": "A(z) {radio} rádió átváltott a(z) {before}. csatornáról a(z) {after}. csatornára",
       "radio_channel_other": "A {band} rádiók átváltottak a(z) {before}. csatornáról a(z) {after}. csatornára",
       "network_security": "A(z) {ssid} hálózat váltott: {before} → {after}",
-      "also_on": "itt is: {names}",
+      "also_on": "itt is: {names}", "radio_unsettled_one": "A(z) {radio} rádió {count} alkalommal váltott csatornát, és egyiken sem maradt meg", "radio_unsettled_other": "A(z) {radio} rádió {count} alkalommal váltott csatornát, és egyiken sem maradt meg", "radio_unsettled_channels": "csatornák: {channels}",
       "announced_name_changed": "Megváltozott meghirdetett név",
       "announced_names_changed_one": "Megváltozott meghirdetett név · {count} eszköz:",
       "announced_names_changed_other": "Megváltozott meghirdetett nevek · {count} eszköz:",

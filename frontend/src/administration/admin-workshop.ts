@@ -332,17 +332,14 @@ class AdminWorkshop {
     const snapshot = this.host.snapshot();
     if (!snapshot || this.tab !== "equipment") return;
     this.updates.read();
-    // A control redrawn under the reader keeps the focus.
-    const root = this.element.getRootNode();
-    const kept = root instanceof ShadowRoot && panel.contains(root.activeElement) ? (root.activeElement as HTMLElement).dataset.kept : undefined;
-    const refocus = () => {
-      if (kept) [...panel.querySelectorAll<HTMLElement>("[data-kept]")].find(control => control.dataset.kept === kept)?.focus();
-    };
+    // Drawn again at each revision and at each tick of a box: the control in use keeps the focus (see ``replaceShown``).
     if (this.equipmentMode === "updates") {
-      panel.replaceChildren(this.equipmentSwitch(), this.updates.draw());
-      refocus();
+      replaceShown(panel, [this.equipmentSwitch(), this.updates.draw()]);
       return;
     }
+    // Read before the search field moves into the new table: moving it drops the focus.
+    const root = this.element.getRootNode();
+    const typing = root instanceof ShadowRoot && root.activeElement === this.searchInput;
     const m = this.host.messages();
     const w = m.workshop;
     const language = this.host.language();
@@ -471,12 +468,9 @@ class AdminWorkshop {
     const box = document.createElement("div");
     box.className = "nc-table-box";
     box.append(header, table, bar, footer);
-    // Keep the search field focused while it filters.
-    const typing = this.element.getRootNode() instanceof ShadowRoot
-      && (this.element.getRootNode() as ShadowRoot).activeElement === this.searchInput;
-    panel.replaceChildren(this.equipmentSwitch(), box);
-    if (typing) this.searchInput.focus();
-    else refocus();
+    replaceShown(panel, [this.equipmentSwitch(), box]);
+    // The search field is the same element from one drawing to the next: moved into the new table, it lost the focus.
+    if (typing) this.searchInput.focus({preventScroll: true});
   }
 
   /** The starting points of a new record, each with the source it comes from. */
@@ -688,7 +682,7 @@ class AdminWorkshop {
     const title = document.createElement("h3");
     title.textContent = m.panel_tasks.bulk;
     const text = document.createElement("p");
-    text.textContent = unplacedSummary(m.home, language, countUnplaced(snapshot.nodes.map(displayNode))) || m.admin_summary.all_placed;
+    text.textContent = unplacedSummary(m.home, language, countUnplaced(displayNodes(snapshot.nodes))) || m.admin_summary.all_placed;
     const waiting = this.host.waitingNodeIds();
     const actions = document.createElement("div");
     actions.className = "nc-todo-actions";
@@ -711,7 +705,7 @@ class AdminWorkshop {
     const grid = document.createElement("div");
     grid.className = "nc-workshop-columns";
     grid.append(box, sources);
-    panel.replaceChildren(grid);
+    replaceShown(panel, [grid], true);
   }
 
   // ── Import and backup ──────────────────────────────────────────────────────────
@@ -778,7 +772,7 @@ class AdminWorkshop {
     const snapshot = this.host.snapshot(), hass = this.host.hass();
     if (!snapshot || !hass) return "";
     console.debug("[ha_network_center] Network file made: equipment=%d", snapshot.nodes.length);
-    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: snapshot.nodes.map(displayNode), observer: snapshot.observer_node_id,
+    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: displayNodes(snapshot.nodes), observer: snapshot.observer_node_id,
       plans: snapshot.address_plans, now: new Date(), timeZone: this.host.timeZone()});
   }
 

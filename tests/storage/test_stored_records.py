@@ -49,7 +49,9 @@ class AddressStateTests(TestCase):
              "probe_name": {"value": "printer", "source": "mdns"}, "manufacturer": {"value": "Example", "source": "oui"},
              "model": {"value": "X1", "source": "registry"},
              "backbone_change": {"at": 80.0, "before": "192.0.2.4", "after": "192.0.2.5"},
-             "fixed_change": {"at": 81, "before": "192.0.2.3", "after": "192.0.2.5"}}
+             "fixed_change": {"at": 81, "before": "192.0.2.3", "after": "192.0.2.5"},
+             "identity_pending": {"before": "Example X1", "value": "Example X2", "since": 95.0, "sources": ["registry"]},
+             "told_day": {"day": 20442, "count": 3}}
 
     def test_a_valid_state_is_read_as_written_and_shares_nothing(self):
         state, rejected = decode_address_state(self.VALID)
@@ -76,6 +78,19 @@ class AddressStateTests(TestCase):
         self.assertEqual(rejected, 4)
         self.assertEqual(set(self.VALID) - set(state), {"ip_at", "known_since", "gap", "backbone_change"})
         self.assertEqual(state["ip"], "192.0.2.5", "the address stays with its equipment")
+
+    def test_an_identity_that_waits_and_the_count_of_the_day_are_read_field_by_field(self):
+        state, _ = decode_address_state(self.VALID)
+        self.assertIsNot(state["identity_pending"]["sources"], self.VALID["identity_pending"]["sources"])
+        for damaged in ({"before": "Example X1", "value": "Example X2", "since": "soon", "sources": ["registry"]},
+                        {"before": "Example X1", "value": "Example X2", "since": 95.0, "sources": "registry"},
+                        {"before": None, "value": "Example X2", "since": 95.0, "sources": []}, {"value": "Example X2"}, "text"):
+            state, rejected = decode_address_state({**self.VALID, "identity_pending": damaged})
+            self.assertEqual((rejected, "identity_pending" in state, state["model"]), (1, False, self.VALID["model"]), damaged)
+        for damaged in ({"day": 20442, "count": -1}, {"day": 20442.5, "count": 1}, {"day": 20442, "count": True},
+                        {"day": 10**400, "count": 1}, {"day": 20442}, [20442, 1]):
+            state, rejected = decode_address_state({**self.VALID, "told_day": damaged})
+            self.assertEqual((rejected, "told_day" in state), (1, False), damaged)
 
     def test_unknown_facts_and_extra_fields_are_left_out_without_being_counted(self):
         state, rejected = decode_address_state({"ip": "192.0.2.5", "later": 1,

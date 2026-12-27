@@ -125,7 +125,8 @@ class NetworkOverview {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "filter-chip";
-        chip.dataset.group = key;
+        // Its count changes with the network: the filter itself is what tells it from one drawing to the next.
+        chip.dataset.group = chip.dataset.kept = key;
         chip.textContent = key === "all" ? label : label + " (" + size.toLocaleString(locale.language) + ")";
         chip.setAttribute("aria-pressed", String(this.group === key));
         chip.onclick = () => {

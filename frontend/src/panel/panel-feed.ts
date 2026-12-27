@@ -219,7 +219,7 @@ async function lanTopologyLoadIncidentHistory(this: LanTopologyView) {
       type: "ha_network_center/get_incidents", state: "resolved",
       offset: this.incidentPaging.offset, limit: LanTopologyView.incidentPageSize,
       ...(severity ? { severity } : {}),
-      ...(this.config.root ? {node_ids:branchNodes((this.snapshot?.nodes ?? []).map(displayNode),this.config.root).map(n=>n.node_id)} : {}),
+      ...(this.config.root ? {node_ids:branchNodes(displayNodes(this.snapshot?.nodes ?? []),this.config.root).map(n=>n.node_id)} : {}),
     });
     if (request !== this.incidentPaging.request || generation !== this.feed.epoch) return;
     this.incidentPaging.history = result;

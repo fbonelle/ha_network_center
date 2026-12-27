@@ -152,7 +152,11 @@ class NetworkMap {
     // Selecting a device outside the drawn branch widens the constellation to include it.
     const inScope = (id: string) => {
       if (!this.hub) return true;
-      for (let node = byId.get(id); node; node = byId.get(node.parent_id ?? "")) if (node.node_id === this.hub) return true;
+      const seen = new Set<string>();
+      for (let node = byId.get(id); node && !seen.has(node.node_id); node = byId.get(node.parent_id ?? "")) {
+        if (node.node_id === this.hub) return true;
+        seen.add(node.node_id);
+      }
       return false;
     };
     const choose = (id: string | null, widen?: string | null) => {

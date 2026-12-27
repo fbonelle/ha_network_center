@@ -56,6 +56,27 @@ class LifecycleTests(TestCase):
         self.registry.entities.get_entry.return_value = None
         self.assertNotIn("ssid_entity", lifecycle.reconcile(self.hass,entry)[0]["nodes"][0])
 
+    def test_a_recipient_renamed_in_home_assistant_is_followed_and_a_deleted_one_stays_as_written(self):
+        old, new, gone = "notify.phone", "notify.new_phone", "notify.tablet"
+        renamed = SimpleNamespace(id="original", entity_id=new)
+        self.registry.entities.get_entry.side_effect = lambda key: renamed if key == "original" else None
+        self.registry.deleted_entities = {1: SimpleNamespace(entity_id=gone, id="left")}
+        options = {"alert_targets": [old, gone, old], "discovery_notify_targets": [old], "backbone_ip_alert_target": old,
+                   "alert_rules": {"device:node": {"target": old, "minutes": 5}, "area:hall": {"minutes": 9}}}
+        entry = SimpleNamespace(entry_id="entry", data={"nodes": [{"node_id": "node", "name": "NAS"}],
+                                                        lifecycle.IDENTITIES: {old: "original", gone: "left"}}, options=options)
+        data, updated = lifecycle.reconcile(self.hass, entry)
+        self.assertEqual(updated["alert_targets"], [new, gone], "the common recipients, once each; the deleted one still says that it is not reached")
+        self.assertEqual((updated["discovery_notify_targets"], updated["backbone_ip_alert_target"]), ([new], new))
+        self.assertEqual(updated["alert_rules"], {"device:node": {"target": new, "minutes": 5}, "area:hall": {"minutes": 9}})
+        self.assertEqual(data[lifecycle.IDENTITIES], {new: "original"}, "known by its identity from now on, for the next rename")
+        self.assertEqual(options["alert_rules"]["device:node"]["target"], old, "the options in place are not changed under their reader")
+        # A recipient never read before is known from its first reconciliation, and one nobody registered is left alone.
+        self.registry.async_get.side_effect = lambda name: SimpleNamespace(id="first", entity_id=name) if name == "notify.desk" else None
+        fresh = SimpleNamespace(entry_id="entry", data={"nodes": []}, options={"alert_targets": ["notify.desk", "notify.service"]})
+        data, updated = lifecycle.reconcile(self.hass, fresh)
+        self.assertEqual((updated["alert_targets"], data[lifecycle.IDENTITIES]), (["notify.desk", "notify.service"], {"notify.desk": "first"}))
+
     def test_legacy_tombstone_and_unregistered_source(self):
         self.registry.deleted_entities = {1:SimpleNamespace(entity_id="sensor.deleted")}
         entry = SimpleNamespace(entry_id="entry", data={"nodes":[{"ssid_entity":"sensor.deleted","power_sensor":"sensor.not_loaded"}]},options={})

@@ -14,7 +14,6 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -25,7 +24,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ..agents.settings import AGENTS, with_followed
-from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
+from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS
 from ..model.access_point_names import left_access_points
 from ..model.declared_radios import bssid
 from ..model.document import configuration, fingerprint
@@ -35,7 +34,7 @@ from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..storage.incident_journal import import_backup, recovery_store
 from .discovery import EXCLUDED_DEVICES
-from .network_inventory import arp_neighbors, presentation, preview, source_devices
+from .network_inventory import neighbor_reader, presentation, preview, source_devices
 from .removed_devices import identifiers, seen_by, trace
 
 if TYPE_CHECKING:
@@ -52,8 +51,7 @@ SUPERVISION = "supervision"
 async def read_neighbors(hass: HomeAssistant, entry: ConfigEntry) -> Sequence[Any] | None:
     if "arp" in entry.options.get(DISABLED_SOURCES, ()):
         return ()
-    return await hass.async_add_executor_job(partial(
-        arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
+    return await hass.async_add_executor_job(neighbor_reader(hass, entry.options))
 
 
 @dataclass

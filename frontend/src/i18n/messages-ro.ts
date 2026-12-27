@@ -756,7 +756,7 @@ const topologyMessagesRo = {
     "sweep_ok_few": "Scanare: {count} adrese întrebate la fiecare citire",
     "sweep_ok_other": "Scanare: {count} de adrese întrebate la fiecare citire",
     "sweep_too_large": "Scanare: rețea cu peste 510 adrese, nescanată",
-    "sweep_no_network": "Scanare: nicio rețea privată de scanat",
+    "sweep_no_network": "Scanare: nicio rețea privată de scanat", "sweep_isolated": "Scanare: indisponibilă, Home Assistant rulează într-un container fără rețeaua mașinii sale și nu vede rețeaua casei (un agent de pe acea mașină o vede)",
     "sweep_unavailable": "Scanare: indisponibilă cât timp sursa ARP este dezactivată"
   },
   "journal": {
@@ -929,7 +929,7 @@ const topologyMessagesRo = {
       "radio_channel_one": "Radioul {radio} a trecut de pe canalul {before} pe canalul {after}",
       "radio_channel_other": "Radiourile {band} au trecut de pe canalul {before} pe canalul {after}",
       "network_security": "Rețeaua {ssid} a trecut de la {before} la {after}",
-      "also_on": "și pe {names}",
+      "also_on": "și pe {names}", "radio_unsettled_one": "Radioul {radio} a schimbat canalul {count} dată fără să se stabilizeze", "radio_unsettled_few": "Radioul {radio} a schimbat canalul de {count} ori fără să se stabilizeze", "radio_unsettled_other": "Radioul {radio} a schimbat canalul de {count} de ori fără să se stabilizeze", "radio_unsettled_channels": "canalele {channels}",
       "announced_name_changed": "Nume anunțat schimbat",
       "announced_names_changed_one": "Nume anunțat schimbat · {count} dispozitiv:",
       "announced_names_changed_few": "Nume anunțate schimbate · {count} dispozitive:",

@@ -41,6 +41,8 @@ OWNERSHIP_TAIL_SECONDS = 300
 # A state that changes within this long of a setting of the same equipment follows that setting:
 # its intervention line tells it, and it is neither a departure nor a return.
 SETTING_WINDOW_SECONDS = 30
+# An absence alert is the note of the fault nearest to it, within the longest failure grace an administrator may set.
+NEAREST_FAULT_SECONDS = 3600
 # A device that changes state this many times in the window fits on one routine line: the
 # default of the threshold an administrator may change (Configuration › Thresholds).
 FLAPPING_TRANSITIONS = 6
@@ -88,6 +90,10 @@ class DayInputs:
     now: float | None = None
     # The automatic passes of the day, per mechanism (``RunLog.day``): one routine line each.
     runs: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    # The changes of channel counted per radio on the local days of the period (``RadioChangeTracker.unsettled``),
+    # and from how many that did not hold on one day a radio has its line.
+    radio_moves: Sequence[Mapping[str, Any]] = field(default_factory=list)
+    unsettled: int = FLAPPING_TRANSITIONS
 
 
 def _known(rows: Iterable[tuple[float, str]], start: float) -> tuple[str | None, list[tuple[float, str]]]:
@@ -221,7 +227,9 @@ def _internet(inputs: DayInputs) -> tuple[list[dict[str, Any]], str | None]:
     previous = before
     for index, (stamp, state) in enumerate(changes):
         if state in ("offline", "degraded"):
-            back = next((when for when, later in changes[index + 1:] if later == "online"), None)
+            # Each line lasts until the access takes another state: an outage that follows a degraded access ends
+            # the degraded line, so that the two never count the same minutes.
+            back = changes[index + 1][0] if index + 1 < len(changes) else None
             entries.append(_entry(stamp, "internet", "internet_down" if state == "offline" else "internet_degraded", None, "",
                                   until=back, duration=(back - stamp) if back else None))
         elif state == "online" and previous in ("offline", "degraded") and not entries:
@@ -248,6 +256,27 @@ def _maintenance(inputs: DayInputs) -> tuple[list[dict[str, Any]], list[dict[str
             elif state == "off" and (index == 0 and before == "on"):
                 entries.append(_entry(stamp, "interventions", "maintenance_ended", subject, name))
     return entries, context
+
+
+def _fault_of(entries: Iterable[dict[str, Any]], node: Any, at: float) -> dict[str, Any] | None:
+    """The fault line of an equipment an absence alert belongs to: the fault of that moment, not the first of the day.
+
+    An alert may leave a little before its fault opens (the absence is counted during the grace of the
+    failure) or be recorded a little after it closed: the nearest fault is taken, within the longest grace.
+    """
+    best: tuple[float, dict[str, Any]] | None = None
+    for item in entries:
+        if item["family"] != "faults" or item["node_id"] != node:
+            continue
+        detail = item["detail"]
+        if item["kind"] == "fault_resolved":
+            first, last = float(detail.get("since", item["at"])), float(item["at"])
+        else:
+            first, last = float(item["at"]), float(detail["until"]) if detail.get("until") is not None else float("inf")
+        distance = first - at if at < first else at - last if at > last else 0.0
+        if distance <= NEAREST_FAULT_SECONDS and (best is None or distance < best[0]):
+            best = (distance, item)
+    return best[1] if best is not None else None
 
 
 def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[float], int]:
@@ -292,7 +321,7 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
                 if item["kind"] == "fault" and item["node_id"] == node and abs(item["at"] - at) <= SETTING_WINDOW_SECONDS:
                     item["detail"]["after_setting"] = True
         if kind == "absence_alert":
-            fault = next((item for item in entries if item["family"] == "faults" and item["node_id"] == node), None)
+            fault = _fault_of(entries, node, at)
             if fault is not None:
                 fault["detail"]["absence_alert"] = at
                 continue
@@ -394,6 +423,7 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
         line = _entry(starts[0], "system", "ha_started", None, "", count=len(starts), first=starts[0], last=starts[-1])
         entries.append(line)
     entries.extend(_runs(inputs))
+    entries.extend(_unsettled_radios(inputs))
     context.extend(maintained)
     context.extend(_bursts(inputs))
     context.extend({"kind": "switched_off", "node_id": node, "name": inputs.names.get(node, ""), "since": since}
@@ -430,6 +460,27 @@ def _runs(inputs: DayInputs) -> list[dict[str, Any]]:
                       counts={name: int(value) for name, value in counters.items() if name != "last"})
         line["id"] = f"runs:{mechanism}:{int(inputs.start)}"
         line["routine"] = True
+        lines.append(line)
+    return lines
+
+
+def _unsettled_radios(inputs: DayInputs) -> list[dict[str, Any]]:
+    """One line a day for a radio that kept changing channel without holding one.
+
+    A change of channel is told once the new channel has held; a radio that moves again before that
+    would never be told. From ``unsettled`` changes that did not hold on one local day, the day has one
+    line for that radio, at the time of its last change: how many times it changed, and the channels
+    it went through.
+    """
+    lines = []
+    for moved in inputs.radio_moves:
+        node, first, last = str(moved.get("node_id")), float(moved.get("first", inputs.start)), float(moved.get("last", inputs.start))
+        if int(moved.get("unheld", 0)) < inputs.unsettled or node not in inputs.names or last < inputs.start or first >= inputs.end:
+            continue
+        line = _entry(min(max(last, inputs.start), inputs.end), "wifi", "radio_channel_unstable", node, inputs.names[node],
+                      count=int(moved.get("count", 0)), band_ghz=moved.get("band_ghz"), index=moved.get("index"),
+                      channels=list(moved.get("channels", ())))
+        line["id"] = f"radio_channel_unstable:{node}:{moved.get('band_ghz')}:{moved.get('index') or 0}:{int(first)}"
         lines.append(line)
     return lines
 

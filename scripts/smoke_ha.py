@@ -1379,6 +1379,32 @@ async def verify_native_localization(hass):
     print(f"Home Assistant loaded native entity, options, exception and Repairs catalogs for {len(names)} locales")
 
 
+async def verify_language_change(hass, entry):
+    """Another language of Home Assistant is taken without a reload: the alert texts, the device of the network and the sidebar title."""
+    from homeassistant.components.frontend import DATA_PANELS
+    from custom_components.ha_network_center.const import PANEL_PATH
+    runtime, prefix = entry.runtime_data, f"component.{DOMAIN}.exceptions"
+
+    def shown():
+        device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+        return device.name, hass.data[DATA_PANELS][PANEL_PATH].sidebar_title, runtime.address_alert_text["reserve"], runtime.rule_text["connected"]
+
+    english = shown()
+    assert english[:2] == ("Network Center", "Network Center"), english
+    await hass.config.async_update(language="fr")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    french = shown()
+    words = await async_get_translations(hass, "fr", "exceptions", [DOMAIN])
+    assert french[:2] == ("Centre réseau", "Centre réseau"), french
+    assert french[2] == words[f"{prefix}.address_alert_reserve.message"] != english[2], french
+    assert french[3] != english[3], french
+    assert runtime.alert_writer is not None and entry.runtime_data is runtime and entry.state.value == "loaded"
+    await hass.config.async_update(language="en")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert shown() == english, shown()
+    print("Home Assistant language changed: the alert texts, the device of the network and the sidebar title followed without a reload")
+
+
 async def verify_backup_and_removal(hass, entry):
     """Exercise the native settings flows without a sidebar or an external service."""
     import yaml
@@ -1733,6 +1759,7 @@ async def main():
             assert entry.state.value == "loaded", entry.state
             stored = watch_stored_settings(hass)
             await verify_native_localization(hass)
+            await verify_language_change(hass, entry)
             await verify_backup_and_removal(hass, entry)
             from custom_components.ha_network_center.const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL
             from custom_components.ha_network_center.model.topology import parse_nodes

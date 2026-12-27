@@ -62,6 +62,8 @@ export function pageChecks() {
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});
+  // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.
+  for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
   // A list keeps its place when a device is chosen and when the network changes: the list itself
   // where it scrolls, the whole view on a window too short for it. In the inventory, the list
   // alone scrolls under what stands above it.

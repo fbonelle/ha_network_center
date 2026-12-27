@@ -756,7 +756,7 @@ const topologyMessagesPl = {
     "sweep_ok_few": "Skanowanie: {count} adresy pytane przy każdym odczycie",
     "sweep_ok_other": "Skanowanie: {count} adresów pytanych przy każdym odczycie",
     "sweep_too_large": "Skanowanie: sieć ma ponad 510 adresów, nie jest skanowana",
-    "sweep_no_network": "Skanowanie: brak sieci prywatnej do skanowania",
+    "sweep_no_network": "Skanowanie: brak sieci prywatnej do skanowania", "sweep_isolated": "Skanowanie: niedostępne, Home Assistant działa w kontenerze bez sieci swojej maszyny i nie widzi sieci domowej (agent na tej maszynie ją widzi)",
     "sweep_unavailable": "Skanowanie: niedostępne, gdy źródło ARP jest wyłączone"
   },
   "journal": {
@@ -929,7 +929,7 @@ const topologyMessagesPl = {
       "radio_channel_one": "Radio {radio} przeszło z kanału {before} na kanał {after}",
       "radio_channel_other": "Radia {band} przeszły z kanału {before} na kanał {after}",
       "network_security": "Sieć {ssid} przeszła z {before} na {after}",
-      "also_on": "także na {names}",
+      "also_on": "także na {names}", "radio_unsettled_one": "Radio {radio} zmieniło kanał {count} raz i na żadnym nie pozostało", "radio_unsettled_few": "Radio {radio} zmieniło kanał {count} razy i na żadnym nie pozostało", "radio_unsettled_other": "Radio {radio} zmieniło kanał {count} razy i na żadnym nie pozostało", "radio_unsettled_channels": "kanały {channels}",
       "announced_name_changed": "Zmieniona ogłaszana nazwa",
       "announced_names_changed_one": "Zmieniona ogłaszana nazwa · {count} urządzenie:",
       "announced_names_changed_few": "Zmienione ogłaszane nazwy · {count} urządzenia:",

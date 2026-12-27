@@ -701,7 +701,7 @@ const topologyMessagesPtBr = {
     "sweep_ok_one": "Varredura: {count} endereço consultado a cada leitura",
     "sweep_ok_other": "Varredura: {count} endereços consultados a cada leitura",
     "sweep_too_large": "Varredura: rede com mais de 510 endereços, não varrida",
-    "sweep_no_network": "Varredura: nenhuma rede privada a varrer",
+    "sweep_no_network": "Varredura: nenhuma rede privada a varrer", "sweep_isolated": "Varredura: indisponível, o Home Assistant roda em um contêiner sem a rede da sua máquina e não vê a rede da casa (um agente nessa máquina vê)",
     "sweep_unavailable": "Varredura: indisponível enquanto a fonte ARP está desativada"
   },
   "journal": {
@@ -860,7 +860,7 @@ const topologyMessagesPtBr = {
       "radio_channel_one": "O rádio de {radio} passou do canal {before} para o canal {after}",
       "radio_channel_other": "Os rádios de {band} passaram do canal {before} para o canal {after}",
       "network_security": "A rede {ssid} passou de {before} para {after}",
-      "also_on": "também em {names}",
+      "also_on": "também em {names}", "radio_unsettled_one": "O rádio de {radio} mudou de canal {count} vez sem se fixar", "radio_unsettled_other": "O rádio de {radio} mudou de canal {count} vezes sem se fixar", "radio_unsettled_channels": "canais {channels}",
       "announced_name_changed": "Nome anunciado alterado",
       "announced_names_changed_one": "Nome anunciado alterado · {count} dispositivo:",
       "announced_names_changed_other": "Nomes anunciados alterados · {count} dispositivos:",

@@ -423,8 +423,12 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         if rejected:
             _LOGGER.warning("Set aside unreadable queued alerts: count=%d", rejected)
 
-    async def restore(self) -> None:
-        """Restore the incident journal and maintenance windows saved before the last restart."""
+    async def load_texts(self) -> None:
+        """Read the texts the alerts and the notices are written with, in the language of Home Assistant.
+
+        Called at the start and again when that language changes: an alert is written when it
+        leaves, so the next one is in the new language without a reload.
+        """
         labels = await async_get_translations(self.hass, self.hass.config.language, "options", [DOMAIN])
         events = await async_get_translations(self.hass, self.hass.config.language, "entity", [DOMAIN])
         messages = await async_get_translations(self.hass, self.hass.config.language, "exceptions", [DOMAIN])
@@ -441,6 +445,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                           for key in ("connected", "recovery", "minutes", "digest")}
         self.version_text = {key: messages.get(f"component.{DOMAIN}.exceptions.listener_version_{key}.message", text)
                              for key, text in VERSION_WORDS.items()}
+
+    async def restore(self) -> None:
+        """Restore the incident journal and maintenance windows saved before the last restart."""
+        await self.load_texts()
         self.digests.restore(await self.digests.store.async_load())
         await self.channel_watch.load()
         saved = await self.absence_store.async_load()

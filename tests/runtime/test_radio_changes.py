@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State
@@ -21,6 +22,7 @@ from custom_components.ha_network_center.sources.listeners import ListenerIndex,
 from custom_components.ha_network_center.runtime.node_rows import NodeRows
 from custom_components.ha_network_center.runtime.radio_changes import (
     CHANNEL,
+    KEPT_DAYS,
     MAX_SEEN,
     SECURITY,
     Change,
@@ -40,6 +42,7 @@ from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.model.document import NODE
 from custom_components.ha_network_center.panel.backup import full_backup
 from custom_components.ha_network_center.runtime.wifi_refresh import WifiRefresh
+from custom_components.ha_network_center.storage.store_writes import GROUPED_WRITE_SECONDS
 
 ROUTER, HALL, CELLAR, PHONE = (str(UUID(int=n)) for n in range(1, 5))
 # Locally administered addresses: the router's three radios, then the two access points.
@@ -237,6 +240,77 @@ class TrackerTests(TestCase):
         self.assertTrue(tracker.dirty)
         self.assertEqual({key[1] for key in tracker.held}, {ROUTER})
         self.assertEqual(self.read(tracker, 2000 + STABLE, R_24=(1, "wpa2")), [])
+
+    def flap(self, tracker, day, start, channels, step=180):
+        """A radio that takes each channel in turn, ``step`` seconds apart: none holds the stable time."""
+        for n, channel in enumerate(channels):
+            tracker.observe(radio_readings(radio_nodes(house()), heard(R_5B=(channel, None))), start + n * step, day)
+            self.assertEqual(tracker.settle(start + n * step, STABLE, WINDOW), [], "no channel holds: nothing is told on its own")
+
+    def test_a_radio_that_keeps_changing_channel_is_counted_on_its_local_day(self):
+        tracker = RadioChangeTracker()
+        self.flap(tracker, "2026-12-20", 1000, [100, 116, 100, 132, 100, 116, 132])
+        self.assertEqual(tracker.unsettled(["2026-12-20"]), [{
+            "node_id": ROUTER, "band_ghz": 5.0, "index": 2, "count": 6, "unheld": 6, "first": 1180, "last": 2080,
+            "channels": [100, 116, 132]}])
+        self.assertTrue(tracker.counted, "counts wait for the grouped write")
+        self.assertEqual(tracker.unsettled(["2026-12-19", "2026-12-21"]), [], "each local day has its own count")
+        # A reading that says the same, or that is missing, is no change.
+        tracker.observe(radio_readings(radio_nodes(house()), heard(R_5B=(132, None))), 2100, "2026-12-20")
+        tracker.observe([], 2200, "2026-12-20")
+        self.assertEqual(tracker.unsettled(["2026-12-20"])[0]["count"], 6)
+        # The next day starts its own count, from the channel read last.
+        self.flap(tracker, "2026-12-21", 90000, [100, 132])
+        self.assertEqual([(item["count"], item["channels"]) for item in tracker.unsettled(["2026-12-20", "2026-12-21"])],
+                         [(6, [100, 116, 132]), (2, [132, 100])])
+
+    def test_a_change_that_holds_is_told_on_its_own_and_is_not_one_of_an_unsettled_radio(self):
+        tracker = RadioChangeTracker()
+        for now, channel in ((1000, 100), (2000, 116), (2000 + STABLE, 116)):
+            tracker.observe(radio_readings(radio_nodes(house()), heard(R_5B=(channel, None))), now, "2026-12-20")
+            told = tracker.settle(now, STABLE, WINDOW)
+        self.assertEqual(len(told), 1)
+        self.assertEqual([(item["count"], item["unheld"]) for item in tracker.unsettled(["2026-12-20"])], [(1, 0)])
+
+    def test_the_channels_kept_and_the_days_kept_are_bounded(self):
+        tracker = RadioChangeTracker()
+        self.flap(tracker, "2026-12-20", 1000, [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108])
+        self.assertEqual(tracker.unsettled(["2026-12-20"])[0]["channels"], [36, 40, 44, 48, 52, 56, 60, 64])
+        self.assertEqual(tracker.unsettled(["2026-12-20"])[0]["count"], 10)
+        for n in range(1, 60):
+            day = (datetime(2026, 12, 20, tzinfo=UTC) + timedelta(days=n)).date().isoformat()
+            self.flap(tracker, day, 1000 + n * 86400, [36, 40])
+        self.assertEqual(len(tracker.moves), KEPT_DAYS)
+        self.assertNotIn("2026-12-20", tracker.moves, "the oldest days leave first")
+
+    def test_the_counts_survive_a_restart_and_damaged_ones_are_set_aside(self):
+        tracker = RadioChangeTracker()
+        self.flap(tracker, "2026-12-20", 1000, [100, 116, 100])
+        stored = tracker.export_moves()
+        self.assertEqual(stored, {"2026-12-20": [[ROUTER, R_5B, 5.0, 2, 2, 0, 1180, 1360, [100, 116]]]})
+        sound = stored["2026-12-20"][0]
+        damaged = {"2026-12-20": [sound, [ROUTER, R_24, 2.4, None, "2", 0, 1.0, 2.0, [1]], [ROUTER, R_24, 2.4, None, 2, 0, float("nan"), 2.0, [1]],
+                                  [ROUTER, R_24, 2.4, None, 10**400, 0, 1.0, 2.0, [1]], [ROUTER, R_24, 2.4, None, 2, 0, 1.0, 2.0, [1, 999]],
+                                  [ROUTER, R_24, 2.4, None, True, 0, 1.0, 2.0, [1]], [ROUTER, R_24], "text"],
+                   "yesterday": [sound], "2026-12-21": "none", 7: [sound]}
+        restored = RadioChangeTracker()
+        self.assertEqual(restored.restore_moves(damaged), 10)
+        self.assertEqual(restored.restore_moves(["not", "a mapping"]), 0)
+        self.assertEqual(restored.export_moves(), stored)
+        self.assertEqual(restored.unsettled(["2026-12-20"]), tracker.unsettled(["2026-12-20"]))
+        # After a restart nothing was read yet: the channel held stands for the one read before, and the count goes on.
+        restored.restore(tracker.export())
+        self.flap(restored, "2026-12-20", 5000, [116, 100])
+        self.assertEqual(restored.unsettled(["2026-12-20"])[0]["count"], 4)
+
+    def test_the_counts_of_a_radio_no_longer_declared_are_forgotten(self):
+        tracker = RadioChangeTracker()
+        self.flap(tracker, "2026-12-20", 1000, [100, 116, 100])
+        declared = declared_subjects(radio_nodes(house()))
+        tracker.forget(declared)
+        self.assertEqual(len(tracker.unsettled(["2026-12-20"])), 1)
+        tracker.forget({key for key in declared if key[2] != R_5B})
+        self.assertEqual(tracker.unsettled(["2026-12-20"]), [])
 
     def test_an_equipment_tells_a_bounded_number_of_changes_a_day(self):
         tracker = RadioChangeTracker()
@@ -455,6 +529,21 @@ class JournalTests(TestCase):
         self.assertEqual((kind, change["name"], change["before"], change["after"], change["field"], change["facts"]),
                          ("network_security_changed", "Hall", "wpa2", "wpa2_wpa3", "security", {"ssid": "Demo"}))
         self.assertLessEqual(set(change["facts"]), set(FACTS["network_security_changed"]))
+
+    def test_a_refresh_counts_the_changes_on_the_local_day_and_groups_the_write_of_the_counts(self):
+        runtime = self.runtime(house())
+        zone = ZoneInfo("Pacific/Auckland")
+        # 11:00 UTC on the 20th is already the 21st there: the count belongs to the local day.
+        start = datetime(2026, 12, 20, 11, 0, tzinfo=UTC).timestamp()
+        with patch("custom_components.ha_network_center.runtime.wifi_refresh.dt_util.DEFAULT_TIME_ZONE", zone):
+            self.track(runtime, heard(R_5B=(100, None)), start)
+            runtime.save_kept.reset_mock()
+            for n, channel in enumerate((116, 100, 116), 1):
+                self.assertEqual(self.track(runtime, heard(R_5B=(channel, None)), start + n * 120), [])
+        self.assertEqual([item["count"] for item in runtime.radio_changes.unsettled(["2026-12-21"])], [3])
+        self.assertEqual(runtime.radio_changes.unsettled(["2026-12-20"]), [])
+        self.assertEqual({call.args[0] for call in runtime.save_kept.call_args_list}, {GROUPED_WRITE_SECONDS},
+                         "counts alone wait for the grouped write")
 
     def test_nothing_is_told_while_supervision_is_paused_or_nothing_is_heard(self):
         runtime = self.runtime(house())

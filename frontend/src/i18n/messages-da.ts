@@ -701,7 +701,7 @@ const topologyMessagesDa = {
     "sweep_ok_one": "Søgning: {count} adresse spurgt ved hver aflæsning",
     "sweep_ok_other": "Søgning: {count} adresser spurgt ved hver aflæsning",
     "sweep_too_large": "Søgning: netværk med mere end 510 adresser, gennemsøges ikke",
-    "sweep_no_network": "Søgning: intet privat netværk at gennemsøge",
+    "sweep_no_network": "Søgning: intet privat netværk at gennemsøge", "sweep_isolated": "Søgning: utilgængelig, Home Assistant kører i en container uden maskinens netværk og ser ikke hjemmenetværket (en agent på den maskine ser det)",
     "sweep_unavailable": "Søgning: utilgængelig, mens ARP-kilden er slået fra"
   },
   "journal": {
@@ -860,7 +860,7 @@ const topologyMessagesDa = {
       "radio_channel_one": "Radioen {radio} skiftede fra kanal {before} til kanal {after}",
       "radio_channel_other": "Radioerne på {band} skiftede fra kanal {before} til kanal {after}",
       "network_security": "Netværket {ssid} gik fra {before} til {after}",
-      "also_on": "også på {names}",
+      "also_on": "også på {names}", "radio_unsettled_one": "Radioen {radio} skiftede kanal {count} gang uden at blive på én", "radio_unsettled_other": "Radioen {radio} skiftede kanal {count} gange uden at blive på én", "radio_unsettled_channels": "kanalerne {channels}",
       "announced_name_changed": "Meldt navn ændret",
       "announced_names_changed_one": "Meldt navn ændret · {count} enhed:",
       "announced_names_changed_other": "Meldte navne ændret · {count} enheder:",

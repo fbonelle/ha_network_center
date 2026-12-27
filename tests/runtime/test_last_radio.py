@@ -117,6 +117,24 @@ class LastRadioTests(TestCase):
         Runtime._remember_radios(coordinator, both, 2300)
         self.assertEqual((both.last_wifi, coordinator.last_radio[client]), ({}, (str(UPSTAIRS.node_id), 2300)), "named now")
 
+    def test_an_access_point_attached_below_the_equipment_is_no_longer_its_last_known_one(self):
+        bridge = Node(SCREEN.node_id, "Wi-Fi bridge", link="wifi", bssid_entity="sensor.bridge_bssid")
+        before = runtime(ROUTER, LIVING, bridge)
+        Runtime._remember_radios(before, readings(observed_wifi={bridge.node_id: str(LIVING.node_id)}), 1000)
+        # The access point is then attached under the bridge, by mistake, and a television under it.
+        below = Node(LIVING.node_id, "Living room", node_type="access_point", parent_id=bridge.node_id, link="wifi")
+        after = runtime(ROUTER, below, bridge, Node(UUID(int=9), "Television", parent_id=below.node_id, link="wifi"))
+        after.last_radio = dict(before.last_radio)
+        told = readings()
+        Runtime._remember_radios(after, told, 2000)
+        self.assertEqual(told.last_wifi, {}, "each would hang from the other, and both would leave every view")
+        self.assertEqual(after.last_radio, before.last_radio, "the memory stays, for the day the tree is put right")
+        right = runtime(ROUTER, LIVING, bridge)
+        right.last_radio = dict(after.last_radio)
+        told = readings()
+        Runtime._remember_radios(right, told, 3000)
+        self.assertEqual(told.last_wifi, {bridge.node_id: (str(LIVING.node_id), 1000)})
+
     def test_a_declared_parent_or_a_wired_link_needs_no_memory(self):
         for node in (Node(SCREEN.node_id, "Screen", link="wifi", parent_id=LIVING.node_id),
                      Node(SCREEN.node_id, "Screen", link="wired")):

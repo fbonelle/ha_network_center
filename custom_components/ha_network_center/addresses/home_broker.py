@@ -15,9 +15,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network, ip_address
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.helpers import issue_registry as ir
 
 from ..probes.networks import is_container_interface
+from ..sources.host_network import isolated
 from .address_sweep import host_interfaces
 
 if TYPE_CHECKING:
@@ -26,8 +26,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # How long the name of the broker may take to resolve.
 RESOLVE_SECONDS = 2.0
-# What Home Assistant lists in Repairs when it runs in a container without the network of its machine.
-ISOLATED = "docker_host_network"
 _NO_BROKER = {"host": None, "port": None, "tls": False}
 
 
@@ -92,7 +90,7 @@ async def home_broker(hass: HomeAssistant) -> dict[str, Any]:
         return dict(_NO_BROKER)
     adapters = await network.async_get_adapters(hass)
     interfaces, containers, own = host_interfaces(adapters), container_networks(adapters), None
-    if ir.async_get(hass).async_get_issue("network", ISOLATED):
+    if isolated(hass):
         # In a container with a network of its own, Home Assistant knows neither the address of its machine nor one of the home.
         containers.extend(interface.network for interface in interfaces)
     elif interfaces:

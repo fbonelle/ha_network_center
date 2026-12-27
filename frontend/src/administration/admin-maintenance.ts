@@ -200,5 +200,6 @@ function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
   const grid = document.createElement("div");
   grid.className = "nc-workshop-columns";
   grid.append(current, create);
-  panel.replaceChildren(grid);
+  // Drawn again at each revision: a list that is open stays open while the section says the same.
+  replaceShown(panel, [grid], true);
 }

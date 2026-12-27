@@ -701,7 +701,7 @@ const topologyMessagesFi = {
     "sweep_ok_one": "Haku: {count} osoite kysytään joka lukemalla",
     "sweep_ok_other": "Haku: {count} osoitetta kysytään joka lukemalla",
     "sweep_too_large": "Haku: verkossa on yli 510 osoitetta, ei haeta läpi",
-    "sweep_no_network": "Haku: ei läpi haettavaa yksityistä verkkoa",
+    "sweep_no_network": "Haku: ei läpi haettavaa yksityistä verkkoa", "sweep_isolated": "Haku: ei käytettävissä, Home Assistant toimii säilössä ilman koneensa verkkoa eikä näe kotiverkkoa (koneella toimiva agentti näkee sen)",
     "sweep_unavailable": "Haku: ei käytettävissä, kun ARP-lähde on pois käytöstä"
   },
   "journal": {
@@ -860,7 +860,7 @@ const topologyMessagesFi = {
       "radio_channel_one": "Radio {radio} siirtyi kanavalta {before} kanavalle {after}",
       "radio_channel_other": "Radiot {band} siirtyivät kanavalta {before} kanavalle {after}",
       "network_security": "Verkko {ssid} vaihtui: {before} → {after}",
-      "also_on": "myös: {names}",
+      "also_on": "myös: {names}", "radio_unsettled_one": "Radio {radio} vaihtoi kanavaa {count} kerran pysymättä millään", "radio_unsettled_other": "Radio {radio} vaihtoi kanavaa {count} kertaa pysymättä millään", "radio_unsettled_channels": "kanavat {channels}",
       "announced_name_changed": "Ilmoitettu nimi muuttunut",
       "announced_names_changed_one": "Ilmoitettu nimi muuttunut · {count} laite:",
       "announced_names_changed_other": "Ilmoitetut nimet muuttuneet · {count} laitetta:",

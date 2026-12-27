@@ -85,6 +85,24 @@ test("the Journal tells a radio's new channel and a network's new protection", (
   assert.match(french.details({...single, detail: {...single.detail, sources: ["wifi_listener"]}}, 0), /Écouteurs Wi-Fi/);
 });
 
+test("the Journal gives one line to a radio that kept changing channel, with its count and its channels", () => {
+  const line = detail => ({id: "u", at: 0, family: "wifi", kind: "radio_channel_unstable", node_id: "n", name: "Router", detail, routine: false});
+  const wording = language => new JournalWording(topologyLocale(language).messages, {language, states: {}}, "UTC");
+  const moved = line({count: 37, band_ghz: 5, index: 2, channels: [100, 116, 132]});
+  assert.equal(wording("en").action(moved), "The 5 GHz – 2 radio changed channel 37 times without settling on one (channels 100, 116, and 132)");
+  assert.equal(wording("fr").action(moved), "La radio 5 GHz – 2 a changé de canal 37 fois sans se fixer (canaux 100, 116 et 132)");
+  // The words agree with the count, in the forms each language has.
+  const polish = count => wording("pl").action(line({count, band_ghz: 2.4, channels: []}));
+  assert.match(polish(3), /3 razy/);
+  assert.match(polish(22), /22 razy/);
+  assert.match(wording("uk").action(line({count: 6, band_ghz: 2.4, channels: []})), /6 разів/);
+  assert.match(wording("ro").action(line({count: 20, band_ghz: 2.4, channels: []})), /de 20 de ori/);
+  // Without a channel kept, or with something that is no channel, the line stops at the count.
+  assert.equal(wording("en").action(line({count: 6, band_ghz: 2.4, channels: ["x", null]})), "The 2.4 GHz radio changed channel 6 times without settling on one");
+  for (const language of languages)
+    assert.ok(wording(language).action(moved).includes("37"), language);
+});
+
 test("the threshold of a loaded radio is offered with the link quality, in percent", () => {
   const link = thresholdGroups.find(group => group.group === "link");
   assert.ok(link.fields.some(([field, unit]) => field === "radio_loaded_percent" && unit === "percent"));

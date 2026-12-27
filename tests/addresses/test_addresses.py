@@ -362,6 +362,8 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.entry.async_create_background_task = lambda hass, coroutine, name: (self.started.append(name), coroutine.close())
         self.adapters = self.enterContext(patch("homeassistant.components.network.async_get_adapters",
                                                 AsyncMock(return_value=[])))
+        # Home Assistant on the network of its machine, unless a test says otherwise.
+        self.isolated = self.enterContext(patch.object(addresses, "isolated", return_value=False))
         self.store = AsyncMock()
         self.store.async_load.return_value = None
         self.store.async_delay_save = MagicMock()
@@ -562,6 +564,47 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         await monitor.close()
         self.store.async_save.assert_awaited_once()
 
+    async def test_an_identity_that_alternates_is_told_only_once_it_holds_and_within_its_daily_share(self):
+        """A source that gives two identities in turn wrote a line at each reading (two Yellow boards did)."""
+        self.entry.options = {"thresholds": {"attachment_daily_lines": 2}}
+        monitor = AddressMonitor(self.hass, self.entry)
+        board = row(self.node, [], macs=[MAC])
+        self.rows[:] = [board]
+        start = addresses.dt_util.utcnow()
+
+        async def read(minutes, model):
+            board["identity"] = [{"field": "manufacturer", "value": "Example Works", "source": "registry"},
+                                 {"field": "model", "value": model, "source": "registry"}]
+            with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(minutes=minutes)), \
+                    patch("custom_components.ha_network_center.addresses.monitor.parse_nodes"):
+                await monitor.run()
+
+        await read(0, "Board")
+        self.record.reset_mock()
+        # Five minutes each: neither holds for the ten minutes a change must hold, and nothing is told.
+        for step, model in enumerate(("Board rev 2", "Board", "Board rev 2", "Board", "Board rev 2", "Board"), 1):
+            await read(5 * step, model)
+        self.record.assert_not_called()
+        self.assertNotIn("identity_pending", monitor.nodes[self.node], "back to the identity last told: nothing waits")
+        # A change that holds is told once, from the identity the Journal last knew.
+        await read(40, "Board rev 2")
+        await read(45, "Board rev 2")
+        self.record.assert_not_called()
+        await read(51, "Board rev 2")
+        self.assertEqual([(call.kwargs["before"], call.kwargs["after"]) for call in self.record.call_args_list],
+                         [("Example Works Board", "Example Works Board rev 2")])
+        # A device tells its share of such lines a day and no more, however long each identity held.
+        await read(60, "Board")
+        await read(71, "Board")
+        await read(80, "Board rev 3")
+        await read(91, "Board rev 3")
+        self.assertEqual(self.record.call_count, 2)
+        self.assertEqual(monitor.nodes[self.node]["model"]["value"], "Board rev 3", "the record follows what is read")
+        # The next day has its own share.
+        await read(24 * 60 + 100, "Board")
+        await read(24 * 60 + 111, "Board")
+        self.assertEqual(self.record.call_count, 3)
+
     async def test_a_request_by_hand_has_its_journal_line(self):
         self.entry.options = {"probe_mdns": True, "reverse_dns": True}
         monitor = AddressMonitor(self.hass, self.entry)
@@ -582,13 +625,23 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         printer["identity"] = [{"field": "manufacturer", "value": "Example Works", "source": "registry"},
                                {"field": "model", "value": "EX-1", "source": "registry"},
                                {"field": "hostname", "value": "printer-office", "source": "dhcp"}]
+        start = addresses.dt_util.utcnow()
         await monitor.run()
-        self.assertEqual({k: self.record.call_args.kwargs[k] for k in ("kind", "before", "after", "sources")},
-                         {"kind": "identity_updated", "before": "Example Vendor", "after": "Example Works EX-1",
-                          "sources": ["registry"]})
+        # The record shows the new identity at once; the Journal waits for it to hold.
+        self.assertEqual(monitor.nodes[self.node]["model"], {"value": "EX-1", "source": "registry"})
+        self.record.assert_not_called()
         self.assertEqual(monitor.nodes[self.node]["hostname"], "printer-office")
         self.runtime.update_topology.assert_not_called()
         self.runtime.request_refresh.assert_called_once_with(None)
+        with patch.object(addresses.dt_util, "utcnow", return_value=start + timedelta(minutes=11)):
+            await monitor.run()
+        told = self.record.call_args.kwargs
+        self.assertEqual({k: told[k] for k in ("kind", "before", "after", "sources")},
+                         {"kind": "identity_updated", "before": "Example Vendor", "after": "Example Works EX-1",
+                          "sources": ["registry"]})
+        # Dated from the reading that first gave it, not from the one that tells it.
+        self.assertLess(abs((addresses.dt_util.parse_datetime(told["occurred_at"]) - start).total_seconds()), 5)
+        self.assertNotIn("identity_pending", monitor.nodes[self.node])
         # A host name the source stops reporting is kept; a generic one kept from an earlier
         # version is dropped at the next reading, so it is no longer offered as a name.
         printer["identity"] = printer["identity"][:2]
@@ -745,6 +798,25 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.entry.options = {}
             await monitor.run()
             assert_published(self.runtime.publish_fields, "address_sweep", {"state": "off", "addresses": 0})
+
+    async def test_in_a_container_with_a_network_of_its_own_nothing_is_swept_and_the_networks_stay_unknown(self):
+        """Home Assistant is then attached to the network between the containers: its 253 addresses are no device of the home."""
+        monitor = AddressMonitor(self.hass, self.entry)
+        self.adapters.return_value = [{"name": "eth0", "enabled": True, "ipv4": [{"address": "172.18.0.2", "network_prefix": 24}]}]
+        self.entry.options = {addresses.ADDRESS_SWEEP: True, "probe_mdns": True}
+        self.isolated.return_value = True
+        with patch.object(addresses, "resolve_addresses", AsyncMock(return_value=1)) as send, self.assertLogs(addresses._LOGGER, "WARNING"):
+            await monitor.run()
+            send.assert_not_awaited()
+            self.assertEqual(monitor.networks, (), "no network of the home is known: nothing is compared with those of the containers")
+            assert_published(self.runtime.publish_fields, "address_sweep", {"state": "isolated", "addresses": 0})
+            assert_published(self.runtime.publish_fields, "identity_probes",
+                             {**{probe: {"state": "off"} for probe in ("netbios", "snmp")}, "mdns": {"state": "unavailable", "reason": "networks"}})
+            # On the network of its machine again (the container was given the network of the host), the sweep runs.
+            self.isolated.return_value = False
+            await monitor.run()
+            self.assertEqual([str(network) for network in monitor.networks], ["172.18.0.0/24"])
+            self.assertEqual(send.await_count, 1)
 
     async def test_a_source_that_stops_giving_addresses_and_stale_ignored_records_are_found(self):
         self.entry.data = {"nodes": [*self.entry.data["nodes"],

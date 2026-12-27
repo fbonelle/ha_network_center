@@ -24,7 +24,6 @@ from asyncio import Lock
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import timedelta
-from functools import partial
 from ipaddress import IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -43,17 +42,23 @@ from ..const import (
     REVERSE_DNS,
     SUPERVISION_DEFAULTS,
     SUPERVISION_RANGES,
-    VIRTUAL_NEIGHBORS,
 )
 from ..inventory.discovery import routers_by_entry
-from ..inventory.network_inventory import DEVICE, NETWORK, arp_neighbors, listed_tracker, presentation, preview
+from ..inventory.network_inventory import DEVICE, NETWORK, listed_tracker, neighbor_reader, presentation, preview
 from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
 from ..model.document import NODE
 from ..model.equipment_edits import tracking
 from ..model.models import meaningful_hostname
 from ..model.probe_schedule import due, interval_hours, next_cycle, start_hour
-from ..model.thresholds import ADDRESS_GAP_HOURS, BACKBONE_REVIEW_DAYS, STALE_IGNORED_DAYS, THRESHOLDS
+from ..model.thresholds import (
+    ADDRESS_GAP_HOURS,
+    ATTACHMENT_DAILY_LINES,
+    ATTACHMENT_STABLE_MINUTES,
+    BACKBONE_REVIEW_DAYS,
+    STALE_IGNORED_DAYS,
+    THRESHOLDS,
+)
 from ..model.thresholds import resolve as resolve_thresholds
 from ..model.topology import parse_nodes
 from ..probes.announced import names_a_device
@@ -61,6 +66,7 @@ from ..probes.dns_names import reverse_names
 from ..probes.names import named_by_mac, readable
 from ..probes.networks import is_private, private_resolver
 from ..probes.sweep import resolve_addresses
+from ..sources.host_network import isolated
 from ..sources.network_info import NO_VENDOR, vendors
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi_networks import completed_radios
@@ -69,7 +75,17 @@ from ..storage.run_log import failure_line
 from ..storage.store_writes import GroupedWrites
 from ..storage.stored_records import decode_address_state, decode_list, decode_pending_change
 from .address_alerts import dependents, is_backbone, pending_reviews
-from .address_readings import IDENTITY_FIELDS, address_readings, followed_addresses, kept_identity, released_addresses, reported_hostname, reported_identity
+from .address_readings import (
+    IDENTITY_FIELDS,
+    address_readings,
+    followed_addresses,
+    held_change,
+    kept_identity,
+    may_tell,
+    released_addresses,
+    reported_hostname,
+    reported_identity,
+)
 from .address_sweep import host_interfaces, sweep_plan, sweep_status, unknown_devices
 from .identity_probes import proposed_name
 from .probe_runner import Interruptible, ProbeRunner, probe_key
@@ -331,7 +347,7 @@ class AddressMonitor(Interruptible):
         if status == self.sweep:
             return
         if status["state"] != self.sweep["state"]:
-            level = logging.WARNING if status["state"] in ("too_large", "unavailable") else logging.INFO
+            level = logging.WARNING if status["state"] in ("too_large", "unavailable", "isolated") else logging.INFO
             _LOGGER.log(level, "Address sweep changed: state=%s, addresses=%d", status["state"], status["addresses"])
         self.sweep = status
         runtime = getattr(self.entry, "runtime_data", None)
@@ -343,18 +359,25 @@ class AddressMonitor(Interruptible):
 
         Returns the addresses asked and the state of the sweep. The host's networks are
         read whether the sweep is on or not.
+
+        In a container with a network of its own, the networks Home Assistant is attached to are those
+        between the containers of its machine: none of them is a network of the home, so the host's
+        networks stay unknown (what compares an address with them then says nothing) and no sweep runs.
         """
         adapters = None
+        alone = isolated(self.hass)
         if "network" in self.hass.config.components:
             from homeassistant.components import network
 
             adapters = await network.async_get_adapters(self.hass)
-            self.networks = tuple(sorted({interface.network for interface in host_interfaces(adapters)},
-                                         key=lambda item: (int(item.network_address), item.prefixlen)))
+            self.networks = () if alone else tuple(sorted({interface.network for interface in host_interfaces(adapters)},
+                                                          key=lambda item: (int(item.network_address), item.prefixlen)))
         self.sweep_limited = False
         self.swept = frozenset()
         if not self.entry.options.get(ADDRESS_SWEEP):
             return [], "off"
+        if alone:
+            return [], "isolated"
         if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) or adapters is None:
             # Without the ARP reader a sweep would have no effect to read.
             return [], "unavailable"
@@ -379,8 +402,8 @@ class AddressMonitor(Interruptible):
             targets, state = await self._sweep()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
             self.stage = "arp"
-            neighbors: Sequence[Any] | None = () if "arp" in disabled else await self.hass.async_add_executor_job(partial(
-                arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
+            neighbors: Sequence[Any] | None = () if "arp" in disabled else await self.hass.async_add_executor_job(
+                neighbor_reader(self.hass, self.entry.options))
             runtime = getattr(self.entry, "runtime_data", None)
             if self.closed or runtime is None:
                 return
@@ -648,9 +671,9 @@ class AddressMonitor(Interruptible):
                 changed[key]["ip"] = None
                 for field in ("ip", "ip_source", "ip_at"):
                     state.pop(field, None)
-            if line := self._identity(state, row, record, makers.get(key), stamp):
+            if line := self._identity(state, row, record, makers.get(key), now):
                 batch.append(line)
-            batch.extend(self._announced(record, row, stamp))
+            batch.extend(self._announced(state, record, row, now, stamp))
         batch.extend(self._withdrawn(records, changed, runtime, stamp))
         learned = [*self._learned_radios(records, changed, stamp, getattr(runtime, "radio_fills", ())),
                    *self._learned_names(records, changed, stamp, getattr(runtime, "ap_fills", ()))]
@@ -686,11 +709,16 @@ class AddressMonitor(Interruptible):
         return differs and not changed
 
     def _identity(self, state: dict[str, Any], row: Mapping[str, Any], record: Mapping[str, Any], maker: str | None,
-                  stamp: str) -> dict[str, Any] | None:
+                  now: float) -> dict[str, Any] | None:
         """Keep the most precise manufacturer, model and host name of an equipment; return the Journal line of a change.
 
         The sources come first, then what SNMP reads, then the vendor of the MAC prefix. A
         name the probes obtained is proposed while the record is still named by its MAC address.
+
+        The record shows the identity read now. The Journal tells a change once the new identity has
+        held (``attachment_stable_minutes``), dated from the reading that first gave it, and an
+        equipment tells at most ``attachment_daily_lines`` identity and name lines a day: a source
+        that alternates between two identities no longer writes a line at each reading.
         """
         key = record["node_id"]
         line = None
@@ -714,12 +742,21 @@ class AddressMonitor(Interruptible):
         state.update(identity)
         old = " ".join(previous[field]["value"] for field in IDENTITY_FIELDS if field in previous)
         new = " ".join(state[field]["value"] for field in IDENTITY_FIELDS if isinstance(state.get(field), dict))
-        # The first identity read is a starting point; a later, more precise one is told.
-        if old and new != old and not corrected:
-            origin = [value["source"] for field, value in identity.items() if value != previous.get(field)]
-            line = {"kind": "identity_updated", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
-                    "name": record["name"], "node": key, "device": record.get("device_id"),
-                    "before": old, "after": new, "sources": list(dict.fromkeys(origin))}
+        # The first identity read is a starting point, and so is the one that replaces what an earlier version read
+        # wrongly; a later one is told once it has held.
+        if corrected:
+            state.pop("identity_pending", None)
+        else:
+            origin = list(dict.fromkeys(value["source"] for field, value in identity.items() if value != previous.get(field)))
+            limits = self.limits
+            held = held_change(state, old, new, origin, now, limits[ATTACHMENT_STABLE_MINUTES] * 60)
+            if held is not None and may_tell(state, now, limits[ATTACHMENT_DAILY_LINES]):
+                line = {"kind": "identity_updated", "change_id": uuid4().hex,
+                        "occurred_at": dt_util.utc_from_timestamp(held["since"]).isoformat(), "key": key,
+                        "name": record["name"], "node": key, "device": record.get("device_id"),
+                        "before": held["before"], "after": new, "sources": held["sources"]}
+            elif held is not None:
+                _LOGGER.debug("Identity change left untold: the daily share of its equipment is spent")
         _keep_hostname(state, row)
         # A name the probes obtained is proposed while the record is still named by its MAC address.
         if not state.get("hostname") and named_by_mac(record["name"]) and (name := proposed_name(probed)):
@@ -728,14 +765,21 @@ class AddressMonitor(Interruptible):
             state.pop("probe_name", None)
         return line
 
-    def _announced(self, record: Mapping[str, Any], row: Mapping[str, Any], stamp: str) -> list[dict[str, Any]]:
-        """The Journal lines of the names a configured equipment announced differently at this reading's questions."""
+    def _announced(self, state: dict[str, Any], record: Mapping[str, Any], row: Mapping[str, Any], now: float,
+                   stamp: str) -> list[dict[str, Any]]:
+        """The Journal lines of the names a configured equipment announced differently at this reading's questions.
+
+        A device is asked once per interrogation cycle, so a name cannot be watched until it holds: the lines
+        share the daily share of the identity lines of their equipment instead.
+        """
         found = probe_key(row["macs"])
         key = record["node_id"]
+        limit = self.limits[ATTACHMENT_DAILY_LINES]
         return [{"kind": "announced_name_changed", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
                  "name": record["name"], "node": key, "device": record.get("device_id"),
                  "before": before, "after": after, "sources": [probe]}
-                for device, probe, before, after in self.probes.changes if found is not None and device == found]
+                for device, probe, before, after in self.probes.changes
+                if found is not None and device == found and may_tell(state, now, limit)]
 
     def _withdrawn(self, records: Mapping[str, Mapping[str, Any]], changed: dict[str, dict[str, Any]],
                    runtime: Any, stamp: str) -> list[dict[str, Any]]:

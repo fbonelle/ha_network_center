@@ -756,7 +756,7 @@ const topologyMessagesUk = {
     "sweep_ok_few": "Опитування: {count} адреси запитано під час кожного читання",
     "sweep_ok_other": "Опитування: {count} адрес запитано під час кожного читання",
     "sweep_too_large": "Опитування: у мережі понад 510 адрес, не опитується",
-    "sweep_no_network": "Опитування: немає приватної мережі для опитування",
+    "sweep_no_network": "Опитування: немає приватної мережі для опитування", "sweep_isolated": "Опитування: недоступне, Home Assistant працює в контейнері без мережі своєї машини й не бачить домашньої мережі (агент на цій машині її бачить)",
     "sweep_unavailable": "Опитування: недоступне, поки джерело ARP вимкнено"
   },
   "journal": {
@@ -929,7 +929,7 @@ const topologyMessagesUk = {
       "radio_channel_one": "Радіо {radio} перейшло з каналу {before} на канал {after}",
       "radio_channel_other": "Радіо {band} перейшли з каналу {before} на канал {after}",
       "network_security": "Мережа {ssid} перейшла з {before} на {after}",
-      "also_on": "також на {names}",
+      "also_on": "також на {names}", "radio_unsettled_one": "Радіо {radio} змінило канал {count} раз і на жодному не залишилося", "radio_unsettled_few": "Радіо {radio} змінило канал {count} рази і на жодному не залишилося", "radio_unsettled_other": "Радіо {radio} змінило канал {count} разів і на жодному не залишилося", "radio_unsettled_channels": "канали {channels}",
       "announced_name_changed": "Змінилася оголошена назва",
       "announced_names_changed_one": "Змінилася оголошена назва · {count} пристрій:",
       "announced_names_changed_few": "Змінилися оголошені назви · {count} пристрої:",

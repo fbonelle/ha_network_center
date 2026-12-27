@@ -236,6 +236,17 @@ class JournalWording {
         : this.format(lines.network_security, {ssid: String(detail.ssid ?? ""), before: protection(before), after: protection(after)});
       return others.length ? text + " (" + this.format(lines.also_on, {names: listText(language, others)}) + ")" : text;
     }
+    // A radio that kept changing channel without holding one: one line for its day, with how many times
+    // it changed and the channels it went through.
+    if (entry.kind === "radio_channel_unstable") {
+      const language = this.hass.language, detail = entry.detail;
+      const band = typeof detail.band_ghz === "number" ? detail.band_ghz : undefined;
+      const channels = (Array.isArray(detail.channels) ? detail.channels : []).filter(raw => typeof raw === "number")
+        .map(raw => (raw as number).toLocaleString(language));
+      const text = this.agreed(pluralForms(this.m.journal.lines, "radio_unsettled"), count, {count,
+        radio: band == null ? "" : radioBandName(language, band, typeof detail.index === "number" ? detail.index : undefined)});
+      return channels.length ? text + " (" + this.format(lines.radio_unsettled_channels, {channels: listText(language, channels)}) + ")" : text;
+    }
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
     const label = lines[entry.kind] !== undefined ? this.format(lines[entry.kind], {count})

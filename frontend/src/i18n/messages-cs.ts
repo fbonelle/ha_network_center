@@ -756,7 +756,7 @@ const topologyMessagesCs = {
     "sweep_ok_few": "Prohledání: {count} adresy dotázané při každém čtení",
     "sweep_ok_other": "Prohledání: {count} adres dotázaných při každém čtení",
     "sweep_too_large": "Prohledání: síť má více než 510 adres, neprohledává se",
-    "sweep_no_network": "Prohledání: žádná soukromá síť k prohledání",
+    "sweep_no_network": "Prohledání: žádná soukromá síť k prohledání", "sweep_isolated": "Prohledání: nedostupné, Home Assistant běží v kontejneru bez sítě svého počítače a nevidí domácí síť (agent na tomto počítači ji vidí)",
     "sweep_unavailable": "Prohledání: nedostupné, dokud je zdroj ARP vypnutý"
   },
   "journal": {
@@ -929,7 +929,7 @@ const topologyMessagesCs = {
       "radio_channel_one": "Rádio {radio} přešlo z kanálu {before} na kanál {after}",
       "radio_channel_other": "Rádia {band} přešla z kanálu {before} na kanál {after}",
       "network_security": "Síť {ssid} přešla z {before} na {after}",
-      "also_on": "také na {names}",
+      "also_on": "také na {names}", "radio_unsettled_one": "Rádio {radio} změnilo kanál {count}krát a na žádném nezůstalo", "radio_unsettled_few": "Rádio {radio} změnilo kanál {count}krát a na žádném nezůstalo", "radio_unsettled_other": "Rádio {radio} změnilo kanál {count}krát a na žádném nezůstalo", "radio_unsettled_channels": "kanály {channels}",
       "announced_name_changed": "Změněný oznamovaný název",
       "announced_names_changed_one": "Změněný oznamovaný název · {count} zařízení:",
       "announced_names_changed_few": "Změněné oznamované názvy · {count} zařízení:",

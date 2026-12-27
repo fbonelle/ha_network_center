@@ -114,7 +114,7 @@ function lanTopologyRenderDetached(this: LanTopologyView, nodes: TopologyNode[],
 // Path to the selection, as in the other graph views. A step outside the drawn
 // branch widens the diagram to that device before selecting it.
 function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot, drawn: ReadonlySet<string>) {
-  const byId = new Map(snapshot.nodes.map(node => [node.node_id, displayNode(node)]));
+  const byId = new Map(displayNodes(snapshot.nodes).map(node => [node.node_id, node]));
   const lineage: TopologyNode[] = [];
   for (let node = byId.get(this.selection ?? ""); node && !lineage.includes(node); node = byId.get(node.parent_id ?? "")) lineage.unshift(node);
   const scoped = !!(this.diagramBranch ?? this.diagramRoot) && (this.diagramBranch ?? this.diagramRoot) !== this.config.root;

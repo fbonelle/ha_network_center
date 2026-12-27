@@ -267,6 +267,11 @@ class SourceStates:
             self._push[platform] = {"local_push": "local", "cloud_push": "cloud"}.get(iot_class or "")
         return self._push[platform]
 
+    def publishes_on_change(self, entity_id: str) -> str | None:
+        """``local`` or ``cloud`` when the integration of an entity publishes its states when they change, else None."""
+        entry = er.async_get(self.hass).async_get(entity_id)
+        return self.push_class(entry.platform) if entry is not None else None
+
     def get(self, entity_id: str | None) -> State | None:
         if entity_id is None:
             return None

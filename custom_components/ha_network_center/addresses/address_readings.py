@@ -25,6 +25,41 @@ if TYPE_CHECKING:
 IDENTITY_FIELDS = ("manufacturer", "model")
 
 
+def held_change(state: dict[str, Any], before: str, after: str, sources: list[str], now: float, stable: float) -> dict[str, Any] | None:
+    """The change of identity to tell now, once the new one has held; ``state`` keeps the one that waits.
+
+    A source that alternates between two identities would write a Journal line at each reading. As for the
+    Wi-Fi changes, an identity is told once it has held for ``stable`` seconds: ``identity_pending`` keeps the
+    identity the Journal last knew (``before``), the new one, since when and who gave it. An identity that comes
+    back to the one last told is no change, and another one starts its own wait. Returns the pending change
+    that has held, taken out of the state.
+    """
+    pending = state.get("identity_pending")
+    told = pending["before"] if isinstance(pending, dict) else before
+    if not told or not after or after == told:
+        # A first identity is a starting point, and one that came back was never told to have left.
+        state.pop("identity_pending", None)
+        return None
+    if not isinstance(pending, dict) or pending["value"] != after:
+        state["identity_pending"] = {"before": told, "value": after, "since": now, "sources": sources}
+        return None
+    if now - pending["since"] < stable:
+        return None
+    del state["identity_pending"]
+    return pending
+
+
+def may_tell(state: dict[str, Any], now: float, limit: float) -> bool:
+    """Count one identity or name line told for the equipment today; False once its daily share is spent."""
+    day = int(now // 86400)
+    told = state.get("told_day")
+    count = told["count"] if isinstance(told, dict) and told.get("day") == day else 0
+    if count >= limit:
+        return False
+    state["told_day"] = {"day": day, "count": count + 1}
+    return True
+
+
 def identity_precision(source: Any) -> int:
     """How precisely a source names a manufacturer or a model: the registry, a report, SNMP, then a MAC prefix."""
     return 0 if source == "registry" else 3 if source == "oui" else 2 if source == "snmp" else 1

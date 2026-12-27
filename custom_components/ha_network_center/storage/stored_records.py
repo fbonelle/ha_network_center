@@ -154,6 +154,17 @@ def _address_gap(value: Any) -> bool:
     return isinstance(value, Mapping) and _text(value.get("source")) and _number(value.get("since"))
 
 
+def _identity_pending(value: Any) -> bool:
+    """An identity that waits to have held before the Journal tells it: the one last told, the new one, since when, and who gave it."""
+    return (isinstance(value, Mapping) and _text(value.get("before")) and _text(value.get("value")) and _number(value.get("since"))
+            and _texts(value.get("sources")))
+
+
+def _told_day(value: Any) -> bool:
+    """How many identity and name lines an equipment told on one day."""
+    return isinstance(value, Mapping) and all(_count(value.get(key)) and _number(value[key]) for key in ("day", "count"))
+
+
 # The facts the address readings keep per equipment, each with the type its writer gives it.
 def _address_times(value: Any) -> bool:
     """When each MAC address of an equipment was last seen."""
@@ -167,7 +178,13 @@ _ADDRESS_FIELDS: dict[str, Callable[[Any], bool]] = {
     "probe_name": _labelled, "manufacturer": _labelled, "model": _labelled,
     "mac_seen": _address_times, "left_out": _texts,
     "backbone_change": _address_change, "fixed_change": _address_change,
+    "identity_pending": _identity_pending, "told_day": _told_day,
 }
+
+
+# The fields this version reads of each fact that is a mapping; the others read a value and its source.
+_MAPPING_FIELDS = {"backbone_change": ("at", "before", "after"), "fixed_change": ("at", "before", "after"), "gap": ("source", "since"),
+                   "identity_pending": ("before", "value", "since", "sources"), "told_day": ("day", "count")}
 
 
 def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
@@ -192,8 +209,8 @@ def decode_address_state(raw: Any) -> tuple[dict[str, Any] | None, int]:
             state[key] = dict(value)
         elif isinstance(value, Mapping):
             # Only the fields this version reads, copied so that nothing is shared with the stored document.
-            fields = ("at", "before", "after") if key.endswith("_change") else ("source", "since") if key == "gap" else ("value", "source")
-            state[key] = {field: value[field] for field in fields}
+            fields = _MAPPING_FIELDS.get(key, ("value", "source"))
+            state[key] = {field: list(value[field]) if isinstance(value[field], list) else value[field] for field in fields}
         else:
             state[key] = list(value) if isinstance(value, list) else value
     return state, rejected

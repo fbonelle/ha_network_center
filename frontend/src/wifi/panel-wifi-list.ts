@@ -113,7 +113,8 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
     group.hints.set(hint, (group.hints.get(hint) ?? 0) + 1);
     stations.set(key,group);
   }
-  this.list.replaceChildren();
+  // Drawn again at each revision: the tile in use keeps the focus.
+  const drawn: (Node | string)[] = [];
   const compare = this.alphabetical();
   // The clients in view tell what the line of tools offers: those with a weak signal, and the order.
   const words = this.messages.link;
@@ -190,6 +191,8 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const tile = document.createElement("button");
       tile.type = "button";
       tile.className = "wifi-tile";
+      // Its signal and its state change with the network: the device is what tells its tile from one drawing to the next.
+      tile.dataset.kept = "device:" + node.node_id;
       tile.dataset.liveNode = node.node_id;
       tile.dataset.health = node.effective_status;
       tile.setAttribute("aria-pressed", String(this.selection === node.node_id));
@@ -242,8 +245,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       item.append(tile);
       tiles.append(item);
     }
-    this.list.append(heading, explanation, tiles);
+    drawn.push(heading, explanation, tiles);
   }
-  if (!stations.size) this.list.append(this.messages.no_wi_fi_devices_to_display);
+  if (!stations.size) drawn.push(this.messages.no_wi_fi_devices_to_display);
+  replaceShown(this.list, drawn.map(part => typeof part === "string" ? document.createTextNode(part) : part));
   return;
 }

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -16,7 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ..connectors.ping import CONNECTOR as PING
-from ..const import DOMAIN, MERGED_NODES, PROFILE_FIELDS, PROFILE_MAX_LENGTH, REPORT_REVIEWS, VIRTUAL_NEIGHBORS
+from ..const import DOMAIN, MERGED_NODES, PROFILE_FIELDS, PROFILE_MAX_LENGTH, REPORT_REVIEWS
 from ..inventory.equipment_merge import merge_plan
 from ..inventory.inventory_insights import (
     attachment,
@@ -30,7 +29,7 @@ from ..inventory.inventory_insights import (
     updated_profiles,
 )
 from ..inventory.known_devices import annotate_known
-from ..inventory.network_inventory import arp_neighbors, presentation
+from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import decision as inventory_decision
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.document import _uuid, fingerprint
@@ -264,8 +263,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         return
     monitor = entry.runtime_data.inventory_monitor
     scanned = await monitor.scan_now() if msg["scan"] and not msg.get("decision") else None
-    neighbors = None if scanned or "arp" in entry.options.get(DISABLED_SOURCES, ()) else await hass.async_add_executor_job(partial(
-        arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
+    neighbors = None if scanned or "arp" in entry.options.get(DISABLED_SOURCES, ()) else await hass.async_add_executor_job(neighbor_reader(hass, entry.options))
     if entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
         return
@@ -373,8 +371,7 @@ async def inventory_identity(hass: HomeAssistant, connection: ActiveConnection, 
     if not (entry := _entry(hass, connection, msg)):
         return
     disabled = entry.options.get(DISABLED_SOURCES, ())
-    neighbors = () if "arp" in disabled else await hass.async_add_executor_job(partial(
-        arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
+    neighbors = () if "arp" in disabled else await hass.async_add_executor_job(neighbor_reader(hass, entry.options))
     rows = presentation(inventory_preview(hass, entry, neighbors), True)["rows"]
     row = next((r for r in rows if r["key"] == msg["key"]), None)
     if not row:

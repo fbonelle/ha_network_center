@@ -62,7 +62,13 @@ def read_wan(states: SourceStates, settings: Mapping[str, Any], now: float,
         state = states.get(entity_id)
         if role == "connectivity":
             age_key = "wan_connectivity_max_age"
-            status, quality[role] = connectivity(state, now, settings.get(age_key, WAN_AGES[age_key]))
+            # An integration that publishes on change (a template, MQTT, ESPHome, a cloud service) writes its state
+            # once: it holds for as long as its entity is available, as for an equipment. Read against the maximum
+            # age, the access would be unknown five minutes after each change, an outage that lasts included.
+            # Readers without the check, and an entity nobody registered, are read as polled.
+            check = getattr(states, "publishes_on_change", None)
+            held = check(entity_id) if check is not None else None
+            status, quality[role] = connectivity(state, now, float("inf") if held else settings.get(age_key, WAN_AGES[age_key]))
             access = access_type(state)
         else:
             age_key = "wan_metrics_max_age"

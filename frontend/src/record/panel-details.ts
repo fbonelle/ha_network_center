@@ -230,7 +230,7 @@ function lanTopologyLinkMedium(this: LanTopologyView, node: TopologyNode) {
 // Wi-Fi clients known only by their router's network. The attachment is derived the same
 // way as in the overview and the Wi-Fi view, so every count of clients to place agrees.
 function lanTopologyWaitingNodeIds(this: LanTopologyView) {
-  return (this.snapshot?.nodes ?? []).map(displayNode).filter(isWaitingPlacement).map(node => node.node_id);
+  return displayNodes(this.snapshot?.nodes ?? []).filter(isWaitingPlacement).map(node => node.node_id);
 }
 
 // Medium and, for a wired link, its speed: "Filaire · 10 Gbit/s", "5 GHz", "Wi-Fi".

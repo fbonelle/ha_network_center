@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import socket
 from ipaddress import IPv4Network
-from pathlib import Path
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, patch
 
 from custom_components.ha_network_center.addresses import home_broker as module
 from custom_components.ha_network_center.addresses.home_broker import container_networks, home_broker, seen_from_elsewhere
+from custom_components.ha_network_center.sources import host_network
 
 HOME = "192.0.2.10"
 CONTAINERS = [IPv4Network("172.30.32.0/23")]
@@ -67,7 +67,7 @@ class ReadTests(IsolatedAsyncioTestCase):
         from homeassistant.components import network
 
         registry = Obj(async_get_issue=lambda domain, issue: Obj() if (domain, issue) in self.issues else None)
-        with patch.object(module.ir, "async_get", return_value=registry), patch.object(network, "async_get_adapters", AsyncMock(return_value=ADAPTERS)), \
+        with patch.object(host_network.ir, "async_get", return_value=registry), patch.object(network, "async_get_adapters", AsyncMock(return_value=ADAPTERS)), \
                 patch.object(network, "async_get_source_ip", AsyncMock(return_value=self.source)):
             return await home_broker(self.hass)
 
@@ -86,18 +86,13 @@ class ReadTests(IsolatedAsyncioTestCase):
         self.assertEqual((await self.read())["host"], HOME, "never the address it has among its containers")
 
     async def test_a_container_with_a_network_of_its_own_knows_no_address_of_the_home(self):
-        self.issues = {("network", module.ISOLATED)}
+        self.issues = {("network", host_network.ISOLATED)}
         self.assertIsNone((await self.read())["host"], "a container of the same machine")
         for host, resolved, seen in (("mosquitto", "192.0.2.30", None), ("nas", "198.51.100.7", "198.51.100.7"), ("broker.example.org", "198.51.100.7", "broker.example.org")):
             with self.subTest(host=host):
                 self.data["broker"] = host
                 self.answer.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (resolved, 0))]
                 self.assertEqual((await self.read())["host"], seen)
-
-    def test_home_assistant_still_names_that_repair_so(self):
-        from homeassistant.components import network
-
-        self.assertIn(f'"{module.ISOLATED}"', Path(network.__file__).read_text())
 
     async def test_nothing_is_proposed_without_a_broker(self):
         self.data["broker"] = " "

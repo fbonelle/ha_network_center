@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
-from ..const import VIRTUAL_NEIGHBORS, WIFI_ADVICE_ASIDE
-from ..inventory.network_inventory import arp_neighbors, presentation
+from ..const import WIFI_ADVICE_ASIDE
+from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.wifi_advice import wifi_advice
 from ..runtime.radio_changes import seen_tokens_in_order
@@ -166,8 +166,7 @@ def summarize_week(days: Sequence[Mapping[str, Any]], report: Mapping[str, Any],
 async def _waiting(hass: HomeAssistant, entry: ConfigEntry) -> int:
     """The new devices of the inventory nobody answered about yet."""
     off = "arp" in entry.options.get(DISABLED_SOURCES, ())
-    neighbors = None if off else await hass.async_add_executor_job(
-        partial(arp_neighbors, include_virtual=entry.options.get(VIRTUAL_NEIGHBORS, False)))
+    neighbors = None if off else await hass.async_add_executor_job(neighbor_reader(hass, entry.options))
     rows = presentation(inventory_preview(hass, entry, neighbors))["rows"]
     return sum(row["policy"] == "review" and not row["node"] for row in rows)
 

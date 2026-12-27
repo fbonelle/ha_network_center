@@ -236,6 +236,12 @@ class PushIntegrationTests(unittest.TestCase):
             self.assertEqual(loaded.call_count, 3, "each integration is looked up once")
             self.assertIsNone(states.push_class(None))
             self.assertIsNone(states.push_class("not_loaded"), "an integration that is not loaded is read as polled")
+            # An entity is read as its integration publishes; one nobody registered is read as polled.
+            registered = {"binary_sensor.wan": SimpleNamespace(platform="esphome"), "binary_sensor.ping": SimpleNamespace(platform="ping")}
+            with patch("custom_components.ha_network_center.sources.provider_settings.er.async_get") as registry:
+                registry.return_value.async_get.side_effect = registered.get
+                self.assertEqual([states.publishes_on_change(name) for name in ("binary_sensor.wan", "binary_sensor.ping", "binary_sensor.file")],
+                                 ["local", None, None])
             # Once it has loaded it is asked again: a refusal is not kept.
             classes["not_loaded"] = "local_push"
             self.assertEqual(states.push_class("not_loaded"), "local")

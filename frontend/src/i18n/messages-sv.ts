@@ -701,7 +701,7 @@ const topologyMessagesSv = {
     "sweep_ok_one": "Svepning: {count} adress frågas vid varje avläsning",
     "sweep_ok_other": "Svepning: {count} adresser frågas vid varje avläsning",
     "sweep_too_large": "Svepning: nätverk med fler än 510 adresser, sveps inte",
-    "sweep_no_network": "Svepning: inget privat nätverk att svepa",
+    "sweep_no_network": "Svepning: inget privat nätverk att svepa", "sweep_isolated": "Svepning: otillgänglig, Home Assistant körs i en container utan maskinens nätverk och ser inte hemnätverket (en agent på den maskinen ser det)",
     "sweep_unavailable": "Svepning: otillgänglig medan ARP-källan är av"
   },
   "journal": {
@@ -860,7 +860,7 @@ const topologyMessagesSv = {
       "radio_channel_one": "Radion {radio} bytte från kanal {before} till kanal {after}",
       "radio_channel_other": "Radiorna på {band} bytte från kanal {before} till kanal {after}",
       "network_security": "Nätverket {ssid} gick från {before} till {after}",
-      "also_on": "även på {names}",
+      "also_on": "även på {names}", "radio_unsettled_one": "Radion {radio} bytte kanal {count} gång utan att stanna på någon", "radio_unsettled_other": "Radion {radio} bytte kanal {count} gånger utan att stanna på någon", "radio_unsettled_channels": "kanalerna {channels}",
       "announced_name_changed": "Meddelat namn ändrat",
       "announced_names_changed_one": "Meddelat namn ändrat · {count} enhet:",
       "announced_names_changed_other": "Meddelade namn ändrade · {count} enheter:",

@@ -318,7 +318,7 @@ interface Snapshot {
   // What the address sweep covers: its state and how many addresses one sweep resolves.
   // `answered` counts the addresses that answered, `unknown` the devices among them that
   // the inventory neither configures nor ignores.
-  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable"; addresses: number;
+  address_sweep?: {state: "off" | "ok" | "too_large" | "no_network" | "unavailable" | "isolated"; addresses: number;
     answered?: number; unknown?: number; limited?: boolean};
   /** The address plan of each network: declared ranges, occupancy and what the declarations contradict. */
   // Null until the first address reading: nothing is known of the networks before it.
@@ -437,10 +437,72 @@ function addressSourceLabel(messages: TopologyMessages, source: string | null | 
   return source ? names[source] ?? names.router : "";
 }
 
-/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place. */
+const focusableControls = "button, a[href], input, select, textarea, summary, [tabindex]";
+
+/** What tells a control from the others of its page, from one drawing to the next: its own key, else its kind and its name. */
+function controlKey(control: Element): string {
+  const kept = (control as HTMLElement).dataset?.kept;
+  if (kept) return "kept:" + kept;
+  const name = control.getAttribute("aria-label") ?? control.getAttribute("name") ?? control.getAttribute("title")
+    ?? (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement ? control.id : control.textContent ?? "");
+  return [control.tagName, control.getAttribute("type") ?? "", control.getAttribute("role") ?? "", name.trim().replace(/\s+/g, " ").slice(0, 80)].join("|");
+}
+
+/** What a form control holds, which no attribute says: a page drawn with other values does not show the same. */
+function controlState(control: Element): string {
+  if (control instanceof HTMLInputElement) return control.value + "|" + control.checked + "|" + control.indeterminate;
+  if (control instanceof HTMLSelectElement) return String(control.selectedIndex);
+  return control instanceof HTMLTextAreaElement ? control.value : "";
+}
+
+/** Whether two drawings show the same: the same elements, texts and attributes, and the same values in their fields. */
+function sameShown(shown: readonly Node[], drawn: readonly Node[]): boolean {
+  if (shown.length !== drawn.length || !shown.every((node, index) => node === drawn[index] || node.isEqualNode(drawn[index]))) return false;
+  const fields = (nodes: readonly Node[]) => nodes.flatMap(node => node instanceof Element
+    ? [...(node.matches("input, select, textarea") ? [node] : []), ...node.querySelectorAll("input, select, textarea")] : []);
+  const before = fields(shown), after = fields(drawn);
+  return before.length === after.length && before.every((field, index) => controlState(field) === controlState(after[index]));
+}
+
+/**
+ * Shows a new drawing of what `host` holds without taking the control in use from under the reader.
+ *
+ * A page is drawn again at each revision of the network. The new drawing takes the place of the one
+ * shown, and the focus goes to the control that stands for the one that had it: the same key, kind
+ * and name, at the same place among those like it. When that control left with what it acted on (a
+ * card that is done), the focus goes to the control that now stands at its place, so that the
+ * keyboard never starts again from the top of the page.
+ *
+ * With `keepSame`, a drawing that says the same as the one shown is left aside: what is shown stays,
+ * with a list that is open and the place of the pointer. Only for a drawing nothing else holds: a
+ * view that keeps its own elements to fill them later would fill the ones left aside. Returns whether
+ * the drawing was replaced.
+ */
+function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = false): boolean {
+  const shown = [...host.childNodes];
+  if (keepSame && sameShown(shown, drawn)) return false;
+  const root = host.getRootNode();
+  const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+  let key: string | undefined, place = 0, position = 0;
+  if (active && active !== host && host.contains(active)) {
+    const controls = [...host.querySelectorAll(focusableControls)];
+    key = controlKey(active);
+    place = controls.filter(control => controlKey(control) === key).indexOf(active);
+    position = controls.indexOf(active);
+  }
+  host.replaceChildren(...drawn);
+  if (key !== undefined) {
+    const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
+    const alike = controls.filter(control => controlKey(control) === key);
+    (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
+  }
+  return true;
+}
+
+/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
 function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
   const top = host.querySelector(list)?.scrollTop ?? 0;
-  host.replaceChildren(page);
+  replaceShown(host, [page]);
   const drawn = page.querySelector(list);
   if (drawn && top) drawn.scrollTop = top;
 }

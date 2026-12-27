@@ -6,7 +6,6 @@ import logging
 from asyncio import FIRST_COMPLETED, Event, Lock, create_task, wait
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date, timedelta
-from functools import partial
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -23,11 +22,11 @@ from homeassistant.util import dt as dt_util
 
 from ..alerts.discovery_notice import Words, compose, decode_facts, device_facts
 from ..alerts.notifications import send_notice
-from ..const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, DOMAIN, VIRTUAL_NEIGHBORS
+from ..const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, DOMAIN
 from ..inventory.inventory_insights import attachment_finding, capture, compare, restore_days, retain
 from ..inventory.known_devices import annotate_known
 from ..inventory.listener_forget import forget_clients
-from ..inventory.network_inventory import arp_neighbors, presentation, preview
+from ..inventory.network_inventory import neighbor_reader, presentation, preview
 from ..inventory.removed_devices import MAX_REMOVED, decode_trace, settle
 from ..model.declared_radios import bssid
 from ..sources.infrastructure import host_network, infrastructure_sample
@@ -365,8 +364,8 @@ class InventoryMonitor:
         started = monotonic()
         async with self.lock:
             self.stage = "arp"
-            neighbors: Sequence[Any] | None = () if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) else await self.hass.async_add_executor_job(partial(
-                arp_neighbors, include_virtual=self.entry.options.get(VIRTUAL_NEIGHBORS, False)))
+            neighbors: Sequence[Any] | None = () if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) else await self.hass.async_add_executor_job(
+                neighbor_reader(self.hass, self.entry.options))
             self.stage = "inventory"
             snapshot = preview(self.hass, self.entry, neighbors)
             if self._stopped(automatic):

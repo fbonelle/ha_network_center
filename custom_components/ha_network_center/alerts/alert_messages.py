@@ -18,6 +18,8 @@ from homeassistant.util import dt as dt_util
 MOST_ITEMS = 10
 _LONGEST_NAME = 80
 _MARKDOWN = re.compile(r"([\\`*_{}\[\]()#+!|<>~&])")
+# A value named in a sentence of the catalogs.
+_PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
 # The words of the messages, in English: the catalog of Home Assistant's language replaces them.
 WORDS: dict[str, str] = {
@@ -69,10 +71,12 @@ class Writer:
         self.words = {**WORDS, **words}
 
     def say(self, key: str, **values: object) -> str:
-        text = self.words[key]
-        for name, value in values.items():
-            text = text.replace("{" + name + "}", str(value))
-        return text
+        """The sentence of ``key`` with its values, each written as it is.
+
+        One pass over the sentence: a value is never read again, so a name that holds what
+        looks like a placeholder (``{count}``) stays what its owner typed.
+        """
+        return _PLACEHOLDER.sub(lambda found: str(values[found[1]]) if found[1] in values else found[0], self.words[key])
 
     def moment(self, at: float, now: float) -> str:
         """The local time, with its day when it is not today."""

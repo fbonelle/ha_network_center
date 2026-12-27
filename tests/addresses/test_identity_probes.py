@@ -316,15 +316,17 @@ class ResultTests(TestCase):
         self.record = self.entry.data["nodes"][0]
         self.enterContext(patch.object(addresses, "reported_identity", return_value={}))
 
-    def identity(self, state, rows=None, maker=None):
-        return self.monitor._identity(state, rows or row("a", self.key), self.record, maker, "2026-12-20T10:00:00+00:00")
+    def identity(self, state, rows=None, maker=None, now=1_800_000_000.0):
+        return self.monitor._identity(state, rows or row("a", self.key), self.record, maker, now)
 
     def test_snmp_fills_the_identity_and_replaces_a_mac_prefix_vendor_with_a_journal_line(self):
         state = {"manufacturer": {"value": "Chip Maker", "source": "oui"}}
-        line = self.identity(state, maker="Chip Maker")
+        self.assertIsNone(self.identity(state, maker="Chip Maker"), "told once it has held")
         self.assertEqual((state["manufacturer"], state["model"]), ({"value": "Exemplar", "source": "snmp"},
                                                                   {"value": "EP-1", "source": "snmp"}))
-        self.assertEqual((line["kind"], line["sources"]), ("identity_updated", ["snmp"]))
+        line = self.identity(state, maker="Chip Maker", now=1_800_000_000.0 + 601)
+        self.assertEqual((line["kind"], line["sources"], line["before"], line["after"]),
+                         ("identity_updated", ["snmp"], "Chip Maker", "Exemplar EP-1"))
         self.assertEqual(state["probe_name"], {"value": "NAS-SALON", "source": "netbios"})
 
     def test_a_more_precise_source_keeps_its_identity_and_a_reported_name_wins(self):
