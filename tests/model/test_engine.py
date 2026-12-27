@@ -107,6 +107,24 @@ class EngineTests(unittest.TestCase):
         kept = evaluate(topology, [failing], now=7_310, previous=answering, grace_period=120)
         self.assertEqual((kept[CLIENT].own, kept[CLIENT].last_checkin), (Status.ONLINE, 7_300))
 
+    def test_a_strict_equipment_checks_in_with_the_imposed_source_alone(self):
+        """An answer the decision does not read is no check-in: a strict equipment that misses its own stays overdue."""
+        selected = "binary_sensor.synthetic_selected"
+        strict = Node(CLIENT, "Synthetic display", sleepy=True, expected_checkin_interval=60,
+                      state_entity=selected, strict=True)
+        imposed = Observation("imposed", "status", CLIENT, Source.CONNECTIVITY_ENTITY, 0, 500, True, entity_id=selected)
+        ping = Observation("ping", "ping", CLIENT, Source.PING_ENTITY, 100, 600, True)
+        overdue = evaluate(Topology((strict,)), [imposed], now=100)
+        self.assertEqual((overdue[CLIENT].own, overdue[CLIENT].reason), (Status.OFFLINE, "checkin_overdue"))
+        ignored = evaluate(Topology((strict,)), [imposed, ping], now=100)
+        self.assertEqual((ignored[CLIENT].own, ignored[CLIENT].reason, ignored[CLIENT].last_checkin),
+                         (Status.OFFLINE, "checkin_overdue", 0), "a ping it was told to ignore checked it in")
+        # The imposed source itself still checks it in, and without strictness the ping counts.
+        fresh = replace(imposed, observed_at=100, expires_at=600)
+        self.assertEqual(evaluate(Topology((strict,)), [fresh, ping], now=100)[CLIENT].last_checkin, 100)
+        loose = evaluate(Topology((replace(strict, strict=False),)), [imposed, ping], now=100)
+        self.assertEqual((loose[CLIENT].own, loose[CLIENT].last_checkin), (Status.ONLINE, 100))
+
     def test_graph_validation(self):
         for nodes in (
             (Node(ROOT, "a", parent_id=CLIENT),),
