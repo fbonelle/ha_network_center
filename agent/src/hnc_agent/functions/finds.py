@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from ipaddress import IPv4Address, IPv4Network
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..core.clock import Clock
 from ..core.host import Neighbour
@@ -36,14 +36,21 @@ def said(value: Any) -> str | None:
     return "" if value == "" else text(value)
 
 
+class _Found(NamedTuple):
+    """A device: what was found of it, when it was last seen on the clock of the delays, and what each of its voices said, and when."""
+
+    facts: dict[str, Any]
+    seen: float
+    voices: dict[str, tuple[Any, float]]
+
+
 class Finds:
     """The devices a function found, by their IP address, or by their MAC address until they have one."""
 
     def __init__(self, clock: Clock, changed: Callable[[], None]) -> None:
         self._time = clock
         self._changed = changed
-        # By address: what was found of the device, and when it was last seen, on the clock of the delays.
-        self._devices: dict[str, tuple[dict[str, Any], float]] = {}
+        self._devices: dict[str, _Found] = {}
         # What was last told, until a device says something new or the times are due, and when that was.
         self._told: list[dict[str, Any]] | None = None
         self._told_at = clock.now()
@@ -57,23 +64,39 @@ class Finds:
         """A device was seen at ``ip``, ``age`` seconds ago; what it did not say this time is kept from before, an empty text erases it."""
         now = self._time.now()
         before = self._devices.pop(ip, None)
-        former = {} if before is None else before[0]
+        former, voices = ({}, {}) if before is None else (before.facts, before.voices)
         if mac is not None and mac != ip and (unplaced := self._devices.pop(mac, None)) is not None:
             # Seen before it had an address, it has one now.
-            former = {**former, **unplaced[0]}
+            former = {**former, **unplaced.facts}
         if mac is not None and former.get("mac") not in (None, mac):
             # Another device took the address: nothing of the former one is its own.
-            former = {}
+            former, voices = {}, {}
         while len(self._devices) >= DEVICES_LIMIT:
             # The device that has not been seen for the longest leaves first.
-            del self._devices[min(self._devices, key=lambda item: self._devices[item][1])]
+            del self._devices[min(self._devices, key=lambda item: self._devices[item].seen)]
         found = {**{key: value for key, value in former.items() if facts.get(key) != ""}, **({"mac": mac} if mac is not None else {}),
                  **{key: value for key, value in facts.items() if value}}
-        self._devices[ip] = (found, now - age)
+        self._devices[ip] = _Found(found, now - age, voices)
         if before is None and "mac" not in found:
             self.unnamed.set()
-        if before is None or before[0] != found or now - self._told_at >= TIMES_EVERY:
+        if before is None or before.facts != found or now - self._told_at >= TIMES_EVERY:
             self.say()
+
+    def hear(self, ip: str, said: Mapping[str, Any], kept_for: float, limit: int) -> dict[str, Any]:
+        """All that the device at ``ip`` said in the last ``kept_for`` seconds, by voice, with what it says now.
+
+        A box has a page for each service it offers, and several programs may announce one machine: the one heard last
+        does not speak for the device. Beyond ``limit`` voices, the one silent for the longest leaves.
+        """
+        now, found = self._time.now(), self._devices.get(ip)
+        if found is None:
+            return dict(said)
+        found.voices.update({voice: (what, now) for voice, what in said.items()})
+        for voice in [voice for voice, (_what, at) in found.voices.items() if now - at > kept_for]:
+            del found.voices[voice]
+        while len(found.voices) > limit:
+            del found.voices[min(found.voices, key=lambda voice: found.voices[voice][1])]
+        return {voice: what for voice, (what, _at) in found.voices.items()}
 
     def say(self) -> None:
         """What was told is no longer what is known: it is told again, times included."""
@@ -83,28 +106,28 @@ class Finds:
     def known(self, ip: str) -> dict[str, Any] | None:
         """What was found of the device at ``ip``."""
         found = self._devices.get(ip)
-        return None if found is None else found[0]
+        return None if found is None else found.facts
 
     def name_macs(self, neighbours: Iterable[Neighbour]) -> None:
         """Give each device the MAC address the kernel resolved for it."""
         for item in neighbours:
-            if (found := self._devices.get(item.ip)) is not None and found[0].get("mac") != item.mac:
-                self.see(item.ip, {}, self._time.now() - found[1], mac=item.mac)
+            if (found := self._devices.get(item.ip)) is not None and found.facts.get("mac") != item.mac:
+                self.see(item.ip, {}, self._time.now() - found.seen, mac=item.mac)
 
     def only_at(self, held: str, mac: str) -> None:
         """A device that just took an address, or asks for one, holds no other: what was kept of it elsewhere goes."""
-        for other in [other for other, (facts, _seen) in self._devices.items() if other != held and facts.get("mac") == mac]:
+        for other in [other for other, found in self._devices.items() if other != held and found.facts.get("mac") == mac]:
             del self._devices[other]
             self.say()
 
     def without_mac(self, lately: float) -> list[str]:
         """The addresses seen in the last ``lately`` seconds whose MAC address nobody gave yet."""
         now = self._time.now()
-        return sorted(ip for ip, (facts, seen) in self._devices.items() if "mac" not in facts and now - seen <= lately)
+        return sorted(ip for ip, found in self._devices.items() if "mac" not in found.facts and now - found.seen <= lately)
 
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices by their MAC address."""
-        for ip in [ip for ip, (facts, _seen) in self._devices.items() if facts.get("mac") in macs]:
+        for ip in [ip for ip, found in self._devices.items() if found.facts.get("mac") in macs]:
             del self._devices[ip]
         self.say()
 
@@ -119,11 +142,11 @@ class Finds:
         now = self._time.now()
         if self._told is not None and now - self._told_at < TIMES_EVERY:
             return self._told
-        for ip in [ip for ip, (_facts, seen) in self._devices.items() if now - seen > KEPT_FOR]:
+        for ip in [ip for ip, found in self._devices.items() if now - found.seen > KEPT_FOR]:
             del self._devices[ip]
         # A device seen before it had an address is held by its MAC address.
-        self._told = [{**({} if ":" in ip else {"ip": ip}), **facts, "at": round(self._time.wall(seen))}
-                      for ip, (facts, seen) in sorted(self._devices.items())]
+        self._told = [{**({} if ":" in ip else {"ip": ip}), **found.facts, "at": round(self._time.wall(found.seen))}
+                      for ip, found in sorted(self._devices.items())]
         self._told_at = now
         return self._told
 

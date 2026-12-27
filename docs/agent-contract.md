@@ -213,6 +213,13 @@ the accessories a bridge offers to Apple Home. A device with several UPnP descri
 of them, the same whatever the order they are read in: one that gives a model first, then the one of
 the router itself, then the first by its address.
 
+Several programs may announce one device over mDNS, each with a model of its own and some under a
+host name of their own. All that was announced at its address is read together, in one order (by kind
+of service, then by name), so that the device does not change its model or its name each time another
+program speaks. The host name that names it best is told: not the one of an Apple Home accessory it
+offers, nor a serial number or a UUID, when it has another. A description or an announcement is kept
+until the device was asked twice without giving it again.
+
 A text is one line of 160 characters at most, without what cannot be printed. A device is kept for
 seven days after it was last seen. The times alone are told again every five minutes at most: a
 device that says nothing new is no news.

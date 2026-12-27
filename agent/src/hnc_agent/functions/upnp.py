@@ -55,8 +55,6 @@ class Upnp(Function):
         self._host = Host(None, None, (), frozenset())
         # When each description was last asked for, and those that wait to be.
         self._read: dict[str, float] = {}
-        # What each page of a device said, and when it was read, by the address of the device; its MAC address says that it is still that one.
-        self._pages: dict[str, tuple[str | None, dict[str, tuple[dict[str, str], float]]]] = {}
         # When it last asked, on the clock of the delays.
         self._asked: float | None = None
         self._waiting: asyncio.Queue[tuple[str, str]] = asyncio.Queue(WAITING_LIMIT)
@@ -129,19 +127,10 @@ class Upnp(Function):
         The same page speaks for it whatever the order they are read in: one that gives a model first,
         then the one of the router itself, then the first by its address. What that page leaves out is erased.
         """
-        now, mac = self._time.now(), (self._finds.known(sender) or {}).get("mac")
-        held, pages = self._pages.get(sender, (mac, {}))
-        if held is not None and held != mac:
-            pages = {}
-        self._pages = {ip: kept for ip, kept in self._pages.items() if self._finds.known(ip) is not None} | {sender: (mac, pages)}
-        pages[location] = (facts, now)
-        # A page it no longer names is given up; the oldest one leaves beyond the limit.
-        for page in [page for page, (_facts, at) in pages.items() if now - at > 2 * self._pace.every]:
-            del pages[page]
-        while len(pages) > PAGES_LIMIT:
-            del pages[min(pages, key=lambda page: pages[page][1])]
-        chosen = min(pages, key=lambda page: ("model" not in pages[page][0], pages[page][0].get("type") != ROUTER, page))
-        return {field: pages[chosen][0].get(field, "") for field in ("type", "name", "manufacturer", "model")}
+        # A page it no longer names is given up.
+        pages = self._finds.hear(sender, {location: facts}, 2 * self._pace.every, PAGES_LIMIT)
+        chosen = min(pages, key=lambda page: ("model" not in pages[page], pages[page].get("type") != ROUTER, page))
+        return {field: pages[chosen].get(field, "") for field in ("type", "name", "manufacturer", "model")}
 
     def tune(self, settings: Settings) -> None:
         """How often to ask, and to read a description again."""
@@ -159,13 +148,11 @@ class Upnp(Function):
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: one that announces itself again is heard again."""
         self._finds.forget(macs)
-        self._pages = {sender: pages for sender, pages in self._pages.items() if self._finds.known(sender) is not None}
 
     def leave(self, kept: tuple[IPv4Network, ...]) -> None:
         """Erase what was found on a network the host left."""
         self._finds.leave(kept)
         self._read.clear()
-        self._pages.clear()
         # The pages that wait are those of devices of that network.
         while not self._waiting.empty():
             self._waiting.get_nowait()

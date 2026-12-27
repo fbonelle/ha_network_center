@@ -22,7 +22,7 @@ from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
 from ..core.pace import Pace
 from ..core.settings import Settings
-from ..probes.announced import announced_host
+from ..probes.announced import announced_facts, announced_host
 from .finds import SERVICES_LIMIT, Finds, keep_named, said, text
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +32,8 @@ LOOK_EVERY = 300.0
 # How long the kinds of service are given to come before each is asked who offers it.
 KINDS_AFTER = 5.0
 KINDS_LIMIT = 64
+# How many host names and services of one device are kept.
+ANNOUNCED_LIMIT = 64
 # The question every responder answers with the kinds of service it offers (RFC 6763, §9).
 _KINDS = "_services._dns-sd._udp.local."
 _QUERY, _PTR, _IN = 0x0000, 12, 1
@@ -119,9 +121,13 @@ class Bonjour(Function):
 
     def _hear(self, cache: Any, host: str) -> None:
         """Keep what a host announces, at each address of a network of the agent it says is its own."""
-        addresses, facts = announced_host(cache, host)
+        addresses, announced = announced_host(cache, host)
         for ip in addresses:
             if self._host.holds(ip) is not None:
+                self._finds.see(ip, {})
+                # An announcement holds for two minutes, and the programs of a device do not speak together: what one of
+                # them said is kept until the device was asked twice without hearing it again.
+                facts = announced_facts(self._finds.hear(ip, announced, 2 * self._pace.every, ANNOUNCED_LIMIT))
                 self._finds.see(ip, {"name": text(facts.get("name")), "model": said(facts.get("model")), "manufacturer": text(facts.get("manufacturer")),
                                      "services": facts.get("services", [])[:SERVICES_LIMIT]})
 
