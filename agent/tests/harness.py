@@ -241,8 +241,10 @@ WRITTEN_KEY = base64.urlsafe_b64encode(DIRECT_KEY).decode().rstrip("=")
 AGENT = "02005e00aa01"
 AGENT_BASE = f"ha_network_center/agent/{AGENT}"
 
-# The waits of a run in a test, in seconds.
-QUICK = {"TICK": 0.01, "HEALTH_EVERY": 0.01, "KEPT_QUIET": 0.01, "KEPT_LONGEST": 0.05, "RECONNECT_FIRST": 0.01, "RECONNECT_LONGEST": 0.02,
+# The waits of a run in a test, in seconds. The longest reading of what the broker kept is a bound a
+# test never waits for, since a silent broker ends the reading: short, it would cut that reading, and
+# lose what the test had kept, whenever the machine stops for a moment.
+QUICK = {"TICK": 0.01, "HEALTH_EVERY": 0.01, "KEPT_QUIET": 0.01, "KEPT_LONGEST": 5.0, "RECONNECT_FIRST": 0.01, "RECONNECT_LONGEST": 0.02,
          "GATHER": 0.001, "SPACED": 0.001, "AGAIN_FIRST": 0.02, "AGAIN_LONGEST": 0.04}
 # Where the waits are written.
 _CLOCKS = (delays, mqtt, service_module, agent, function)
