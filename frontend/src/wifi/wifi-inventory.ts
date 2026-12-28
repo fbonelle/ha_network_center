@@ -142,7 +142,7 @@ class WifiInventory {
       const value = tr.insertCell();
       const kind = document.createElement("small");
       kind.textContent = row.kind.toUpperCase();
-      value.append(kind, document.createTextNode(row.value ?? m.no_measurement));
+      value.append(kind, document.createTextNode((row.kind === "bssid" && row.value ? macLabel(row.value) : row.value) ?? m.no_measurement));
       if (row.radio) {
         const radio = document.createElement("small");
         radio.textContent = row.radio;

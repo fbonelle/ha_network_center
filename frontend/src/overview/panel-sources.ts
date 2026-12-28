@@ -138,22 +138,27 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
   return row;
 }
 
-/** One agent: whether it is there, what it sees, and the way to its functions, which are turned in Configuration alone. */
-function lanTopologyAgentSourceRow(this: LanTopologyView, item: SourceItem, victims: TopologyNode[]): HTMLElement {
-  const m = this.messages, agent = item.agent!, row = document.createElement("li"), head = document.createElement("div"), name = document.createElement("strong");
+/**
+ * One agent: whether it is there, what it sees, and the way to its functions, which are turned in
+ * Configuration alone. There, the line of the Wi-Fi listeners reads the same way: one section holds their switch.
+ */
+function lanTopologyAgentSourceRow(this: LanTopologyView, item: SourceItem, victims: TopologyNode[], agents = () => this.showAgentsWindow()): HTMLElement {
+  const m = this.messages, language = this.locale.language, agent = item.agent, row = document.createElement("li"), head = document.createElement("div"), name = document.createElement("strong");
   const text = document.createElement("small"), open = document.createElement("button");
   row.dataset.state = item.state;
   row.dataset.key = item.key;
   head.className = "source-agent";
   name.textContent = item.name;
   head.append(sourceMark(item.state), name);
-  text.textContent = item.said ?? [m.agents.online, agentCount(m, this.locale.language, "devices", agent.devices)].join(" · ");
-  text.toggleAttribute("data-trouble", !!item.said);
+  const trouble = item.said ?? (agent ? "" : sourceTrouble(m, language, item));
+  text.textContent = trouble || (agent ? [m.agents.online, agentCount(m, language, "devices", agent.devices)].join(" · ")
+    : sourceBrings(m, language, item, this.sources.brings));
+  text.toggleAttribute("data-trouble", !!trouble && item.state !== "off");
   open.type = "button";
   open.className = "agent-command";
   open.textContent = m.open_agents;
   open.dataset.source = item.key;
-  open.onclick = () => this.showAgentsWindow();
+  open.onclick = agents;
   row.append(head, text, ...this.sourceVictimList(item, victims), open);
   return row;
 }

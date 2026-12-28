@@ -1345,7 +1345,7 @@ const topologyMessagesPtBr = {
     "nothing_to_compare": "nada a comparar em {period}",
     "compared_one": "{count} queda · online {online} · offline {offline}",
     "compared_other": "{count} quedas · online {online} · offline {offline}",
-    "degraded_available": "contado como disponível",
+    "degraded_available": "contado como disponível", "degraded_brief": "Degradado por menos de {duration}",
     "coverage": "Observado {observed} de {period}",
     "sample_one": "{count} amostra",
     "sample_other": "{count} amostras",
@@ -1643,7 +1643,7 @@ const topologyMessagesPtBr = {
     "discovery_notifications": "Notificações de novos dispositivos"
   },
   "insights": {
-    "lost_to": "Não é mais visto por: {sources}",
+    "lost_to": "Não é mais visto por: {sources}", "gone": {"inventory": "Não está mais no inventário", "ap": "Seu ponto de acesso não é mais conhecido", "router": "Sua rede não é mais conhecida"},
     "gateway_mac": "MAC do gateway alterado (ARP)",
     "report": "Comparação do inventário",
     "from": "De",

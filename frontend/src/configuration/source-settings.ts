@@ -5,7 +5,7 @@
 // hour, the sensors of the Internet access, the Wi-Fi entities that are read.
 //
 // A search and three choices (all, to check, off) keep some lines only, and open their blocks.
-// Everything applies at once. The Wi-Fi listeners stand in the Agents section.
+// Everything applies at once. The agents and the Wi-Fi listeners have no switch here: their lines lead to their own section.
 
 /** The rhythms set beside the sources they read: their choices, as minutes and as hours. */
 type SourceRhythm = "address_sweep_minutes" | "probe_interval_hours";
@@ -141,8 +141,7 @@ class SourceSettings {
     const order = (x: SourceItem, y: SourceItem) => Number(sourceFails(y.state)) - Number(sourceFails(x.state))
       || x.name.localeCompare(y.name, this.host.language());
     return sourceGroups(this.host.messages(), this.host.hass(), this.host.snapshot())
-      .map(group => ({...group, items: group.items.filter(item => !isAgentSource(item.key)).sort(order)}))
-      .filter(group => group.items.length);
+      .map(group => ({...group, items: [...group.items].sort(order)}));
   }
 
   /** The counts of the section, in the words of the first page; nothing before the sources were read. */
@@ -178,8 +177,11 @@ class SourceSettings {
     block.element.dataset.empty = String(!items.length && !block.settings.children.length);
     // The state of a switch is not in its markup: a refused one is put back even when nothing else changed.
     if (drawn === block.drawn) {
-      for (const [index, list] of rows.entries()) for (const [place, row] of list.entries())
-        block.lists[index].children[place].querySelector("input")!.checked = row.querySelector("input")!.checked;
+      for (const [index, list] of rows.entries()) for (const [place, row] of list.entries()) {
+        // The lines that lead to the Agents section have no switch.
+        const shown = block.lists[index].children[place].querySelector("input"), wanted = row.querySelector("input");
+        if (shown && wanted) shown.checked = wanted.checked;
+      }
       return;
     }
     block.drawn = drawn;

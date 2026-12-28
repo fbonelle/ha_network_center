@@ -20,6 +20,7 @@ from ..const import (
 )
 from ..model.attachment import NETWORK_OWNERS, access_point_candidates
 from ..model.declared_radios import RADIO_NODES, reported_names
+from ..model.health import ANSWERS_THROUGH_CHILDREN
 from ..model.link_detection import detected_payload
 from ..model.models import Node
 from ..model.radios import radio_payload
@@ -130,7 +131,7 @@ class NodeRows:
             "power_watts": self.node_power.get(node.node_id),
             "traffic_mbps": node_traffic.get(node.node_id),
             "branch": self.branches[node.node_id].payload() if node.node_id in self.branches else None,
-            "setup": node_setup(node),
+            "setup": node_setup(node, bool(self.topology.children[node.node_id])),
         }
 
     def _radio_payload(self, node: Node, estimated_wifi: Mapping[Any, str]) -> dict[str, Any]:
@@ -322,16 +323,19 @@ class NodeRows:
         return access_point_candidates(self.topology, node, router, wifi, self._candidate_memo)
 
 
-def node_setup(node: Node) -> dict[str, Any]:
+def node_setup(node: Node, carries: bool = False) -> dict[str, Any]:
     """Summarize how an equipment is configured, for the Administration equipment table.
 
     `tracking` is the inventory policy (supervise, observe or ignore); `presence` names the
     kind of host reachability source; the other fields are the record's own settings.
+    A switch or an access point that `carries` other records and has no source of its own is
+    read through them, unless it is strict: such a record only takes the source imposed on it.
     """
     tracking = "ignore" if node.inventory_hidden else "observe" if node.importance == "ignored" else "supervise"
     presence = (node.state_source.value if node.state_source is not None
                 else "entity" if node.state_entity else "tracker" if node.router_tracker or node.inventory_tracker
-                else "internal_ping" if node.ip else "none")
+                else "internal_ping" if node.ip
+                else "children" if carries and not node.strict and node.node_type in ANSWERS_THROUGH_CHILDREN else "none")
     # Settings left at their default are omitted: the snapshot carries every record, and the
     # panel reads an absent field as its default (no services, not critical, no own delay).
     return {"tracking": tracking, "presence": presence, **compact({

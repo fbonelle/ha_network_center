@@ -1345,7 +1345,7 @@ const topologyMessagesDa = {
     "nothing_to_compare": "intet at sammenligne over {period}",
     "compared_one": "{count} afbrydelse · online {online} · offline {offline}",
     "compared_other": "{count} afbrydelser · online {online} · offline {offline}",
-    "degraded_available": "tælles som tilgængelig",
+    "degraded_available": "tælles som tilgængelig", "degraded_brief": "Forringet i mindre end {duration}",
     "coverage": "Observeret {observed} af {period}",
     "sample_one": "{count} prøve",
     "sample_other": "{count} prøver",
@@ -1643,7 +1643,7 @@ const topologyMessagesDa = {
     "discovery_notifications": "Notifikationer om nye enheder"
   },
   "insights": {
-    "lost_to": "Ses ikke længere af: {sources}",
+    "lost_to": "Ses ikke længere af: {sources}", "gone": {"inventory": "Findes ikke længere i oversigten", "ap": "Dens adgangspunkt er ikke længere kendt", "router": "Dens netværk er ikke længere kendt"},
     "gateway_mac": "Gatewayens MAC har ændret sig (ARP)",
     "report": "Sammenligning af oversigten",
     "from": "Fra",

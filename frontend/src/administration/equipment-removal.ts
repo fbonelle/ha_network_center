@@ -83,7 +83,7 @@ class RemovalWindow {
   private title() {
     const count = this.size();
     const name = this.preview?.devices[0]?.name ?? this.request.name;
-    return count === 1 && name ? this.fill(this.words.title, {name}) : this.plural(pluralForms(this.words, "title_many"), count);
+    return count === 1 && name ? this.fill(this.words.title, {name: listedName(name)}) : this.plural(pluralForms(this.words, "title_many"), count);
   }
   /** The footer: Cancel, then the commands. `note` names what the removal waits for. */
   private actions(commands: ShellAction[], note = "") {
@@ -137,7 +137,7 @@ class RemovalWindow {
     block.append(heading, ...parts);
     return block;
   }
-  private name(id: string) { return this.nodes().find(node => node.node_id === id)?.name ?? id; }
+  private name(id: string) { return listedName(this.nodes().find(node => node.node_id === id)?.name ?? id); }
   /** The address that tells two devices of one name apart: the IP address, else the MAC address, unless the name is that one. */
   private address(item: RemovedItem) {
     const node = this.nodes().find(row => row.node_id === item.node_id);
@@ -243,7 +243,7 @@ class RemovalWindow {
       dot.setAttribute("aria-hidden", "true");
       dot.dataset.status = this.nodes().find(node => node.node_id === item.node_id)?.effective_status ?? (item.seen.length ? "online" : "unknown");
       const text = document.createElement("span"), name = document.createElement("span"), small = document.createElement("small");
-      name.textContent = item.name;
+      name.textContent = listedName(item.name);
       small.textContent = detail;
       text.append(name, small);
       line.append(dot, text);
@@ -389,7 +389,7 @@ class RemovalWindow {
     block.dataset.tone = "warning";
     const title = document.createElement("strong");
     title.textContent = total === 1 ? w.connected_title : this.plural(pluralForms(w, "connected_many"), back.length);
-    const names = back.slice(0, 5).map(item => item.name);
+    const names = back.slice(0, 5).map(item => listedName(item.name));
     const list = listText(this.locale.language, back.length > 5 ? [...names, "+" + (back.length - 5)] : names);
     const sources = listText(this.locale.language, back[0].seen.map(key => key === "supervision" ? w.own_presence : originLabel(this.m, this.hass, key)));
     block.append(title, this.text(total === 1 ? this.fill(w.connected_text, {sources}) : this.fill(w.connected_many_text, {names: list})));
@@ -434,7 +434,7 @@ class RemovalWindow {
     // Those that were not saved wait behind the window, still ticked.
     if (refused === "partial") { shell.dialog.close(); return; }
     if (refused !== undefined) { shell.showBanner("warning", this.m.record.conflict_title, this.words.failed); return; }
-    const count = this.size(), name = this.preview?.devices[0]?.name ?? "";
+    const count = this.size(), name = listedName(this.preview?.devices[0]?.name ?? "");
     shell.dialog.close();
     this.request.removed?.();
     this.done(count > 1 ? this.plural(pluralForms(this.m.record, "ignored_many"), count) : fillText(this.m.record.ignored_done, {name}));

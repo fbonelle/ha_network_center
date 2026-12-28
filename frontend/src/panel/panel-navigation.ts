@@ -10,6 +10,7 @@ interface LanTopologyView {
   showDiscoveryWindow: typeof lanTopologyShowDiscoveryWindow;
   showSourcesWindow: typeof lanTopologyShowSourcesWindow;
   showAgentsWindow: typeof lanTopologyShowAgentsWindow;
+  openAgentsSection: typeof lanTopologyOpenAgentsSection;
   showAlertsWindow: typeof lanTopologyShowAlertsWindow;
   openHomeAssistantNotifications: typeof lanTopologyOpenHomeAssistantNotifications;
   showInconsistenciesWindow: typeof lanTopologyShowInconsistenciesWindow;
@@ -38,6 +39,7 @@ LanTopologyView.prototype.showRecord = lanTopologyShowRecord;
 LanTopologyView.prototype.showDiscoveryWindow = lanTopologyShowDiscoveryWindow;
 LanTopologyView.prototype.showSourcesWindow = lanTopologyShowSourcesWindow;
 LanTopologyView.prototype.showAgentsWindow = lanTopologyShowAgentsWindow;
+LanTopologyView.prototype.openAgentsSection = lanTopologyOpenAgentsSection;
 LanTopologyView.prototype.showAgentNetwork = lanTopologyShowAgentNetwork;
 LanTopologyView.prototype.showAlertsWindow = lanTopologyShowAlertsWindow;
 LanTopologyView.prototype.openHomeAssistantNotifications = lanTopologyOpenHomeAssistantNotifications;
@@ -483,6 +485,14 @@ function lanTopologyShowAgentsWindow(this: LanTopologyView) {
   this.renderNetworkControls();
   void this.refreshSources();
   console.debug("[ha_network_center] Agents shown as a window");
+}
+
+/** The agents, from their line or the one of the listeners among the sources: their section of Configuration, or their window in the place of the one of the sources. */
+function lanTopologyOpenAgentsSection(this: LanTopologyView) {
+  const shell = this.settingsWindow;
+  if (!shell?.open) { this.settingsLayout.open("agents"); return; }
+  shell.requestClose();
+  this.showAgentsWindow();
 }
 
 /** What a new network that an agent stands on is, asked over Administration. A router just added is still to attach. */

@@ -3,7 +3,9 @@ interface ReportDevice {
   name:string; ips:string[]; sources:string[]; router:string|null; ap:string|null;
   status:string|null; identity:{field:string;value:string;source:string}[];
 }
-interface ReportChange {kind:string; key:string; name:string; before:string; after:string; sources:string[]}
+/** A change between two days. A loss of visibility names its sources in `before`, else in `gone` what is no longer known. */
+interface ReportChange {kind:string; key:string; name:string; before:string; after:string; sources:string[];
+  gone?:("inventory"|"ap"|"router"|"status")[]}
 interface DailyInventory {
   live_host?:{gateway?:string;dhcp_server?:string};
   infrastructure?:{observed?:{gateway?:string;dhcp_server?:string};radios?:Record<string,string[]>};
@@ -19,8 +21,9 @@ function downloadInventoryCsv(name:string,rows:string[][]) {
   }).join(",")).join("\r\n");
   downloadFile("\uFEFF"+csv,"text/csv;charset=utf-8",name);
 }
-function reportText(m:TopologyMessages,key:string) {
-  return m.insights[key as keyof typeof m.insights] ?? key;
+function reportText(m:TopologyMessages,key:string):string {
+  const text=(m.insights as Record<string,unknown>)[key];
+  return typeof text==="string" ? text : key;
 }
 /** What changed between two days, the gravest first; a kind this version does not know comes last. */
 const reportKinds = ["incident", "absence", "gateway_mac", "shared_ip", "unknown_radio", "new_device", "ip", "ap", "router", "visibility"];
@@ -41,7 +44,8 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
   let generation=0,start:string|undefined,end:string|undefined;
   const paragraph=(parent:HTMLElement,text:string)=>{const p=document.createElement("p");p.textContent=text;parent.append(p);return p;};
   const time=(stamp:string|number)=>formatTopologyMoment(hass.language,new Date(stamp).getTime());
-  const sourceNames=(sources:string[])=>[...new Set(sources.map(source=>evidenceLabel(m,hass,source)))].join(", ");
+  // The record of an equipment is no source: only what sees the device is named.
+  const sourceNames=(sources:string[])=>[...new Set(sources.filter(source=>source!=="topology").map(source=>evidenceLabel(m,hass,source)))].join(", ");
   /** A part that folds, with its count when it has one: a long one waits folded, so that the others stay in view. */
   const subsection=(text:string,count?:number,unfolded=false)=>{
     const section=document.createElement("details"),heading=document.createElement("summary");
@@ -60,9 +64,10 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
     list.append(li);
     return li;
   };
-  /** What a change says: the sources that no longer see a device, else what was and what is. */
+  /** What a change says: the sources that no longer see a device, else what is no longer known of it; or what was and what is. */
   const said=(change:ReportChange)=>change.kind==="visibility"
-    ? change.before ? fillText(m.insights.lost_to,{sources:sourceNames(change.before.split(", "))}) : ""
+    ? change.before ? fillText(m.insights.lost_to,{sources:sourceNames(change.before.split(", "))})
+      : (change.gone ?? []).map(field=>field==="status" ? m.silent.group : m.insights.gone[field]).join(" · ")
     : [change.before,change.after].filter(Boolean).map(listedName).join(" → ");
   async function load(review?:{id:string;recognized:boolean}) {
     const current=++generation;
@@ -139,9 +144,9 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
         }
         scope.append(list);
       }
-      const issues=subsection(m.insights.findings,report.findings.length);
-      if(!report.findings.length) paragraph(issues,m.insights.no_change);
-      else {
+      // Without a finding the part is left out, like a kind of change nothing happened of.
+      if(report.findings.length) {
+        const issues=subsection(m.insights.findings,report.findings.length);
         const list=document.createElement("ul");
         for(const f of report.findings) {
           const li=line(list,report.inventory[f.key]?.name ?? f.key,f.key,[reportText(m,f.kind),listedName(f.value)].filter(Boolean).join(" · "),sourceNames(f.sources));

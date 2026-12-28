@@ -144,7 +144,7 @@ class JournalWording {
     if (entry.kind === "alert_rule_removed" && !entry.name) return {label: j.removed_equipment};
     if (!entry.node_id && ["maintenance", "maintenance_ended"].includes(entry.kind)) return {label: j.whole_network};
     const key = typeof entry.detail.key === "string" ? entry.detail.key : undefined;
-    return {label: entry.name, link: {node_id: entry.node_id, key: key ?? entry.node_id ?? undefined, name: entry.name}};
+    return {label: listedName(entry.name), link: {node_id: entry.node_id, key: key ?? entry.node_id ?? undefined, name: entry.name}};
   }
   /** What happened, with its before and after values when they help. */
   action(entry: JournalEntry) {
@@ -465,7 +465,7 @@ class JournalWording {
   /** A line already open when the period starts. */
   context(item: JournalContextItem) {
     const j = this.m.journal;
-    const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : item.name;
+    const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : listedName(item.name);
     if (item.kind === "clients_reassigned") {
       const remaining = item.remaining ?? 0;
       return {subject, text: this.agreed(pluralForms(j, "context_burst"), remaining, {count: item.count ?? 0, remaining,
@@ -521,7 +521,7 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
     names.className = "journal-items";
     (entry.detail.items as {key?: string; name?: string; node_id?: string | null; before?: string; after?: string}[]).forEach((item, index) => {
       if (index) names.append(", ");
-      const name = String(item.name ?? "");
+      const name = listedName(String(item.name ?? ""));
       const link = subjectLink({node_id: item.node_id, key: item.key ?? item.node_id ?? undefined, name}, name);
       // An updated identity keeps what it was and what it became, read on the name.
       if (link && item.before && item.after) link.title = item.before + " → " + item.after;

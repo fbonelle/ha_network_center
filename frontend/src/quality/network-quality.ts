@@ -212,6 +212,8 @@ class NetworkQuality {
     const summary=(role:QualityRole)=>role==="device" ? report.device! : report.networks[role];
     const limits=this.limits;
     const state=(network:QualityBucket["networks"]["wan"])=>qualityState(network,limits.degraded_minutes*60);
+    // Degraded for less than the threshold: the period keeps its colour, and a mark at its foot says so.
+    const brief=(network:QualityBucket["networks"]["wan"])=>state(network)==="available" && Math.round(network?.degraded ?? 0)>0;
     const tone=(share:number)=>share*100>=limits.availability_good_percent ? "ok"
       : share*100>=limits.availability_fair_percent ? "warn" : "down";
     const samples=(role:"latency"|"download"|"upload", count:number)=>role!=="latency" && report.hourly_metrics?.includes(role)
@@ -259,7 +261,7 @@ class NetworkQuality {
           {count:r.outages.length,duration:duration(r.down)}) : q.absences_none] : [
         counted(r.outages.length,pluralForms(q, "bucket_outages"))+(r.down ? " · "+duration(r.down) : ""),
         // Degraded time is part of the availability above: say so next to its duration.
-        r.degraded ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
+        Math.round(r.degraded) ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
       const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : (share*100).toLocaleString(language,{maximumFractionDigits:2}), share===undefined ? "" : "%",
         lines, share===undefined ? undefined : tone(share));
       if (role==="device") box.dataset.role="device";
@@ -291,7 +293,7 @@ class NetworkQuality {
     const coverage=qualityElement("p","quality-coverage");
     const covered=(role:"lan"|"wan")=>{
       const r=report.networks[role], measured=r.available+r.down;
-      return formatTopologyMessage(q.coverage,language,{observed:duration(measured),period:duration(measured+r.unknown)});
+      return formatTopologyMessage(q.coverage,language,{observed:duration(measured),period:days===1 ? this.periodLabel(1,language) : duration(measured+r.unknown)});
     };
     const coverages=roles.map(covered);
     // Abbreviated durations end with a full stop in some languages: the sentence does not add a second one.
@@ -381,6 +383,7 @@ class NetworkQuality {
         const share=qualityShare(n);
         parts.push([networkName(role),(share===undefined ? m.unknown : percent(share))
           +(n.outages ? " · "+counted(n.outages,pluralForms(q, "bucket_outages"))+" ("+duration(n.down)+")" : "")
+          +(Math.round(n.degraded ?? 0) ? " · "+m.lan_status.degraded+" "+duration(n.degraded) : "")
           +(n.unknown ? " · "+q.unmeasured+" "+duration(n.unknown) : "")]);
       }
       for (const role of ["latency","download","upload"] as const) {
@@ -446,6 +449,7 @@ class NetworkQuality {
         const cell=qualityElement("button");
         cell.type="button";
         cell.dataset.state=state(bucket.networks[role]);
+        cell.toggleAttribute("data-brief",brief(bucket.networks[role]));
         cell.dataset.index=String(index);
         cell.setAttribute("aria-label",describe(bucket));
         cell.setAttribute("aria-pressed","false");
@@ -484,6 +488,12 @@ class NetworkQuality {
       const item=qualityElement("span");
       item.append(swatch,text);
       legend.append(item);
+      if (state!=="degraded" || !buckets.some(bucket=>strips.some(role=>brief(bucket.networks[role])))) continue;
+      const mark=qualityElement("i"), under=qualityElement("span");
+      mark.dataset.state="available";
+      mark.toggleAttribute("data-brief",true);
+      under.append(mark,formatTopologyMessage(q.degraded_brief,language,{duration:durationText(language,limits.degraded_minutes*60,{exact:true})}));
+      legend.append(under);
     }
     availability.append(qualityElement("h3","",days===1 ? q.availability_by_hour : q.availability_by_day),rows,legend);
     main.append(availability);

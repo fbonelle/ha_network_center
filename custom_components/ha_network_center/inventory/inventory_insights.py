@@ -142,17 +142,17 @@ def compare(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[st
     changes = []
     left, right = before["devices"], after["devices"]
 
-    def add(kind: str, key: str, old: Any = "", new: Any = "") -> None:
+    def add(kind: str, key: str, old: Any = "", new: Any = "", **facts: Any) -> None:
         item = right.get(key) or left[key]
         changes.append({"kind": kind, "key": key, "name": item["name"], "before": old, "after": new,
-                        "sources": item["sources"]})
+                        "sources": item["sources"], **facts})
 
     for key in sorted(left.keys() | right.keys()):
         if key not in left:
             add("new_device", key)
             continue
         if key not in right:
-            add("visibility", key)
+            add("visibility", key, gone=["inventory"])
             continue
         old, new = left[key], right[key]
         if len(old["ips"]) == len(new["ips"]) == 1 and old["ips"] != new["ips"] and not (old["ip_conflict"] or new["ip_conflict"]):
@@ -168,9 +168,15 @@ def compare(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[st
         if set(new["incident"]) - set(old["incident"]):
             add("incident", key)
         lost = (set(old["sources"]) - set(new["sources"]) | set(old["observations"]) - set(new["observations"])
-                | set(old["current_sources"]) - set(new["current_sources"]))
-        if lost or (old["ap"] and not new["ap"]) or (old["router"] and not new["router"]) or (old["status"] in {"online", "offline"} and new["status"] in {None, "unknown"}):
+                | set(old["current_sources"]) - set(new["current_sources"])) - {"topology"}
+        # Every source may still see a device whose place or state is no longer known: the change then says which.
+        gone = [field for field in ("ap", "router") if old[field] and not new[field]]
+        if old["status"] in {"online", "offline"} and new["status"] in {None, "unknown"}:
+            gone.append("status")
+        if lost:
             add("visibility", key, ", ".join(sorted(lost)))
+        elif gone:
+            add("visibility", key, gone=gone)
     for token, issue in after["findings"].items():
         if issue["kind"] not in {"router", "gateway_mac"} and token not in before["findings"]:
             add(issue["kind"], issue["key"], new=issue["value"])

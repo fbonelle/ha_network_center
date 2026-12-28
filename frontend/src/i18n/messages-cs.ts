@@ -1457,7 +1457,7 @@ const topologyMessagesCs = {
     "compared_one": "{count} výpadek · online {online} · offline {offline}",
     "compared_few": "{count} výpadky · online {online} · offline {offline}",
     "compared_other": "{count} výpadků · online {online} · offline {offline}",
-    "degraded_available": "počítá se jako dostupné",
+    "degraded_available": "počítá se jako dostupné", "degraded_brief": "Zhoršeno méně než {duration}",
     "coverage": "Pozorováno {observed} z {period}",
     "sample_one": "{count} vzorek",
     "sample_few": "{count} vzorky",
@@ -1772,7 +1772,7 @@ const topologyMessagesCs = {
     "discovery_notifications": "Oznámení o nových zařízeních"
   },
   "insights": {
-    "lost_to": "Už ho nevidí: {sources}",
+    "lost_to": "Už ho nevidí: {sources}", "gone": {"inventory": "Už není v inventáři", "ap": "Jeho přístupový bod už není znám", "router": "Jeho síť už není známa"},
     "gateway_mac": "Změnila se MAC brány (ARP)",
     "report": "Porovnání inventáře",
     "from": "Od",

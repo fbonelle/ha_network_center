@@ -461,6 +461,13 @@ class NodeSetupTests(unittest.TestCase):
         self.assertEqual(node_setup(Node(node_id=uuid4(), name="A", importance="ignored"))["tracking"], "observe")
         self.assertEqual(node_setup(Node(node_id=uuid4(), name="B", inventory_hidden=True))["tracking"], "ignore")
         self.assertEqual(node_setup(Node(node_id=uuid4(), name="C", ip=IPv4Address("192.0.2.4")))["presence"], "internal_ping")
+        # A switch or an access point without a source of its own answers through what it carries, as its health says.
+        for role, carries, presence in (("switch", True, "children"), ("access_point", True, "children"), ("switch", False, "none"), ("server", True, "none")):
+            with self.subTest(role=role, carries=carries):
+                self.assertEqual(node_setup(Node(node_id=uuid4(), name="E", node_type=role), carries)["presence"], presence)
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="F", node_type="switch", state_entity="binary_sensor.synthetic"), True)["presence"], "entity")
+        self.assertEqual(node_setup(Node(node_id=uuid4(), name="G", node_type="switch", strict=True), True)["presence"], "none",
+                         "a strict record only takes the source imposed on it")
         kuma = node_setup(Node(node_id=uuid4(), name="D", state_source=Source.KUMA, state_entity="sensor.synthetic",
                                service_entities=("sensor.a", "sensor.b"), individual_delay=True, absence_alert_minutes=30,
                                sleepy=True))

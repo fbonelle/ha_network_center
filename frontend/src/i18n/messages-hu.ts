@@ -1345,7 +1345,7 @@ const topologyMessagesHu = {
     "nothing_to_compare": "nincs mit összehasonlítani (időszak: {period})",
     "compared_one": "{count} kimaradás · online {online} · offline {offline}",
     "compared_other": "{count} kimaradás · online {online} · offline {offline}",
-    "degraded_available": "elérhetőnek számít",
+    "degraded_available": "elérhetőnek számít", "degraded_brief": "Romlott, kevesebb mint {duration}",
     "coverage": "Megfigyelve {observed} / {period}",
     "sample_one": "{count} minta",
     "sample_other": "{count} minta",
@@ -1643,7 +1643,7 @@ const topologyMessagesHu = {
     "discovery_notifications": "Értesítések új eszközökről"
   },
   "insights": {
-    "lost_to": "Már nem látja: {sources}",
+    "lost_to": "Már nem látja: {sources}", "gone": {"inventory": "Már nincs a leltárban", "ap": "A hozzáférési pontja már nem ismert", "router": "A hálózata már nem ismert"},
     "gateway_mac": "Megváltozott az átjáró MAC-címe (ARP)",
     "report": "Leltárak összehasonlítása",
     "from": "Ettől",

@@ -337,7 +337,7 @@ abstract class TrackingView {
         const text = document.createElement("span");
         const name = document.createElement("span");
         const providers = (report.providers ?? []).map(key => this.host.providerName(key));
-        name.textContent = [report.name, ...providers].join(" · ");
+        name.textContent = [listedName(report.name), ...providers].join(" · ");
         const status = document.createElement("small");
         const confirmed = report.report_review?.status === "confirmed";
         const shared = report.macs.some(mac => row.macs.includes(mac));

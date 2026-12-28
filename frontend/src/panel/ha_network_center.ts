@@ -223,7 +223,8 @@ class LanTopologyView extends HTMLElement {
   // Configuration › Network sources and Agents: their lines are those of the detail of the first page.
   sourceSettings = new SourceSettings({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,
-    row: (item, victims) => this.sourceDetailRow(item, victims), needsLook: item => this.sourceNeedsLook(item),
+    row: (item, victims) => isAgentSource(item.key) ? this.agentSourceRow(item, victims, () => this.openAgentsSection()) : this.sourceDetailRow(item, victims),
+    needsLook: item => this.sourceNeedsLook(item),
   }, {presence: [this.wifiInventory.element], names: [this.interrogation.row], internet: [this.internetSetting.row]});
   agentSettings = new AgentSettings({
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages, language: () => this.locale.language,

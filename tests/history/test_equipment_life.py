@@ -88,6 +88,13 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual((found["access_points"]["moves"], shares(found["access_points"])), (1, [("Cellar", .9), ("Hall", .1)]))
         self.assertEqual({key: found["signal"][key] for key in ("mean", "low", "level", "days")}, {"mean": -65, "low": -80, "level": "fair", "days": []})
 
+    def test_the_radios_of_an_observed_access_point_are_told(self):
+        """What its radios were heard doing says nothing of anybody: the Journal of the day and this tab agree."""
+        radios = [line(kind, "wifi", place) for place, kind in enumerate(("radio_channel_changed", "radio_channel_unstable", "network_security_changed"))]
+        others = [line("ip_changed", "wifi", 5), line("offline", "availability", 6), line("identity_updated", "wifi", 7)]
+        self.assertEqual({item["kind"] for item in life(*radios, *others, presence="observed")["lines"]}, {item["kind"] for item in radios})
+        self.assertEqual(life(*radios, *others, presence="personal")["lines"], [], "a phone that shares its connection still follows somebody")
+
     def test_the_signal_of_each_day_has_its_level(self):
         found = life(signal=[(START, -55.4, -60.2), (START + DAY, -75.0, -90.0)])["signal"]
         self.assertEqual([(day["mean"], day["low"], day["level"]) for day in found["days"]], [(-55, -60, "good"), (-75, -90, "weak")])

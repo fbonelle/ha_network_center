@@ -1345,7 +1345,7 @@ const topologyMessagesFi = {
     "nothing_to_compare": "ei vertailtavaa (jakso: {period})",
     "compared_one": "{count} katko · verkossa {online} · poissa {offline}",
     "compared_other": "{count} katkoa · verkossa {online} · poissa {offline}",
-    "degraded_available": "lasketaan käytettävissä olevaksi",
+    "degraded_available": "lasketaan käytettävissä olevaksi", "degraded_brief": "Heikentynyt alle {duration}",
     "coverage": "Havaittu {observed}/{period}",
     "sample_one": "{count} näyte",
     "sample_other": "{count} näytettä",
@@ -1643,7 +1643,7 @@ const topologyMessagesFi = {
     "discovery_notifications": "Ilmoitukset uusista laitteista"
   },
   "insights": {
-    "lost_to": "Ei enää näkyvissä: {sources}",
+    "lost_to": "Ei enää näkyvissä: {sources}", "gone": {"inventory": "Ei enää luettelossa", "ap": "Sen tukiasema ei ole enää tiedossa", "router": "Sen verkko ei ole enää tiedossa"},
     "gateway_mac": "Yhdyskäytävän MAC vaihtui (ARP)",
     "report": "Luettelon vertailu",
     "from": "Alkaen",

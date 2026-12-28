@@ -77,7 +77,22 @@ class InsightTests(IsolatedAsyncioTestCase):
         self.rows[1]["ip_conflict"] = True
         self.assertNotIn("ip", [r["kind"] for r in compare(before, self.sample())])
         del self.rows[1:]
-        self.assertEqual(compare(before, self.sample())[0]["kind"], "visibility")
+        left = compare(before, self.sample())[0]
+        self.assertEqual((left["kind"], left["before"], left["gone"]), ("visibility", "", ["inventory"]))
+
+    def test_a_loss_of_visibility_always_says_what_was_lost(self):
+        """Its sources when some no longer see it, else what is no longer known of it: never a name alone."""
+        before = self.sample()
+        key, device = next(iter(before["devices"].items()))
+        device.update(ap="ap", router="router", status="online", sources=["arp", "topology"])
+        def lost(**changed):
+            after = {**before, "devices": {**before["devices"], key: {**device, **changed}}}
+            return [(change["before"], change.get("gone")) for change in compare(before, after) if change["kind"] == "visibility"]
+        self.assertEqual(lost(), [])
+        self.assertEqual(lost(sources=["arp"]), [], "a record is no source")
+        self.assertEqual(lost(ap=None), [("", ["ap"])], "an access point nobody names any more")
+        self.assertEqual(lost(ap=None, router=None, status="unknown"), [("", ["ap", "router", "status"])])
+        self.assertEqual(lost(sources=["topology"], ap=None), [("arp", None)], "the sources that no longer see it say enough")
 
     def test_retention_and_damaged_days(self):
         valid = self.sample()
