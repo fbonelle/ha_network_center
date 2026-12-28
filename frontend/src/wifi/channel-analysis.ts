@@ -46,7 +46,7 @@ function analysisState(m: TopologyMessages, language: string, analysis: NonNulla
 function analysisCard(m: TopologyMessages, language: string, analysis: NonNullable<Snapshot["channel_analysis"]>): HTMLElement {
   const w = m.channels;
   return channelCard("analysis", "", w.title, !analysis.ready && analysis.ends == null ? w.not_ready : "", [], [
-    analysis.at == null ? w.never : formatTopologyMessage(w.passes, language, {count: analysis.passes ?? 1}), w.hourly_hint, w.kept_text]);
+    analysis.at == null ? w.never : formatTopologyMessage(w.passes, language, {count: analysis.passes ?? 1}) + ".", w.hourly_hint, w.kept_text]);
 }
 
 /** The equipment of some radios, each named once. */

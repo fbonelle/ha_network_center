@@ -123,7 +123,7 @@ class EquipmentLife {
     this.element.setAttribute("aria-busy", "true");
     try {
       const answer = await hass.callWS<EquipmentLifeAnswer>({type: "ha_network_center/equipment_life", node_id: node.node_id, days: this.days});
-      await learnIntegrationNames(hass, m, journalOrigins(answer.lines));
+      await learnIntegrationNames(hass, m, journalOrigins(hass, answer.lines));
       if (request !== this.request) return;
       this.answer = answer;
       this.status.textContent = "";

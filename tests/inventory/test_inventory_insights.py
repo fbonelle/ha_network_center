@@ -5,6 +5,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.ha_network_center.inventory.inventory_insights import (
+    RETENTION,
     attachment,
     attachment_finding,
     capture,
@@ -14,7 +15,7 @@ from custom_components.ha_network_center.inventory.inventory_insights import (
     retain,
     unique_address,
 )
-from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
+from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor, carry_over
 
 
 def row(key, **overrides):
@@ -49,6 +50,16 @@ class InsightTests(IsolatedAsyncioTestCase):
         self.nodes[1].update(observed_bssid="02:00:00:00:00:01")
         self.assertFalse(self.sample()["findings"])
 
+    def test_a_lost_source_is_told_as_long_as_the_days_are_kept_and_no_longer(self):
+        before, after = self.sample(), self.sample()
+        seen = datetime.fromisoformat(self.at).timestamp()
+        before["coverage"]["router"]["sources"] = {"dhcp": None, "router_tracker": 120, "arp": None, "demo_box": seen - 86400,
+                                                   "old_box": seen - RETENTION * 86400 - 1, "ha_network_center": seen - 3600}
+        carry_over(before, after, [])
+        found = after["coverage"]["router"]
+        self.assertEqual(found["missing"], ["demo_box"], "neither one lost for longer, nor the integration itself, which is no source")
+        self.assertEqual(found["sources"], {"dhcp": None, "router_tracker": 120, "demo_box": seen - 86400})
+
     def test_since_yesterday_distinguishes_changes_from_missing_evidence(self):
         before = self.sample()
         self.rows[1].update(ips=["192.0.2.5"], observations={})
@@ -73,6 +84,19 @@ class InsightTests(IsolatedAsyncioTestCase):
         days = retain({"2026-01-02":valid, "2026-03-28":valid}, "2026-03-29", valid)
         self.assertEqual(set(days), {"2026-03-28", "2026-03-29"})
         self.assertEqual(restore_days({**days, "broken": {}, "2026-03-27":{"at":42}}), days)
+
+    def test_a_source_time_that_cannot_be_read_is_set_aside_alone(self):
+        """Yesterday's day is compared at the next scan: a time that is none would end every scan."""
+        damaged = self.sample()
+        times = {"dhcp": None, "router_tracker": 120, "text": "yesterday", "list": [1], "mapping": {}, "flag": True,
+                 "endless": float("inf"), "huge": 10**400}
+        damaged["coverage"]["router"]["sources"] = times
+        with self.assertLogs("custom_components.ha_network_center.inventory.inventory_insights", "WARNING") as logs:
+            restored = restore_days({"2026-03-28": damaged})["2026-03-28"]
+        self.assertEqual(restored["coverage"]["router"]["sources"], {"dhcp": None, "router_tracker": 120})
+        self.assertEqual(restored["devices"], damaged["devices"], "the rest of the day is kept")
+        self.assertEqual([record.getMessage() for record in logs.records], ["Discarded unreadable discovery source times: count=6"])
+        carry_over(restored, self.sample(), [])
 
     async def test_report_and_review_leave_inventory_matches_untouched(self):
         self.nodes[1].update(observed_bssid="02:00:00:00:00:22")

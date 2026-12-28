@@ -129,6 +129,10 @@ class Runner:
                 self._kept = None
             try:
                 await self.function.check()
+                if self._told.is_set():
+                    # Asked, given up or on other networks while it was looked at: it is looked at
+                    # again, so that it starts once, on what holds now.
+                    continue
                 if not self._on:
                     self._say(OFF)
                     await self._told.wait()

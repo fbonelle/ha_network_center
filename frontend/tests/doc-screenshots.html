@@ -223,7 +223,7 @@ const addressPlans = planned ? [{node_id: "router", network: "192.168.50.0/24", 
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 // Configuration shots open one section each; network shots pick a view of the Network tab.
 const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
-  pasted: "administration", comparison: "journal",
+  pasted: "administration", comparison: "journal", display: "configuration", transfer: "administration",
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "inventory", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
@@ -593,8 +593,9 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
           live_host: {gateway: "192.0.2.1", dhcp_server: "192.0.2.2"},
           from_at: new Date((at - 86400) * 1000).toISOString(), to_at: new Date(at * 1000).toISOString(),
           inventory: {camera: {name: nameOf("camera"), ips: ["192.0.2.23"], identity: [], sources: ["dhcp"]}},
-          changes: [{kind: "ip", key: "camera", name: nameOf("camera"), before: "192.0.2.22", after: "192.0.2.23", sources: ["dhcp"]}],
-          coverage: {router: {name: nameOf("router"), subnets: "192.0.2.0/24", sources: {dhcp: null}}},
+          changes: [{kind: "ip", key: "camera", name: nameOf("camera"), before: "192.0.2.22", after: "192.0.2.23", sources: ["dhcp"]},
+            {kind: "visibility", key: "printer", name: nameOf("printer"), before: "dhcp, tplink_router", after: "", sources: ["arp"]}],
+          coverage: {router: {name: nameOf("router"), subnets: "192.0.2.0/24", sources: {dhcp: null, tplink_router: at - 600}, missing: ["tplink_router"]}},
           findings: [{id: "synthetic-finding", kind: "unknown_radio", key: "camera", value: "02:00:5e:20:00:11",
             sources: ["sensor.demo_phone_bssid"], recognized: false}]};
       }
@@ -811,10 +812,11 @@ if (cardViews[view]) {
       if (partial.hidden || !partial.offsetHeight) throw new Error("A partial view is not announced");
       if (!/· (vue partielle|partial view)$/.test(card.querySelector('[data-map-key="fit"]').getAttribute("aria-label"))) throw new Error("Fit does not say that it shows part of the network");
       const shown = () => [...card.querySelectorAll(".stage-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
-      if (!shown().includes("right")) throw new Error("No edge says that the drawing goes on: " + shown());
-      stage.scrollLeft = stage.scrollWidth; stage.dispatchEvent(new Event("scroll"));
+      // The whole width of the network is in view, and the drawing goes on downwards.
+      if (shown() !== "bottom") throw new Error("The bottom edge alone should say that the drawing goes on: " + shown());
+      stage.scrollTop = stage.scrollHeight; stage.dispatchEvent(new Event("scroll"));
       await settle(50);
-      if (shown().includes("right")) throw new Error("The right edge stays once the drawing ends there");
+      if (shown() !== "top") throw new Error("The bottom edge stays once the drawing ends there: " + shown());
       // Each device answers a press anywhere in a target of at least 24 px on the screen.
       for (const node of card.querySelectorAll(".constellation-leaf")) {
         const before = getComputedStyle(node, "::before");
@@ -1051,6 +1053,11 @@ if (cardViews[view]) {
     await settle(200);
     root.querySelectorAll('.nc-workshop .nc-row:not(.nc-row-head) input')[2]?.click();
     await settle(200);
+  }
+  if (view === "display" || view === "transfer") {
+    // Configuration › Display, then Administration › Import and backup, each as it opens.
+    root.querySelector(view === "display" ? '.nc-settings-list [data-section="display"]' : '.nc-workshop [role="tab"][data-tab="import"]').click();
+    await settle(300);
   }
   if (view === "placement") {
     // The Wi-Fi group of the router network opens one question per client that answers.
@@ -1722,6 +1729,12 @@ if (cardViews[view]) {
     if (shown(report().querySelector(":scope > summary"))) throw new Error("The comparison keeps a title to fold it by");
     const camera = nodes.find(item => item.node_id === "camera").name;
     if (report().querySelectorAll("select").length !== 2 || !report().textContent.includes(camera) || !report().textContent.includes("192.0.2.23")) throw new Error("The comparison lacks its days or its change: " + report().textContent.slice(0, 200));
+    // Days, sources and changes read in words: never as a date of the backend nor as the key of an integration.
+    const read = report().textContent.replace(/\s/g, " ");
+    if (/\d{4}-\d{2}-\d{2}|tplink_router|\bdhcp\b/.test(read)) throw new Error("The comparison shows raw data: " + read.slice(0, 400));
+    if (!read.includes(words.insights.lost_to.replace("{sources}", "DHCP, TP-Link Router").replace(/\s/g, " "))) throw new Error("The comparison should name the sources that no longer see a device: " + read.slice(0, 400));
+    const kinds = [...report().querySelectorAll(":scope > div > details > summary")].map(item => item.textContent.replace(/\s+/g, " "));
+    if (kinds[0] !== words.insights.ip + " 1" || kinds[1] !== words.insights.visibility + " 1") throw new Error("The changes should be told by kind, each with its count: " + kinds.join(" | "));
     if (document.documentElement.scrollWidth > innerWidth + 1 || report().scrollWidth > report().clientWidth + 1) throw new Error("The comparison is wider than its place");
     // A device the comparison names opens over the Journal: the tab and the comparison stay.
     const named = [...report().querySelectorAll("button")].find(button => button.textContent === camera);
@@ -2346,6 +2359,12 @@ if (cardViews[view]) {
     if (row("tplink_router").dataset.state !== "failing" || row("tplink_router").querySelectorAll(".source-victims button").length !== 4
       || row("tplink_router").querySelector("a[data-external]")?.getAttribute("href") !== "/config/integrations/integration/tplink_router" || !row("ping").textContent.includes("6"))
       throw new Error("The failing source must say why, name its devices and lead to its integration: " + row("tplink_router").textContent);
+    // Every integration opens from its line, one that works or is off included; what Network Center reads by itself and the listeners have no page there.
+    const ways = [...detail().querySelectorAll("li[data-key]")].map(line => [line.dataset.key, line.querySelector(".source-said > a[data-external]")?.getAttribute("href") ?? ""]);
+    const own = key => ["arp", "dhcp", "network_manager", "mdns", "ssdp", "oui", "wifi_listener"].includes(key) || !snapshot.sources.some(source => source.key === key);
+    const astray = ways.filter(([key, href]) => href !== (own(key) ? "" : "/config/integrations/integration/" + key));
+    if (astray.length || !ways.some(([key]) => !own(key) && row(key).dataset.state === "active")) throw new Error("Every integration should open from its line, and nothing else: " + JSON.stringify(astray));
+    if (row("tplink_router").querySelector("a[data-external]").getAttribute("aria-label") !== words.integration + " · TP-Link Router") throw new Error("The way to an integration should name it");
     // A switch applies at once and keeps the focus; a refusal gives the state in force back and says so.
     const turn = async key => { const input = row(key).querySelector("input"); input.focus(); input.click(); await settle(300); };
     await turn("ping");

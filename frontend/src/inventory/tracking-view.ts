@@ -110,7 +110,7 @@ abstract class TrackingView {
     summary.append(title, hint);
     const evidence = document.createElement("p");
     evidence.className = "nc-field-help";
-    evidence.textContent = [...row.ips, ...row.macs, ...row.trackers,
+    evidence.textContent = [...row.ips, ...row.macs.map(macLabel), ...row.trackers,
       ...(row.conflict ? [m.inventory.conflict] : []), ...(row.ip_conflict ? [m.inventory.shared_ip] : [])].join(" · ");
     fold.append(summary, evidence);
     const identity = this.host.identity(row.key);
@@ -184,7 +184,7 @@ abstract class TrackingView {
     heading.textContent = r.gathered;
     list.append(heading);
     for (const part of gathered) {
-      const id = part.macs.join(), addresses = part.macs.map(mac => mac.toUpperCase()).join(", ");
+      const id = part.macs.join(), addresses = part.macs.map(macLabel).join(", ");
       const named = part.name && !macLike(part.name) ? part.name : addresses;
       if (this.separating === id) { list.append(this.separation(row, part, named, addresses, m)); continue; }
       const line = document.createElement("div");

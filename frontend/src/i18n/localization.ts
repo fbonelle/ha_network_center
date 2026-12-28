@@ -273,6 +273,22 @@ function originLabel(m: TopologyMessages, hass: TopologyHass | undefined, key: s
   return providerTitle(hass, key);
 }
 
+/**
+ * What a reading names as its source, as a key the catalogs or Home Assistant can name: a tracker
+ * reads as the integration that publishes it, since its own name is that of the device it follows.
+ */
+function evidenceKey(hass: TopologyHass | undefined, source: string): string {
+  if (!source.startsWith("device_tracker.")) return source;
+  if (source.startsWith("device_tracker.hnc_listener_")) return "wifi_listener";
+  return hass?.entities?.[source]?.platform ?? source;
+}
+
+/** The name of what a reading comes from: a known origin or an integration by its name, another entity by the name Home Assistant shows. */
+function evidenceLabel(m: TopologyMessages, hass: TopologyHass | undefined, source: string): string {
+  const key = evidenceKey(hass, source), friendly = key.includes(".") ? hass?.states?.[key]?.attributes?.friendly_name : undefined;
+  return (m.source_labels as Record<string, string>)[key] ?? (typeof friendly === "string" ? friendly : key.includes(".") ? key : originLabel(m, hass, key));
+}
+
 // The names integrations give themselves in their manifests, read once per page.
 const integrationNames = new Map<string, string>();
 

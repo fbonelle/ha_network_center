@@ -28,7 +28,7 @@ from hnc_agent.wifi.contract import client_attributes, radio_attributes
 from hnc_agent.wifi.frames import ClientFrame, RadioBeacon
 from hnc_agent.wifi.radio import RadioError
 from hnc_agent.wifi.tracker import ASKED_FOR, CLIENT_LIMIT, NEVER, NEW_CLIENTS_A_MINUTE, Action, Change, Kind, Tracker
-from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, SSID
+from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, SSID, heard_once
 
 AP_5_TOPIC, CLIENT_TOPIC, CLIENT_2_TOPIC = AP_5.replace(":", ""), CLIENT.replace(":", ""), CLIENT_2.replace(":", "")
 DISCOVERY = f"homeassistant/device_tracker/hnc_listener_{LISTENER}"
@@ -39,7 +39,7 @@ WALL, ELAPSED = 1_767_000_000.0, 50.0
 def tracker(declared: frozenset[str] = frozenset({AP_5, AP_24})) -> Tracker:
     found = Tracker(away_after=300, forget_after=7 * 86_400)
     found.set_declared(declared)
-    return found
+    return heard_once(found, CLIENT, at=ELAPSED - 1) if declared else found
 
 
 def address(n: int) -> str:
@@ -246,7 +246,7 @@ class Sessions(Bench):
             await until(lambda: in_session(broker), "the session")
             capture = FakeCapture.last
             assert capture is not None
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -50)] * 2)
             await until(lambda: broker.last(f"{BASE}/client/{CLIENT_TOPIC}/state") == "home", "the client")
             broker.lose = True
             self.pass_time(s.wifi.state.config.away_after + 100)
@@ -281,7 +281,7 @@ class Sessions(Bench):
             await until(lambda: in_session(broker), "the session")
             capture = FakeCapture.last
             assert capture is not None
-            for mac in (CLIENT, CLIENT_2):
+            for mac in (CLIENT, CLIENT_2, CLIENT, CLIENT_2):
                 capture.deliver(ClientFrame(mac, AP_5, 5240, -50))
             await until(lambda: len(s.wifi.state.tracker.clients) == 2, "the two clients")
             # Two entries wait; the publication of the first takes the second away.
@@ -348,7 +348,7 @@ class TwoClocks(Bench):
             await until(lambda: in_session(broker), "the session")
             capture = FakeCapture.last
             assert capture is not None
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -50)] * 2)
             await until(lambda: CLIENT in s.wifi.state.tracker.clients, "the client")
             self.wall[0] += 8 * 86_400
             self.elapsed[0] += 1
@@ -450,7 +450,7 @@ class Presence(unittest.TestCase):
 
 class Bounds(unittest.TestCase):
     def test_new_clients_are_announced_at_a_bounded_rate(self) -> None:
-        t = tracker()
+        t = heard_once(tracker(), *(address(n) for n in range(200)), at=ELAPSED - 1)
         announced = sum(len(t.client_frame(ClientFrame(address(n), AP_5, 5240, -50), ELAPSED + n * 0.01)) for n in range(200))
         self.assertEqual((announced, len(t.clients), t.refused), (NEW_CLIENTS_A_MINUTE, NEW_CLIENTS_A_MINUTE, 200 - NEW_CLIENTS_A_MINUTE))
         # A real client heard during the flood is told once the minute is over.
@@ -458,7 +458,7 @@ class Bounds(unittest.TestCase):
         self.assertEqual(t.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), ELAPSED + 61), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
 
     def test_the_clients_kept_are_bounded_and_the_one_away_for_the_longest_leaves(self) -> None:
-        t = tracker()
+        t = heard_once(tracker(), *(address(n) for n in range(3)), at=ELAPSED - 1)
         with mock.patch("hnc_agent.wifi.tracker.CLIENT_LIMIT", 3), mock.patch("hnc_agent.wifi.tracker.NEW_CLIENTS_A_MINUTE", 100):
             for n in range(3):
                 t.client_frame(ClientFrame(address(n), AP_5, 5240, -50), ELAPSED + n)
@@ -642,7 +642,7 @@ class Health(Bench):
             capture = FakeCapture.last
             assert capture is not None
             with self.assertLogs("hnc_agent", "WARNING") as logs:
-                for n in range(NEW_CLIENTS_A_MINUTE + 25):
+                for n in [*range(NEW_CLIENTS_A_MINUTE + 25)] * 2:
                     capture.deliver(ClientFrame(address(n), AP_5, 5240, -50))
                 await until(lambda: any("count=25" in line for line in logs.output), "the refusals")
             self.assertNotIn("02:00:5e", " ".join(logs.output), "no address in the logs")

@@ -9,6 +9,8 @@ interface InventoryRow {
   known_as?: string;
   known_seen_at?: number;
   reports?: InventoryRow[]; providers?: string[]; mac_group?: string;
+  // The agents that found the device, by their identifiers, when "agent" is among its sources.
+  agents?: string[];
   // The devices that can be taken apart from an equipment, when it gathers several.
   gathered?: GatheredDevice[];
   sources: string[]; ip_conflict?: boolean; ips: string[]; macs: string[]; trackers: string[]; conflict: boolean; publish: InventoryRole[];
@@ -79,7 +81,7 @@ function newDevice(item:InventoryRow) {
 function inventoryAddress(item: {name: string; ips: string[]; macs: string[]}) {
   const bare = (value: string) => value.toLowerCase().replace(/[^0-9a-f]/g, "");
   if (item.ips[0]) return item.ips[0];
-  return item.macs[0] && bare(item.macs[0]) !== bare(item.name) ? item.macs[0] : "";
+  return item.macs[0] && bare(item.macs[0]) !== bare(item.name) ? macLabel(item.macs[0]) : "";
 }
 
 /**
@@ -144,7 +146,8 @@ class NetworkInventory {
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
               private removal: (request: RemovalRequest) => void = () => {},
-              private told: (text: string, follow?: {label: string; onClick: () => void}) => void = () => {}) {
+              private told: (text: string, follow?: {label: string; onClick: () => void}) => void = () => {},
+              private agentName: (id: string) => string | undefined = () => undefined) {
     this.element.className = "wifi-inventory";
     this.element.setAttribute("role","region");
     this.body.className = "inventory-body";
@@ -306,7 +309,10 @@ class NetworkInventory {
   private sourceNames(item:InventoryRow) {
     // A source the catalogs do not name is told by the name Home Assistant gives it, like any integration.
     // The tree itself is no source: that an equipment is declared is its state, not somebody who sees it.
-    return [...item.sources.filter(s => s !== "topology").map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? this.providerName(s)),
+    // An agent is told by the name it was given, as everywhere else.
+    const agents = (item.agents ?? []).map(id => this.agentName(id)).filter((name): name is string => !!name);
+    return [...item.sources.filter(s => s !== "topology").flatMap(s => s === "agent" && agents.length ? agents
+      : [(this.messages && inventorySourceLabel(this.messages, s)) ?? this.providerName(s)]),
       ...(item.providers ?? []).map(key => this.providerName(key))];
   }
   private compare(row:InventoryRow) {
@@ -325,7 +331,7 @@ class NetworkInventory {
     // The record in view gives way to the next one of its queue, or closes.
     const removed = () => this.record.gone(row.key);
     this.removal(row.node ? {nodeIds: [row.node], removed} : {removed, keys: [row.key], name: macLike(row.name) ? m.record.unidentified : row.name,
-      detail: [m.removal.found, row.ips[0] ?? row.macs[0]].filter(Boolean).join(" · "),
+      detail: [m.removal.found, row.ips[0] ?? (row.macs[0] && macLabel(row.macs[0]))].filter(Boolean).join(" · "),
       // An ignored device is already kept out: there is nothing else to offer it.
       ignore: row.policy === "ignore" ? undefined : () => this.decide({key: row.key, policy: "ignore", publish: []})});
   }

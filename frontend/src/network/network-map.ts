@@ -1,31 +1,38 @@
 // Constellation view of the network. Every equipment with attached devices is a hub; its
 // devices constellation it, wired ones on the inner ring and Wi-Fi ones on the outer ring.
-// Hubs follow the physical tree from left to right, or from top to bottom on
-// narrow cards. Healthy devices beyond a ring's capacity fold into a "+N" bubble;
-// devices that need attention always stay visible. Wi-Fi clients seen only on a
+// The backbone runs straight from left to right, or from top to bottom on narrow cards, with
+// the other hubs on both sides of it (see constellation-layout.ts). Beyond a ring's capacity,
+// devices fold into a "+N" bubble; those that need attention always stay visible. Wi-Fi clients seen only on a
 // router's network constellation a dashed "access point to confirm" hub. When the host adds
 // the Internet node ("wan") above the gateway, it is drawn as the first hub.
 type ConstellationMedium = "wired" | "wifi" | "unknown";
-// A ring's slots start at the top and turn clockwise; `turn` rotates them, in radians.
-type ConstellationRing = {footprint:number; radius: number; medium: ConstellationMedium; members: TopologyNode[]; folded: number; turn?: number};
+// `angles` are the places of a ring, those of its members in their order, then the one of its fold.
+type ConstellationRing = {footprint:number; radius: number; medium: ConstellationMedium; members: TopologyNode[]; folded: number; angles: number[]};
 type ConstellationHub = {
   id: string; node?: TopologyNode; ghost?: boolean; parent?: string; children: ConstellationHub[];
-  rings: ConstellationRing[]; radius: number; extent: number; depth: number; along: number; across: number;
+  rings: ConstellationRing[]; radius: number; extent: number; name?: ConstellationPart; along: number; across: number;
 };
 
 const constellationHubRadius = 24;
 const constellationRootRadius = 30;
-const constellationLeafRadius = 14;
 const constellationLeafSpacing = 38;
 const constellationRingGap = 34;
-const constellationHubGap = 40;
 const constellationPadding = 24;
+// The most room left on both sides of a drawing smaller than its stage, then above and below it.
+const constellationSideRoom = {x:100, y:30};
 const constellationNarrowWidth = 600;
-// Largest ring radius, in layout pixels, when every device name is shown.
-const constellationCaptionRingCap = 220;
 const constellationZoomSteps = [0.35, 0.5, 0.65, 0.8, 1, 1.25, 1.5, 2];
 // Smallest scale the Fit control applies: names stay readable, about 8 px at least.
 const constellationFitFloor = 0.7;
+// The room at both ends of a name, which does not grow with it (see the styles).
+const constellationNamePadding = 12;
+// The most names without room beside their device, around one hub, that are written further away.
+const constellationFewNames = 3;
+/** The height of a stage that has none of its own. */
+const unframedStage = () => Math.max(320, Math.min(innerHeight * 0.72, 760));
+
+// The states that ask for nothing: such a device may fold, and shows its name on demand only.
+const constellationQuiet = new Set(["online", "sleeping", "away", "maintenance", "powered_off"]);
 
 // Health shown by the constellation, with a distinct "pending" state while a failure is
 // still inside its grace period.
@@ -63,6 +70,8 @@ class NetworkMap {
   private hub: string | null = null;
   private scope = "";
   private expanded = new Set<string>();
+  // On which side of the backbone each hub stands, kept from one drawing to the next.
+  private plan?: ConstellationPlan & {vertical: boolean};
   // How far the reader moved each hub, with its rings, from the place the layout gives it.
   private readonly moves = new Map<string,{along:number; across:number}>();
   // The room added before the first hub for those moved that way, as last drawn.
@@ -173,7 +182,7 @@ class NetworkMap {
     const status = (node: TopologyNode) => (node.node_id === "wan"
       ? m.wan_status[node.effective_status as keyof typeof m.wan_status]
       : m.statuses[node.effective_status as keyof typeof m.statuses]) ?? m.unknown;
-    const attention = (node: TopologyNode) => constellationState(node) !== "online";
+    const attention = (node: TopologyNode) => !constellationQuiet.has(constellationState(node));
 
     // Build the hub tree. A device with attached devices is a hub; Wi-Fi clients
     // known only from a router's network gather around a virtual hub.
@@ -188,92 +197,93 @@ class NetworkMap {
       if (leaf && config.show_badges !== false) badge(span,node);
       return span;
     };
-    // Every caption drawn around a hub takes room: all of them with the names shown, otherwise
-    // those of the devices that need attention, which always show theirs. Rings are spaced by
-    // these footprints, so no caption lands on a hub or on another caption.
-    const footprints = new Map<string,number>();
+    // With every name shown, rings are spaced by these footprints, so that no caption lands on a
+    // hub or on another caption. Without them a caption takes no room of its own: that of a device
+    // that needs attention goes to a free side of it once everything has its place.
+    const footprints = new Map<string,number>(), vertical = width < constellationNarrowWidth;
     const captioned = nodes.filter(node => config.show_leaf_names || children.has(node.node_id) || attention(node));
-    // The box of each hub's name, below its icon, which the devices of its first ring keep clear of.
-    const captionBoxes = new Map<string,{width:number; height:number}>();
+    const focus = this.hub ? byId.get(this.hub) : undefined;
+    const parent = focus ? byId.get(focus.parent_id ?? "") : undefined;
+    const upstreamName = parent ? m.nav_parent + " · " + parent.name : "";
+    // The size of each caption: the devices of a hub keep clear of its name, below its icon, and so
+    // do the other hubs.
+    const captionBoxes = new Map<string,ConstellationSize>();
     if (captioned.length) {
       const probe = document.createElement("div");
       probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
       probe.style.setProperty("--constellation-scale",String(constellationFitFloor));
       // Each caption hangs from a node like the one it is drawn with, so that the same styles size it.
-      const hang = (span: HTMLElement, kind: "hub" | "attention" | "leaf") => {
+      const hang = (span: HTMLElement, kind: "hub" | "upstream" | "attention" | "leaf") => {
         const node = document.createElement("div");
-        node.className = "constellation-node " + (kind === "hub" ? "constellation-hub" : "constellation-leaf");
-        node.toggleAttribute("data-attention",kind === "attention");
+        node.className = "constellation-node constellation-" + (kind === "attention" ? "leaf" : kind);
+        if (kind === "attention") node.dataset.caption = "below";
         node.append(span);
         probe.append(node);
         return span;
       };
       const measured = captioned.map(node => hang(caption(node,!children.has(node.node_id)),
         children.has(node.node_id) ? "hub" : attention(node) ? "attention" : "leaf"));
-      const ghostLabel = document.createElement("span");
-      ghostLabel.className = "constellation-label";
-      ghostLabel.textContent = o.unconfirmed;
-      hang(ghostLabel,"hub");
+      const plain = (text: string, kind: "hub" | "upstream") => {
+        const span = document.createElement("span");
+        span.className = "constellation-label";
+        span.textContent = text;
+        return hang(span,kind);
+      };
+      const ghostLabel = plain(o.unconfirmed,"hub"), upstreamLabel = plain(upstreamName,"upstream");
       host.append(probe);
-      captionBoxes.set("?",{width:ghostLabel.offsetWidth,height:ghostLabel.offsetHeight});
       measured.forEach((span,i) => {
-        if (children.has(captioned[i].node_id)) captionBoxes.set(captioned[i].node_id,{width:span.offsetWidth,height:span.offsetHeight});
-      });
-      measured.forEach((span,i) => {
+        captionBoxes.set(captioned[i].node_id,{width:span.offsetWidth,height:span.offsetHeight});
+        if (!config.show_leaf_names) return;
         // The caption is centred horizontally below its icon. Bound both with
         // a circle so adjacent slots, rings and separate hubs can share the rule.
-        if (children.has(captioned[i].node_id) && !config.show_leaf_names) return;
         const bottom = (children.has(captioned[i].node_id) ? constellationRootRadius : constellationLeafRadius) + 3 + span.offsetHeight;
         footprints.set(captioned[i].node_id,Math.ceil(Math.hypot(span.offsetWidth / 2,bottom)) + 4);
       });
+      captionBoxes.set("?",{width:ghostLabel.offsetWidth,height:ghostLabel.offsetHeight});
+      if (parent) captionBoxes.set(parent.node_id,{width:upstreamLabel.offsetWidth,height:upstreamLabel.offsetHeight});
       probe.remove();
     }
+    /** The name of a hub, below its icon, around its middle. */
+    const hubName = (id: string, radius: number) => {
+      const size = captionBoxes.get(id.startsWith("?") ? "?" : id);
+      return size && constellationNameBox(0,0,radius,size,"below");
+    };
+    /** The room a hub takes: its rings, and its name where that one is wider. */
+    const hubRoom = (extent: number, name?: ConstellationBox): {extent: number; name?: ConstellationPart} => {
+      if (!name || Math.hypot(name.right,name.bottom) <= extent) return {extent};
+      const {left, top, right, bottom} = name;
+      return {extent, name:vertical ? {from:top, to:bottom, top:left, bottom:right, round:0} : {from:left, to:right, top, bottom, round:0}};
+    };
     const ring = (members: TopologyNode[], radius: number, medium: ConstellationMedium, key: string): ConstellationRing => {
-      const sorted = [...members].sort((a,b) => Number(attention(b)) - Number(attention(a)) || order(a,b));
+      const sorted = [...members].sort(order), troubled = sorted.filter(attention).length;
+      // What stays in view once the others are folded: the devices that need attention, then the
+      // first of the others. Each keeps its place in the order, so that a failure moves none.
+      const first = (keep: number) => { let left = keep - troubled; return sorted.filter(node => attention(node) || left-- > 0); };
       const capacity = (r: number) => Math.max(6, Math.floor(2 * Math.PI * r / constellationLeafSpacing));
       let shown = sorted, folded = 0;
       const limit = config.max_neighbors ? Math.min(capacity(radius), config.max_neighbors) : capacity(radius);
       if (!this.expanded.has(key) && sorted.length > limit) {
-        const keep = Math.max(limit - 1, sorted.filter(attention).length);
-        if (keep < sorted.length) { shown = sorted.slice(0,keep); folded = sorted.length - keep; }
+        const keep = Math.max(limit - 1, troubled);
+        if (keep < sorted.length) { shown = first(keep); folded = sorted.length - keep; }
       }
       let slots = shown.length + (folded ? 1 : 0);
+      if (!config.show_leaf_names) return {radius:Math.max(radius, slots * constellationLeafSpacing / (2 * Math.PI)), medium, members:shown, folded, footprint:0, angles:[]};
       const footprint = shown.reduce((max,node) => Math.max(max,footprints.get(node.node_id) ?? 0),0);
       let spacingRadius = slots > 1 ? footprint / Math.sin(Math.PI / slots) : 0;
-      if (!config.show_leaf_names) {
-        // Only the devices that need attention show a caption, below their icon. Give them the
-        // slots of the lower half of the ring, where the caption points away from the hub, spread
-        // evenly; the ring then grows only to keep two captions apart, never to clear the hub.
-        const named = shown.filter(node => footprints.has(node.node_id));
-        const quiet = shown.filter(node => !footprints.has(node.node_id));
-        const count = shown.length;
-        // One or two devices: turn the ring so that a single caption hangs from the bottom slot,
-        // and two captions from the side slots, both away from the hub.
-        const turn = count < 3 && named.length ? (named.length > 1 ? Math.PI / 2 : Math.PI) : 0;
-        const lower = [...Array(count).keys()].filter(slot => count < 3 ? slot === 0 || named.length > 1 : Math.sin(-Math.PI / 2 + slot * 2 * Math.PI / count) > 0.01);
-        const pool = named.length <= lower.length ? lower : [...Array(count).keys()];
-        const targets = new Set(named.map((_,i) => pool[Math.min(pool.length - 1, Math.round((i + 0.5) * pool.length / named.length - 0.5))]));
-        const order = [...named];
-        shown = [...Array(count).keys()].map(slot => (targets.has(slot) && order.length ? order.shift() : quiet.shift() ?? order.shift()) as TopologyNode);
-        const separation = named.length > 1 ? (pool === lower ? Math.PI : 2 * Math.PI) / named.length : 0;
-        spacingRadius = count < 3 && named.length > 1 ? footprint + radius - constellationRingGap
-          : separation ? footprint / Math.sin(Math.min(Math.PI / 2, separation / 2)) : 0;
-        return {radius:Math.max(radius, spacingRadius, slots * constellationLeafSpacing / (2 * Math.PI)), medium, members:shown, folded, footprint, turn};
-      }
       // With every name shown, a ring would grow until its captions stop touching.
       // Cap its size instead and fold the healthy devices that no longer fit.
-      const largest = Math.max(radius + footprint, constellationCaptionRingCap);
-      if (config.show_leaf_names && footprint && !this.expanded.has(key) && spacingRadius > largest) {
+      const largest = Math.max(radius + footprint, constellationNamedRing);
+      if (footprint && !this.expanded.has(key) && spacingRadius > largest) {
         const fit = Math.max(2, Math.floor(Math.PI / Math.asin(Math.min(1, footprint / largest))));
-        const keep = Math.max(fit - 1, sorted.filter(attention).length);
+        const keep = Math.max(fit - 1, troubled);
         if (keep < shown.length) {
-          shown = sorted.slice(0,keep);
+          shown = first(keep);
           folded = sorted.length - keep;
           slots = shown.length + 1;
           spacingRadius = Math.min(spacingRadius, footprint / Math.sin(Math.PI / slots));
         }
       }
-      return {radius:Math.max(radius + footprint, spacingRadius, slots * constellationLeafSpacing / (2 * Math.PI)), medium, members:shown, folded, footprint};
+      return {radius:Math.max(radius + footprint, spacingRadius, slots * constellationLeafSpacing / (2 * Math.PI)), medium, members:shown, folded, footprint, angles:[]};
     };
     const build = (node: TopologyNode | undefined, id: string, depth: number, ghost = false, members?: TopologyNode[]): ConstellationHub => {
       const attached = members ?? [...children.get(id) ?? []];
@@ -282,85 +292,67 @@ class NetworkMap {
       const waiting = ghost ? [] : leaves.filter(unconfirmed);
       const ringLeaves = leaves.filter(leaf => !waiting.includes(leaf));
       const radius = depth === 0 && !ghost ? constellationRootRadius : constellationHubRadius;
-      const rings: ConstellationRing[] = [];
+      const rings: ConstellationRing[] = [], name = hubName(id,radius);
       let reach = Math.max(radius,footprints.get(id) ?? 0);
       for (const medium of ["wired","wifi","unknown"] as const) {
         const members = ringLeaves.filter(leaf => (leaf.link === "wired" || leaf.link === "wifi" ? leaf.link : "unknown") === medium);
         if (!members.length) continue;
         const next = ring(members,reach + constellationRingGap,medium,id + ":" + medium);
-        // The hub's own name sits below it: widen its first ring until no device covers that name.
-        const box = rings.length ? undefined : captionBoxes.get(ghost ? "?" : id);
-        if (box) {
-          const slots = next.members.length + (next.folded ? 1 : 0), top = radius + 3, bottom = top + box.height;
-          const clear = (r: number) => [...Array(slots).keys()].every(slot => {
-            const angle = -Math.PI / 2 + (next.turn ?? 0) + slot * 2 * Math.PI / slots, x = r * Math.cos(angle), y = r * Math.sin(angle);
-            return Math.hypot(Math.max(Math.abs(x) - box.width / 2, 0), Math.max(top - y, y - bottom, 0)) > constellationLeafRadius + 4;
-          });
-          while (!clear(next.radius) && next.radius < constellationCaptionRingCap) next.radius += 2;
-        }
+        const slots = next.members.length + (next.folded ? 1 : 0);
+        // The hub's own name sits below it, and its devices keep clear of it. With every name shown,
+        // alternate rings start half a step apart so their devices interleave.
+        Object.assign(next,constellationRingPlaces(slots,next.radius,vertical,name,config.show_leaf_names ? rings.length % 2 * Math.PI / slots : undefined));
         rings.push(next);
         reach = next.radius + next.footprint;
       }
       const hub: ConstellationHub = {id, node, ghost, children:[], rings, radius,
-        extent:reach + (rings.length ? constellationLeafRadius + 6 : 22), depth, along:0, across:0};
+        ...hubRoom(reach + (rings.length ? constellationLeafRadius + 6 : 22),name), along:0, across:0};
       hub.children = hubs.map(child => ({...build(child, child.node_id, depth + 1), parent:id}));
       if (waiting.length) hub.children.push({...build(undefined, "?" + id, depth + 1, true, waiting), parent:id});
       return hub;
     };
-    const focus = this.hub ? byId.get(this.hub) : undefined;
     const tops = focus ? [focus] : [...children.get(null) ?? []].sort(order);
-    const parent = focus ? byId.get(focus.parent_id ?? "") : undefined;
+    // Lay the hubs out (see constellation-layout.ts), in the shape of the stage.
     let forest = tops.map(node => build(node, node.node_id, parent ? 1 : 0));
     if (parent) {
       forest[0].parent = parent.node_id;
       forest = [{id:parent.node_id, node:parent, children:forest, rings:[], radius:constellationHubRadius,
-        extent:Math.max(64,footprints.get(parent.node_id) ?? 0), depth:0, along:0, across:0}];
+        ...hubRoom(64,hubName(parent.node_id,constellationHubRadius)), along:0, across:0}];
     }
     const all: ConstellationHub[] = [];
     const walk = (hub: ConstellationHub) => { all.push(hub); hub.children.forEach(walk); };
     forest.forEach(walk);
-
-    // Lay hubs out by depth: one band per level along the main axis, subtrees
-    // stacked across it. Bands never overlap, so neither do hubs and their rings.
-    const deepest = Math.max(...all.map(hub => hub.depth));
-    const band = Array.from({length:deepest + 1}, (_,depth) =>
-      Math.max(...all.filter(hub => hub.depth === depth).map(hub => hub.extent)));
-    const bandStart: number[] = [];
-    band.forEach((_,depth) => { bandStart[depth] = depth ? bandStart[depth - 1] + band[depth - 1] * 2 + constellationHubGap : constellationPadding; });
-    const shift = (hub: ConstellationHub, delta: number) => { hub.across += delta; hub.children.forEach(child => shift(child, delta)); };
-    const place = (hub: ConstellationHub, start: number): number => {
-      hub.along = bandStart[hub.depth] + band[hub.depth];
-      if (!hub.children.length) { hub.across = start + hub.extent; return start + hub.extent * 2; }
-      let cursor = start;
-      for (const child of hub.children) cursor = place(child, cursor) + constellationHubGap / 2;
-      cursor -= constellationHubGap / 2;
-      hub.across = (hub.children[0].across + hub.children.at(-1)!.across) / 2;
-      if (hub.across - hub.extent < start) {
-        const delta = start + hub.extent - hub.across;
-        shift(hub, delta);
-        cursor += delta;
-      }
-      return Math.max(cursor, hub.across + hub.extent);
-    };
-    let cursor = constellationPadding;
-    for (const tree of forest) cursor = place(tree, cursor) + constellationHubGap;
-    const vertical = width < constellationNarrowWidth;
-    let lengthAlong = bandStart[deepest] + band[deepest] * 2 + constellationPadding;
-    let lengthAcross = cursor - constellationHubGap + constellationPadding;
-    // The drawing takes the shape of its stage: the room left parts the hubs, evenly, while the
-    // rings, the icons and the names keep their size. The most it adds is one and a half times its length.
-    if (this.stage.width) {
-      const {width: wide, height: high} = this.stage, [across, down] = vertical ? [lengthAcross,lengthAlong] : [lengthAlong,lengthAcross];
-      const scale = Math.max(constellationFitFloor, Math.min(1.25, wide / across, vertical || !high ? Infinity : high / down));
-      const part = (axis: "along" | "across", length: number, room: number) => {
-        const free = Math.min(room / scale - length, length * 1.5);
-        if (free < 4) return length;
+    const {width: wide, height: high} = this.stage;
+    // The room of the stage at the smallest scale of Fit, without the margin of the drawing.
+    const roomFor = (size: number) => Math.max(1, size / constellationFitFloor - constellationPadding * 2);
+    const across = roomFor(vertical ? wide || width : high || unframedStage());
+    // On a narrow stage the drawing goes on downwards: its length is worth less than its width.
+    const along = vertical ? across * 3 : roomFor(wide || width);
+    const drawing = layoutConstellation(forest,{along, across},this.plan?.vertical === vertical ? this.plan : undefined);
+    // A drawing made before its stage is known decides nothing for the ones that follow.
+    this.plan = wide ? {...drawing.plan, vertical} : undefined;
+    for (const hub of all) {
+      const at = drawing.places.get(hub.id)!;
+      hub.along = at.along + constellationPadding;
+      hub.across = at.across + constellationPadding;
+    }
+    let lengthAlong = drawing.along + constellationPadding * 2;
+    let lengthAcross = drawing.across + constellationPadding * 2;
+    // The room left on the stage parts the hubs, evenly, while the rings, the icons and the names
+    // keep their size. A part of it stays around the drawing, where the name of a device has room,
+    // and the most it adds between the hubs is one and a half times the length of the drawing.
+    if (wide) {
+      const [x, y] = vertical ? [lengthAcross,lengthAlong] : [lengthAlong,lengthAcross];
+      const scale = Math.max(constellationFitFloor, Math.min(1.25, wide / x, vertical || !high ? Infinity : high / y));
+      const part = (axis: "along" | "across", length: number, room: number, around: number) => {
+        const left = room / scale - length, free = Math.min(left - 2 * Math.min(left / 4, around), length * 1.5);
+        if (left < 4) return length;
         const places = all.map(hub => hub[axis]), first = Math.min(...places), last = Math.max(...places);
-        for (const hub of all) hub[axis] += last > first ? free * (hub[axis] - first) / (last - first) : free / 2;
-        return length + free;
+        for (const hub of all) hub[axis] += (left - free) / 2 + (last > first ? free * (hub[axis] - first) / (last - first) : free / 2);
+        return length + left;
       };
-      lengthAlong = part("along",lengthAlong,vertical ? high : wide);
-      lengthAcross = part("across",lengthAcross,vertical ? wide : high);
+      lengthAlong = part("along",lengthAlong,vertical ? high : wide,vertical ? constellationSideRoom.y : constellationSideRoom.x);
+      lengthAcross = part("across",lengthAcross,vertical ? wide : high,vertical ? constellationSideRoom.x : constellationSideRoom.y);
     }
     // The hubs the reader moved, with their rings: the drawing grows where one goes beyond it.
     const margin = {along:0, across:0};
@@ -379,6 +371,92 @@ class NetworkMap {
     const W = vertical ? lengthAcross : lengthAlong;
     const H = vertical ? lengthAlong : lengthAcross;
     const point = (hub: ConstellationHub) => vertical ? {x:hub.across, y:hub.along} : {x:hub.along, y:hub.across};
+    const speedText = (node: TopologyNode) => {
+      return config.show_link_speed === false || node.link !== "wired" || !node.speed_mbps ? "" : rateText(locale.language, node.speed_mbps);
+    };
+
+    // What is written on the drawing, each in turn where it is free: the names of the hubs, below
+    // them, the speeds, by the uplinks, then the names of the devices that need attention.
+    const hubs = all.map(hub => ({...point(hub), r:hub.radius}));
+    const taken: ConstellationTaken = {discs:[...hubs], boxes:[]};
+    for (const hub of all) {
+      const centre = point(hub), name = hubName(hub.id,hub.radius);
+      if (name) taken.boxes.push({left:centre.x + name.left, top:centre.y + name.top, right:centre.x + name.right, bottom:centre.y + name.bottom});
+      for (const {radius, angles} of hub.rings) for (const angle of angles)
+        taken.discs.push({x:centre.x + radius * Math.cos(angle), y:centre.y + radius * Math.sin(angle), r:constellationLeafRadius});
+    }
+    const byHub = new Map(all.map(hub => [hub.id,hub]));
+    const bends = new Map<string,ConstellationBend>(), speeds = new Map<string,{x: number; y: number}>();
+    // The course of the uplinks, as points: what is written keeps off them where it can.
+    const lines = all.flatMap(to => {
+      const from = byHub.get(to.parent ?? "");
+      if (!from) return [];
+      const {bend} = constellationBend(from,to,all);
+      bends.set(to.id,bend);
+      return Array.from({length:46}, (_,step) => {
+        const spot = constellationWirePoint(from,to,bend,(step + 1) / 47);
+        return {to:to.id, spot, x:vertical ? spot.across : spot.along, y:vertical ? spot.along : spot.across, r:2};
+      });
+    });
+    for (const to of all) {
+      const from = byHub.get(to.parent ?? ""), speed = from && to.node ? speedText(to.node) : "";
+      if (!from || !speed) continue;
+      // The figure stands above or below its line, or beside it where the line is steep, as near as it
+      // can to the middle of the stretch between the rings of its two ends: off the other lines and
+      // outside every ring, else between two devices, else clear of the hubs and of their names at least.
+      const middle = (from.along + from.extent + to.along - to.extent) / 2, half = speed.length * 3 + 3;
+      const points = lines.filter(point => point.to === to.id), xs = points.map(({x}) => x), ys = points.map(({y}) => y), reach = 2 * half + 20;
+      const region = {left:Math.min(...xs) - reach, top:Math.min(...ys) - reach, right:Math.max(...xs) + reach, bottom:Math.max(...ys) + reach};
+      const near = constellationAround(taken,region), others = constellationAround({discs:lines.filter(point => point.to !== to.id), boxes:[]},region);
+      const figures = points.slice(1).flatMap(({spot, x, y},index) => {
+        const steep = Math.abs(y - points[index].y) > Math.abs(x - points[index].x);
+        const places = steep ? [[x + half + 6,y + 4],[x - half - 6,y + 4]] : [[x,y - 6],[x,y + 14]];
+        return places.map(([x, y]) => ({spot, x, y, box:{left:x - half, top:y - 10, right:x + half, bottom:y + 3}}));
+      }).sort((one,other) => Math.abs(one.spot.along - middle) - Math.abs(other.spot.along - middle));
+      type Figure = typeof figures[number];
+      const free = ({box}: Figure) => constellationBoxFree(box,near), off = (one: Figure) => free(one) && constellationBoxFree(one.box,others);
+      const outside = ({spot}: Figure) => all.every(hub => Math.hypot(spot.along - hub.along,spot.across - hub.across) > hub.extent);
+      const best = figures.find(one => outside(one) && off(one)) ?? figures.find(off) ?? figures.find(free)
+        ?? figures.find(({box}) => constellationBoxFree(box,{discs:hubs, boxes:near.boxes})) ?? figures[0];
+      speeds.set(to.id,{x:best.x, y:best.y});
+      taken.boxes.push(best.box);
+    }
+    // The name of a device that needs attention stands on a free side of it; one shut in by the rings
+    // is written outside them, at the end of a thin line. Nothing else moves. When many devices of a
+    // hub are in trouble, the names without room wait for the pointer: the colours say it.
+    const sides = new Map<string,{side: ConstellationNameSide; shift: number}>(), callouts = new Map<string,{x: number; y: number}>();
+    // A name has its largest size at the smallest scale of Fit: one without room then is tried at the
+    // size it has at the scale of this drawing.
+    const fitted = wide ? Math.max(constellationFitFloor, Math.min(1, wide / W, vertical || !high ? 1 : high / H)) : constellationFitFloor;
+    const nameSizes = (node: TopologyNode): ConstellationSize[] => {
+      const {width, height} = captionBoxes.get(node.node_id)!;
+      return [{width, height}, {width:constellationNamePadding + (width - constellationNamePadding) * constellationFitFloor / fitted, height}];
+    };
+    const bounds = {left:2, top:2, right:W - 2, bottom:H - 2};
+    if (!config.show_leaf_names) for (const hub of all) {
+      const centre = point(hub);
+      const named = hub.rings.flatMap(({radius, angles, members}) => members.map((node,slot) => ({node, angle:angles[slot],
+        at:{x:centre.x + radius * Math.cos(angles[slot]), y:centre.y + radius * Math.sin(angles[slot])}}))).filter(({node}) => attention(node));
+      if (!named.length) continue;
+      // The names around a hub stand among what is near it.
+      const reach = hub.extent + constellationNameReach + Math.max(...named.map(({node}) => captionBoxes.get(node.node_id)!.width));
+      const region = {left:centre.x - reach, top:centre.y - reach, right:centre.x + reach, bottom:centre.y + reach};
+      const near = constellationAround(taken,region);
+      const offLines = {discs:[...near.discs,...constellationAround({discs:lines, boxes:[]},region).discs], boxes:near.boxes};
+      const write = (box: ConstellationBox) => { taken.boxes.push(box); near.boxes.push(box); };
+      const beside = ({node, angle, at}: typeof named[number], room: ConstellationTaken) => {
+        const name = firstOf(nameSizes(node), size => constellationNameSide(at,constellationLeafRadius,size,{x:Math.cos(angle), y:Math.sin(angle)},room,bounds));
+        if (name) { sides.set(node.node_id,name); write(name.box); }
+        return !!name;
+      };
+      const outside = ({node, angle, at}: typeof named[number]) => {
+        const box = firstOf(nameSizes(node), size => constellationNameOutside(centre,hub.extent,size,angle,offLines,bounds));
+        if (box) { callouts.set(node.node_id,{x:(box.left + box.right) / 2 - at.x, y:(box.top + box.bottom) / 2 - at.y}); write(box); }
+        return !!box;
+      };
+      const shut = named.filter(one => !beside(one,offLines)), few = shut.length <= constellationFewNames;
+      for (const one of shut) if (!few || !outside(one)) beside(one,near);
+    }
 
     const within = (place?: HTMLElement) => {
       const active = (place?.getRootNode() as ShadowRoot | undefined)?.activeElement;
@@ -468,23 +546,20 @@ class NetworkMap {
       svg.append(element);
       return element;
     };
-    const speedText = (node: TopologyNode) => {
-      return config.show_link_speed === false || node.link !== "wired" || !node.speed_mbps ? "" : rateText(locale.language, node.speed_mbps);
-    };
-
-    // The line of an uplink, drawn again while a hub is moved.
-    const course = (from: {x:number; y:number}, to: {x:number; y:number}) => {
-      const middle = vertical ? `C ${from.x} ${(from.y + to.y) / 2} ${to.x} ${(from.y + to.y) / 2}` : `C ${(from.x + to.x) / 2} ${from.y} ${(from.x + to.x) / 2} ${to.y}`;
-      return `M ${from.x} ${from.y} ${middle} ${to.x} ${to.y}`;
+    // The line of an uplink, drawn again while a hub is moved: it leaves one hub and reaches the
+    // other along the backbone, and turns where it crosses the fewest rings.
+    const course = (from: {x:number; y:number}, to: {x:number; y:number}, {out, into}: ConstellationBend) => {
+      const x = (part: number) => from.x + (to.x - from.x) * part, y = (part: number) => from.y + (to.y - from.y) * part;
+      return `M ${from.x} ${from.y} C ${vertical ? `${from.x} ${y(out)} ${to.x} ${y(into)}` : `${x(out)} ${from.y} ${x(into)} ${to.y}`} ${to.x} ${to.y}`;
     };
     // What moves with each hub, and the uplinks that follow it.
     const carried = new Map<string,(HTMLElement | SVGElement)[]>(all.map(hub => [hub.id,[]]));
-    const uplinks: {from:ConstellationHub; to:ConstellationHub; parts:SVGElement[]}[] = [];
+    const uplinks: {from:ConstellationHub; to:ConstellationHub; bend:ConstellationBend; parts:SVGElement[]}[] = [];
     // Uplinks between hubs, drawn first so that every node sits above them.
     for (const hub of all) {
       if (!hub.parent) continue;
-      const above = all.find(other => other.id === hub.parent)!, from = point(above), to = point(hub);
-      const d = course(from,to), drawn = svg.childElementCount;
+      const above = all.find(other => other.id === hub.parent)!, bend = bends.get(hub.id)!;
+      const d = course(point(above),point(hub),bend), drawn = svg.childElementCount;
       const link = hub.node?.link;
       const kind = hub.ghost ? "ghost" : link === "wifi" ? "wireless" : link === "wired" && !hub.node?.mapAssociation ? "wired" : "estimated";
       const wire = shape("path",{d},"constellation-wire " + kind);
@@ -505,19 +580,10 @@ class NetworkMap {
             glow.dataset.speed = speed;
           }
         }
-        const speed = speedText(hub.node);
-        if (speed) {
-          // Centre the speed on the stretch of wire left visible between the two hubs' rings.
-          // Top to bottom, the parent's caption sits on the wire just below it: start after it.
-          const parentHub = all.find(other => other.id === hub.parent)!;
-          const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-          const start = parentHub.radius + (vertical ? 31 : 6), end = Math.max(start, length - hub.extent);
-          const middle = (start + end) / 2 / length;
-          const label = shape("text",{x:from.x + (to.x - from.x) * middle, y:from.y + (to.y - from.y) * middle - 6, "text-anchor":"middle"},"constellation-speed");
-          label.textContent = speed;
-        }
+        const speed = speeds.get(hub.id);
+        if (speed) shape("text",{x:speed.x, y:speed.y, "text-anchor":"middle"},"constellation-speed").textContent = speedText(hub.node);
       }
-      uplinks.push({from:above, to:hub, parts:[...svg.children].slice(drawn) as SVGElement[]});
+      uplinks.push({from:above, to:hub, bend, parts:[...svg.children].slice(drawn) as SVGElement[]});
     }
     for (const hub of all) {
       const centre = point(hub);
@@ -546,6 +612,17 @@ class NetworkMap {
       element.dataset.kind = node.node_type ?? "device";
       element.dataset.health = constellationState(node);
       element.toggleAttribute("data-attention",attention(node));
+      const written = sides.get(node.node_id);
+      if (written) {
+        element.dataset.caption = written.side;
+        if (written.shift) element.style.setProperty("--caption-x",written.shift + "px");
+      }
+      const callout = callouts.get(node.node_id);
+      if (callout) {
+        element.dataset.caption = "outside";
+        element.style.setProperty("--caption-x",callout.x + "px");
+        element.style.setProperty("--caption-y",callout.y + "px");
+      }
       element.toggleAttribute("data-active-link",!hub && (node.traffic_mbps ?? 0) > 0);
       if (node.node_id === this.selected) element.setAttribute("aria-current","true");
       const icon = document.createElement("span");
@@ -603,19 +680,19 @@ class NetworkMap {
         const up = tool(parent.name,"up",ascend,formatTopologyMessage(o.up,locale.language,{name:parent.name}));
         up.className = "constellation-node constellation-upstream";
         up.replaceChildren(equipmentIcon(parent.node_type,parent.icon));
-        label(up,m.nav_parent + " · " + parent.name);
+        label(up,upstreamName);
         place2(up,centre.x,centre.y);
       } else if (hub.node) place2(button(hub.node,true),centre.x,centre.y);
-      hub.rings.forEach((item,index) => {
-        const slots = item.members.length + (item.folded ? 1 : 0);
-        // Alternate rings start half a step apart so their devices interleave.
-        const start = -Math.PI / 2 + (item.turn ?? 0) + (index % 2 ? Math.PI / slots : 0);
-        const at = (slot: number) => ({x:centre.x + item.radius * Math.cos(start + slot * 2 * Math.PI / slots),
-          y:centre.y + item.radius * Math.sin(start + slot * 2 * Math.PI / slots)});
-        item.members.forEach((node,slot) => { const p = at(slot); place2(button(node,false,hub.ghost ? hub.parent : undefined),p.x,p.y); });
+      for (const item of hub.rings) {
+        const at = (slot: number) => ({x:centre.x + item.radius * Math.cos(item.angles[slot]), y:centre.y + item.radius * Math.sin(item.angles[slot])});
+        item.members.forEach((node,slot) => {
+          const p = at(slot), callout = callouts.get(node.node_id);
+          if (callout) carried.get(hub.id)!.push(shape("line",{x1:p.x, y1:p.y, x2:p.x + callout.x, y2:p.y + callout.y},"constellation-callout"));
+          place2(button(node,false,hub.ghost ? hub.parent : undefined),p.x,p.y);
+        });
         const key = hub.id + ":" + item.medium;
         if (item.folded || this.expanded.has(key)) {
-          const p = at(item.folded ? slots - 1 : 0);
+          const p = at(item.folded ? item.angles.length - 1 : 0);
           const fold = document.createElement("button");
           fold.type = "button";
           fold.className = "constellation-node constellation-leaf constellation-fold";
@@ -639,7 +716,7 @@ class NetworkMap {
             place2(fold,centre.x + (item.medium === "wifi" ? 1 : item.medium === "wired" ? -1 : 0) * (hub.radius + 10),centre.y - hub.radius - 6);
           }
         }
-      });
+      }
       const parts = [...plane.children].slice(drawn) as HTMLElement[];
       carried.get(hub.id)!.push(...parts);
       if (parts[0]?.classList.contains("constellation-hub")) parts[0].dataset.hub = hub.id;
@@ -647,10 +724,10 @@ class NetworkMap {
     // Moving a hub: its rings and devices go with it, and the uplinks follow.
     const carry = (id: string, dx: number, dy: number) => {
       for (const part of carried.get(id) ?? []) part.style.translate = `${dx}px ${dy}px`;
-      for (const {from,to,parts} of uplinks) {
+      for (const {from,to,bend,parts} of uplinks) {
         if (from.id !== id && to.id !== id) continue;
         const shifted = (hub: ConstellationHub) => { const at = point(hub); return hub.id === id ? {x:at.x + dx, y:at.y + dy} : at; };
-        const d = course(shifted(from),shifted(to));
+        const d = course(shifted(from),shifted(to),bend);
         for (const part of parts) if (part instanceof SVGPathElement) part.setAttribute("d",d); else part.style.display = "none";
       }
     };
@@ -709,8 +786,8 @@ class NetworkMap {
       hint.textContent = o.edit_hint;
       parts.push(hint);
     }
-    // While the drawing goes beyond its stage (Fit stopped at its floor of 70 %, or a zoom), one
-    // line says so: the rest is reached by dragging, and the edges of the frame fade where the
+    // While the drawing goes beyond its stage (Fit stopped at its floor of 70 %, a drawing that goes on
+    // down a narrow one, or a zoom), one line says so: the rest is reached by dragging, and the edges of the frame fade where the
     // drawing goes on. The line follows the size of the drawing, not the scroll, so it does not
     // move the stage while the reader pans or zooms within a partial view.
     const partial = document.createElement("p");
@@ -788,7 +865,7 @@ class NetworkMap {
     const owner = (host.getRootNode() as ShadowRoot).host;
     const embedded = Boolean(owner?.hasAttribute("data-sized") || owner?.hasAttribute("data-embedded"));
     const unframed = () => {
-      const room = Math.max(320, Math.min(innerHeight * 0.72, 760)), smallest = H * constellationFitFloor;
+      const room = unframedStage(), smallest = H * constellationFitFloor;
       // A stage without a height of its own gives up to a tenth more rather than leave out the edge of a drawing.
       return !vertical && smallest > room && smallest <= room * 1.1 ? smallest : room;
     };
@@ -806,26 +883,27 @@ class NetworkMap {
     };
     const zoomSteps = constellationZoomSteps;
     // The bar follows the zoom: its middle control shows when the constellation is fitted, and says when
-    // fitting stops at its floor and leaves a part of the drawing out.
-    const showBar = (scale: number, floored: boolean) => places.bar.show(m, layout, {
+    // fitting leaves a part of the drawing out.
+    const showBar = (scale: number, cut: boolean) => places.bar.show(m, layout, {
       out: () => zoomTo([...zoomSteps].reverse().find(step => step < current() - 0.01) ?? zoomSteps[0]),
       in: () => zoomTo(zoomSteps.find(step => step > current() + 0.01) ?? zoomSteps.at(-1)!),
-      fit: () => zoomTo(null), fitted: this.zoom === null, note: floored ? o.partial_short : undefined,
+      fit: () => zoomTo(null), fitted: this.zoom === null, note: cut ? o.partial_short : undefined,
       atLeast: scale <= zoomSteps[0] + 0.01, atMost: scale >= zoomSteps.at(-1)! - 0.01,
     }, places.full);
     const apply = () => {
-      const floored = this.zoom === null && fitScale() <= constellationFitFloor && (W * constellationFitFloor > view.clientWidth
-        || H * constellationFitFloor > stageHeight());
-      const scrolls = this.zoom !== null || vertical || floored;
+      const scale = this.zoom ?? fitScale();
+      // Fit leaves a part out once it stops at its floor, and on a narrow stage, where the drawing goes
+      // on downwards. A drawing that fills its stage to the pixel is whole.
+      const cut = this.zoom === null && (W * scale > view.clientWidth + 1 || H * scale > stageHeight() + 1);
+      const scrolls = this.zoom !== null || vertical || cut;
       view.style.maxHeight = scrolls && !embedded ? unframed() + "px" : "";
       view.toggleAttribute("data-zoomed",scrolls);
-      const scale = this.zoom ?? fitScale();
       plane.style.transform = `scale(${scale})`;
       // Names keep their size on the screen however small the drawing gets (see the styles).
       plane.style.setProperty("--constellation-scale",String(scale));
       chart.style.width = W * scale + "px";
       chart.style.height = H * scale + "px";
-      showBar(scale,floored);
+      showBar(scale,cut);
       requestAnimationFrame(showEdges);
       return scale;
     };

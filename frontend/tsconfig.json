@@ -64,6 +64,7 @@
     "src/network/graph-gestures.ts",
     "src/common/full-view.ts",
     "src/network/drawing-bar.ts",
+    "src/network/constellation-layout.ts",
     "src/network/network-map.ts",
     "src/network/graph-layout.ts",
     "src/network/network-graph.ts",

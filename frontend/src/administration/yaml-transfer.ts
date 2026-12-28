@@ -35,7 +35,12 @@ class YamlTransfer {
     this.mode.add(new Option("", "replace"));
     this.yaml.maxLength = maximumDocumentBytes;
     this.status.setAttribute("role", "status");
-    this.exportButton.type = this.backupButton.type = this.previewButton.type = this.applyButton.type = "button";
+    for (const button of [this.exportButton, this.backupButton, this.previewButton, this.applyButton]) {
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = "secondary";
+    }
+    this.backupButton.dataset.kind = "quiet";
     this.yaml.addEventListener("input", () => this.resetPreview());
     this.mode.addEventListener("change", () => this.resetPreview());
     this.exportButton.addEventListener("click", () => void this.download());
@@ -43,8 +48,16 @@ class YamlTransfer {
     this.previewButton.addEventListener("click", () => void this.sendImport(false));
     this.applyButton.addEventListener("click", () => this.apply());
     this.changes.className = "yaml-changes";
-    this.element.append(this.title, this.exportButton, this.backupButton, this.importTitle, this.yaml, this.mode,
-      this.previewButton, this.applyButton, this.status, this.changes);
+    // What leaves, then what comes in, each with its commands on a line.
+    const commands = (...buttons: HTMLElement[]) => {
+      const row = document.createElement("div");
+      row.className = "nc-todo-actions";
+      row.append(...buttons);
+      return row;
+    };
+    this.importTitle.className = "yaml-import";
+    this.element.append(this.title, commands(this.exportButton, this.backupButton), this.importTitle, this.yaml,
+      commands(this.mode, this.previewButton, this.applyButton), this.status, this.changes);
   }
 
   /** A file chosen in Import and backup: its text replaces the pasted one and is previewed. */

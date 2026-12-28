@@ -364,7 +364,7 @@ const designStyles = `
   .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px 6px;
     padding:2px 6px 8px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--topology-wire) 16%,transparent);outline:none}
   .explorer-column-head > * {min-width:0}
-  .explorer-owner {border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
+  .explorer-owner {box-sizing:border-box;min-height:24px;border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
   .explorer-owner:hover {text-decoration:underline}
   .explorer-column-head :is(strong,.explorer-owner) {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .explorer-column-head .radio-band {justify-self:start}
@@ -484,7 +484,8 @@ const designStyles = `
   :host([data-sized]) .constellation-view {flex:1 0 14rem}
   :host([data-sized]) :is(.scroll-list:has(> .constellation-frame),.constellation-frame) {flex:1 0 auto}
   .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain}
-  .constellation {position:relative;margin-inline:auto;overflow:hidden}
+  /* Clipped rather than hidden: a hidden overflow still scrolls when the browser brings a device into sight, and the drawing jumped once held. */
+  .constellation {position:relative;margin-inline:auto;overflow:hidden;overflow:clip}
   .constellation-plane {position:absolute;inset-block-start:0;inset-inline-start:0;transform-origin:0 0}
   .constellation-plane > svg {position:absolute;inset:0;overflow:visible;pointer-events:none;fill:none}
   .constellation-ring {stroke:color-mix(in srgb,var(--topology-wire) 30%,transparent);stroke-width:1.5}
@@ -567,15 +568,23 @@ const designStyles = `
     color:var(--secondary-text-color);background:color-mix(in srgb,var(--lt-raised) 88%,transparent);pointer-events:none;
     opacity:0;transition:opacity .15s ease}
   .constellation-hub > .constellation-label {opacity:1;font-size:12px;font-weight:500;color:var(--primary-text-color)}
-  /* The names of the hubs, and of a device selected, hovered, focused or needing attention,
+  /* The names of the hubs, and of a device selected, hovered, focused or written because it needs attention,
      keep 12 px on the screen when the drawing is shrunk to fit: they grow in the plane as it shrinks. */
   .constellation-hub > .constellation-label,
-  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label {
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-caption]) > .constellation-label {
     font-size:calc(12px / min(1, var(--constellation-scale, 1)));max-width:calc(11rem / min(1, var(--constellation-scale, 1)))}
   /* A device keeps its drawn size but takes a touch target of 36 px of the plane, at least
      25 px on the screen at the 70 % floor of Fit. */
   .constellation-node:not(.constellation-hub)::before {content:"";position:absolute;inset:-4px;border-radius:50%}
-  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-caption]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
+  /* The name of a device that needs attention stands on the side of its icon that is free. */
+  .constellation-node:is([data-caption="below"],[data-caption="above"]) > .constellation-label {left:calc(50% + var(--caption-x,0px))}
+  .constellation-node[data-caption="above"] > .constellation-label {top:auto;bottom:calc(100% + 3px)}
+  .constellation-node:is([data-caption="right"],[data-caption="left"]) > .constellation-label {top:50%;left:calc(100% + 3px);transform:translateY(-50%)}
+  .constellation-node[data-caption="left"] > .constellation-label {left:auto;right:calc(100% + 3px)}
+  /* One shut in by the rings is written outside them, at the end of a thin line. */
+  .constellation-node[data-caption="outside"] > .constellation-label {top:calc(50% + var(--caption-y));left:calc(50% + var(--caption-x));transform:translate(-50%,-50%)}
+  .constellation-callout {stroke:var(--secondary-text-color);stroke-width:1;stroke-dasharray:2 3}
   .constellation-node[data-attention] > .constellation-label {color:color-mix(in srgb,var(--status-tone) 70%,var(--primary-text-color))}
   .constellation-node:is(:hover,:focus-visible) {z-index:5;transform:translate(-50%,-50%) scale(1.12)}
   .constellation-node:focus-visible {outline:2px solid var(--topology-accent);outline-offset:3px}
@@ -880,11 +889,24 @@ const designStyles = `
   .inventory-name {display:block;width:100%;min-height:32px;padding:2px 0;border:0;background:transparent;text-align:start;
     color:var(--primary-text-color,CanvasText);font:inherit;font-weight:500;cursor:pointer}
   .inventory-name:hover {color:var(--lt-accent-ink,var(--topology-accent))}
-  .inventory-report > div {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
-  .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
-  .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
-  .inventory-report ul {padding-inline-start:1.25rem}
-  .inventory-report li {margin-block:.35rem}
+  /* The comparison of two days: its days on a line, then each kind of change, folded when it is long. */
+  .inventory-report > div {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .inventory-report :is(p,ul,details) {margin:0}
+  :is(.report-days,.report-exports) {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+  .report-days small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .inventory-report label {display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;max-width:100%}
+  .inventory-report select {min-width:0;max-width:100%}
+  .inventory-report > div > details {padding:4px 16px;border-radius:14px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,transparent)}
+  .inventory-report > div > details[open] {padding-block-end:12px}
+  .inventory-report > div > details > summary {min-height:36px;gap:8px;font-weight:500}
+  .inventory-report summary small {color:var(--secondary-text-color);font-weight:400;font-variant-numeric:tabular-nums}
+  .inventory-report > div > details > :is(p,ul) + :is(p,ul) {margin-block-start:8px}
+  .inventory-report ul {display:grid;gap:4px;padding:0;border:0;list-style:none;font-size:var(--nc-font-m)}
+  .inventory-report li {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
+  .inventory-report :is(li,p) small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .report-name {min-height:28px;min-width:24px;padding:0;border:0;background:transparent;font:inherit;font-weight:500;text-align:start;
+    color:var(--lt-accent-ink,var(--topology-accent));cursor:pointer}
+  .report-name:hover {text-decoration:underline}
   /* The Journal starts where the other tabs do. */
   .changes-area.view-content,.changes-area .network-changes {margin:0;padding:0;border:0;box-shadow:none;background:transparent}
   .administration [hidden] {display:none!important}
@@ -1260,7 +1282,10 @@ const designStyles = `
   .source-details li small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .source-details li[data-state="failing"] small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
   .source-details li[data-state="silent"] small[data-trouble] {color:color-mix(in srgb,var(--info-color,#039be5) 40%,var(--primary-text-color))}
-  .source-details li a {justify-self:start;min-height:24px;line-height:24px;font-size:var(--nc-font-s);color:var(--lt-accent-ink)}
+  /* What a source says, then the way to its integration: at the end of the line, or under a longer text. */
+  .source-said {display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;min-width:0}
+  .source-said > small {flex:0 1 auto;min-width:0}
+  .source-said > a {flex:none;margin-inline-start:auto;min-height:24px;line-height:24px;font-size:var(--nc-font-s);color:var(--lt-accent-ink)}
   .source-victims {display:flex;flex-wrap:wrap;gap:6px}
   .source-victims button {min-height:28px;max-width:100%;padding:2px 10px;border:0;border-radius:14px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;
     color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--topology-surface))}
@@ -1331,7 +1356,7 @@ const designStyles = `
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent)}
   /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
   .wifi-advice {container:advice / inline-size;display:block}
-  .wifi-advice-intro {margin:12px 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .wifi-advice-intro {margin:12px 0 0;padding:0 8px 8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
   .advice-side {margin-block-start:12px}
   .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}

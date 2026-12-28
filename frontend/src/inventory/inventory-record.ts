@@ -207,7 +207,7 @@ class InventoryRecordDialog extends TrackingView {
       tone: kind === "review" ? "warning" : "info",
       title: macLike(row.name) ? r.unidentified : row.name,
       // What identifies the device, then what it probably is.
-      subtitle: [row.macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", "),
+      subtitle: [row.macs.map(macLabel).join(", "),
         type ? fillText(r.probable, {type}) : "", maker ?? "",
         // A name an identification probe obtained, proposed and never applied.
         inventoryProbeLine(row, m.panel_tasks.name_line, key => this.host.providerName(key))].filter(Boolean).join(" · "),
@@ -505,7 +505,7 @@ class InventoryRecordDialog extends TrackingView {
     };
     const macs = report.macs.filter(mac => row.macs.includes(mac));
     const ips = report.ips.filter(ip => row.ips.includes(ip));
-    if (macs.length) evidence.append(fact(true, r.same_mac, macs.map(mac => mac.replaceAll("-", ":").toUpperCase()).join(", ")));
+    if (macs.length) evidence.append(fact(true, r.same_mac, macs.map(macLabel).join(", ")));
     if (ips.length) evidence.append(fact(true, r.same_ip, ips.join(", ")));
     // One sentence that is true as written: a tick never stands before a question answered "no".
     evidence.append(report.mac_group ? fact(false, r.other_claim, "") : fact(true, r.no_other_claim, ""));

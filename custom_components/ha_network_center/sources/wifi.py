@@ -11,6 +11,7 @@ from ..connectors import PLAIN, connector
 from ..connectors.base import Connector
 from ..model.declared_radios import NO_NETWORK, RADIO_NODES, bssid, ssid
 from ..model.freshness import identifier_issue, observation_issue
+from .listeners import listener_object
 from .network_sources import state_bssid, tracker_connector
 
 if TYPE_CHECKING:
@@ -206,7 +207,8 @@ def inventory(registry: Any, states: SourceStates, nodes: Iterable[Node], disabl
                 mappings[entity, kind].append(node.name)
     rows = []
     for entry in registry.entities.values():
-        if entry.platform in disabled or entry.domain not in {"sensor", "device_tracker"}:
+        # What a Wi-Fi listener publishes is read as such, never chosen as the sensor of an equipment.
+        if entry.platform in disabled or entry.domain not in {"sensor", "device_tracker"} or listener_object(entry) is not None:
             continue
         state = states.get(entry.entity_id)
         for kind, attribute in _identifier_attributes(entry):

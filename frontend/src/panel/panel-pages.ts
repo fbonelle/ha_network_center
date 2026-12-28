@@ -12,12 +12,16 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     this.detailExtras.append(this.deviceSwitchedOff);
     this.administration.className = "administration";
     this.displayToggle.type = "checkbox";
+    this.displayToggle.setAttribute("role", "switch");
     this.displayToggle.addEventListener("change", () => void this.setAnimations(this.displayToggle.checked));
     const displaySwitch = document.createElement("label");
     displaySwitch.className = "display-switch";
-    displaySwitch.append(this.displayToggle, this.displayLabel);
+    displaySwitch.append(this.displayLabel, this.displayToggle);
     this.displayError.setAttribute("role", "alert");
-    this.displaySection.append(this.displayTitle, displaySwitch, this.displayError);
+    const animations = document.createElement("div");
+    animations.className = "nc-settings-block setting-rows";
+    animations.append(displaySwitch, this.displayError);
+    this.displaySection.append(this.displayTitle, animations);
     // Administration acts on the network; Configuration holds the lasting settings.
     this.changesArea.className = "view-content changes-area";
     this.changesArea.append(this.networkChanges.element);

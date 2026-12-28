@@ -119,6 +119,11 @@ class WifiTests(TestCase):
         disguised.unit_of_measurement = "Mbit/s"
         registry=SimpleNamespace(entities={i.entity_id:i for i in (tracker,sensor,unrelated,disguised,*metrics)})
         states={tracker.entity_id:state(tracker.entity_id,"home",ssid="Home",bssid="02:00:00:00:00:02")}
+        # What a Wi-Fi listener publishes of a client is read as such, and is no sensor to choose.
+        heard=entry("device_tracker","hnc_listener_02005e00aa01_client_02005e100001")
+        heard.platform="mqtt"
+        registry.entities[heard.entity_id]=heard
+        states[heard.entity_id]=state(heard.entity_id,"home",ssid="Home",bssid="02:00:00:00:00:02")
         rows=inventory(registry,states,[client])
         self.assertEqual(len(rows),3)
         self.assertEqual(rows[-1]["disabled"],"integration")

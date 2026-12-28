@@ -22,58 +22,104 @@ function downloadInventoryCsv(name:string,rows:string[][]) {
 function reportText(m:TopologyMessages,key:string) {
   return m.insights[key as keyof typeof m.insights] ?? key;
 }
+/** What changed between two days, the gravest first; a kind this version does not know comes last. */
+const reportKinds = ["incident", "absence", "gateway_mac", "shared_ip", "unknown_radio", "new_device", "ip", "ap", "router", "visibility"];
+
+/** A day written YYYY-MM-DD, as the reader writes it: "dim. 27 décembre". */
+function reportDay(language:string,day:string) {
+  return new Date(day+"T12:00:00Z").toLocaleDateString(language,{timeZone:"UTC",weekday:"short",day:"numeric",month:"long"});
+}
+
+/**
+ * The comparison of two days of the inventory, a view of the Journal: the two days, what changed
+ * between them by kind, what each router covers, and the findings to review.
+ */
 function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=>void) {
   const fold=document.createElement("details"), title=document.createElement("summary"), body=document.createElement("div");
   fold.className="inventory-report";title.textContent=m.insights.report;
   fold.append(title,body);
   let generation=0,start:string|undefined,end:string|undefined;
-  const paragraph=(parent:HTMLElement,text:string)=>{const p=document.createElement("p");p.textContent=text;parent.append(p);};
-  const subsection=(text:string)=>{
-    const section=document.createElement("details"),heading=document.createElement("summary");
-    heading.textContent=text;section.append(heading);body.append(section);return section;
-  };
+  const paragraph=(parent:HTMLElement,text:string)=>{const p=document.createElement("p");p.textContent=text;parent.append(p);return p;};
   const time=(stamp:string|number)=>formatTopologyMoment(hass.language,new Date(stamp).getTime());
+  const sourceNames=(sources:string[])=>[...new Set(sources.map(source=>evidenceLabel(m,hass,source)))].join(", ");
+  /** A part that folds, with its count when it has one: a long one waits folded, so that the others stay in view. */
+  const subsection=(text:string,count?:number,unfolded=false)=>{
+    const section=document.createElement("details"),heading=document.createElement("summary");
+    heading.textContent=text;
+    if(count!==undefined){const total=document.createElement("small");total.textContent=count.toLocaleString(hass.language);heading.append(" ",total);}
+    section.open=unfolded;
+    section.append(heading);body.append(section);return section;
+  };
+  /** One device of a list: its name, which opens it, what is said of it, then who says it. */
+  const line=(list:HTMLElement,name:string,key:string,said:string,sources:string)=>{
+    const li=document.createElement("li"),subject=inventoryButton(listedName(name),()=>open(key));
+    subject.className="report-name";
+    li.append(subject);
+    if(said){const text=document.createElement("span");text.textContent=said;li.append(text);}
+    if(sources){const by=document.createElement("small");by.textContent=sources;li.append(by);}
+    list.append(li);
+    return li;
+  };
+  /** What a change says: the sources that no longer see a device, else what was and what is. */
+  const said=(change:ReportChange)=>change.kind==="visibility"
+    ? change.before ? fillText(m.insights.lost_to,{sources:sourceNames(change.before.split(", "))}) : ""
+    : [change.before,change.after].filter(Boolean).map(listedName).join(" → ");
   async function load(review?:{id:string;recognized:boolean}) {
     const current=++generation;
     body.inert=true;
     try {
       const report=await hass.callWS<DailyInventory>({type:"ha_network_center/inventory_report",start,end,review});
-      await learnIntegrationNames(hass,m,[...report.changes ?? [],...report.findings ?? []].flatMap(item=>item.sources));
+      const changes=report.changes ?? [];
+      await learnIntegrationNames(hass,m,[...[...changes,...report.findings ?? []].flatMap(item=>item.sources),
+        ...changes.filter(change=>change.kind==="visibility").flatMap(change=>change.before.split(", ")),
+        ...Object.values(report.coverage ?? {}).flatMap(network=>Object.keys(network.sources))].map(source=>evidenceKey(hass,source)));
       if (current!==generation || !fold.isConnected) return;
       body.replaceChildren();
+      const days=document.createElement("div");
+      days.className="report-days";
       for (const [label,value,isStart] of [[m.insights.from,report.start,true],[m.insights.to,report.end,false]] as const) {
         const wrapper=document.createElement("label"),select=document.createElement("select");
         for (const day of [...new Set([value,...report.days])].sort()) {
-          const option=document.createElement("option");option.value=option.textContent=day;
+          const option=document.createElement("option");option.value=day;option.textContent=reportDay(hass.language,day);
           option.selected=day===value;select.append(option);
         }
-        wrapper.append(label+" ",select);body.append(wrapper);
+        wrapper.append(label+" ",select);days.append(wrapper);
         select.onchange=()=>{
           start=isStart?select.value:report.start;end=isStart?report.end:select.value;
           if(start>end){if(isStart)end=start;else start=end;}
           void load();
         };
       }
-      body.append(inventoryButton(m.insights.yesterday,()=>{start=end=undefined;void load();}));
-      paragraph(body,[report.from_at,report.to_at].map(at=>at?time(at):m.insights.no_sample).join(" → "));
+      days.append(inventoryButton(m.insights.yesterday,()=>{start=end=undefined;void load();}));
+      const read=document.createElement("small");
+      read.textContent=[report.from_at,report.to_at].map(at=>at?time(at):m.insights.no_sample).join(" → ");
+      days.append(read);
+      body.append(days);
+      const exports=document.createElement("div");
+      exports.className="report-exports";
       if (report.changes===null) paragraph(body,m.insights.incomplete);
       else {
-        const changes=report.changes;
         if(!changes.length) paragraph(body,m.insights.no_change);
-        const list=document.createElement("ul");
-        for(const c of changes) {
-          const li=document.createElement("li");li.append(inventoryButton(c.name,()=>open(c.key)),
-            " · "+[reportText(m,c.kind),[c.before,c.after].filter(Boolean).join(" → "),c.sources.map(o=>originLabel(m,hass,o)).join(", ")].filter(Boolean).join(" · "));
-          list.append(li);
+        const kinds=[...new Set([...reportKinds,...changes.map(change=>change.kind)])];
+        for (const kind of kinds) {
+          const found=changes.filter(change=>change.kind===kind);
+          if(!found.length) continue;
+          const list=document.createElement("ul");
+          for(const change of found) line(list,change.name,change.key,said(change),change.kind==="visibility" ? "" : sourceNames(change.sources));
+          subsection(reportText(m,kind),found.length,found.length<=10).append(list);
         }
-        body.append(list,inventoryButton(m.insights.csv_changes,()=>downloadInventoryCsv("inventory-changes-"+report.end+".csv",[
+        exports.append(inventoryButton(m.insights.csv_changes,()=>downloadInventoryCsv("inventory-changes-"+report.end+".csv",[
           [m.inventory.title,m.changes.title,m.insights.from,m.insights.to,m.sources],
-          ...changes.map(c=>[c.name,reportText(m,c.kind),c.before,c.after,c.sources.map(o=>originLabel(m,hass,o)).join(", ")])])));
+          ...changes.map(c=>[c.name,reportText(m,c.kind),c.kind==="visibility" ? said(c) : c.before,c.after,sourceNames(c.sources)])])));
       }
       if (report.live_host || report.infrastructure) {
         const section=subsection(m.patterns.host);
         const host=report.live_host ?? report.infrastructure?.observed;
-        for (const key of ["gateway","dhcp_server"] as const) paragraph(section,m.patterns[key]+" · "+(host?.[key] ?? m.on_demand.unavailable));
+        for (const key of ["gateway","dhcp_server"] as const) {
+          const by=document.createElement("small");
+          by.textContent=evidenceLabel(m,hass,"NetworkManager");
+          paragraph(section,m.patterns[key]+" · "+(host?.[key] ?? m.on_demand.unavailable)).append(" ",by);
+        }
         for (const [ssid,radios] of Object.entries(report.infrastructure?.radios ?? {}))
           paragraph(section,fillText(m.patterns.radios, {ssid, count: radios.length.toLocaleString(hass.language)}));
       }
@@ -81,23 +127,34 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
       const scope=subsection(m.insights.coverage);
       paragraph(scope,m.insights.limits);
       for (const network of Object.values(report.coverage)) {
+        const name=document.createElement("strong");
+        name.textContent=network.name;
+        const heading=paragraph(scope,"");
+        heading.append(name,...(network.subnets ? [" · "+network.subnets] : []));
+        const list=document.createElement("ul");
         const sources=Object.entries(network.sources).map(([source,stamp])=>
-          source+" · "+(stamp===null?m.insights.cached:time(stamp*1000))+(network.missing?.includes(source)?" · "+m.insights.visibility:""));
-        paragraph(scope,[network.name,network.subnets,...(sources.length?sources:[m.insights.no_source])].filter(Boolean).join(" · "));
+          evidenceLabel(m,hass,source)+" · "+(stamp===null?m.insights.cached:time(stamp*1000))+(network.missing?.includes(source)?" · "+m.insights.visibility:""));
+        for (const text of sources.length ? sources : [m.insights.no_source]) {
+          const li=document.createElement("li");li.textContent=text;list.append(li);
+        }
+        scope.append(list);
       }
-      const issues=subsection(m.insights.findings+" ("+report.findings.length+")");
+      const issues=subsection(m.insights.findings,report.findings.length);
       if(!report.findings.length) paragraph(issues,m.insights.no_change);
-      for(const f of report.findings) {
-        const p=document.createElement("p");p.append(inventoryButton(report.inventory[f.key]?.name ?? f.key,()=>open(f.key)),
-          " · "+[reportText(m,f.kind),f.value,f.sources.map(o=>originLabel(m,hass,o)).join(", ")].filter(Boolean).join(" · "));
-        if(report.current)p.append(" ",inventoryButton(f.recognized?m.insights.reopen:m.insights.recognize,
-          ()=>void load({id:f.id,recognized:!f.recognized})));
-        issues.append(p);
+      else {
+        const list=document.createElement("ul");
+        for(const f of report.findings) {
+          const li=line(list,report.inventory[f.key]?.name ?? f.key,f.key,[reportText(m,f.kind),listedName(f.value)].filter(Boolean).join(" · "),sourceNames(f.sources));
+          if(report.current)li.append(inventoryButton(f.recognized?m.insights.reopen:m.insights.recognize,
+            ()=>void load({id:f.id,recognized:!f.recognized})));
+        }
+        issues.append(list);
       }
-      body.append(inventoryButton(m.insights.csv_inventory,()=>downloadInventoryCsv("inventory-"+report.end+".csv",[
+      exports.append(inventoryButton(m.insights.csv_inventory,()=>downloadInventoryCsv("inventory-"+report.end+".csv",[
         [m.inventory.title,"IP",m.network_router,m.inventory.access_point,m.sources,m.hardware_model],
         ...Object.values(report.inventory).map(d=>[d.name,d.ips.join(", "),report.inventory[d.router ?? ""]?.name ?? "",
-          report.inventory[d.ap ?? ""]?.name ?? "",d.sources.join(", "),d.identity.map(f=>f.value).join(", ")])])));
+          report.inventory[d.ap ?? ""]?.name ?? "",sourceNames(d.sources),d.identity.map(f=>f.value).join(", ")])])));
+      body.append(exports);
     } catch {if(current===generation){body.replaceChildren(m.inventory.failed," ",inventoryButton(m.panel_tasks.retry,()=>void load()));}}
     finally {if(current===generation)body.inert=false;}
   }

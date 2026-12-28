@@ -75,7 +75,7 @@ secrets:
 celui des conteneurs.
 
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
-à la place (`2026.12.3.21`), celui de l'intégration.
+à la place (`2026.12.3.22`), celui de l'intégration.
 
 ### Sans serveur MQTT : la connexion directe
 
@@ -246,7 +246,7 @@ est en anglais. Aucune ligne ne porte d'adresse, de nom ni de sujet MQTT, à auc
 | `DEBUG` | Ses décisions : chaque balayage et chaque question avec ses chiffres, chaque passage sur les canaux Wi-Fi. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.21 starting: language=fr wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.22 starting: language=fr wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
@@ -356,7 +356,10 @@ l'écouteur entend le client, pas la qualité de la liaison du client.
 **Qui est entendu.** Un client est un appareil qui échange des données avec l'un de vos BSSID
 déclarés, ou que l'un d'eux vient d'accepter. Un appareil qui tente seulement de se connecter
 (un mauvais mot de passe, le téléphone d'un voisin qui connaît le nom du réseau) n'est pas un
-client et n'est jamais publié. L'adresse de chaque appareil qui échange bel et bien avec un
+client et n'est jamais publié. Une adresse entendue une seule fois n'est pas publiée non
+plus : une trame reçue avec un signal faible peut arriver abîmée et nommer une adresse qui
+n'est à personne ; un client est donc annoncé à sa deuxième trame dans l'heure. L'adresse de
+chaque appareil qui échange bel et bien avec un
 BSSID déclaré, celui d'un visiteur compris, est gardée sur le serveur MQTT et dans Home
 Assistant tant qu'il n'est pas resté `FORGET_AFTER_DAYS` sans être entendu (sept jours par
 défaut) ; un téléphone qui utilise une adresse privée est gardé sous cette adresse.

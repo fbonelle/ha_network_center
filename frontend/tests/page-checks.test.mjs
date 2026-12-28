@@ -3,19 +3,28 @@ import test from "node:test";
 
 import { WINDOWS, checkPages, pageChecks, pageName } from "./page-checks.mjs";
 
-/** A Chrome of paper: each window keeps the page it shows, and answers what `answers` says of its shot. */
+/** A Chrome of paper: each window, alone in its context, keeps the page it shows and answers what `answers` says of its shot. */
 function paperChrome(answers = {}) {
-  const windows = new Map(), seen = {opened:0,open:0,most:0,pages:[],media:[],sizes:[]};
+  const contexts = new Map(), windows = new Map(), seen = {opened:0,open:0,most:0,pages:[],media:[],sizes:[]};
   const command = async (method,params,session) => {
     await new Promise(done => setTimeout(done,1));
+    if (method === "Target.createBrowserContext") {
+      const browserContextId = "context" + (seen.opened + contexts.size + 1);
+      return contexts.set(browserContextId,null), {browserContextId};
+    }
     if (method === "Target.createTarget") {
       assert.equal(session,null,"a window is asked of the browser itself");
+      assert.equal(contexts.get(params.browserContextId),null,"a window has a context of its own");
       assert.equal(params.newWindow,true,"a tab behind another one would not be drawn");
       seen.most = Math.max(seen.most,++seen.open);
-      return {targetId:"target" + ++seen.opened};
+      const targetId = "target" + ++seen.opened;
+      return contexts.set(params.browserContextId,targetId), {targetId};
     }
     if (method === "Target.attachToTarget") return windows.set(params.targetId,{}), {sessionId:params.targetId};
-    if (method === "Target.closeTarget") return assert.ok(windows.delete(params.targetId),"a window is closed once"), seen.open--, {};
+    if (method === "Target.disposeBrowserContext") {
+      assert.ok(windows.delete(contexts.get(params.browserContextId)),"a window leaves with its context, once");
+      return contexts.delete(params.browserContextId), seen.open--, {};
+    }
     const shown = windows.get(session);
     assert.ok(shown,`${method} names no window`);
     if (method === "Page.navigate") {

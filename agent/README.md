@@ -75,7 +75,7 @@ secrets:
 network of the containers.
 
 `latest` follows the highest version released. To stay on a version you chose, put its number
-instead (`2026.12.3.21`), the one of the integration.
+instead (`2026.12.3.22`), the one of the integration.
 
 ### Without a broker: the direct connection
 
@@ -242,7 +242,7 @@ topic, at any level.
 | `DEBUG` | Its decisions: each sweep and each question with its counts, each pass over the Wi-Fi channels. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.21 starting: language=en wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.22 starting: language=en wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on
@@ -351,7 +351,10 @@ client, not the quality of the client's link.
 
 **Who is heard.** A client is a device that exchanges data with one of your declared BSSIDs,
 or that one of them has just accepted. A device that only tries to join (a wrong password, a
-neighbour's phone that knows the network name) is not a client and is never published. The
+neighbour's phone that knows the network name) is not a client and is never published. An
+address heard once only is not published either: a frame received with a weak signal may
+arrive damaged and name an address that is nobody's, so a client is told at its second frame
+within the hour. The
 address of every device that does exchange with a declared BSSID, a visitor's included, is
 kept on the broker and in Home Assistant until it has not been heard for `FORGET_AFTER_DAYS`
 (seven days by default); a phone that uses a private address is kept under that address.

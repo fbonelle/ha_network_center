@@ -79,7 +79,7 @@ test("a source says why it fails and since when, or why it says nothing", () => 
 
 test("a source says what it brings, by its counts, else by what it can say", () => {
   const item = {key: "x", name: "x", state: "active", row: row("x", ["tracker"])};
-  assert.equal(sourceBrings(fr, "fr", item, new Map([["x", {address: 1, present: 54}]])), "54 appareils présents · donne l’adresse de 1 appareil");
+  assert.equal(sourceBrings(fr, "fr", item, new Map([["x", {address: 1, present: 54}]])), "54 appareils présents · donne l’adresse d’un appareil");
   assert.equal(sourceBrings(fr, "fr", item, new Map()), fr.source_capabilities.tracker);
   assert.equal(sourceBrings(fr, "fr", item, undefined), fr.source_capabilities.tracker);
 });
@@ -96,9 +96,9 @@ test("every language has every sentence, without a value left unwritten", () => 
       const text = sourceTrouble(m, language, {key: "x", name: "x", state: health.state, row: row("x", ["tracker"], health)});
       assert.ok(text && !/[{}]|undefined/.test(text), `${language}: ${health.state} ${health.reason}`);
     }
-    for (const what of ["present", "address", "tested", "services", "measured", "described", "maker"]) for (const count of [1, 3, 5]) {
+    for (const what of ["present", "internet", "address", "tested", "services", "measured", "described", "announced", "maker"]) for (const count of [1, 3, 5]) {
       const text = sourceBrings(m, language, {key: "x", name: "x", state: "active", row: row("x", ["tracker"])}, new Map([["x", {[what]: count}]]));
-      assert.ok(text.includes(String(count)) && !/[{}]|undefined/.test(text), `${language}: ${what} ${count}`);
+      assert.ok((count === 1 || text.includes(String(count))) && text && !/[{}]|undefined/.test(text), `${language}: ${what} ${count}`);
     }
   }
 });

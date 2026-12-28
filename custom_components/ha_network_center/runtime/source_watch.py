@@ -31,6 +31,7 @@ from ..model.finite import is_finite
 from ..sources.listeners import LISTENER_SOURCE, listener_object
 from ..sources.network_info import announcing_addresses
 from ..sources.provider_settings import DISABLED_SOURCES, device_entry_ids, listener_source, source_catalog
+from ..sources.wan import wan_entities, wan_settings
 from ..sources.source_health import (
     ACTIVE,
     DEVICE_AWAY,
@@ -239,7 +240,8 @@ class SourceWatch:
         ``present``: the devices its trackers say are there; ``address``, ``maker``: the equipment
         whose address or manufacturer comes from it; ``tested``, ``services``, ``measured``: the
         equipment it says answers, the services it watches, the equipment it measures;
-        ``described``: the equipment linked to one of its devices; ``announced``: the equipment
+        ``described``: the equipment linked to one of its devices; ``internet``: the readings of the
+        Internet access chosen among its sensors; ``announced``: the equipment
         heard announcing itself on the local network. Read when the detail of a source is open, never published: these counts move all the time.
         """
         found: dict[str, Counter[str]] = {}
@@ -271,6 +273,8 @@ class SourceWatch:
             if node.device_id and (device := devices.async_get(node.device_id)) is not None:
                 for domain in {domains.get(entry_id) for entry_id in device_entry_ids(device)}:
                     add(domain, "described")
+        for entity_id in wan_entities(wan_settings(self.entry.options)):
+            add(platform(entity_id), "internet")
         for key, addresses in (await announcing_addresses(self.hass, self.entry.options.get(DISABLED_SOURCES, ()))).items():
             add(key, "announced", sum(node.ip is not None and str(node.ip) in addresses for node in self.runtime.topology.nodes.values()))
         return {key: dict(counts) for key, counts in found.items()}

@@ -6,6 +6,8 @@ decoder, so each test also checks that decoder against an independent implementa
 
 from __future__ import annotations
 
+from hnc_agent.wifi.frames import ClientFrame
+from hnc_agent.wifi.tracker import Tracker
 from scapy.layers.dot11 import (
     AKMSuite,
     Dot11,
@@ -29,6 +31,13 @@ CLIENT = "02:00:5e:10:00:01"
 CLIENT_2 = "02:00:5e:10:00:02"
 BROADCAST = "ff:ff:ff:ff:ff:ff"
 SSID = "Exemple"
+
+
+def heard_once(tracker: Tracker, *clients: str, at: float) -> Tracker:
+    """The tracker once it heard one frame of each of these addresses: the next one makes them clients."""
+    for client in clients:
+        tracker.client_frame(ClientFrame(client, min(tracker.declared), 5240, None), at)
+    return tracker
 
 
 def _radiotap(frequency: int, signal: int | None) -> Packet:

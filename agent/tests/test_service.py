@@ -60,7 +60,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
 
             # Frames delivered by the capture are published as a radio, then as a client.
             capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
             await until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client")
             self.assertEqual(broker.last(f"{BASE}/radio/02005e000001/state"), "48")
 
@@ -76,7 +76,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
                 f"homeassistant/device_tracker/hnc_listener_{LISTENER}/client_{mac}/config",
                 f"{BASE}/client/{mac}/state", f"{BASE}/client/{mac}/attributes")], "refused lists clear nothing")
             self.assertEqual(s.wifi.state.tracker.clients, {})
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
             await until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client heard again")
 
             # The radio to follow, a payload that is no text, and a topic the service does not know.
@@ -206,7 +206,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
                 assert capture is not None
                 await until(lambda: capture.declared == frozenset({AP_5}), "the declared BSSID")
                 capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
-                capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+                capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
                 await until(lambda: broker.last(topics[1]) == "home", "the client")
                 # The broker goes away, and the client is silent for longer than it is remembered.
                 broker.away = True
@@ -217,7 +217,7 @@ class Run(unittest.IsolatedAsyncioTestCase):
                 self.assertIn((Kind.CLIENT, CLIENT), found.wifi.publisher.removals, "its removal waits for a broker")
                 self.assertEqual(broker.last(topics[0]) == "", False, "nothing could be sent")
                 if heard_again:
-                    capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+                    capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -50)] * 2)
                     await until(lambda: CLIENT in found.wifi.state.tracker.clients, "the client heard again")
                 broker.away = False
                 await until(lambda: found.link.client is broker and not found.wifi.publisher.removals, "the broker back and nothing left to remove")
@@ -248,14 +248,14 @@ class Run(unittest.IsolatedAsyncioTestCase):
             await until(lambda: capture.declared == frozenset({AP_5}), "the declared BSSID")
             capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
             for mac in (CLIENT, "02:00:5e:10:00:02"):
-                capture.deliver(ClientFrame(mac, AP_5, 5240, -55))
+                capture.deliver(*[ClientFrame(mac, AP_5, 5240, -55)] * 2)
             await until(lambda: len(found.wifi.publisher.received) == 2, "both clients")
             already = len(broker.published)
             broker.drop()
             for topic, payload in kept:
                 broker.send(topic, payload)
             await until(lambda: broker.sessions == 2 and any(item == (f"{BASE}/status", "online") for item in broker.published[already:]), "the session back")
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -50))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -50)] * 2)
             await until(lambda: broker.last(topics[1]) == "home" and CLIENT in found.wifi.publisher.received, "the client heard again")
         finally:
             stop.set()

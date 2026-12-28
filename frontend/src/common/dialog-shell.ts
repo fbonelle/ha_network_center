@@ -666,9 +666,9 @@ const dialogShellStyles = `
     background:color-mix(in srgb,var(--primary-text-color) 6%,transparent)}
   .nc-segmented button {min-height:44px;padding:6px 8px;border:0;border-radius:10px;font:inherit;font-size:var(--nc-font-m);
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:inherit;background:transparent;cursor:pointer}
-  .nc-segmented button small {font-size:var(--nc-font-s);line-height:16px;opacity:.8}
+  .nc-segmented button small {font-size:var(--nc-font-s);line-height:16px;color:color-mix(in srgb,var(--primary-text-color,CanvasText) 72%,transparent)}
   .nc-segmented button[aria-checked=true] {color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
-  .nc-segmented button[aria-checked=true] small {opacity:1}
+  .nc-segmented button[aria-checked=true] small {color:inherit}
   .nc-segmented button:disabled {opacity:.45;cursor:default}
   .nc-choices {margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:8px}
   .nc-choices > legend {padding:0;margin-bottom:12px;font-size:var(--nc-font-l);font-weight:500;line-height:24px}

@@ -401,7 +401,10 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   if (!parts.length) {
     const empty = document.createElement("p");
     empty.className = "nc-workshop-empty";
-    empty.textContent = w.todo_empty;
+    // The devices to sort are no card: with nothing else to settle, the sentence names them and their section.
+    const waiting = this.host.devices().waiting, language = this.host.language();
+    empty.textContent = waiting ? fillText(pluralText(pluralForms(w, "todo_sorting"), language, waiting),
+      {count: waiting.toLocaleString(language), section: w.tabs.equipment}) : w.todo_empty;
     parts.push(empty);
   }
   // Drawn again at each revision: the action in use keeps the focus.
