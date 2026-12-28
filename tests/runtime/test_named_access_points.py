@@ -9,7 +9,6 @@ from custom_components.ha_network_center.runtime.named_access_points import (
     AWAY_MARGIN_SECONDS,
     BREAK_SECONDS,
     DOUBT_SECONDS,
-    AGREED_SECONDS,
     PROOF_MARGIN_SECONDS,
     REPORTED_SECONDS,
     Doubt,
@@ -23,6 +22,8 @@ ROUTER, HALL, CELLAR, ATTIC = "router", "hall", "cellar", "attic"
 BSSIDS = {ROUTER: "02:00:00:00:00:01", HALL: "02:00:00:00:00:02", CELLAR: "02:00:00:00:00:03", ATTIC: "02:00:00:00:00:04"}
 AWAY = 900.0
 STEP = 5.0
+# Past it, a listener has necessarily heard again a client it still says is there.
+HOLD = AWAY + AWAY_MARGIN_SECONDS
 
 
 class House:
@@ -36,6 +37,9 @@ class House:
         self.left: dict[str, tuple[str, float]] = {}
         self.known: dict[str, tuple[str, float]] = {}
         self.listening: float | None = start - 5_000
+        # The clients another listener hears than the first one, and since when it listens.
+        self.other: set[str] = set()
+        self.other_listening: float | None = start - 5_000
         self.enough = 3
         # Each access point has one BSSID here, on which the router and the listener have agreed.
         self.weighed.agreed = {BSSIDS[place]: place for place in BSSIDS}
@@ -44,8 +48,10 @@ class House:
         """One refresh: the router was read this very moment."""
         self.weighed.resume(self.now)
         named = {client: Named(place, ROUTER, self.now, self.known.get(client)) for client, place in self.said.items()}
-        heard = {client: HeardAt(place, BSSIDS[place], frame, self.listening) for client, (place, frame) in self.heard.items()} if self.listening else {}
-        return self.weighed.settle(named, heard, self.left, self.now, listening=self.listening is not None,
+        listeners = {name: since for name, since in (("first", self.listening), ("other", self.other_listening)) if since is not None}
+        heard = {client: HeardAt(place, BSSIDS[place], frame, listeners[by], by) for client, (place, frame) in self.heard.items()
+                 if (by := "other" if client in self.other else "first") in listeners}
+        return self.weighed.settle(named, heard, self.left, self.now, listening=listeners.keys(),
                                    enough=self.enough, window=120.0, away=AWAY)
 
     def after(self, seconds):
@@ -148,8 +154,8 @@ class ManyClientsTests(TestCase):
         def read(now, said_at):
             weighed.resume(now)
             return weighed.settle({client: Named(ROUTER, ROUTER, said_at, None) for client in "abc"},
-                                  {client: HeardAt(HALL, BSSIDS[HALL], 1_050.0, 0.0) for client in "abc"} if now > 1_050 else {}, {}, now,
-                                  listening=True, enough=3, window=120.0, away=AWAY)
+                                  {client: HeardAt(HALL, BSSIDS[HALL], 1_050.0, 0.0, "first") for client in "abc"} if now > 1_050 else {}, {}, now,
+                                  listening={"first"}, enough=3, window=120.0, away=AWAY)
         for now in range(1_000, 1_400, 5):
             self.assertEqual(read(float(now), 1_000.0).doubts, (), "a router read every five minutes")
         for now in range(1_400, 1_500, 5):
@@ -198,11 +204,42 @@ class ManyClientsTests(TestCase):
         placed = house.after(STEP)
         self.assertEqual((placed.heard, placed.kept, placed.doubts), (frozenset(), {}, ()))
 
+    def test_a_listener_that_restarts_corrects_no_router_whatever_another_one_hears(self):
+        """The one that hears the clients is updated while another one goes on hearing something else, or some of them."""
+        for others, heard in ((set(), set()), ({"0"}, {"0"}), ({"0", "1", "2"}, {"0", "1", "2"})):
+            with self.subTest(heard_by_the_other=others):
+                house = House()
+                house.other = others
+                house.everything_under_the_router()
+                self.assertEqual(len(house.after(150).doubts), 1)
+                house.listening = None
+                placed = house.after(AWAY)
+                self.assertEqual((placed.heard, set(placed.kept)), (frozenset(heard), house.said.keys() - heard))
+                self.assertEqual(placed.doubts, (Doubt(ROUTER, ROUTER, 5, True),))
+                # Gone for longer than it may miss a client, it says nothing any more: what the other one hears decides.
+                placed = house.after(2 * STEP)
+                self.assertEqual(len(placed.doubts), int(len(heard) >= 2))
+                self.assertEqual(placed.heard, frozenset(heard), "a single one by then, since it was heard for that long")
+                self.assertLessEqual(len(house.weighed._deaf_since), 1)
+        # One that restarts while the router corrects itself for the clients of both does not hold it.
+        house = House()
+        house.other = {"0", "1"}
+        house.everything_under_the_router()
+        house.after(150)
+        house.other_listening = None
+        house.said = {client: place for client, (place, _) in house.heard.items()}
+        placed = house.after(STEP)
+        self.assertEqual((placed.heard, placed.kept), (frozenset(), {}), "the router names each client where it is: nobody is moved")
+        house.other_listening = house.now
+        self.assertEqual(house.after(STEP).doubts, ())
+        self.assertEqual((house.weighed._witnesses, house.weighed._deaf_since), ({}, {}))
+
     def test_without_a_listener_for_long_the_router_is_believed(self):
         house = House()
         house.everything_under_the_router()
         house.after(150)
         listening, house.listening = house.listening, None
+        house.other_listening = None
         self.assertEqual(len(house.after(AWAY).doubts), 1)
         placed = house.after(2 * STEP)
         self.assertEqual((placed.heard, placed.kept, placed.doubts), (frozenset(), {}, ()))
@@ -243,14 +280,34 @@ class AgreementTests(TestCase):
         house.weighed.agreed = {}
         house.said, house.heard = {"phone": HALL}, {"phone": (HALL, None)}
         # A client that comes from there leaves both of them in agreement for a moment, which proves nothing.
-        house.after(AGREED_SECONDS - 60)
+        house.after(HOLD - 60)
         house.said["phone"] = CELLAR
         house.after(60)
         house.said["phone"] = HALL
-        house.after(AGREED_SECONDS - 2 * STEP)
+        house.after(HOLD - 2 * STEP)
         self.assertEqual(house.weighed.agreed, {})
         house.after(4 * STEP)
         self.assertEqual(house.weighed.agreed, {BSSIDS[HALL]: HALL})
+
+    def test_what_a_listener_only_remembers_agrees_with_nobody(self):
+        """The BSSID of the hall is declared under the router: a phone that leaves the hall for a radio no listener hears."""
+        house = House()
+        house.weighed.agreed = {}
+        house.heard = {"phone": (ROUTER, None)}
+        house.said = {"phone": HALL}
+        house.after(300)
+        # The router says that it moved; the listener keeps it where it was heard last, for its away delay.
+        house.said["phone"] = ROUTER
+        house.after(AWAY)
+        del house.heard["phone"]
+        house.after(3_000)
+        self.assertEqual(house.weighed.agreed, {}, "no frame was heard while both named the same place")
+        # Nor does a listener that starts, which takes its clients back as from its start.
+        house.heard = {"phone": (ROUTER, None)}
+        for _ in range(4):
+            house.listening = house.now
+            house.after(HOLD - STEP)
+        self.assertEqual(house.weighed.agreed, {})
 
     def test_what_was_agreed_is_kept_and_read_back_one_by_one(self):
         weighed = NamedAccessPoints()
@@ -314,7 +371,7 @@ class DeclaredTests(TestCase):
     def test_an_equipment_kept_hearing_elsewhere_than_declared_is_told(self):
         weighed = NamedAccessPoints()
         def read(now, place=CELLAR, since=0.0):
-            return weighed.declared_elsewhere({"camera": HeardAt(place, BSSIDS[place], None, since)} if place else {}, now, AWAY)
+            return weighed.declared_elsewhere({"camera": HeardAt(place, BSSIDS[place], None, since, "first")} if place else {}, now, AWAY)
         self.assertEqual(read(5_000), {})
         self.assertEqual(read(5_000 + AWAY + AWAY_MARGIN_SECONDS - 1), {})
         self.assertEqual(read(5_000 + AWAY + AWAY_MARGIN_SECONDS), {"camera": CELLAR})
@@ -366,11 +423,14 @@ class RandomTests(TestCase):
                     if chooser.random() < 0.05:
                         house.heard.pop(client, None)
                 house.listening = chooser.choice((None, house.listening, 9_000.0)) if chooser.random() < 0.05 else house.listening
+                house.other_listening = chooser.choice((None, 9_000.0)) if chooser.random() < 0.05 else house.other_listening
+                if chooser.random() < 0.1:
+                    house.other ^= {str(chooser.randrange(8))}
                 placed = house.read()
                 self.assertFalse(placed.heard & placed.kept.keys())
                 self.assertLessEqual({*placed.heard, *placed.kept}, house.said.keys())
                 for client in placed.heard:
                     self.assertNotEqual(house.heard[client][0], house.said[client])
                 for client, (place, _) in placed.kept.items():
-                    self.assertNotIn(client, house.heard)
+                    self.assertTrue(client not in house.heard or (house.other_listening if client in house.other else house.listening) is None)
                     self.assertNotEqual(place, house.said[client])

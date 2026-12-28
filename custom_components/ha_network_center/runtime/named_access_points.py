@@ -12,7 +12,8 @@ moved to a 6 GHz radio stays, for the listener, where it was. A frame therefore 
 a router only when it was heard after the router began to say what it says, and when the router
 said it again since. Nor does a listener know which equipment a BSSID belongs to: the topology
 says so, and may be wrong. A BSSID counts once the router and the listener have agreed on a
-client heard with it for ``AGREED_SECONDS``.
+client heard with it for longer than a listener may miss a client: it was then heard with it
+while the router said the same.
 
 - **Many clients at once.** When ``enough`` clients, all named under one access point of one
   router and contradicted since about the same moment (``window``), were each heard elsewhere
@@ -31,7 +32,7 @@ agreed on are kept across a restart (``agreed``): a router that is still wrong i
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -48,9 +49,6 @@ PROOF_MARGIN_SECONDS = 10
 REPORTED_SECONDS = 600
 # What is added to the away delay of a listener before a client is believed heard again.
 AWAY_MARGIN_SECONDS = 120
-# How long a router and a listener have to name the same access point for one client before the
-# BSSID the client is heard with counts: far longer than either of them takes to follow a move.
-AGREED_SECONDS = 600
 # The longest time between two refreshes, which come every few seconds, before what was followed is forgotten.
 BREAK_SECONDS = 120
 
@@ -64,6 +62,7 @@ class HeardAt(NamedTuple):
     frame_at: float | None
     # Since when that listener listens without a break.
     listening_since: float
+    listener: str
 
 
 class Named(NamedTuple):
@@ -89,6 +88,8 @@ class Claim:
     # Where a listener hears the client instead, and since when.
     elsewhere: str | None = None
     elsewhere_since: float = 0.0
+    # The listener that hears it there.
+    listener: str = ""
     # Whether a frame heard there proves the router wrong.
     proved: bool = False
     # The BSSID a listener hears it with where the router says, and since when.
@@ -116,9 +117,6 @@ class Placed(NamedTuple):
     doubts: tuple[Doubt, ...]
 
 
-NOTHING = Placed(frozenset(), {}, ())
-
-
 def together(moments: Iterable[float], size: int, window: float) -> bool:
     """Whether ``size`` of these moments fall within ``window`` seconds of one another."""
     found = sorted(moments)
@@ -140,8 +138,9 @@ class NamedAccessPoints:
         self.doubted: dict[tuple[str, str], float] = {}
         # When each doubt began.
         self._began: dict[tuple[str, str], float] = {}
-        # Since when no listener listens.
-        self._deaf_since: float | None = None
+        # The listeners each doubt rests on, and since when one of them no longer listens.
+        self._witnesses: dict[tuple[str, str], set[str]] = {}
+        self._deaf_since: dict[str, float] = {}
         # The equipment heard elsewhere than under its declared access point: where, and since when.
         self._declared: dict[Any, tuple[str, float]] = {}
 
@@ -161,34 +160,28 @@ class NamedAccessPoints:
     def resume(self, now: float) -> None:
         """Start over after a break in the refreshes, a pause of supervision or a clock set back."""
         if self._read_at is not None and not 0 <= now - self._read_at <= BREAK_SECONDS:
-            for followed in (self.claims, self._suspected, self.doubted, self._began, self._declared):
+            for followed in (self.claims, self._suspected, self.doubted, self._began, self._witnesses, self._deaf_since, self._declared):
                 followed.clear()
         self._read_at = now
 
     def settle(self, named: Mapping[Any, Named], heard: Mapping[Any, HeardAt], left: Mapping[Any, tuple[str, float]],
-               now: float, *, listening: bool, enough: int, window: float, away: float) -> Placed:
+               now: float, *, listening: Collection[str], enough: int, window: float, away: float) -> Placed:
         """Read one refresh: what each router names, what the listeners hear, and who is to be believed.
 
         ``heard`` holds the clients heard under an access point of the network that names them,
         ``left`` the access point each client heard no longer was last heard with, and when.
         ``enough`` and ``window`` (seconds) say how many clients at about the same moment make a
-        router wrong; ``away`` is the longest away delay of the listeners, in seconds. While no
-        listener listens (``listening``) nothing contradicts a router, and it is believed. One it
-        was proved wrong before stays doubted for as long as a listener may miss a client: an
-        agent that is updated restarts its listener, which corrects no router.
+        router wrong; ``away`` is the longest away delay of the listeners, in seconds.
+        ``listening`` names the listeners that listen now: the clients of another one contradict
+        nobody. A router one of them proved wrong before stays doubted for as long as a listener
+        may miss a client: an agent that is updated restarts its listener, which corrects no router.
         """
-        self._follow(named, heard, left, now)
-        self._deaf_since = None if listening else now if self._deaf_since is None else self._deaf_since
-        if self._deaf_since is not None:
-            self._suspected.clear()
-            if now - self._deaf_since > away:
-                self.doubted.clear()
-                self._began.clear()
-            if not self.doubted:
-                return NOTHING
         hold = away + AWAY_MARGIN_SECONDS
+        self._follow(named, heard, left, now, hold)
+        self._deaf_since = {listener: self._deaf_since.get(listener, now)
+                            for listener in set().union(*self._witnesses.values()) if listener not in listening}
         alone = {node for node, claim in self.claims.items() if self._heard_again(claim, heard.get(node), now, hold)}
-        self._doubt(alone, now, enough, window)
+        self._doubt(alone, now, enough, window, away)
         placed: set[Any] = set()
         kept: dict[Any, tuple[str, float]] = {}
         wrong = dict.fromkeys(self.doubted, 0)
@@ -209,7 +202,7 @@ class NamedAccessPoints:
             Doubt(*key, count, now - self._began[key] >= REPORTED_SECONDS) for key, count in sorted(wrong.items())))
 
     def _follow(self, named: Mapping[Any, Named], heard: Mapping[Any, HeardAt],
-                left: Mapping[Any, tuple[str, float]], now: float) -> None:
+                left: Mapping[Any, tuple[str, float]], now: float, hold: float) -> None:
         """Keep what each router says of each client, and since when a listener contradicts it."""
         for node in [node for node in self.claims if node not in named]:
             del self.claims[node]
@@ -224,7 +217,7 @@ class NamedAccessPoints:
                     # Heard last where the router says, nothing else is known of the client.
                     claim.known = last if last[0] != claim.access_point else None
                 claim.elsewhere, claim.proved = None, False
-                self._agree(claim, found, now)
+                self._agree(claim, found, now, hold)
                 continue
             claim.agreed = None
             if self.agreed.get(found.bssid) != found.access_point:
@@ -233,45 +226,55 @@ class NamedAccessPoints:
                 continue
             if claim.elsewhere != found.access_point:
                 claim.elsewhere, claim.elsewhere_since = found.access_point, now
+            claim.listener = found.listener
             # Heard there after the router began to say otherwise, and the router said it again since.
             # A listener that starts dates from its start the clients it finds in its memory: only a
             # frame later than that start was heard.
             began = max(claim.since, found.listening_since)
             claim.proved = found.frame_at is not None and began + PROOF_MARGIN_SECONDS < found.frame_at < said.said_at
 
-    def _agree(self, claim: Claim, found: HeardAt | None, now: float) -> None:
-        """Keep a BSSID the router and the listener have agreed on for long enough."""
+    def _agree(self, claim: Claim, found: HeardAt | None, now: float, hold: float) -> None:
+        """Keep a BSSID the router and the listener have agreed on for ``hold`` seconds.
+
+        Until then the listener may only remember the client: one that has left for a radio it
+        does not hear stays, for its away delay, where it was heard last.
+        """
         if found is None or self.agreed.get(found.bssid) == found.access_point:
             claim.agreed = None
         elif claim.agreed is None or claim.agreed[0] != found.bssid:
             claim.agreed = found.bssid, now
-        elif now - claim.agreed[1] >= AGREED_SECONDS:
+        elif now - max(claim.agreed[1], found.listening_since) >= hold:
             self.agreed[found.bssid] = found.access_point
 
-    def _doubt(self, alone: set[Any], now: float, enough: int, window: float) -> None:
+    def _doubt(self, alone: set[Any], now: float, enough: int, window: float, away: float) -> None:
         """Start doubting a router many clients prove wrong, and stop once it says otherwise.
 
         A router that says nothing at all, because it is out of reach or its integration
-        starts, has not corrected itself: the doubt waits for its next word, as it waits for a
-        listener that restarts. It ends when fewer
-        clients than one short of ``enough`` still contradict it, so that a client which comes
-        and goes does not start and end it in turn.
+        starts, has not corrected itself: the doubt waits for its next word, as it waits, for its
+        away delay, for a listener it rests on that restarts, whatever the others hear. It ends
+        when fewer clients than one short of ``enough`` still contradict it, so that a client
+        which comes and goes does not start and end it in turn.
         """
         speaking = {claim.router for claim in self.claims.values()}
         contradicted: dict[tuple[str, str], int] = {}
         proved: dict[tuple[str, str], list[float]] = {}
         said: dict[tuple[str, str], float] = {}
+        witnesses: dict[tuple[str, str], set[str]] = {}
         for node, claim in self.claims.items():
             if claim.elsewhere is None:
                 continue
             key = (claim.router, claim.access_point)
             contradicted[key] = contradicted.get(key, 0) + 1
+            witnesses.setdefault(key, set()).add(claim.listener)
             if claim.proved or node in alone:
                 proved.setdefault(key, []).append(claim.elsewhere_since)
                 said[key] = min(said.get(key, claim.since), claim.since)
-        if self._deaf_since is None:
-            for key in [key for key in self.doubted if key[0] in speaking and contradicted.get(key, 0) < max(1, enough - 1)]:
-                del self.doubted[key], self._began[key]
+        for key in list(self.doubted):
+            deaf = {listener for listener in self._witnesses[key] if listener in self._deaf_since}
+            self._witnesses[key] = witnesses.get(key, set()) | deaf
+            if (key[0] in speaking and contradicted.get(key, 0) < max(1, enough - 1)
+                    and not any(now - self._deaf_since[listener] <= away for listener in deaf)):
+                del self.doubted[key], self._began[key], self._witnesses[key]
         suspected = {key for key, moments in proved.items() if key not in self.doubted and together(moments, enough, window)}
         for key in [key for key in self._suspected if key not in suspected]:
             del self._suspected[key]
@@ -279,7 +282,7 @@ class NamedAccessPoints:
             if now - self._suspected.setdefault(key, now) >= DOUBT_SECONDS:
                 del self._suspected[key]
                 # What the router said before the first of them is not in question.
-                self.doubted[key], self._began[key] = said[key], now
+                self.doubted[key], self._began[key], self._witnesses[key] = said[key], now, witnesses[key]
 
     @staticmethod
     def _heard_again(claim: Claim, found: HeardAt | None, now: float, hold: float) -> bool:

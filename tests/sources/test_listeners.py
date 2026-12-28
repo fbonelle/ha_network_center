@@ -239,7 +239,7 @@ class HeardTests(TestCase):
             "device_tracker.laptop": client_state("device_tracker.laptop", LAPTOP, "5e:e9:31:7a:40:99")})
         heard = heard_clients(self.index, states, self.radios)
         since = self.listening["sensor.second_status"].last_changed.timestamp()
-        self.assertEqual(heard, {PHONE: Heard("device_tracker.phone_other", UP_24, 2.4, 200.0, 200.0, since)},
+        self.assertEqual(heard, {PHONE: Heard("device_tracker.phone_other", UP_24, 2.4, 200.0, 200.0, since, "020000000002")},
                          "the most recent frame wins and an undeclared BSSID places nothing")
         states["device_tracker.phone_other"] = client_state("device_tracker.phone_other", PHONE, UP_24, state="not_home")
         self.assertEqual(heard_clients(self.index, states, self.radios)[PHONE].bssid, UP_5, "an absent tracker says nothing")
@@ -1245,6 +1245,8 @@ class ContradictedRouterTests(TestCase):
         self.changes = {}
         self.reported = {}
         self.entries = []
+        # The address the router lists, for an equipment that has several.
+        self.listed = {}
 
     def topology(self):
         base = {ROUTER: {"name": "Router", "node_type": "router", "is_root": True, "reported_ap_name": "Router",
@@ -1272,7 +1274,8 @@ class ContradictedRouterTests(TestCase):
                                          config_entry_id="router-entry"))
             found.append(entry(heard, f"client_{mac.replace(':', '')}"))
             states.setdefault(tracker, state(tracker, "home" if key in self.named else "not_home", {
-                "connection": "wifi", "band": "2.4G", **({"ap_name": self.named[key]} if key in self.named else {})}))
+                "connection": "wifi", "band": "2.4G", **({"ap_name": self.named[key]} if key in self.named else {}),
+                **({"mac": self.listed[key]} if key in self.listed else {})}))
             if key in self.frames:
                 bssid, frame = self.frames[key]
                 states[heard] = state(heard, "home", {"mac": mac, "bssid": bssid, "band": "5" if bssid == UP_5 else "2.4", "last_seen_ts": frame})
@@ -1323,6 +1326,24 @@ class ContradictedRouterTests(TestCase):
                 self.after(60 if number else 600)
                 self.assertEqual(self.target.access_point_doubts, [{**doubt, **given}])
                 self.assertEqual(tracker.call_args.kwargs, {"integration_domain": "tplink_router"})
+
+    def test_a_client_left_in_place_takes_nothing_from_another_of_its_interfaces(self):
+        """The interface the router lists is silent while another one of the same equipment is heard upstairs."""
+        silent, other = UUID(self.KEYS[4]), "02:00:00:00:02:05"
+        self.changes[self.KEYS[4]] = {"mac_addresses": [self.PHONES[4], other]}
+        self.fault()
+        self.entries.append(entry("device_tracker.heard_other", f"client_{other.replace(':', '')}"))
+        moment = datetime.fromtimestamp(self.START, UTC)
+        self.reported["device_tracker.heard_other"] = State(
+            "device_tracker.heard_other", "home", {"mac": other, "bssid": UP_5, "band": "5", "last_seen_ts": self.START - 30},
+            last_changed=moment, last_reported=moment, last_updated=moment)
+        # Its router lists the first one: it is the one that is placed, or left where it was.
+        self.listed[self.KEYS[4]] = self.PHONES[4]
+        readings = self.after(180)
+        self.assertEqual(readings.kept_wifi, frozenset({silent}))
+        self.assertNotIn(silent, readings.estimated_wifi)
+        self.assertNotIn(silent, readings.heard_bssids, "the radio of another interface tells nothing of its link")
+        self.assertEqual(self.held["last_radio"][silent], (CELLAR, self.START - 60))
 
     def test_the_router_is_believed_again_once_it_names_the_access_points(self):
         self.fault()

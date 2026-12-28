@@ -31,11 +31,11 @@ from ..sources.listeners import (
     LISTENER_SOURCE,
     Heard,
     ListenerCache,
-    any_listening,
     client_capabilities,
     heard_clients,
     heard_radios,
     last_heard,
+    listening_now,
 )
 from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
@@ -151,9 +151,9 @@ class SourceReading:
         heard: dict[str, Heard] = {}
         left: dict[str, Heard] = {}
         said: dict[str, dict[str, Any]] = {}
-        listening: bool | None = None
+        listening: frozenset[str] | None = None
         if LISTENER_SOURCE not in self.source_states.disabled and (index := self.listener_cache.get(entities)).listeners:
-            listening = any_listening(index, self.source_states)
+            listening = listening_now(index, self.source_states)
             radios = self.topology.declared_radios.radios
             heard = heard_clients(index, self.source_states, radios)
             # Older than the last access point is kept for, what was heard says nothing any more.
@@ -239,10 +239,10 @@ class SourceReading:
             readings.left_radios[node.node_id] = (self.topology.declared_radios.radios[latest.bssid], latest.at, latest.band_ghz)
 
     def _weigh_named_access_points(self, readings: RefreshReadings, entities: Any, frames: Mapping[str, Heard],
-                                   now: float, listening: bool | None) -> None:
+                                   now: float, listening: frozenset[str] | None) -> None:
         """Set aside the access points a router names for clients a listener proves elsewhere.
 
-        ``listening`` says whether a listener hears now, None when there is none: a home without
+        ``listening`` names the listeners that hear now, None when there is none: a home without
         a listener is read as its router says, and nothing is followed. A client whose own BSSID
         sensor names its radio is never in question, nor one the listener hears on the network of
         another router, and only the address the router lists is compared: another one may be
@@ -274,13 +274,13 @@ class SourceReading:
             if (frame is not None and (instead := radios.get(frame.bssid))
                     and router == str(serving_router(topology, UUID(instead))) == readings.network_routers.get(node_id, router)):
                 compared[node_id] = frame
-                heard[node_id] = HeardAt(instead, frame.bssid, frame.frame_at, frame.listening_since)
+                heard[node_id] = HeardAt(instead, frame.bssid, frame.frame_at, frame.listening_since, frame.listener)
         apart: dict[UUID, HeardAt] = {}
         for node_id, latest in readings.heard_frames.items():
             node, access_point = topology.nodes[node_id], radios[latest.bssid]
             if (node.parent_id is not None and topology.nodes[node.parent_id].node_type in RADIO_NODES
                     and str(node.parent_id) != access_point and not _never_placed(topology, node)):
-                apart[node_id] = HeardAt(access_point, latest.bssid, latest.frame_at, latest.listening_since)
+                apart[node_id] = HeardAt(access_point, latest.bssid, latest.frame_at, latest.listening_since, latest.listener)
         left = {node_id: (radio, at) for node_id, (radio, at, _band) in readings.left_radios.items()}
         away, agreed = self.agent_watch.wifi_away_delay(), len(weighed.agreed)
         placed = weighed.settle(named, heard, left, now, listening=listening, enough=int(limits[BURST_MIN_CLIENTS]),
@@ -296,6 +296,9 @@ class SourceReading:
             # Placed with the frame of the address its router lists.
             readings.heard_frames[node_id], readings.heard_bssids[node_id] = compared[node_id], compared[node_id].bssid
         for node_id, known in placed.kept.items():
+            # What another interface of the equipment is heard with says nothing of the one its router lists.
+            readings.heard_frames.pop(node_id, None)
+            readings.heard_bssids.pop(node_id, None)
             if self.last_radio.get(node_id, ("", 0.0))[0] != known[0]:
                 # What its router said before it was doubted was no observation.
                 self.last_radio[node_id] = known

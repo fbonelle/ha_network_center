@@ -293,9 +293,10 @@ class Heard:
     bssid: str
     band_ghz: float | None
     at: float
-    # The time of its last frame, when the listener gives it, and since when that listener listens.
+    # The time of its last frame, when the listener gives it, since when that listener listens, and which one it is.
     frame_at: float | None = None
     listening_since: float = 0.0
+    listener: str = ""
 
 
 def listener_time(value: Any, latest: float) -> float | None:
@@ -326,7 +327,7 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
     """
     heard: dict[str, Heard] = {}
     states = index.over(states)
-    for listener in index.listeners.values():
+    for name, listener in index.listeners.items():
         if not _listening(listener, states):
             continue
         since = states.get(listener.status).last_changed.timestamp()
@@ -341,7 +342,7 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
             if (previous := heard.get(mac)) is None or at > previous.at:
                 # A frame is never later than the message that tells it, whatever the listener's clock says.
                 heard[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), at,
-                                   min(seen, reported) if seen else None, since)
+                                   min(seen, reported) if seen else None, since, name)
     return heard
 
 
@@ -372,10 +373,10 @@ def last_heard(index: ListenerIndex, states: Any, radios: Mapping[str | None, st
     return found
 
 
-def any_listening(index: ListenerIndex, states: Any) -> bool:
-    """Whether a listener hears now, whatever it hears."""
+def listening_now(index: ListenerIndex, states: Any) -> frozenset[str]:
+    """The listeners that hear now, whatever they hear."""
     states = index.over(states)
-    return any(_listening(listener, states) for listener in index.listeners.values())
+    return frozenset(name for name, listener in index.listeners.items() if _listening(listener, states))
 
 
 def _listening(listener: Listener, states: Any) -> bool:
