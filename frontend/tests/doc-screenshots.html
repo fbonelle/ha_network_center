@@ -812,10 +812,11 @@ if (cardViews[view]) {
       if (partial.hidden || !partial.offsetHeight) throw new Error("A partial view is not announced");
       if (!/· (vue partielle|partial view)$/.test(card.querySelector('[data-map-key="fit"]').getAttribute("aria-label"))) throw new Error("Fit does not say that it shows part of the network");
       const shown = () => [...card.querySelectorAll(".stage-edge")].filter(edge => !edge.hidden).map(edge => edge.dataset.edge).sort().join();
-      if (!shown().includes("right")) throw new Error("No edge says that the drawing goes on: " + shown());
-      stage.scrollLeft = stage.scrollWidth; stage.dispatchEvent(new Event("scroll"));
+      // The whole width of the network is in view, and the drawing goes on downwards.
+      if (shown() !== "bottom") throw new Error("The bottom edge alone should say that the drawing goes on: " + shown());
+      stage.scrollTop = stage.scrollHeight; stage.dispatchEvent(new Event("scroll"));
       await settle(50);
-      if (shown().includes("right")) throw new Error("The right edge stays once the drawing ends there");
+      if (shown() !== "top") throw new Error("The bottom edge stays once the drawing ends there: " + shown());
       // Each device answers a press anywhere in a target of at least 24 px on the screen.
       for (const node of card.querySelectorAll(".constellation-leaf")) {
         const before = getComputedStyle(node, "::before");

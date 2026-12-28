@@ -249,9 +249,12 @@ try {
   const bounds=[...constellationRoot.querySelectorAll(".constellation-node")].map(n=>n.getBoundingClientRect());
   for (const [i,b] of bounds.entries()) {
     check(b.left>=chartBox.left-1 && b.right<=chartBox.right+1 && b.top>=chartBox.top-1 && b.bottom<=chartBox.bottom+1,"map node outside card");
-    check(bounds.slice(i+1).every(c=>b.bottom<=c.top+1 || c.bottom<=b.top+1 || b.right<=c.left+1 || c.right<=b.left+1),"map nodes overlap");
+    // The icons are round: two of them stand apart when their middles are further than their two radii.
+    check(bounds.slice(i+1).every(c=>Math.hypot(b.left+b.right-c.left-c.right,b.top+b.bottom-c.top-c.bottom)/2>=(b.width+c.width)/2-1),"map nodes overlap");
   }
   check(constellationRoot.querySelector(".constellation-legend:not(.diagram-legend)")?.textContent.includes(fr?"En vérification":"Being checked"),"legend lists the states shown");
+  // The unfolded ring may have given the page a scrollbar: the drawing takes the width left first.
+  await settle();
   const zoomed=()=>constellationRoot.querySelector(".constellation").getBoundingClientRect().width;
   const fitted=zoomed();
   // The zoom stands in the bar of the drawing, above the stage: nothing is drawn under it.
@@ -328,6 +331,46 @@ try {
   }
   delta({nas:{link:"wired"}});
   check(constellationRoot.querySelector(".constellation-ring.wired") && !constellationRoot.querySelector(".constellation-ring.unknown"),"wired ring not restored");
+  // A device that stops moves nothing: its name takes a free side of it and covers no other
+  // device. One that sleeps or that is away shows no name, and may fold like the others.
+  delta({client5:{reason:"positive"}});
+  rootedMap.setConfig({root:"ap",show_badges:true});
+  const standing=()=>JSON.stringify([...constellationRoot.querySelectorAll(".constellation-node[data-map-key]")].map(n=>[n.dataset.mapKey,n.style.left,n.style.top]));
+  const writtenNames=()=>[...constellationRoot.querySelectorAll(".constellation-leaf[data-caption]")];
+  const inPlace=standing();
+  check(!writtenNames().length,"a device that answers shows no name by itself: "+writtenNames().map(n=>n.dataset.mapKey+" "+n.dataset.health));
+  delta({client2:{effective_status:"offline"},client3:{effective_status:"unknown"}});
+  check(standing()===inPlace,"a failure moved the constellation");
+  check(writtenNames().map(n=>n.dataset.mapKey).sort().join()==="client2,client3","the devices that need attention must show their names: "+writtenNames().map(n=>n.dataset.mapKey+" "+n.dataset.caption)+" "+constellationRoot.querySelector(".constellation-plane").style.width);
+  for (const node of writtenNames()) {
+    const label=node.querySelector(".constellation-label"), box=label.getBoundingClientRect();
+    check(getComputedStyle(label).opacity!=="0" && [...constellationRoot.querySelectorAll(".constellation-icon")].every(icon=>{
+      const other=icon.getBoundingClientRect();
+      return icon.parentElement===node || other.right<=box.left || other.left>=box.right || other.bottom<=box.top || other.top>=box.bottom;
+    }),"the name of a device in trouble covers another one");
+  }
+  // One shut in by the rings is written outside them, at the end of a line.
+  delta({client2:{effective_status:"online"},client3:{effective_status:"online"},client1:{link:"wired"}});
+  const inner=standing();
+  delta({client1:{effective_status:"offline"}});
+  const lineTo=constellationRoot.querySelector(".constellation-callout"), farName=find("client1").querySelector(".constellation-label").getBoundingClientRect();
+  check(standing()===inner && find("client1").dataset.caption==="outside" && lineTo &&
+    [...constellationRoot.querySelectorAll(".constellation-icon")].every(icon=>{ const other=icon.getBoundingClientRect();
+      return other.right<=farName.left || other.left>=farName.right || other.bottom<=farName.top || other.top>=farName.bottom; }),
+    "the name of a device shut in by the rings must stand outside them, at the end of a line");
+  delta({client1:{effective_status:"online",link:"wifi"}});
+  // A whole hub in trouble moves nothing either.
+  rootedMap.setConfig({root:"office",show_badges:true,max_neighbors:12});
+  const crowded=standing(), ringed=[...constellationRoot.querySelectorAll(".constellation-leaf:not(.constellation-fold)")].map(n=>n.dataset.mapKey);
+  delta(Object.fromEntries(ringed.map(id=>[id,{effective_status:"offline"}])));
+  check(standing()===crowded && ringed.every(id=>find(id)?.hasAttribute("data-attention")),"a hub whose devices all stop moved the constellation");
+  check(constellationRoot.querySelectorAll(".constellation-callout").length===constellationRoot.querySelectorAll('[data-caption="outside"]').length,"a name written outside its ring has no line to its device");
+  delta(Object.fromEntries(ringed.map(id=>[id,{effective_status:"online"}])));
+  rootedMap.setConfig({root:"ap",show_badges:true});
+  check(standing()===inPlace,"the constellation did not come back as it was");
+  delta({client2:{effective_status:"sleeping"},client3:{effective_status:"powered_off"}});
+  check(standing()===inPlace && !writtenNames().length,"a device that asks for nothing must not show its name");
+  delta({client2:{effective_status:"online"},client3:{effective_status:"online"}});
   const seven=Array.from({length:7},(_,i)=>"client"+(i+1));
   delta(Object.fromEntries(seven.map((id,i)=>[id,{name:"Wireless room sensor "+(i+1)}])));
   rootedMap.setConfig({root:"ap",include_nodes:seven,max_neighbors:3,show_leaf_names:true});

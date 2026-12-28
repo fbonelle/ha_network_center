@@ -484,7 +484,8 @@ const designStyles = `
   :host([data-sized]) .constellation-view {flex:1 0 14rem}
   :host([data-sized]) :is(.scroll-list:has(> .constellation-frame),.constellation-frame) {flex:1 0 auto}
   .constellation-view[data-zoomed] {overflow:auto;overscroll-behavior:contain}
-  .constellation {position:relative;margin-inline:auto;overflow:hidden}
+  /* Clipped rather than hidden: a hidden overflow still scrolls when the browser brings a device into sight, and the drawing jumped once held. */
+  .constellation {position:relative;margin-inline:auto;overflow:hidden;overflow:clip}
   .constellation-plane {position:absolute;inset-block-start:0;inset-inline-start:0;transform-origin:0 0}
   .constellation-plane > svg {position:absolute;inset:0;overflow:visible;pointer-events:none;fill:none}
   .constellation-ring {stroke:color-mix(in srgb,var(--topology-wire) 30%,transparent);stroke-width:1.5}
@@ -567,15 +568,23 @@ const designStyles = `
     color:var(--secondary-text-color);background:color-mix(in srgb,var(--lt-raised) 88%,transparent);pointer-events:none;
     opacity:0;transition:opacity .15s ease}
   .constellation-hub > .constellation-label {opacity:1;font-size:12px;font-weight:500;color:var(--primary-text-color)}
-  /* The names of the hubs, and of a device selected, hovered, focused or needing attention,
+  /* The names of the hubs, and of a device selected, hovered, focused or written because it needs attention,
      keep 12 px on the screen when the drawing is shrunk to fit: they grow in the plane as it shrinks. */
   .constellation-hub > .constellation-label,
-  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label {
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-caption]) > .constellation-label {
     font-size:calc(12px / min(1, var(--constellation-scale, 1)));max-width:calc(11rem / min(1, var(--constellation-scale, 1)))}
   /* A device keeps its drawn size but takes a touch target of 36 px of the plane, at least
      25 px on the screen at the 70 % floor of Fit. */
   .constellation-node:not(.constellation-hub)::before {content:"";position:absolute;inset:-4px;border-radius:50%}
-  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-attention]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
+  .constellation-node:is(:hover,:focus-visible,[aria-current],[data-caption]) > .constellation-label,.constellation[data-leaf-names] .constellation-label {opacity:1;z-index:4}
+  /* The name of a device that needs attention stands on the side of its icon that is free. */
+  .constellation-node:is([data-caption="below"],[data-caption="above"]) > .constellation-label {left:calc(50% + var(--caption-x,0px))}
+  .constellation-node[data-caption="above"] > .constellation-label {top:auto;bottom:calc(100% + 3px)}
+  .constellation-node:is([data-caption="right"],[data-caption="left"]) > .constellation-label {top:50%;left:calc(100% + 3px);transform:translateY(-50%)}
+  .constellation-node[data-caption="left"] > .constellation-label {left:auto;right:calc(100% + 3px)}
+  /* One shut in by the rings is written outside them, at the end of a thin line. */
+  .constellation-node[data-caption="outside"] > .constellation-label {top:calc(50% + var(--caption-y));left:calc(50% + var(--caption-x));transform:translate(-50%,-50%)}
+  .constellation-callout {stroke:var(--secondary-text-color);stroke-width:1;stroke-dasharray:2 3}
   .constellation-node[data-attention] > .constellation-label {color:color-mix(in srgb,var(--status-tone) 70%,var(--primary-text-color))}
   .constellation-node:is(:hover,:focus-visible) {z-index:5;transform:translate(-50%,-50%) scale(1.12)}
   .constellation-node:focus-visible {outline:2px solid var(--topology-accent);outline-offset:3px}
