@@ -1929,6 +1929,16 @@ if (cardViews[view]) {
         must(boxes().every(item => !item.checked) && bar().hidden, "The box of the head must untick them");
         await tick("printer"); await tick("plug");
       }
+      // Each menu of the line of tools opens inside the window, wherever the line leaves its button.
+      for (const menu of page.querySelectorAll(".inventory-toolbar > details.fold-menu")) {
+        if (!shown(menu)) continue;
+        menu.querySelector("summary").click();
+        await settle(60);
+        const place = menu.querySelector(".fold-menu-body").getBoundingClientRect();
+        must(menu.open && place.width > 40 && place.left >= 0 && place.right <= innerWidth, "A menu opens out of the window: " + menu.className + " " + [place.left, place.right].map(Math.round));
+        menu.querySelector("summary").click();
+        await settle(60);
+      }
       const before = count("sort"), window_ = () => root.querySelector("dialog.bulk-sorting[open]"), act = () => [...window_().querySelectorAll(".nc-dialog-footer button")].at(-1);
       // Added together, observed unless somebody chooses to supervise them: one decision each, on the inventory the one before left.
       await command(m.record.add + "…");

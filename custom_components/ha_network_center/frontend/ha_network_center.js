@@ -2207,7 +2207,9 @@ font:inherit;font-size:var(--nc-font-m);cursor:pointer}
 .inventory-others.fold-menu > summary {display:grid;place-content:center;min-width:44px;padding:0 12px;list-style:none}
 .inventory-others.fold-menu > summary::-webkit-details-marker {display:none}
 .inventory-others.fold-menu > summary::after {content:none}
-.inventory-others .nc-menu-item {white-space:nowrap}
+.inventory-others > .fold-menu-body {display:grid;gap:8px;padding:10px}
+.inventory-others > .fold-menu-body > .nc-menu-item {padding-inline:12px}
+.inventory-others > .fold-menu-body > .nc-menu-item ~ .nc-menu-item {margin-block-start:0}
 .inventory-filters.fold-menu[data-used] > summary {border-color:transparent}
 .wifi-inventory > [role=status] {margin:12px 0 0}
 .wifi-inventory > [role=status]:empty {display:none}
@@ -2257,6 +2259,10 @@ color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-
 .inventory-toolbar > .inventory-discovery {flex:1 1 8rem;min-width:0}
 .inventory-toolbar > .inventory-discovery > .secondary-action {flex:1 1 0;min-width:0;padding:2px 12px;line-height:1.2;white-space:normal}
 .inventory-toolbar > :is(.inventory-filters,.inventory-others).fold-menu > summary {min-width:40px;padding-inline:12px}
+.inventory-toolbar {position:relative}
+.inventory-toolbar > :is(.inventory-filters,.inventory-others).fold-menu {position:static}
+.inventory-toolbar > :is(.inventory-filters,.inventory-others) > .fold-menu-body {max-width:calc(100vw - 48px)}
+.inventory-toolbar > .inventory-filters > .fold-menu-body {inset-inline:0 auto}
 .inventory-shortcuts {gap:6px}
 .inventory-shortcuts button {padding-inline:10px}
 .inventory-table,.inventory-table tbody,.inventory-table tr,.inventory-table td {display:block}
