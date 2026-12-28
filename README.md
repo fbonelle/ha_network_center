@@ -1,6 +1,6 @@
 # Network Center
 
-[![Home Assistant Core 2026.12.3](https://img.shields.io/badge/Home_Assistant_Core-2026.12.3-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
+[![Home Assistant Core 2026.12.4](https://img.shields.io/badge/Home_Assistant_Core-2026.12.4-1687ad)](hacs.json) [![Release](https://img.shields.io/github/v/release/fbonelle/ha_network_center?label=Release&color=176b77)](https://github.com/fbonelle/ha_network_center/releases/latest) [![Tests](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/ci.yml) [![Validate](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml/badge.svg)](https://github.com/fbonelle/ha_network_center/actions/workflows/validate.yml) [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-34566b)](LICENSE)
 
 <p align="center"><img src="docs/assets/ha_network_center.svg" alt="Network Center" width="120"></p>
 
@@ -132,7 +132,7 @@ Open **Network Center** with an administrator account. The panel has nine tabs. 
 
 ## Prerequisites
 
-- **Home Assistant Core 2026.12.3** or later. Each release is tested on the Core version named by its first three numbers.
+- **Home Assistant Core 2026.12.4** or later. Each release is tested on the Core version named by its first three numbers.
 - An administrator account.
 - The **Recorder** integration, part of Home Assistant's default configuration: the Journal, the quality report and the 24-hour histories are read from what it records.
 

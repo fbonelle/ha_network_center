@@ -137,6 +137,7 @@ class Told(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_run_at_debug_tells_what_it_does_and_names_no_address_topic_or_network(self) -> None:
         broker = _Talkative()
+        summary = "Summary: state=listening broker=connected radios_heard=1 of declared=2 clients_present=1 of known=1"
         _service, stop, run = self.start(broker)
         try:
             await until(lambda: in_session(broker), "the session")
@@ -152,7 +153,9 @@ class Told(unittest.IsolatedAsyncioTestCase):
             broker.send(f"{BASE}/follow/set", "02005e000001")
             await until(lambda: broker.last(f"{BASE}/follow") == "02005e000001", "the radio to follow")
             await until(lambda: self.records.has("Sweep done"), "a sweep that ends")
-            await until(lambda: self.records.has("Summary:"), "the summary")
+            # The very lines read below: a sweep or a summary may have been told before anything was heard.
+            await until(lambda: self.records.has("Not heard in this sweep: radio=1.2"), "what the sweep did not hear")
+            await until(lambda: self.records.has(summary), "the summary")
             await until(lambda: self.records.has("Pass:"), "a pass")
         finally:
             stop.set()
@@ -164,8 +167,7 @@ class Told(unittest.IsolatedAsyncioTestCase):
                          "BSSID list 1 changed; 2 BSSIDs declared", "Sweep of every frequency: reason=",
                          "Radio found: radio=1.1 band=5 channel=48 width=80 standard=wifi6",
                          "Radio on another channel: radio=1.1 band=5 channel=36 was=48 width=80",
-                         "Client met: client=1 radio=1.1 band=5", "Not heard in this sweep: radio=1.2",
-                         "Summary: state=listening broker=connected radios_heard=1 of declared=2 clients_present=1 of known=1",
+                         "Client met: client=1 radio=1.1 band=5", "Not heard in this sweep: radio=1.2", summary,
                          "Listening stopped; the card is back in station mode", "Stopped"):
             self.assertTrue(any(line.startswith(expected) for line in lines), expected)
         self.assertTrue(any(re.fullmatch(r"Pass: sweep=\w+ reason=\w+ following=\w+ hops=\d+ hop_ms=[\d.]+ frames=[\d:,/-]+", line)
