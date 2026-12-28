@@ -5,7 +5,8 @@ interface LanTopologyView {
   adoptSelection: typeof lanTopologyAdoptSelection;
   selectNode: typeof lanTopologySelectNode;
   rowSignature: typeof lanTopologyRowSignature;
-  refreshDetails: typeof lanTopologyRefreshDetails;
+  readDetails: typeof lanTopologyReadDetails;
+  followConfiguration: typeof lanTopologyFollowConfiguration;
   applyCardAction: typeof lanTopologyApplyCardAction;
   bandLabel: typeof lanTopologyBandLabel;
   linkSpeed: typeof lanTopologyLinkSpeed;
@@ -34,7 +35,8 @@ LanTopologyView.prototype.clearDetails = lanTopologyClearDetails;
 LanTopologyView.prototype.adoptSelection = lanTopologyAdoptSelection;
 LanTopologyView.prototype.selectNode = lanTopologySelectNode;
 LanTopologyView.prototype.rowSignature = lanTopologyRowSignature;
-LanTopologyView.prototype.refreshDetails = lanTopologyRefreshDetails;
+LanTopologyView.prototype.readDetails = lanTopologyReadDetails;
+LanTopologyView.prototype.followConfiguration = lanTopologyFollowConfiguration;
 LanTopologyView.prototype.applyCardAction = lanTopologyApplyCardAction;
 LanTopologyView.prototype.bandLabel = lanTopologyBandLabel;
 LanTopologyView.prototype.linkSpeed = lanTopologyLinkSpeed;
@@ -92,9 +94,8 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
     return;
   }
   this.clearDetails();
-  const request = this.selectionState.choose(nodeId);
+  this.selectionState.choose(nodeId);
   if (reveal && this.view === "diagram" && nodeId !== "wan") this.diagramBranch = nodeId;
-  const generation = this.feed.epoch;
   this.render();
   if (focus) {
     this.detailContent.scrollTop = this.detailRegion.scrollTop = 0;
@@ -109,20 +110,20 @@ async function lanTopologySelectNode(this: LanTopologyView, nodeId: string, focu
       .catch((error: unknown) => console.debug("[ha_network_center] Source contributions unavailable: code=%s", requestErrorCode(error)));
     return;
   }
-  if (nodeId === "wan") return;
-  try {
-    const response = await hass.callWS<{ node: NodeDetails }>({
-      type: "ha_network_center/get_node", include_network_info: true, node_id: nodeId, schema_version: 1,
-    });
-    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
-    this.record.details = response.node;
-    this.record.row = this.rowSignature(nodeId);
-    console.debug("[ha_network_center] Loaded node details");
-  } catch (error) {
-    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch) return;
-    this.record.error = true;
-    console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
-  }
+  if (nodeId !== "wan") await this.readDetails(nodeId, true);
+}
+
+/**
+ * Follows a change of the configuration while a record is open: the record stays as it is, on its
+ * tab, with what the reader does in it. Its details are read again; what the other tabs had read
+ * is forgotten, so that they read it again when they come back.
+ */
+function lanTopologyFollowConfiguration(this: LanTopologyView, nodeId: string) {
+  const tab = this.record.tab;
+  if (tab !== "diagnostic" && tab !== "history") this.equipmentDiagnostic.reset();
+  if (tab !== "life") this.equipmentLife.reset();
+  // Asked before the drawing, which would otherwise ask for the details of a row that changed too.
+  if (nodeId !== "wan") void this.readDetails(nodeId, true);
   this.render();
 }
 
@@ -138,29 +139,39 @@ function lanTopologyRowSignature(this: LanTopologyView, nodeId: string) {
   return JSON.stringify(stable) + "|" + asked;
 }
 
-// Reads the open record's details again, keeping the current ones on screen until the answer.
-async function lanTopologyRefreshDetails(this: LanTopologyView, nodeId: string) {
+/**
+ * Reads the details of the open record, keeping the current ones on screen until the answer. Each
+ * reading is numbered: an older answer that arrives after a newer one is dropped. The advertised
+ * services and the MAC vendor (`networkInfo`) change rarely: they are read with the record and
+ * after a change of the configuration, and kept otherwise.
+ */
+async function lanTopologyReadDetails(this: LanTopologyView, nodeId: string, networkInfo = false) {
   const hass = this.current;
   if (!hass) return;
-  // Each reading is numbered: an older answer that arrives after a newer one is dropped, and
-  // a failed reading is tried again at the next update of the row.
   this.record.row = this.rowSignature(nodeId);
   const reading = ++this.record.reading;
   const request = this.selectionState.ticket, generation = this.feed.epoch;
+  const awaited = () => this.selectionState.isCurrent(request, nodeId) && generation === this.feed.epoch && reading === this.record.reading;
   try {
     const response = await hass.callWS<{ node: NodeDetails }>({
-      type: "ha_network_center/get_node", node_id: nodeId, schema_version: 1,
+      type: "ha_network_center/get_node", ...(networkInfo ? {include_network_info: true} : {}), node_id: nodeId, schema_version: 1,
     });
-    if (!this.selectionState.isCurrent(request, nodeId) || generation !== this.feed.epoch
-      || reading !== this.record.reading) return;
-    // Advertised services and the MAC vendor change rarely: the first read keeps them.
-    this.record.details = {...response.node, network_info: this.record.details?.network_info};
-    this.render();
-  } catch {
-    // An empty signature never matches a row: the next update of the row reads it again.
-    if (reading === this.record.reading) this.record.row = "";
-    console.debug("[ha_network_center] Node details refresh failed");
+    if (!awaited()) return;
+    this.record.details = networkInfo ? response.node : {...response.node, network_info: this.record.details?.network_info};
+    this.record.error = false;
+    console.debug("[ha_network_center] Loaded node details");
+  } catch (error) {
+    if (!awaited()) return;
+    if (this.record.details) {
+      // What was read stays in view. An empty signature never matches a row: its next update reads it again.
+      this.record.row = "";
+      console.debug("[ha_network_center] Node details refresh failed: code=%s", requestErrorCode(error));
+      return;
+    }
+    this.record.error = true;
+    console.warn("[ha_network_center] Node details request failed: code=%s", requestErrorCode(error));
   }
+  this.render();
 }
 
 // A device chosen by hand in a card: tell the other cards of the page, then run the
@@ -368,7 +379,7 @@ function lanTopologyLinkQualityFacts(this: LanTopologyView, node: TopologyNode, 
       // A fresh measurement ages while the record stays open: its time is read again every minute.
       const nodeId = node.node_id;
       this.record.ageTimer = window.setTimeout(() => {
-        if (this.selection === nodeId && this.isConnected) void this.refreshDetails(nodeId);
+        if (this.selection === nodeId && this.isConnected) void this.readDetails(nodeId);
       }, 60_000);
     }
   }
@@ -408,6 +419,8 @@ async function lanTopologyReadLinkHistory(this: LanTopologyView, nodeId: string,
   const key = nodeId + "|" + entity;
   if (!this.current || this.record.linkHistoryKey === key) return;
   this.record.linkHistoryKey = key;
+  // The curve of another sensor is not the one of this one.
+  this.record.linkHistory = undefined;
   const request = this.selectionState.ticket;
   try {
     const history = await this.current.callWS<LinkHistory>({type: "ha_network_center/link_history", node_id: nodeId});

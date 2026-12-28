@@ -2288,6 +2288,11 @@ if (cardViews[view]) {
     publishDelta({}, {client1: {link_quality: {signal_dbm: -78, signal_level: "weak", signal_source: "router"}}});
     await settle(200);
     if (asked() !== "client1:30,client1:7" || !now()?.textContent.includes("78") || life().getRootNode().activeElement !== choice(7)) throw new Error("A weak signal now is not told, or the focus was lost: " + asked());
+    // Neither does a change of the configuration made elsewhere, which leaves the tab, what it shows and the focus.
+    publish({configuration_revision: (snapshot.configuration_revision ?? 0) + 1});
+    await settle(300);
+    if (asked() !== "client1:30,client1:7" || lifeTab.getAttribute("aria-selected") !== "true" || cards() !== "days,places,signal,lines" || life().getRootNode().activeElement !== choice(7))
+      throw new Error("A change of the configuration did not leave the tab as it was: " + asked() + " " + cards());
     if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi") throw new Error("The tab was left");
     // A device that follows somebody tells its Wi-Fi alone: no figure, no day.
     if (innerWidth > 1000) {

@@ -105,7 +105,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // Evidence is served with the details, not in the snapshot: when the equipment's published
   // row changes while its record is open, its evidence is read again.
   if (this.record.details && this.record.row !== undefined && this.record.row !== this.rowSignature(node.node_id)) {
-    void this.refreshDetails(node.node_id);
+    void this.readDetails(node.node_id);
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
   this.renderRecordTabs(node);
@@ -324,7 +324,7 @@ function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNod
       await hass.callWS({type: "ha_network_center/drop_address", node_id: node.node_id, mac: item.mac});
       console.info("[ha_network_center] Former address taken out of an equipment");
       this.showToast(k.former_done);
-      void this.refreshDetails(node.node_id);
+      void this.readDetails(node.node_id);
     } catch (error) {
       console.warn("[ha_network_center] Former address not taken out: code=%s", requestErrorCode(error));
       drop.disabled = false;

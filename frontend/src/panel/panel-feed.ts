@@ -51,7 +51,8 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
   const adopted = this.selectionState.takePending();
   const selected = this.selection ?? adopted;
   if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
-    void this.selectNode(selected, false, !!adopted);
+    if (adopted) void this.selectNode(selected, false, true);
+    else this.followConfiguration(selected);
   } else if (delta && previous) {
     this.renderUpdate(previous, delta);
   } else {

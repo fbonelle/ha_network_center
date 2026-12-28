@@ -1874,6 +1874,13 @@
           "Saving must send the tracking and the entities of that equipment");
         assert(!part().querySelector(".nc-dialog-result").hidden && !saveButton() && part().contains(overInventory.shadowRoot.activeElement),
           "Saving must say so and keep the focus in the tab");
+        // The save changes the configuration: the revision that tells it leaves the reader on the tab, with the word about the save.
+        publishAll({...snapshot, revision: 76, configuration_revision: 1, nodes});
+        await settle();
+        await settle();
+        const heldControl = overInventory.shadowRoot.activeElement;
+        assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-result").hidden && part().contains(heldControl) && heldControl.dataset.value==="supervise",
+          "A change of the configuration must leave the record on its tab, with the outcome of the save and the focus: "+recordShown()+" "+heldControl?.outerHTML);
         // A choice left unsaved warns once when the record closes, by its button as by a link of a
         // notification; closing again gives it up.
         part().querySelector('.nc-segmented [data-value="observe"]').click();
@@ -1968,6 +1975,18 @@
           recordCard.querySelector("#lan-record-panel").getAttribute("aria-labelledby")===recordTab("life").id, "End must reach the last tab");
         recordTab("life").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));
         assert(recordTab("overview").getAttribute("aria-selected")==="true", "Home must reach the first tab");
+        // A change of the configuration, whoever makes it, leaves each tab in view.
+        for (const [index, name] of ["life", "diagnostic", "history", "overview"].entries()) {
+          recordTab(name).click();
+          await settle();
+          await settle();
+          publishAll({...snapshot, revision: 80 + index, configuration_revision: 2 + index, nodes});
+          await settle();
+          await settle();
+          assert(recordTab(name).getAttribute("aria-selected")==="true" && recordCardHost.selection==="3" &&
+            (!["diagnostic", "history"].includes(name) || recordCard.querySelector(".equipment-diagnostic").open),
+            "A change of the configuration must leave the tab "+name+" as it is");
+        }
         // Its overview names its tracking and what the inventory holds for it; its tab changes them, in
         // the same tab of the panel and without any other window.
         const factOf = label => [...recordCard.querySelectorAll(".inspector-facts dt")].find(term=>term.textContent===label)?.nextElementSibling.textContent;
