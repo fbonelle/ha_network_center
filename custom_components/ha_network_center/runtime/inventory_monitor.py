@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 from asyncio import FIRST_COMPLETED, Event, Lock, create_task, wait
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from datetime import date, timedelta
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -210,6 +211,40 @@ def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
             "days": sorted(days) if isinstance(days, dict) else []}
 
 
+def _move_lines(moves: Iterable[tuple[Mapping[str, Any], str, str]]) -> Iterator[dict[str, Any]]:
+    """One line per device that is not configured and whose single address changed, with the source that gives the new one."""
+    for row, old, new in moves:
+        yield {"kind": "ip_changed", "key": row["key"], "name": row["name"], "node": row["node"], "device": row["device"], "before": old, "after": new,
+               "sources": list(row.get("ip_sources", {}).get(new) or (source for source in row["sources"] if source in ("arp", "dhcp")))}
+
+
+def _discovery_lines(changes: Iterable[tuple[str, Mapping[str, Any], str | None]], rows: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """One line per new device, and per new report on the equipment it is listed under."""
+    for kind, row, owner in changes:
+        equipment = next((r for r in rows if r["key"] == owner), row)
+        yield {"kind": kind, "key": equipment["key"], "name": equipment["name"], "node": owner or equipment["node"], "device": equipment["device"],
+               "sources": list(dict.fromkeys([*row["sources"], *row.get("providers", [])])), "after": row["name"] if owner else None}
+
+
+@dataclass
+class _Scanned:
+    """What a scan leaves to keep: the ledger of the devices seen once, the day's inventory, and what there is to tell."""
+
+    seen: set[str]
+    addresses: dict[str, str]
+    absent: dict[str, int]
+    removed: list[dict[str, Any]]
+    days: dict[str, Any]
+    recognized: set[str]
+    # The Journal lines of this scan, and the events and the notification of what it found.
+    lines: list[dict[str, Any]]
+    outputs: list[dict[str, Any]]
+    # The rows of the new devices, which the probes ask before their notification leaves.
+    newcomers: list[dict[str, Any]]
+    at: str
+    count: int
+
+
 class InventoryMonitor:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
@@ -397,11 +432,17 @@ class InventoryMonitor:
             _LOGGER.debug("Discovery failure line not delivered yet: error=%s", type(err).__name__)
 
     async def _scan(self, *, automatic: bool = False) -> dict[str, Any]:
+        """Read the inventory once and keep what it changes; return the reading.
+
+        Under the lock, in this order: the reading (neighbours, then the inventory), the ledger
+        of the devices seen once, the inventory kept for the day, the Journal lines and the
+        outputs of what is new, then one write of all of it before any of it becomes the state.
+        A scan that no longer has to go on stops after the reading, or keeps what it found and
+        says nothing more.
+        """
         started = monotonic()
         async with self.lock:
-            self.stage = "arp"
-            neighbors: Sequence[Any] | None = () if "arp" in self.entry.options.get(DISABLED_SOURCES, ()) else await self.hass.async_add_executor_job(
-                neighbor_reader(self.hass, self.entry.options))
+            neighbors = await self._neighbors()
             self.stage = "inventory"
             snapshot = preview(self.hass, self.entry, neighbors)
             if self._stopped(automatic):
@@ -409,84 +450,20 @@ class InventoryMonitor:
             removed = self._still_removed(snapshot)
             rows = presentation(snapshot)["rows"]
             annotate_known(self.entry, rows)
-            seen, changes = sightings(rows, self.seen or ())
-            if self.seen is None:
-                changes = []
-                _LOGGER.info("Established silent inventory baseline: equipment=%d", len(rows))
+            seen, changes = self._sighted(rows)
             now = dt_util.utcnow()
             addresses, moves = address_moves(rows, self.addresses)
             runtime = getattr(self.entry, "runtime_data", None)
-            limits = getattr(runtime, "thresholds", None) or THRESHOLDS
-            absent, forgotten = absences(seen, named(rows), self.absent, int(now.timestamp() // 86400), limits[FORGET_SEEN_DAYS])
-            if forgotten:
-                # Seen again, each is a new device: it goes through the discovery like one never seen.
-                seen -= forgotten
-                addresses = {key: ip for key, ip in addresses.items() if "key:" + key not in forgotten}
-                _LOGGER.info("Forgot identities no source has named for the time set: count=%d, days=%d", len(forgotten), limits[FORGET_SEEN_DAYS])
-            sample = capture(rows, {"nodes": runtime.detailed_nodes()} if runtime else {}, getattr(self.entry, "data", {}).get("nodes", []),
-                             now.isoformat(), neighbors, runtime.journal.resolved if runtime else (), runtime.offline_since if runtime else {})
+            seen, addresses, absent = self._forget_absent(seen, addresses, rows, now, runtime)
             today = dt_util.as_local(now).date().isoformat()
             disabled = self.entry.options.get(DISABLED_SOURCES, ())
-            self.stage = "network_manager"
-            host = await host_network() if runtime and "network_manager" not in disabled else {}
-            self.stage = "inventory"
-            if "dhcp" in disabled:
-                host.pop("dhcp_server", None)
-            previous = self.days[max(self.days)] if self.days else {}
-            sample["infrastructure"], infra_changes = infrastructure_sample(host, runtime.detailed_nodes() if runtime else [],
-                getattr(self.entry, "data", {}).get("nodes", []), previous.get("infrastructure", {}))
-            if previous:
-                nodes = runtime.snapshot.get("nodes", []) if runtime else []
-                infra_changes.extend(carry_over(previous, sample, nodes))
+            sample, infra_changes = await self._sample(rows, neighbors, now, runtime, disabled)
             days = retain(self.days, today, sample)
             recognized = self.recognized.intersection(sample["findings"])
-            batch = []
-
-            def stage(kind: str, **facts: Any) -> None:
-                batch.append({"kind": kind, "change_id": uuid4().hex, "occurred_at": now.isoformat(), **facts})
-            if infra_changes:
-                _LOGGER.info("Observed network infrastructure changes: count=%d", len(infra_changes))
-                observer = str(runtime.observer_id) if runtime and runtime.observer_id else None
-                fallback: dict[str, Any] = next((n for n in runtime.snapshot["nodes"] if n["node_id"] == observer), {}) if runtime else {}
-                for role, owner, old, new, sources in infra_changes:
-                    subject = owner or fallback
-                    key = subject.get("node_id")
-                    stage("infra_" + role, key=key or self.entry.entry_id,
-                                  name=subject.get("name", "Home Assistant"), node=key, before=old, after=new, sources=sources)
-            for row, old, new in moves:
-                stage("ip_changed", key=row["key"], name=row["name"],
-                              node=row["node"], device=row["device"], before=old, after=new,
-                              sources=list(row.get("ip_sources", {}).get(new)
-                                           or (source for source in row["sources"] if source in ("arp", "dhcp"))))
-            for kind, row, owner in changes:
-                equipment = next((r for r in rows if r["key"] == owner), row)
-                stage(kind, key=equipment["key"], name=equipment["name"],
-                              node=owner or equipment["node"], device=equipment["device"],
-                              sources=list(dict.fromkeys([*row["sources"], *row.get("providers", [])])),
-                              after=row["name"] if owner else None)
             found = sum(kind == "device_discovered" for kind, _, _ in changes)
-            if not automatic:
-                # A scan asked by an administrator has its own line; the scheduled ones are counted per day.
-                stage("discovery_run", key=self.entry.entry_id, name="", count=len(rows), facts={"found": found},
-                      sources=sorted({source for row in rows for source in row["sources"]}))
-            newcomers = [dict(row) for kind, row, _ in changes if kind == "device_discovered"]
-            if newcomers and self.entry.options.get(DISCOVERY_NOTIFICATIONS):
-                await add_vendors(newcomers, disabled)
-            vendors = {row["key"]: row for row in newcomers}
-            found_outputs = discovery_outputs(changes, self.entry.options, lambda row: self.describe(vendors[row["key"]], now.timestamp()))
-            outputs = [*self.outputs, *found_outputs]
-            pending = self.pending + batch
-            payload = self.payload(seen, addresses, now.isoformat(), len(changes), days, recognized)
-            self.stage = "store"
-            await self.writes.save({**payload, "pending": pending, "outputs": outputs, "removed": removed, "absent": absent})
-            self.absent = absent
-            self.removed = removed
-            self.outputs = outputs
-            self.found.update({item["id"]: newcomers for item in found_outputs if item["kind"] == "notification"})
-            self.pending = pending
-            self.days, self.recognized = days, recognized
-            self.addresses = addresses
-            self.seen, self.last, self.count = seen, now.isoformat(), len(changes)
+            lines = self._lines(now, rows, infra_changes, moves, changes, runtime, None if automatic else found)
+            newcomers, outputs = await self._new_outputs(changes, now, disabled)
+            await self._keep(_Scanned(seen, addresses, absent, removed, days, recognized, lines, outputs, newcomers, now.isoformat(), len(changes)))
             if self.error:
                 _LOGGER.info("Automatic inventory scan recovered")
             self.error = False
@@ -494,16 +471,117 @@ class InventoryMonitor:
                 runtime.run_log.add("discovery", now.timestamp(), {"runs": 1, "new": found})
             if self._stopped(automatic):
                 return snapshot
-            # The reports of new devices listed under the one that stands for them.
-            gathered = sum("same_as" in row for row in rows)
-            if changes:
-                _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, gathered_reports=%d, duration_ms=%d",
-                             found, len(changes) - found, gathered, (monotonic() - started) * 1000)
-            elif not automatic:
-                # A manual scan is a lifecycle event worth timing; scheduled scans stay quiet.
-                _LOGGER.debug("Manual inventory scan completed: rows=%d, gathered_reports=%d, duration_ms=%d",
-                              len(rows), gathered, (monotonic() - started) * 1000)
+            self._log_scan(rows, len(changes), found, automatic, started)
         return snapshot
+
+    async def _neighbors(self) -> Sequence[Any] | None:
+        """The neighbour table of the host, read beside the event loop; nothing while the ARP source is turned off."""
+        self.stage = "arp"
+        if "arp" in self.entry.options.get(DISABLED_SOURCES, ()):
+            return ()
+        neighbors: Sequence[Any] | None = await self.hass.async_add_executor_job(neighbor_reader(self.hass, self.entry.options))
+        return neighbors
+
+    def _sighted(self, rows: list[dict[str, Any]]) -> tuple[set[str], list[tuple[str, Mapping[str, Any], str | None]]]:
+        """The identities known once this scan is counted, and what it holds that is new; the first scan tells nothing."""
+        seen, changes = sightings(rows, self.seen or ())
+        if self.seen is None:
+            _LOGGER.info("Established silent inventory baseline: equipment=%d", len(rows))
+            return seen, []
+        return seen, changes
+
+    def _forget_absent(self, seen: set[str], addresses: dict[str, str], rows: list[dict[str, Any]], now: datetime,
+                       runtime: Any) -> tuple[set[str], dict[str, str], dict[str, int]]:
+        """Date the identities this scan does not hold, and take out of the ledger those nothing has named for the time set."""
+        limits = getattr(runtime, "thresholds", None) or THRESHOLDS
+        absent, forgotten = absences(seen, named(rows), self.absent, int(now.timestamp() // 86400), limits[FORGET_SEEN_DAYS])
+        if forgotten:
+            # Seen again, each is a new device: it goes through the discovery like one never seen.
+            seen -= forgotten
+            addresses = {key: ip for key, ip in addresses.items() if "key:" + key not in forgotten}
+            _LOGGER.info("Forgot identities no source has named for the time set: count=%d, days=%d", len(forgotten), limits[FORGET_SEEN_DAYS])
+        return seen, addresses, absent
+
+    async def _sample(self, rows: list[dict[str, Any]], neighbors: Sequence[Any] | None, now: datetime, runtime: Any,
+                      disabled: Collection[str]) -> tuple[dict[str, Any], list[tuple[Any, ...]]]:
+        """The inventory of this scan as its day keeps it, and what changed in the infrastructure since the day kept before."""
+        sample = capture(rows, {"nodes": runtime.detailed_nodes()} if runtime else {}, getattr(self.entry, "data", {}).get("nodes", []),
+                         now.isoformat(), neighbors, runtime.journal.resolved if runtime else (), runtime.offline_since if runtime else {})
+        self.stage = "network_manager"
+        host = await host_network() if runtime and "network_manager" not in disabled else {}
+        self.stage = "inventory"
+        if "dhcp" in disabled:
+            host.pop("dhcp_server", None)
+        previous = self.days[max(self.days)] if self.days else {}
+        sample["infrastructure"], changes = infrastructure_sample(host, runtime.detailed_nodes() if runtime else [],
+            getattr(self.entry, "data", {}).get("nodes", []), previous.get("infrastructure", {}))
+        if previous:
+            nodes = runtime.snapshot.get("nodes", []) if runtime else []
+            changes.extend(carry_over(previous, sample, nodes))
+        return sample, changes
+
+    def _infrastructure_lines(self, changes: list[tuple[Any, ...]], runtime: Any) -> Iterator[dict[str, Any]]:
+        """One line per change of the infrastructure, on the equipment that owns it, else on the observer, else on Home Assistant."""
+        if not changes:
+            return
+        _LOGGER.info("Observed network infrastructure changes: count=%d", len(changes))
+        observer = str(runtime.observer_id) if runtime and runtime.observer_id else None
+        fallback: dict[str, Any] = next((n for n in runtime.snapshot["nodes"] if n["node_id"] == observer), {}) if runtime else {}
+        for role, owner, old, new, sources in changes:
+            subject = owner or fallback
+            key = subject.get("node_id")
+            yield {"kind": "infra_" + role, "key": key or self.entry.entry_id, "name": subject.get("name", "Home Assistant"),
+                   "node": key, "before": old, "after": new, "sources": sources}
+
+    def _lines(self, now: datetime, rows: list[dict[str, Any]], infra_changes: list[tuple[Any, ...]], moves: list[tuple[Mapping[str, Any], str, str]],
+               changes: list[tuple[str, Mapping[str, Any], str | None]], runtime: Any, asked: int | None) -> list[dict[str, Any]]:
+        """The Journal lines of a scan, each under an identifier of its own: the infrastructure, the addresses, the discoveries.
+
+        ``asked`` is how many devices a scan an administrator asked for has found: that scan has
+        a line of its own, while the scheduled ones (``None``) are counted per day.
+        """
+        told = [*self._infrastructure_lines(infra_changes, runtime), *_move_lines(moves), *_discovery_lines(changes, rows)]
+        if asked is not None:
+            told.append({"kind": "discovery_run", "key": self.entry.entry_id, "name": "", "count": len(rows), "facts": {"found": asked},
+                         "sources": sorted({source for row in rows for source in row["sources"]})})
+        return [{"kind": line.pop("kind"), "change_id": uuid4().hex, "occurred_at": now.isoformat(), **line} for line in told]
+
+    async def _new_outputs(self, changes: list[tuple[str, Mapping[str, Any], str | None]], now: datetime,
+                           disabled: Collection[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The new devices of a scan, with the maker their notification names, and the events and the notification they call for."""
+        newcomers = [dict(row) for kind, row, _ in changes if kind == "device_discovered"]
+        if newcomers and self.entry.options.get(DISCOVERY_NOTIFICATIONS):
+            await add_vendors(newcomers, disabled)
+        vendors = {row["key"]: row for row in newcomers}
+        return newcomers, discovery_outputs(changes, self.entry.options, lambda row: self.describe(vendors[row["key"]], now.timestamp()))
+
+    async def _keep(self, scanned: _Scanned) -> None:
+        """Write what a scan leaves, then take it as the state: a write that fails leaves the state as it was."""
+        outputs = [*self.outputs, *scanned.outputs]
+        pending = self.pending + scanned.lines
+        payload = self.payload(scanned.seen, scanned.addresses, scanned.at, scanned.count, scanned.days, scanned.recognized)
+        self.stage = "store"
+        await self.writes.save({**payload, "pending": pending, "outputs": outputs, "removed": scanned.removed, "absent": scanned.absent})
+        self.absent = scanned.absent
+        self.removed = scanned.removed
+        self.outputs = outputs
+        self.found.update({item["id"]: scanned.newcomers for item in scanned.outputs if item["kind"] == "notification"})
+        self.pending = pending
+        self.days, self.recognized = scanned.days, scanned.recognized
+        self.addresses = scanned.addresses
+        self.seen, self.last, self.count = scanned.seen, scanned.at, scanned.count
+
+    def _log_scan(self, rows: list[dict[str, Any]], changes: int, found: int, automatic: bool, started: float) -> None:
+        """Say what a scan found, or how long a scan asked by hand took; a scheduled scan that finds nothing stays quiet."""
+        # The reports of new devices listed under the one that stands for them.
+        gathered = sum("same_as" in row for row in rows)
+        if changes:
+            _LOGGER.info("Inventory changes detected: equipment=%d, sources=%d, gathered_reports=%d, duration_ms=%d",
+                         found, changes - found, gathered, (monotonic() - started) * 1000)
+        elif not automatic:
+            # A manual scan is a lifecycle event worth timing; scheduled scans stay quiet.
+            _LOGGER.debug("Manual inventory scan completed: rows=%d, gathered_reports=%d, duration_ms=%d",
+                          len(rows), gathered, (monotonic() - started) * 1000)
 
     async def flush_pending(self) -> None:
         """Deliver the journal records and outputs that earlier scans saved, in order.
