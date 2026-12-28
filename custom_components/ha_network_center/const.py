@@ -12,8 +12,8 @@ if TYPE_CHECKING:
 
 
 DOMAIN = "ha_network_center"
-MIN_CORE = "2026.12.3"
-VERSION = "2026.12.3.23"
+MIN_CORE = "2026.12.4"
+VERSION = "2026.12.4.1"
 SCHEMA_VERSION = 1
 PANEL_PATH = "ha_network_center"
 MERGED_NODES = "merged_node_aliases"
