@@ -35,7 +35,7 @@ from ..model.thresholds import FORGET_SEEN_DAYS
 from ..sources.infrastructure import host_network, infrastructure_sample
 from ..sources.network_info import add_vendors
 from ..sources.provider_settings import DISABLED_SOURCES
-from ..storage.journal import KINDS, journal_committed, record_change
+from ..storage.journal import KINDS, has_started, journal_committed, record_change
 from ..storage.run_log import failure_line
 from ..storage.store_writes import GroupedWrites
 from ..storage.stored_records import PHASES, decode_list, decode_pending_change
@@ -344,8 +344,12 @@ class InventoryMonitor:
 
     @callback
     def look_soon(self) -> None:
-        """Scan in a moment instead of at the next pass: something new is on the network."""
-        if self.closed or self.cancel_soon or not self.entry.options.get(AUTO_DISCOVERY):
+        """Scan in a moment instead of at the next pass: something new is on the network.
+
+        While Home Assistant starts there is nothing to ask for: the scan of the start comes once
+        every integration has given its entities back, and finds what is new.
+        """
+        if self.closed or self.cancel_soon or not self.entry.options.get(AUTO_DISCOVERY) or not has_started(self.hass):
             return
 
         async def look(now: Any) -> None:

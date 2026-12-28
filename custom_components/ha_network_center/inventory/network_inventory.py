@@ -31,7 +31,7 @@ from ..sources.host_network import isolated
 from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners, is_listener_device, is_listener_tracker, listener_object, listener_state
 from ..sources.presence import monitor_host_binding
 from ..sources.provider_settings import DISABLED_SOURCES, device_enabled
-from ..sources.registry import declared_addresses, device_macs, follows_connection, hardware_identity, is_own_device, names_its_tool
+from ..sources.registry import declared_addresses, device_macs, follows_connection, follows_position, hardware_identity, is_own_device, names_its_tool
 from .discovery import EXCLUDED_DEVICES, registered_trackers, suggested_sources, tracker_router
 from .gathered_devices import gathered
 from .removed_devices import Traces
@@ -579,11 +579,11 @@ def _mark_conflicts(hass: HomeAssistant, rows: Mapping[str, dict[str, Any]], own
             held[placed_address(item, ip)].append(frozenset(item["macs"]))
     for item in rows.values():
         _settle_declared(item, held)
+    entities = er.async_get(hass)
     ip_counts = Counter(placed_address(item, ip) for item in rows.values() for ip in network_addresses(item))
     for item in rows.values():
         if (not item["node"] and not item["macs"] and not item["ips"] and item["trackers"]
-                and all((state := hass.states.get(t)) and state.attributes.get("source_type") == "gps"
-                        for t in item["trackers"])):
+                and all(follows_position(entities.async_get(t), hass.states.get(t)) for t in item["trackers"])):
             item["optional_kind"] = "gps"
         item["ips"].sort()
         item["ip_conflict"] = any(ip_counts[placed_address(item, ip)] > 1 for ip in network_addresses(item))

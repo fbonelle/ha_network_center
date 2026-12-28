@@ -104,11 +104,12 @@ class SummaryTests(unittest.TestCase):
 
 
 class PresenceTests(unittest.TestCase):
-    def presence(self, trackers=(), people=(), states=None, siblings=(), **fields):
+    def presence(self, trackers=(), people=(), states=None, siblings=(), registry=None, **fields):
         node = Node(UUID(NODE), "Sensor", **fields)
         states = states or {}
         hass = SimpleNamespace(states=SimpleNamespace(get=states.get, async_all=lambda domain: [SimpleNamespace(attributes=item) for item in people]))
-        with patch.object(equipment_life.er, "async_get"), patch.object(equipment_life.er, "async_entries_for_device", return_value=siblings):
+        entities = SimpleNamespace(async_get=(registry or {}).get)
+        with patch.object(equipment_life.er, "async_get", return_value=entities), patch.object(equipment_life.er, "async_entries_for_device", return_value=siblings):
             return equipment_life._presence(hass, node, trackers)
 
     def test_the_hours_of_a_device_that_follows_somebody_are_never_told(self):
@@ -119,6 +120,9 @@ class PresenceTests(unittest.TestCase):
         self.assertEqual(self.presence(device_id="phone", siblings=[sibling], people=followed), "personal", "another tracker of its device follows somebody")
         gps = {"device_tracker.car": SimpleNamespace(attributes={"source_type": "gps"})}
         self.assertEqual(self.presence(["device_tracker.car"], states=gps), "personal", "a position is somebody's")
+        kept = {"device_tracker.car": SimpleNamespace(capabilities={"tracking_type": "position"})}
+        silent = {"device_tracker.car": SimpleNamespace(attributes={"restored": True})}
+        self.assertEqual(self.presence(["device_tracker.car"], states=silent, registry=kept), "personal", "also while its integration has not started")
 
     def test_the_others_are_told_unless_they_are_only_observed(self):
         self.assertEqual(self.presence(["device_tracker.sensor"], [{"device_trackers": ["device_tracker.phone"]}]), "told")

@@ -144,6 +144,9 @@ class RecognitionTests(TestCase):
         self.assertTrue(is_listener_tracker(tracker))
         self.assertFalse(is_listener_tracker(entry("sensor.listener_status", "status")))
         self.assertEqual(_tracker_kind(tracker, client_state("device_tracker.phone", PHONE, UP_5)), "scan")
+        for capabilities, kind in (({"tracking_type": "position"}, "gps"), ({"tracking_type": "connection"}, "router"), (None, "router")):
+            silent = SimpleNamespace(entity_id="device_tracker.car", unique_id="car", platform="synthetic", capabilities=capabilities)
+            self.assertEqual(_tracker_kind(silent, None), kind, "a tracker that says nothing yet is read by what the registry keeps of it")
         self.assertTrue(is_listener_device(SimpleNamespace(manufacturer="Network Center", model="Wi-Fi listener (Docker)")))
         self.assertTrue(is_listener_device(SimpleNamespace(manufacturer="Network Center", model="Wi-Fi listener (ESPHome)")))
         self.assertFalse(is_listener_device(SimpleNamespace(manufacturer="Network Center", model=None)))

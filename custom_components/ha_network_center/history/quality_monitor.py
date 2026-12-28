@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import logging
 from asyncio import Lock
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -80,6 +82,28 @@ async def deliver_pending(hass: HomeAssistant, entry_id: str, store: Store[dict[
         await store.async_save({**checkpoint, "pending": remaining})
         pending = remaining
     return True
+
+
+def _after_start(hass: HomeAssistant, seconds: float, action: Callable[[datetime], Coroutine[Any, Any, None]]) -> Callable[[], None]:
+    """Run ``action`` some seconds after Home Assistant has started, or from now once it has; the answer cancels it.
+
+    What it writes waits for Recorder, which waits for the start (see ``has_started``).
+    """
+    timer: Callable[[], None] | None = None
+
+    @callback
+    def started(_hass: HomeAssistant) -> None:
+        nonlocal timer
+        timer = async_call_later(hass, seconds, action)
+
+    waiting = async_at_started(hass, started)
+
+    def cancel() -> None:
+        waiting()
+        if timer:
+            timer()
+
+    return cancel
 
 
 def schedule_quality(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[], None]:
@@ -162,7 +186,7 @@ def schedule_quality(hass: HomeAssistant, entry: ConfigEntry) -> Callable[[], No
             return False
 
     daily = async_track_time_change(hass, assess, hour=8, minute=5, second=0)
-    startup = async_call_later(hass, 30, assess)
+    startup = _after_start(hass, 30, assess)
 
     def cancel() -> None:
         nonlocal closed

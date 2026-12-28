@@ -4,6 +4,9 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState
+
 from custom_components.ha_network_center.sources import infrastructure as infra
 from custom_components.ha_network_center.model.recurrence import recurring
 from custom_components.ha_network_center.model.thresholds import DEFAULTS as THRESHOLDS
@@ -58,7 +61,8 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
     async def test_daily_schedule_respects_controls_and_survives_restart(self):
         from homeassistant.config_entries import ConfigEntryState
         from custom_components.ha_network_center.history import quality_monitor as monitor
-        hass = MagicMock()
+        hass = MagicMock(state=CoreState.running)
+        hass.async_run_hass_job.side_effect = lambda job, *args: job.target(*args)
         hass.config.components = {"recorder"}
         runtime = SimpleNamespace(wan_settings={"wan_latency_entity":"sensor.latency"},source_states={"sensor.latency":SimpleNamespace(attributes={"unit_of_measurement":"ms"})},
                                   snapshot={"nodes":[{"node_id":"observer","name":"Observer"}]},observer_id="observer",
@@ -109,12 +113,32 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
             self.assertEqual((publish.call_count, publish.call_args.args[2]), (2, "recurring_lan"))
             cancel()
 
+    async def test_the_look_back_of_a_start_waits_for_home_assistant_to_have_started(self):
+        """What it writes waits for Recorder, which waits for the start."""
+        from custom_components.ha_network_center.history import quality_monitor as monitor
+        hass = MagicMock(state=CoreState.not_running)
+        hass.async_run_hass_job.side_effect = lambda job, *args: job.target(*args)
+        with (patch.object(monitor,"async_track_time_change"), patch.object(monitor,"async_call_later") as later, patch.object(monitor,"pattern_store")):
+            cancel = monitor.schedule_quality(hass, SimpleNamespace(entry_id="demo"))
+            later.assert_not_called()
+            event, started = hass.bus.async_listen_once.call_args.args
+            self.assertEqual(event, EVENT_HOMEASSISTANT_STARTED)
+            started(None)
+            self.assertEqual(later.call_args.args[1], 30)
+            cancel()
+            later.return_value.assert_called_once_with()
+            # An unload before the start ends the wait.
+            monitor.schedule_quality(hass, SimpleNamespace(entry_id="demo"))()
+            hass.bus.async_listen_once.return_value.assert_called_once_with()
+            later.assert_called_once()
+
     async def test_a_damaged_line_kept_for_the_journal_is_set_aside_and_the_one_behind_it_leaves(self):
         """The file of the patterns is read like the others: one line that cannot be written holds neither the next one nor the search."""
         from homeassistant.config_entries import ConfigEntryState
         from custom_components.ha_network_center.history import quality_monitor as monitor
         now = datetime(2026,12,4,10,0,tzinfo=UTC)
-        hass = MagicMock()
+        hass = MagicMock(state=CoreState.running)
+        hass.async_run_hass_job.side_effect = lambda job, *args: job.target(*args)
         hass.config.components = {"recorder"}
         runtime = SimpleNamespace(wan_settings={},source_states={},snapshot={},observer_id=None,thresholds=dict(THRESHOLDS))
         entry = SimpleNamespace(state=ConfigEntryState.LOADED,options={},runtime_data=runtime,entry_id="demo")
@@ -145,7 +169,8 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
         from homeassistant.config_entries import ConfigEntryState
         from custom_components.ha_network_center.history import quality_monitor as monitor
         now = datetime(2026,12,4,10,0,tzinfo=UTC)
-        hass = MagicMock()
+        hass = MagicMock(state=CoreState.running)
+        hass.async_run_hass_job.side_effect = lambda job, *args: job.target(*args)
         hass.config.components = {"recorder"}
         runtime = SimpleNamespace(wan_settings={"wan_latency_entity":"sensor.ping"},source_states={"sensor.ping":SimpleNamespace(attributes={"unit_of_measurement":"ms"})},
                                   snapshot={},observer_id=None, thresholds=dict(THRESHOLDS))

@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..const import DOMAIN
@@ -55,8 +56,19 @@ def record_change(hass: HomeAssistant, entry_id: str, kind: str, *, key: str, na
     })
 
 
+@callback
+def has_started(hass: HomeAssistant) -> bool:
+    """Whether Home Assistant has started: Recorder writes nothing before, and Home Assistant waits for the tasks under way.
+
+    A task that waits for Recorder during a start waits for the start itself, which waits for that
+    task: nothing moves until Home Assistant gives up, five minutes later. What has a line to write
+    or a message to send therefore begins once Home Assistant has started.
+    """
+    return hass.state not in (CoreState.not_running, CoreState.starting)
+
+
 async def journal_committed(hass: HomeAssistant) -> None:
-    """Allow dispatcher callbacks to write event states before the Recorder barrier."""
+    """Allow dispatcher callbacks to write event states before the Recorder barrier; never during a start (see ``has_started``)."""
     if "recorder" in hass.config.components:
         from homeassistant.components.recorder import get_instance
         await asyncio.sleep(0)

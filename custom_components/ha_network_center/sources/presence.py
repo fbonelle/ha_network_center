@@ -14,6 +14,7 @@ from ..model.freshness import observation_issue
 from ..model.models import DEFAULT_CONNECTIVITY_MAX_AGE, Observation, Source
 from .listeners import LISTENER_SOURCE, is_listener_tracker, listener_listens, tracker_is_current
 from .measurements import connectivity
+from .registry import follows_position
 
 if TYPE_CHECKING:
     from homeassistant.core import State
@@ -320,9 +321,9 @@ def _tracker_kind(entry: Any, state: State | None) -> str | None:
     """
     if connector(entry.platform).tracker.scan or is_listener_tracker(entry):
         return "scan"
-    source_type = state.attributes.get("source_type") if state is not None else None
-    if source_type == "gps" or entry.platform == "mobile_app":
+    if follows_position(entry, state) or entry.platform == "mobile_app":
         return "gps"
+    source_type = state.attributes.get("source_type") if state is not None else None
     return "router" if source_type in ("router", None) else None
 
 

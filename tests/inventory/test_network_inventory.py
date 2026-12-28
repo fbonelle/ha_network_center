@@ -32,8 +32,11 @@ class InventoryTests(TestCase):
         devices = Obj(child_devices=[], devices=[])
         self.devices = devices.devices
         self.child_devices = devices.child_devices
+        # What the entity registry keeps of a tracker: nothing, unless a test says it.
+        self.entities = {}
         self.enterContext(patch("custom_components.ha_network_center.inventory.network_inventory.dr.async_get", return_value=devices))
-        self.enterContext(patch("custom_components.ha_network_center.inventory.network_inventory.er.async_get", return_value=Obj()))
+        self.enterContext(patch("custom_components.ha_network_center.inventory.network_inventory.er.async_get",
+                                return_value=Obj(async_get=self.entities.get)))
         self.enterContext(patch("custom_components.ha_network_center.inventory.network_inventory.er.async_entries_for_device", return_value=[]))
 
     def test_a_listener_is_no_client_and_the_clients_it_hears_join_their_rows(self):
@@ -417,6 +420,27 @@ class InventoryTests(TestCase):
         snapshot = preview(self.hass, self.entry)
         self.assertEqual({r["device"] for r in presentation(snapshot)["rows"]}, {"configured", "lan", "unknown"})
         self.assertEqual(len(presentation(snapshot, True)["rows"]), 5)
+
+    def test_a_position_tracker_is_no_new_device_while_its_integration_starts(self):
+        """Its state says nothing yet: Home Assistant's registry keeps that it follows a position, not a connection."""
+        follows = {"phone": "position", "client": "connection", "older": None}
+        for key, kind in follows.items():
+            self.devices.append(Obj(id=key, name=f"Synthetic {key}", name_by_user=None, disabled_by=None, entry_type=None, identifiers=set(), connections=set()))
+            self.entities[f"device_tracker.{key}"] = Obj(capabilities={"tracking_type": kind} if kind else None)
+        self.enterContext(patch("custom_components.ha_network_center.inventory.network_inventory.er.async_entries_for_device",
+                                side_effect=lambda registry, device, **kwargs: [Obj(domain="device_tracker", platform="synthetic", unique_id=device, device_id=device,
+                                                                                    disabled_by=None, entity_id=f"device_tracker.{device}")]))
+        for said in (None, Obj(state="unavailable", last_reported=None, attributes={"restored": True})):
+            with self.subTest(state=said and said.state):
+                self.hass.states.get = lambda _entity, said=said: said
+                snapshot = preview(self.hass, self.entry)
+                self.assertEqual({row["device"] for row in presentation(snapshot)["rows"] if row["device"]}, {"client", "older"})
+                self.assertEqual(sightings(presentation(snapshot)["rows"], {"key:phone"})[1] and
+                                 {row["device"] for _, row, _ in sightings(presentation(snapshot)["rows"], ())[1] if row["device"]}, {"client", "older"})
+                self.assertIn("phone", {row["device"] for row in presentation(snapshot, True)["rows"]}, "the alternate view still lists it")
+        # Its state speaks first, whatever the registry keeps.
+        self.hass.states.get = lambda _entity: Obj(state="home", last_reported=None, attributes={"source_type": "router"})
+        self.assertIn("phone", {row["device"] for row in presentation(preview(self.hass, self.entry))["rows"]})
 
     def test_a_tracker_that_places_a_device_has_seen_it_without_an_address(self):
         trackers = {"phone": ("mobile_app", "not_home", "gps", 300), "tag": ("ble_scanner", "home", "bluetooth_le", 200),
