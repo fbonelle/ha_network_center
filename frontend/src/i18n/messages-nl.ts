@@ -1167,7 +1167,7 @@ const topologyMessagesNl = {
   },
   "monitoring_sources_unavailable": "Bewakingsbronnen niet beschikbaar.",
   "names": "Namen",
-  "patterns": {"title": "Terugkerende verslechteringen", "empty": "Geen terugkerend patroon vastgesteld.", "longer": "Kies 7 of 30 dagen om patronen te zoeken.", "host": "Hostnetwerk · NetworkManager", "gateway": "Standaardgateway", "dhcp_server": "DHCP-server", "radios": "Wifi-radio’s gezien op {ssid}: {count}", "baseline": "Referentiemediaan"},
+  "patterns": {"title": "Terugkerende verslechteringen", "empty": "Geen terugkerend patroon vastgesteld.", "longer": "Kies 7 of 30 dagen om patronen te zoeken.", "host": "Hostnetwerk", "gateway": "Standaardgateway", "dhcp_server": "DHCP-server", "radios": "Wifi-radio’s gezien op {ssid}: {count}", "baseline": "Referentiemediaan"},
   "on_demand": {
     "run": "Diagnose starten",
     "from": "Vanuit Home Assistant Core",

@@ -2291,7 +2291,7 @@ const topologyMessagesPtBr = {
     "title": "Degradação recorrente",
     "empty": "Nenhum padrão recorrente estabelecido nas observações.",
     "longer": "Escolha 7 ou 30 dias para encontrar padrões recorrentes.",
-    "host": "Rede do host · NetworkManager",
+    "host": "Rede do host",
     "gateway": "Gateway padrão",
     "dhcp_server": "Servidor DHCP",
     "radios": "Rádios Wi-Fi vistos em {ssid}: {count}",

@@ -2458,7 +2458,7 @@ const topologyMessagesRo = {
     "title": "Degradare recurentă",
     "empty": "Niciun tipar recurent stabilit în observații.",
     "longer": "Alegeți 7 sau 30 de zile pentru a găsi tipare recurente.",
-    "host": "Rețeaua gazdei · NetworkManager",
+    "host": "Rețeaua gazdei",
     "gateway": "Gateway implicit",
     "dhcp_server": "Server DHCP",
     "radios": "Radiouri Wi-Fi văzute în {ssid}: {count}",

@@ -1167,7 +1167,7 @@ const topologyMessagesDe = {
   },
   "monitoring_sources_unavailable": "Überwachungsquellen nicht verfügbar.",
   "names": "Namen",
-  "patterns": {"title": "Wiederkehrende Beeinträchtigungen", "empty": "Kein wiederkehrendes Muster nachgewiesen.", "longer": "Für wiederkehrende Muster 7 oder 30 Tage wählen.", "host": "Hostnetzwerk · NetworkManager", "gateway": "Standardgateway", "dhcp_server": "DHCP-Server", "radios": "Erkannte WLAN-Funkmodule auf {ssid}: {count}", "baseline": "Referenzmedian"},
+  "patterns": {"title": "Wiederkehrende Beeinträchtigungen", "empty": "Kein wiederkehrendes Muster nachgewiesen.", "longer": "Für wiederkehrende Muster 7 oder 30 Tage wählen.", "host": "Hostnetzwerk", "gateway": "Standardgateway", "dhcp_server": "DHCP-Server", "radios": "Erkannte WLAN-Funkmodule auf {ssid}: {count}", "baseline": "Referenzmedian"},
   "on_demand": {
     "run": "Diagnose starten",
     "from": "Von Home Assistant Core",

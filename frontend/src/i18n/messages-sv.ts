@@ -2291,7 +2291,7 @@ const topologyMessagesSv = {
     "title": "Återkommande försämring",
     "empty": "Inget återkommande mönster fastställt i observationerna.",
     "longer": "Välj 7 eller 30 dagar för att hitta återkommande mönster.",
-    "host": "Värdens nätverk · NetworkManager",
+    "host": "Värdens nätverk",
     "gateway": "Standardgateway",
     "dhcp_server": "DHCP-server",
     "radios": "Wi-Fi-radior sedda på {ssid}: {count}",

@@ -2458,7 +2458,7 @@ const topologyMessagesPl = {
     "title": "Powtarzające się pogorszenie",
     "empty": "Obserwacje nie wykazały powtarzającego się wzorca.",
     "longer": "Wybierz 7 lub 30 dni, aby znaleźć powtarzające się wzorce.",
-    "host": "Sieć hosta · NetworkManager",
+    "host": "Sieć hosta",
     "gateway": "Brama domyślna",
     "dhcp_server": "Serwer DHCP",
     "radios": "Radia Wi-Fi widziane w {ssid}: {count}",

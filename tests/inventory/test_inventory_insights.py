@@ -85,6 +85,19 @@ class InsightTests(IsolatedAsyncioTestCase):
         self.assertEqual(set(days), {"2026-03-28", "2026-03-29"})
         self.assertEqual(restore_days({**days, "broken": {}, "2026-03-27":{"at":42}}), days)
 
+    def test_a_source_time_that_cannot_be_read_is_set_aside_alone(self):
+        """Yesterday's day is compared at the next scan: a time that is none would end every scan."""
+        damaged = self.sample()
+        times = {"dhcp": None, "router_tracker": 120, "text": "yesterday", "list": [1], "mapping": {}, "flag": True,
+                 "endless": float("inf"), "huge": 10**400}
+        damaged["coverage"]["router"]["sources"] = times
+        with self.assertLogs("custom_components.ha_network_center.inventory.inventory_insights", "WARNING") as logs:
+            restored = restore_days({"2026-03-28": damaged})["2026-03-28"]
+        self.assertEqual(restored["coverage"]["router"]["sources"], {"dhcp": None, "router_tracker": 120})
+        self.assertEqual(restored["devices"], damaged["devices"], "the rest of the day is kept")
+        self.assertEqual([record.getMessage() for record in logs.records], ["Discarded unreadable discovery source times: count=6"])
+        carry_over(restored, self.sample(), [])
+
     async def test_report_and_review_leave_inventory_matches_untouched(self):
         self.nodes[1].update(observed_bssid="02:00:00:00:00:22")
         baseline = self.sample()

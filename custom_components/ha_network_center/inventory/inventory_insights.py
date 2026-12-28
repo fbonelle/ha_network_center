@@ -12,6 +12,7 @@ from json import dumps
 from typing import Any
 
 from ..model.declared_radios import bssid
+from ..model.finite import is_finite
 from ..model.radios import legacy_strings, radios_of
 
 RETENTION = 31
@@ -190,9 +191,17 @@ def restore_days(raw: Any) -> dict[str, Any]:
             if not isinstance(sample["at"], str) or not all(isinstance(sample[k], dict) for k in ("devices", "coverage", "findings")):
                 continue
             datetime.fromisoformat(sample["at"])
-            for scope in sample["coverage"].values():
+            coverage, unread = {}, 0
+            for key, scope in sample["coverage"].items():
                 if not isinstance(scope["sources"], dict) or not isinstance(scope["name"], str):
                     raise ValueError
+                # When each source last saw the network: no time for a cache, else a number a comparison can use.
+                sources = {source: at for source, at in scope["sources"].items() if at is None or is_finite(at)}
+                unread += len(scope["sources"]) - len(sources)
+                coverage[key] = {**scope, "sources": sources}
+            if unread:
+                logging.getLogger(__name__).warning("Discarded unreadable discovery source times: count=%d", unread)
+                sample = {**sample, "coverage": coverage}
             findings = {}
             for token, issue in sample["findings"].items():
                 if (isinstance(issue, dict) and isinstance(issue.get("key"), str)

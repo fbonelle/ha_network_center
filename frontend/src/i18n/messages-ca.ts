@@ -1167,7 +1167,7 @@ const topologyMessagesCa = {
   },
   "monitoring_sources_unavailable": "Fonts de supervisió no disponibles.",
   "names": "Noms",
-  "patterns": {"title": "Degradacions recurrents", "empty": "No s’ha establert cap patró recurrent.", "longer": "Trieu 7 o 30 dies per cercar recurrències.", "host": "Xarxa de l’amfitrió · NetworkManager", "gateway": "Passarel·la predeterminada", "dhcp_server": "Servidor DHCP", "radios": "Ràdios Wi-Fi vistes a {ssid}: {count}", "baseline": "Mediana de referència"},
+  "patterns": {"title": "Degradacions recurrents", "empty": "No s’ha establert cap patró recurrent.", "longer": "Trieu 7 o 30 dies per cercar recurrències.", "host": "Xarxa de l’amfitrió", "gateway": "Passarel·la predeterminada", "dhcp_server": "Servidor DHCP", "radios": "Ràdios Wi-Fi vistes a {ssid}: {count}", "baseline": "Mediana de referència"},
   "on_demand": {
     "run": "Executa el diagnòstic",
     "from": "Des de Home Assistant Core",

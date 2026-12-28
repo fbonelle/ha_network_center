@@ -1167,7 +1167,7 @@ const topologyMessagesFr = {
   },
   "monitoring_sources_unavailable": "Sources de supervision indisponibles.",
   "names": "Noms",
-  "patterns": {"title": "Dégradations récurrentes", "empty": "Aucune récurrence établie dans les observations.", "longer": "Choisissez 7 ou 30 jours pour rechercher des récurrences.", "host": "Réseau de l’hôte · NetworkManager", "gateway": "Passerelle par défaut", "dhcp_server": "Serveur DHCP", "radios": "Radios Wi-Fi vues sur {ssid} : {count}", "baseline": "Médiane de référence"},
+  "patterns": {"title": "Dégradations récurrentes", "empty": "Aucune récurrence établie dans les observations.", "longer": "Choisissez 7 ou 30 jours pour rechercher des récurrences.", "host": "Réseau de l’hôte", "gateway": "Passerelle par défaut", "dhcp_server": "Serveur DHCP", "radios": "Radios Wi-Fi vues sur {ssid} : {count}", "baseline": "Médiane de référence"},
   "on_demand": {
     "run": "Lancer le diagnostic",
     "from": "Depuis Home Assistant Core",

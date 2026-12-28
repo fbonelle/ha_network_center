@@ -894,7 +894,7 @@ const designStyles = `
   .inventory-report > div > details > :is(p,ul) + :is(p,ul) {margin-block-start:8px}
   .inventory-report ul {display:grid;gap:4px;padding:0;border:0;list-style:none;font-size:var(--nc-font-m)}
   .inventory-report li {display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
-  .inventory-report li small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
+  .inventory-report :is(li,p) small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .report-name {min-height:28px;min-width:24px;padding:0;border:0;background:transparent;font:inherit;font-weight:500;text-align:start;
     color:var(--lt-accent-ink,var(--topology-accent));cursor:pointer}
   .report-name:hover {text-decoration:underline}

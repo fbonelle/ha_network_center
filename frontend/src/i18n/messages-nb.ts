@@ -2291,7 +2291,7 @@ const topologyMessagesNb = {
     "title": "Gjentatt forringelse",
     "empty": "Ikke noe gjentatt mønster fastslått i observasjonene.",
     "longer": "Velg 7 eller 30 dager for å finne gjentatte mønstre.",
-    "host": "Vertens nettverk · NetworkManager",
+    "host": "Vertens nettverk",
     "gateway": "Standardgateway",
     "dhcp_server": "DHCP-tjener",
     "radios": "Wi-Fi-radioer sett på {ssid}: {count}",

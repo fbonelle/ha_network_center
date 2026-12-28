@@ -2291,7 +2291,7 @@ const topologyMessagesHu = {
     "title": "Visszatérő romlás",
     "empty": "A megfigyelések nem mutatnak visszatérő mintát.",
     "longer": "Válasszon 7 vagy 30 napot a visszatérő minták kereséséhez.",
-    "host": "A gazdagép hálózata · NetworkManager",
+    "host": "A gazdagép hálózata",
     "gateway": "Alapértelmezett átjáró",
     "dhcp_server": "DHCP-kiszolgáló",
     "radios": "{ssid} hálózaton látott Wi-Fi-rádiók: {count}",

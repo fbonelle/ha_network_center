@@ -115,7 +115,11 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
       if (report.live_host || report.infrastructure) {
         const section=subsection(m.patterns.host);
         const host=report.live_host ?? report.infrastructure?.observed;
-        for (const key of ["gateway","dhcp_server"] as const) paragraph(section,m.patterns[key]+" · "+(host?.[key] ?? m.on_demand.unavailable));
+        for (const key of ["gateway","dhcp_server"] as const) {
+          const by=document.createElement("small");
+          by.textContent=evidenceLabel(m,hass,"NetworkManager");
+          paragraph(section,m.patterns[key]+" · "+(host?.[key] ?? m.on_demand.unavailable)).append(" ",by);
+        }
         for (const [ssid,radios] of Object.entries(report.infrastructure?.radios ?? {}))
           paragraph(section,fillText(m.patterns.radios, {ssid, count: radios.length.toLocaleString(hass.language)}));
       }

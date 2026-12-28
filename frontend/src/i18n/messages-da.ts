@@ -2291,7 +2291,7 @@ const topologyMessagesDa = {
     "title": "Tilbagevendende forringelse",
     "empty": "Intet tilbagevendende mønster fastslået i observationerne.",
     "longer": "Vælg 7 eller 30 dage for at finde tilbagevendende mønstre.",
-    "host": "Værtens netværk · NetworkManager",
+    "host": "Værtens netværk",
     "gateway": "Standardgateway",
     "dhcp_server": "DHCP-server",
     "radios": "Wi-Fi-radioer set på {ssid}: {count}",

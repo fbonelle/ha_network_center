@@ -2458,7 +2458,7 @@ const topologyMessagesCs = {
     "title": "Opakované zhoršení",
     "empty": "V pozorováních se neprojevil žádný opakovaný vzorec.",
     "longer": "Vyberte 7 nebo 30 dnů, abyste našli opakované vzorce.",
-    "host": "Síť hostitele · NetworkManager",
+    "host": "Síť hostitele",
     "gateway": "Výchozí brána",
     "dhcp_server": "Server DHCP",
     "radios": "Rádia Wi-Fi viděná v {ssid}: {count}",

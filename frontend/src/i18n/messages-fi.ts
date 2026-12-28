@@ -2291,7 +2291,7 @@ const topologyMessagesFi = {
     "title": "Toistuva heikentyminen",
     "empty": "Havainnoissa ei ole todettu toistuvaa kuviota.",
     "longer": "Valitse 7 tai 30 päivää löytääksesi toistuvia kuvioita.",
-    "host": "Isäntäkoneen verkko · NetworkManager",
+    "host": "Isäntäkoneen verkko",
     "gateway": "Oletusyhdyskäytävä",
     "dhcp_server": "DHCP-palvelin",
     "radios": "Verkossa {ssid} nähdyt Wi-Fi-radiot: {count}",

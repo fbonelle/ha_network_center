@@ -1167,7 +1167,7 @@ const topologyMessagesEn = {
   },
   "monitoring_sources_unavailable": "Monitoring sources unavailable.",
   "names": "Names",
-  "patterns": {"title": "Recurring degradation", "empty": "No recurring pattern established in the observations.", "longer": "Choose 7 or 30 days to find recurring patterns.", "host": "Host network · NetworkManager", "gateway": "Default gateway", "dhcp_server": "DHCP server", "radios": "Wi-Fi radios seen on {ssid}: {count}", "baseline": "Comparison baseline"},
+  "patterns": {"title": "Recurring degradation", "empty": "No recurring pattern established in the observations.", "longer": "Choose 7 or 30 days to find recurring patterns.", "host": "Host network", "gateway": "Default gateway", "dhcp_server": "DHCP server", "radios": "Wi-Fi radios seen on {ssid}: {count}", "baseline": "Comparison baseline"},
   "on_demand": {
     "run": "Run diagnostics",
     "from": "From Home Assistant Core",

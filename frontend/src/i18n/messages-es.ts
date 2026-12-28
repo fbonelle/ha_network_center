@@ -1167,7 +1167,7 @@ const topologyMessagesEs = {
   },
   "monitoring_sources_unavailable": "Fuentes de supervisión no disponibles.",
   "names": "Nombres",
-  "patterns": {"title": "Degradaciones recurrentes", "empty": "No se ha establecido un patrón recurrente.", "longer": "Selecciona 7 o 30 días para buscar recurrencias.", "host": "Red del anfitrión · NetworkManager", "gateway": "Puerta de enlace predeterminada", "dhcp_server": "Servidor DHCP", "radios": "Radios Wi-Fi vistas en {ssid}: {count}", "baseline": "Mediana de referencia"},
+  "patterns": {"title": "Degradaciones recurrentes", "empty": "No se ha establecido un patrón recurrente.", "longer": "Selecciona 7 o 30 días para buscar recurrencias.", "host": "Red del anfitrión", "gateway": "Puerta de enlace predeterminada", "dhcp_server": "Servidor DHCP", "radios": "Radios Wi-Fi vistas en {ssid}: {count}", "baseline": "Mediana de referencia"},
   "on_demand": {
     "run": "Ejecutar diagnóstico",
     "from": "Desde Home Assistant Core",

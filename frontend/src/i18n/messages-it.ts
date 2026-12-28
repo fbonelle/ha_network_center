@@ -1167,7 +1167,7 @@ const topologyMessagesIt = {
   },
   "monitoring_sources_unavailable": "Fonti di monitoraggio non disponibili.",
   "names": "Nomi",
-  "patterns": {"title": "Degradi ricorrenti", "empty": "Nessuna ricorrenza accertata.", "longer": "Seleziona 7 o 30 giorni per cercare ricorrenze.", "host": "Rete host · NetworkManager", "gateway": "Gateway predefinito", "dhcp_server": "Server DHCP", "radios": "Radio Wi-Fi rilevate su {ssid}: {count}", "baseline": "Mediana di riferimento"},
+  "patterns": {"title": "Degradi ricorrenti", "empty": "Nessuna ricorrenza accertata.", "longer": "Seleziona 7 o 30 giorni per cercare ricorrenze.", "host": "Rete host", "gateway": "Gateway predefinito", "dhcp_server": "Server DHCP", "radios": "Radio Wi-Fi rilevate su {ssid}: {count}", "baseline": "Mediana di riferimento"},
   "on_demand": {
     "run": "Avvia diagnostica",
     "from": "Da Home Assistant Core",
