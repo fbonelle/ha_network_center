@@ -17,7 +17,7 @@ from hnc_agent.core import logs
 from hnc_agent.wifi.frames import ClientFrame, RadioBeacon
 from hnc_agent.wifi.hopper import FULL_SWEEP_EVERY, RETRY_UNHEARD_AFTER, STALE_AFTER, HopPlan
 from hnc_agent.wifi.tracker import Action, Change
-from synthetic import AP_5, AP_24, CLIENT, SSID
+from synthetic import AP_5, AP_24, CLIENT, SSID, heard_once
 
 # What no line may hold: an address with or without separators, a topic, a network name.
 _ADDRESS = re.compile(r"(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b|\b[0-9a-f]{12}\b")
@@ -145,7 +145,7 @@ class Told(unittest.IsolatedAsyncioTestCase):
             assert capture is not None
             await until(lambda: len(capture.declared) == 2, "the declared BSSIDs")
             capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
             await until(lambda: broker.last(f"{BASE}/client/02005e100001/state") == "home", "the client")
             capture.deliver(RadioBeacon(AP_5, 5180, SSID, 36, 80, "wifi6"))
             await until(lambda: self.records.has("Radio on another channel"), "the change of channel")
@@ -180,7 +180,7 @@ class Told(unittest.IsolatedAsyncioTestCase):
         found, _ = at_rest(None)
         found.wifi.state.slots[0] = frozenset({AP_5, AP_24})
         found.wifi.state.apply_declared()
-        tracker = found.wifi.state.tracker
+        tracker = heard_once(found.wifi.state.tracker, CLIENT, at=0.0)
         logs.set_level("DEBUG")
 
         def told(changes: list[Change]) -> list[str]:
@@ -299,14 +299,14 @@ class Told(unittest.IsolatedAsyncioTestCase):
             assert capture is not None
             await until(lambda: len(capture.declared) == 1, "the declared BSSID")
             capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
-            capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+            capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
             await until(lambda: self.records.has("Radio found") and self.records.has("Sweep done"), "the radio and a sweep")
             # The sweeps settle on the one frequency of the radio: what follows is the steady state.
             await asyncio.sleep(0.05)
             told = len(self.records.lines)
             for _ in range(20):
                 capture.deliver(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"))
-                capture.deliver(ClientFrame(CLIENT, AP_5, 5240, -55))
+                capture.deliver(*[ClientFrame(CLIENT, AP_5, 5240, -55)] * 2)
                 await asyncio.sleep(0.01)
             since = [line for _level, line in self.records.lines[told:]]
             self.assertTrue(since, "the summary is written at its interval")

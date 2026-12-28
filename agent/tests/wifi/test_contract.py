@@ -17,7 +17,7 @@ from hnc_agent.wifi.addresses import SLOT_PATTERN
 from hnc_agent.wifi.contract import Contract, client_attributes, health_payload, info_payload, radio_attributes, radio_measures, radio_state
 from hnc_agent.wifi.frames import ClientFrame, RadioBeacon
 from hnc_agent.wifi.tracker import Client, Radio
-from synthetic import AP_5, AP_6, AP_24, CLIENT, SSID
+from synthetic import AP_5, AP_6, AP_24, CLIENT, SSID, heard_once
 
 
 
@@ -269,7 +269,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
         await s.wifi.order_book.set_slot(1, "02005e000001")
         for change in s.wifi.state.tracker.beacon(RadioBeacon(AP_5, 5240, SSID, 48, 80, "wifi6"), now[0]):
             await s.wifi.publisher.change(change)
-        for change in s.wifi.state.tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), now[0]):
+        for change in heard_once(s.wifi.state.tracker, CLIENT, at=now[0]).client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), now[0]):
             await s.wifi.publisher.change(change)
         client_base = f"{BASE}/client/02005e100001"
         self.assertEqual(broker.last(f"{client_base}/state"), "home")
@@ -333,7 +333,7 @@ class ServiceFlow(unittest.IsolatedAsyncioTestCase):
                          {"contract": CONTRACT_VERSION, "frames_per_minute": 0, "dropped_per_minute": 0, "clients": 0})
         self.assertNotIn("clients", json.loads(broker.last(f"{BASE}/info") or "{}"), "a count that moves is a sensor, not an attribute")
         await s.wifi.order_book.set_slot(1, "02005e000001")
-        for change in s.wifi.state.tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), now[0]):
+        for change in heard_once(s.wifi.state.tracker, CLIENT, at=now[0]).client_frame(ClientFrame(CLIENT, AP_5, 5240, -55), now[0]):
             await s.wifi.publisher.change(change)
         # Half a minute later: 620 frames heard and 3 dropped read as a number a minute.
         capture.frames, s.wifi.state.queue_dropped[0], now[0] = 620, 3, 1030.0

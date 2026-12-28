@@ -356,7 +356,10 @@ l'écouteur entend le client, pas la qualité de la liaison du client.
 **Qui est entendu.** Un client est un appareil qui échange des données avec l'un de vos BSSID
 déclarés, ou que l'un d'eux vient d'accepter. Un appareil qui tente seulement de se connecter
 (un mauvais mot de passe, le téléphone d'un voisin qui connaît le nom du réseau) n'est pas un
-client et n'est jamais publié. L'adresse de chaque appareil qui échange bel et bien avec un
+client et n'est jamais publié. Une adresse entendue une seule fois n'est pas publiée non
+plus : une trame reçue avec un signal faible peut arriver abîmée et nommer une adresse qui
+n'est à personne ; un client est donc annoncé à sa deuxième trame dans l'heure. L'adresse de
+chaque appareil qui échange bel et bien avec un
 BSSID déclaré, celui d'un visiteur compris, est gardée sur le serveur MQTT et dans Home
 Assistant tant qu'il n'est pas resté `FORGET_AFTER_DAYS` sans être entendu (sept jours par
 défaut) ; un téléphone qui utilise une adresse privée est gardé sous cette adresse.

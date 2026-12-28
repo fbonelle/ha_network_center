@@ -7,8 +7,8 @@ import unittest
 
 from hnc_agent.wifi.contract import client_attributes, radio_attributes, radio_measures
 from hnc_agent.wifi.frames import ClientFrame, RadioBeacon
-from hnc_agent.wifi.tracker import LOAD_EVERY, LOAD_STEP, NEVER, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
-from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID
+from hnc_agent.wifi.tracker import LOAD_EVERY, LOAD_STEP, MET_LIMIT, MET_WITHIN, NEVER, RADIO_SILENT, SIGNAL_STEP, Action, Change, Kind, Tracker
+from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, OTHER_AP, SSID, heard_once
 
 DECLARED = frozenset({AP_5, AP_24})
 
@@ -16,7 +16,7 @@ DECLARED = frozenset({AP_5, AP_24})
 def tracker() -> Tracker:
     found = Tracker(away_after=300, forget_after=7 * 86_400)
     found.set_declared(DECLARED)
-    return found
+    return heard_once(found, CLIENT, CLIENT_2, at=0)
 
 
 def frame(bssid: str = AP_5, frequency: int = 5240, rssi: int | None = -50, client: str = CLIENT,
@@ -35,6 +35,28 @@ class Clients(unittest.TestCase):
         t = tracker()
         self.assertEqual(t.client_frame(frame(), 1000), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
         self.assertTrue(t.clients[CLIENT].home)
+
+    def test_an_address_heard_once_is_nobody(self) -> None:
+        """A frame received damaged names an address close to a client's: three such addresses waited to be sorted."""
+        t = Tracker(away_after=300, forget_after=7 * 86_400)
+        t.set_declared(DECLARED)
+        damaged = CLIENT[:-2] + "be"
+        self.assertEqual([t.client_frame(frame(rssi=-83, client=damaged), 1000), t.client_frame(frame(), 1000)], [[], []])
+        self.assertEqual((t.clients, t.tick(1000 + 8 * 86_400)), ({}, []), "nothing was told, nothing is to take back")
+        self.assertEqual(t.client_frame(frame(), 1001), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
+        # Heard again too late, it is a first hearing again; just in time, it is a client.
+        self.assertEqual(t.client_frame(frame(client=damaged), 1000 + MET_WITHIN), [])
+        self.assertEqual(t.client_frame(frame(client=damaged), 1000 + 2 * MET_WITHIN - 1), [Change(Kind.CLIENT, damaged, Action.ANNOUNCE)])
+        self.assertEqual(t.refused, 0, "nobody was refused")
+
+    def test_the_addresses_heard_once_are_bounded(self) -> None:
+        t = Tracker(away_after=300, forget_after=7 * 86_400)
+        t.set_declared(DECLARED)
+        for n in range(MET_LIMIT + 1):
+            t.client_frame(frame(client=f"02:00:5e:20:{n >> 8:02x}:{n & 255:02x}"), 1000 + n)
+        self.assertEqual(len(t._met), MET_LIMIT)
+        self.assertEqual(t.client_frame(frame(client="02:00:5e:20:00:00"), 1300), [], "the one heard the longest ago left first")
+        self.assertEqual(len(t.client_frame(frame(client="02:00:5e:20:01:00"), 1300)), 1)
 
     def test_undeclared_bssid_is_ignored(self) -> None:
         t = tracker()
@@ -63,6 +85,7 @@ class Clients(unittest.TestCase):
         t.forget(CLIENT)
         t.forget(OTHER_AP)
         self.assertEqual((t.clients, t._links), ({}, {"02:00:5e:10:00:0b": CLIENT_2}), "another client is untouched")
+        self.assertEqual(t.client_frame(frame(), 1004), [])
         self.assertEqual(t.client_frame(frame(), 1005), [Change(Kind.CLIENT, CLIENT, Action.ANNOUNCE)])
         self.assertIsNone(t.clients[CLIENT].standard, "nothing of what it said before is taken back")
 

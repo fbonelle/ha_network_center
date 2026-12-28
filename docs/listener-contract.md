@@ -184,7 +184,13 @@ removed) to make room, and a new client is refused while every client kept is `h
 client refused is announced by a later frame, once there is room. The listener counts the
 refusals in its log, never the addresses.
 
-It is `home` from its first frame, `not_home` once it has not been heard for fifteen minutes
+A client never heard is told once a second frame of its own is heard within the hour, its
+request to join included. A frame received with a weak signal can come through damaged
+without the card saying so, and it then names an address close to a client's that is
+nobody's: heard once only, it is never told. The listener remembers at most 256 addresses
+heard once, the oldest leaving first.
+
+It is `home` from that frame, `not_home` once it has not been heard for fifteen minutes
 (`AWAY_AFTER_SECONDS`: a card that hops between channels hears each a fraction of the time, and
 many devices talk every few minutes only), and its entity is removed, with every retained message of the client
 cleared, once it has not been heard for seven days (`FORGET_AFTER_DAYS`). A client an

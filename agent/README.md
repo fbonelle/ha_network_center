@@ -351,7 +351,10 @@ client, not the quality of the client's link.
 
 **Who is heard.** A client is a device that exchanges data with one of your declared BSSIDs,
 or that one of them has just accepted. A device that only tries to join (a wrong password, a
-neighbour's phone that knows the network name) is not a client and is never published. The
+neighbour's phone that knows the network name) is not a client and is never published. An
+address heard once only is not published either: a frame received with a weak signal may
+arrive damaged and name an address that is nobody's, so a client is told at its second frame
+within the hour. The
 address of every device that does exchange with a declared BSSID, a visitor's included, is
 kept on the broker and in Home Assistant until it has not been heard for `FORGET_AFTER_DAYS`
 (seven days by default); a phone that uses a private address is kept under that address.

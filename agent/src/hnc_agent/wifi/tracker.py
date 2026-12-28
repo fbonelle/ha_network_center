@@ -6,10 +6,13 @@ the one delays are measured on (the caller's clock that only moves forward): eve
 keeps is in that frame, and the caller dates what it publishes from them. What the broker
 retained is dated by the wall clock: ``restore_*`` take both readings and bring it over.
 
-- A client is home from its first frame with a declared BSSID that shows it joined (a data
-  frame, or the access point accepting it), and away once it has not been heard for
-  ``away_after`` seconds. Its entity is removed once it has not been heard for
-  ``forget_after`` seconds. A request to join makes no client present.
+- A client is home from a frame with a declared BSSID that shows it joined (a data frame, or
+  the access point accepting it) and follows another frame of its own, its request to join
+  included, within ``MET_WITHIN`` seconds: a frame received with a weak signal can come
+  through damaged, the card saying nothing of it, and the address it then names is nobody's
+  and is not heard twice. It is away once it has not been heard for ``away_after`` seconds.
+  Its entity is removed once it has not been heard for ``forget_after`` seconds. A request to
+  join makes no client present.
 - At most ``CLIENT_LIMIT`` clients are kept and ``NEW_CLIENTS_A_MINUTE`` new ones announced in a
   minute. Beyond, the client away for the longest leaves its place; with none away, and
   beyond the rate, a new address is refused and counted (``refused``).
@@ -57,6 +60,9 @@ SIGNAL_STEP, SIGNAL_WEIGHT = 3, 0.25
 # minute: beyond either, a new address is refused and counted, and nothing is published.
 CLIENT_LIMIT = 512
 NEW_CLIENTS_A_MINUTE = 30
+# An address never heard is a client once a frame of it follows another within this time. The
+# addresses heard once are bounded, the one heard the longest ago leaving first.
+MET_WITHIN, MET_LIMIT = 3600.0, 256
 # What a station said it can do when it asked to join waits this long for the station to be
 # seen joined, for this many stations at most.
 ASKED_FOR, ASKED_LIMIT = 60.0, 64
@@ -206,6 +212,8 @@ class Tracker:
     refused: int = 0
     # What stations not known yet said they can do, and when: address -> (standard, bands, time).
     _asked: dict[str, tuple[str | None, tuple[str, ...], float]] = field(default_factory=dict)
+    # The addresses heard once, and when, the oldest first: nobody is told of them.
+    _met: dict[str, float] = field(default_factory=dict)
     # The minute in progress for the new clients: when it began, and how many it admitted.
     _admitted: tuple[float, int] = (NEVER, 0)
     # The address a multi-link client sends from on a link, and the address the network knows
@@ -263,14 +271,18 @@ class Tracker:
         if not frame.present:
             # A request to join: what the station can do, and no presence.
             if client is None:
+                self._heard_twice(frame.client, now)
                 self._remember(frame, now)
                 return []
             return [Change(Kind.CLIENT, client.mac, Action.ATTRIBUTES)] if self._learn(client, frame, now) else []
         if client is None:
+            if not self._heard_twice(frame.client, now):
+                return []
             left = self._admit(now)
             if left is None:
                 self.refused += 1
                 return []
+            del self._met[frame.client]
             client = Client(frame.client, frame.bssid, self._frequency(frame), frame.rssi, now, placed_seen=now)
             client.links = tuple(sorted(link for link, mld in self._links.items() if mld == frame.client))[:LINKS_A_CLIENT]
             self.clients[frame.client] = client
@@ -380,9 +392,10 @@ class Tracker:
     def forget(self, mac: str) -> None:
         """Erase a client removed from Network Center: its place, its links and what it said it can do.
 
-        One that is still there is met again at its next frame, as a client never heard.
+        One that is still there is met again at its next frames, as a client never heard.
         """
         self.clients.pop(mac, None)
+        self._met.pop(mac, None)
         self._asked.pop(mac, None)
         for link in [link for link, mld in self._links.items() if mld == mac]:
             del self._links[link]
@@ -519,6 +532,17 @@ class Tracker:
         """Where a client is: on the frequency of its radio, once that radio was heard."""
         radio = self.radios.get(frame.bssid)
         return radio.frequency if radio is not None else frame.frequency
+
+    def _heard_twice(self, mac: str, now: float) -> bool:
+        """Whether this address was already heard lately; the first time it is only remembered."""
+        heard = self._met.get(mac)
+        if heard is not None and now - heard < MET_WITHIN:
+            return True
+        self._met.pop(mac, None)
+        while len(self._met) >= MET_LIMIT:
+            del self._met[next(iter(self._met))]
+        self._met[mac] = now
+        return False
 
     def _admit(self, now: float) -> list[Change] | None:
         """Make room for one new client: the removals it takes, or None when it is refused."""

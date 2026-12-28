@@ -9,7 +9,7 @@ from hnc_agent.wifi.contract import client_attributes
 from hnc_agent.wifi.frames import ClientFrame, decode
 from hnc_agent.wifi.tracker import LINK_HOLD, LINKS_A_CLIENT, Action, Change, Kind, Tracker
 from scapy.layers.dot11 import Dot11Elt
-from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, association
+from synthetic import AP_5, AP_24, CLIENT, CLIENT_2, association, heard_once
 
 DECLARED = frozenset({AP_5, AP_24})
 MLD = "02:00:5e:20:00:01"
@@ -48,6 +48,7 @@ class Known(unittest.TestCase):
     def setUp(self) -> None:
         self.tracker = Tracker(300.0, 7 * 86400.0)
         self.tracker.set_declared(DECLARED)
+        heard_once(self.tracker, CLIENT, CLIENT_2, MLD, at=0.0)
 
     def test_the_client_is_met_under_its_own_address_whichever_link_is_heard(self) -> None:
         tracker = self.tracker
@@ -101,6 +102,12 @@ class Known(unittest.TestCase):
         other.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 1.0)
         self.assertEqual(other.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False), 2.0), [])
         self.assertEqual(other._links, {})
+
+    def test_a_request_to_join_is_a_first_hearing_of_the_device_it_names(self) -> None:
+        tracker = Tracker(300.0, 7 * 86400.0)
+        tracker.set_declared(DECLARED)
+        tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50, present=False, mld=MLD), 1.0)
+        self.assertEqual(tracker.client_frame(ClientFrame(CLIENT, AP_5, 5240, -50), 2.0), [Change(Kind.CLIENT, MLD, Action.ANNOUNCE)])
 
     def test_a_client_that_talks_on_two_links_is_not_told_as_moving(self) -> None:
         tracker = self.tracker
