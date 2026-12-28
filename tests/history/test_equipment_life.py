@@ -124,6 +124,16 @@ class PresenceTests(unittest.TestCase):
         silent = {"device_tracker.car": SimpleNamespace(attributes={"restored": True})}
         self.assertEqual(self.presence(["device_tracker.car"], states=silent, registry=kept), "personal", "also while its integration has not started")
 
+    def test_a_device_whose_agent_is_away_keeps_its_hours(self):
+        """MQTT writes every tracker as a position in the registry: a silent client of a Wi-Fi listener follows nobody for all that."""
+        written = {"device_tracker.client": SimpleNamespace(platform="mqtt", capabilities={"tracking_type": "position"})}
+        for state in ({}, {"device_tracker.client": SimpleNamespace(attributes={"restored": True})},
+                      {"device_tracker.client": SimpleNamespace(attributes={"source_type": "router"})}):
+            with self.subTest(state=state):
+                self.assertEqual(self.presence(["device_tracker.client"], states=state, registry=written), "told")
+        gps = {"device_tracker.client": SimpleNamespace(attributes={"source_type": "gps"})}
+        self.assertEqual(self.presence(["device_tracker.client"], states=gps, registry=written), "personal", "one that says a position follows somebody")
+
     def test_the_others_are_told_unless_they_are_only_observed(self):
         self.assertEqual(self.presence(["device_tracker.sensor"], [{"device_trackers": ["device_tracker.phone"]}]), "told")
         self.assertEqual(self.presence(importance="ignored"), "observed")

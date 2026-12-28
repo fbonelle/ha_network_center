@@ -25,7 +25,17 @@ def follows_connection(entry: Any, state: Any) -> bool:
 
 
 def follows_position(entry: Any, state: Any) -> bool:
-    """Whether a tracker follows a position (a phone's GPS), which says nothing of the network."""
+    """Whether a tracker follows a position (a phone's GPS), which says nothing of the network.
+
+    MQTT writes each of its trackers as a position in the registry, a client of a router or
+    of a Wi-Fi listener included: a silent one is not told to follow anything.
+    """
+    silent = state is None or state.attributes.get("source_type") is None
+    return may_follow_position(entry, state) and not (silent and getattr(entry, "platform", None) == "mqtt")
+
+
+def may_follow_position(entry: Any, state: Any) -> bool:
+    """Whether nothing says that a tracker follows anything but a position, a silent MQTT one included."""
     return _tracks(entry, state, "gps", "position")
 
 

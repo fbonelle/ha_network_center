@@ -438,6 +438,10 @@ class InventoryTests(TestCase):
                 self.assertEqual(sightings(presentation(snapshot)["rows"], {"key:phone"})[1] and
                                  {row["device"] for _, row, _ in sightings(presentation(snapshot)["rows"], ())[1] if row["device"]}, {"client", "older"})
                 self.assertIn("phone", {row["device"] for row in presentation(snapshot, True)["rows"]}, "the alternate view still lists it")
+        # An MQTT tracker is written as a position whatever it follows: silent and without an address, it is no news either.
+        self.entities["device_tracker.phone"] = Obj(platform="mqtt", capabilities={"tracking_type": "position"})
+        self.hass.states.get = lambda _entity: None
+        self.assertNotIn("phone", {row["device"] for row in presentation(preview(self.hass, self.entry))["rows"]})
         # Its state speaks first, whatever the registry keeps.
         self.hass.states.get = lambda _entity: Obj(state="home", last_reported=None, attributes={"source_type": "router"})
         self.assertIn("phone", {row["device"] for row in presentation(preview(self.hass, self.entry))["rows"]})
