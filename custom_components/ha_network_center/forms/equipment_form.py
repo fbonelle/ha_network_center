@@ -194,12 +194,10 @@ class EquipmentForm(FlowBase):
             error = "incompatible_source"
         return error
 
-    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        parents = self._node_choices(self.node_id)
-        router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
-                      if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
+    def _node_fields(self, parents: list[dict[str, str]], router_ids: set[str]) -> dict[Any, Any]:
+        """Every field the equipment form knows, before those that do not apply to this record are dropped."""
         unrelated_sensors = _unrelated_monitor_sensors(self.hass)
-        fields = {
+        return {
             vol.Required("name"): selector.TextSelector(),
             vol.Optional("area_id"): selector.AreaSelector(),
             vol.Optional("label_ids"): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
@@ -266,72 +264,79 @@ class EquipmentForm(FlowBase):
             vol.Optional("absence_notify_target"): entity_field("notify"),
             vol.Optional("grace_period"): seconds_field(0, 86400),
         }
-        self._fit_node_fields(fields, bool(parents), bool(router_ids))
+
+    def _way_in_gone(self, user_input: Mapping[str, Any]) -> bool:
+        """Whether what led to the form no longer holds: the router's tracker that was chosen, or the candidate that was discovered."""
+        if getattr(self, "selected_tracker", None):
+            selected = self._trackers().get(self.selected_tracker)
+            if not selected or selected[1].id != self.tracker_device_id:
+                return True
+            if user_input.get("router_tracker") != self.selected_tracker:
+                return True
+        if self.discovery_id and self.discovery_id not in self._discovered():
+            _LOGGER.debug("Discovery import rejected: candidate already linked or no longer eligible")
+            return True
+        return False
+
+    def _proposed(self, user_input: Mapping[str, Any], offered: set[str]) -> dict[str, Any]:
+        """The record as the answers leave it: what the form does not offer is kept, what the answers make meaningless leaves."""
+        proposed = {key: value for key, value in self.original.items() if key not in offered}
+        proposed.update(user_input)
+        # Ports are declared in the panel: the form keeps them, unless its answers make them
+        # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
+        if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
+            proposed.pop("parent_port", None)
+        # Another parent or a declared link answers the question of the link: it may be asked again.
+        if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link", "unknown") != "unknown":
+            proposed.pop("link_unknown", None)
+        without_switch_ports(proposed)
+        # Address ranges are declared in the address plan: they leave with the role that owns a network.
+        without_ranges(proposed)
+        if proposed.get("ip_assignment") == "dynamic":
+            proposed.pop("ip_assignment", None)
+        if not proposed.get("parent_id"):
+            proposed.pop("uplink_port", None)
+        return proposed
+
+    def _answer_errors(self, proposed: dict[str, Any], user_input: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
+                       node_id: str) -> dict[str, str]:
+        """What the answers are refused for, by field; the numbers and the MAC addresses typed are written as records hold them."""
         errors: dict[str, str] = {}
-        if user_input is not None:
-            user_input = flatten_sections(user_input)
-            if getattr(self, "selected_tracker", None):
-                selected = self._trackers().get(self.selected_tracker)
-                if not selected or selected[1].id != self.tracker_device_id:
-                    return self.async_abort(reason="configuration_changed")
-                if user_input.get("router_tracker") != self.selected_tracker:
-                    return self.async_abort(reason="configuration_changed")
-            if self.discovery_id and self.discovery_id not in self._discovered():
-                _LOGGER.debug("Discovery import rejected: candidate already linked or no longer eligible")
-                return self.async_abort(reason="configuration_changed")
-            data = self.config_entry.data
-            records = {node["node_id"]: node for node in data.get("nodes", [])}
-            if self.node_id and records.get(self.node_id) != self.original:
-                return self.async_abort(reason="configuration_changed")
-            fields_names = {field.schema for field in fields}
-            node_id = self.node_id or str(uuid4())
-            proposed = {key: value for key, value in self.original.items() if key not in fields_names}
-            proposed.update(user_input)
-            # Ports are declared in the panel: the form keeps them, unless its answers make them
-            # meaningless (another parent, a link that is no longer a cable, a role that is not a switch).
-            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link") in ("wifi", "mesh"):
-                proposed.pop("parent_port", None)
-            # Another parent or a declared link answers the question of the link: it may be asked again.
-            if proposed.get("parent_id") != self.original.get("parent_id") or proposed.get("link", "unknown") != "unknown":
-                proposed.pop("link_unknown", None)
-            without_switch_ports(proposed)
-            # Address ranges are declared in the address plan: they leave with the role that owns a network.
-            without_ranges(proposed)
-            if proposed.get("ip_assignment") == "dynamic":
-                proposed.pop("ip_assignment", None)
-            if not proposed.get("parent_id"):
-                proposed.pop("uplink_port", None)
-            errors.update(_whole_numbers(proposed))
-            errors.update(_normalized_macs(proposed))
-            proposed["node_id"] = node_id
-            if error := self._device_error(proposed, records, node_id):
-                errors["base"] = error
-            if error := self._binding_error(proposed, user_input, bool(errors)):
-                errors["base"] = error
-            if not errors and strands_clients(self.original, proposed, records):
-                errors["base"] = "router_has_clients"
-            # Said once: the same answer sent again goes on without that presence.
-            linked = proposed.get("device_id") or ""
-            if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
-                self.presence_warning = linked
-                errors["base"] = "tracker_presence_lost"
-            if not errors:
-                try:
-                    records[node_id] = NODE(proposed)
-                    if len(records) > 1000:
-                        raise ValueError("Too many nodes")
-                    self._apply_graph(list(records.values()), data.get("observer_node_id"))
-                except (ValueError, vol.Invalid):
-                    errors["base"] = "invalid_topology"
-                else:
-                    _LOGGER.info("Equipment form applied: operation=%s",
-                                 "adopt candidate" if self.discovery_id
-                                 else "update node" if self.node_id else "add node")
-                    self._journal_node(node_id, proposed, data.get("nodes", []))
-                    return self.async_create_entry(title="", data=dict(self.config_entry.options))
-            _LOGGER.warning("Equipment form rejected: reason=%s", next(iter(errors.values())))
+        errors.update(_whole_numbers(proposed))
+        errors.update(_normalized_macs(proposed))
+        proposed["node_id"] = node_id
+        if error := self._device_error(proposed, records, node_id):
+            errors["base"] = error
+        if error := self._binding_error(proposed, user_input, bool(errors)):
+            errors["base"] = error
+        if not errors and strands_clients(self.original, proposed, records):
+            errors["base"] = "router_has_clients"
+        # Said once: the same answer sent again goes on without that presence.
+        linked = proposed.get("device_id") or ""
+        if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
+            self.presence_warning = linked
+            errors["base"] = "tracker_presence_lost"
+        return errors
+
+    def _save_node(self, node_id: str, proposed: dict[str, Any], records: dict[str, Any], data: Mapping[str, Any]) -> bool:
+        """Write the record among the others and tell the Journal; False when the tree refuses it, nothing being written."""
+        try:
+            records[node_id] = NODE(proposed)
+            if len(records) > 1000:
+                raise ValueError("Too many nodes")
+            self._apply_graph(list(records.values()), data.get("observer_node_id"))
+        except (ValueError, vol.Invalid):
+            return False
+        _LOGGER.info("Equipment form applied: operation=%s",
+                     "adopt candidate" if self.discovery_id
+                     else "update node" if self.node_id else "add node")
+        self._journal_node(node_id, proposed, data.get("nodes", []))
+        return True
+
+    async def _show_node(self, fields: dict[Any, Any], answered: dict[str, Any] | None, errors: dict[str, str]) -> ConfigFlowResult:
+        """The form in its sections, filled with what is kept or with the answers that were refused."""
         # What is kept, and what a refused answer holds, are seconds: the duration fields show them as durations.
-        suggested = with_durations(user_input if user_input is not None else {
+        suggested = with_durations(answered if answered is not None else {
             **self.original, **getattr(self, "tracker_defaults", {}),
             **({"speed_mbps": str(self.original["speed_mbps"])} if "speed_mbps" in self.original else {}),
         }, DURATION_FIELDS)
@@ -352,6 +357,37 @@ class EquipmentForm(FlowBase):
             errors=errors,
             description_placeholders={"detected": await self._detected_link_text()},
         )
+
+    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the equipment form, or check its answers and save the record.
+
+        The answers are refused whole, and the form shown again with them, while one of them
+        cannot be kept; the flow ends without a change when what led to the form, or the
+        record itself, changed meanwhile.
+        """
+        parents = self._node_choices(self.node_id)
+        router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
+                      if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
+        fields = self._node_fields(parents, router_ids)
+        self._fit_node_fields(fields, bool(parents), bool(router_ids))
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            user_input = flatten_sections(user_input)
+            if self._way_in_gone(user_input):
+                return self.async_abort(reason="configuration_changed")
+            data = self.config_entry.data
+            records = {node["node_id"]: node for node in data.get("nodes", [])}
+            if self.node_id and records.get(self.node_id) != self.original:
+                return self.async_abort(reason="configuration_changed")
+            node_id = self.node_id or str(uuid4())
+            proposed = self._proposed(user_input, {field.schema for field in fields})
+            errors = self._answer_errors(proposed, user_input, records, node_id)
+            if not errors:
+                if self._save_node(node_id, proposed, records, data):
+                    return self.async_create_entry(title="", data=dict(self.config_entry.options))
+                errors["base"] = "invalid_topology"
+            _LOGGER.warning("Equipment form rejected: reason=%s", next(iter(errors.values())))
+        return await self._show_node(fields, user_input, errors)
 
     async def _detected_link_text(self) -> str:
         """The link the sources detect for this equipment, in the reader's language, for the help of the link field.

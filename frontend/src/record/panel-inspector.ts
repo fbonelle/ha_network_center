@@ -14,7 +14,7 @@ interface LanTopologyView {
   recordLinkFact: typeof lanTopologyRecordLinkFact;
   recordTrackerFacts: typeof lanTopologyRecordTrackerFacts;
   recordTechnicalFacts: typeof lanTopologyRecordTechnicalFacts;
-  recordTrackingSummary: typeof lanTopologyRecordTrackingSummary;
+  recordTrackingFact: typeof lanTopologyRecordTrackingFact;
   recordWifiIssues: typeof lanTopologyRecordWifiIssues;
 }
 
@@ -31,7 +31,7 @@ LanTopologyView.prototype.recordAlertFact = lanTopologyRecordAlertFact;
 LanTopologyView.prototype.recordLinkFact = lanTopologyRecordLinkFact;
 LanTopologyView.prototype.recordTrackerFacts = lanTopologyRecordTrackerFacts;
 LanTopologyView.prototype.recordTechnicalFacts = lanTopologyRecordTechnicalFacts;
-LanTopologyView.prototype.recordTrackingSummary = lanTopologyRecordTrackingSummary;
+LanTopologyView.prototype.recordTrackingFact = lanTopologyRecordTrackingFact;
 LanTopologyView.prototype.recordWifiIssues = lanTopologyRecordWifiIssues;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
@@ -105,17 +105,19 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // Evidence is served with the details, not in the snapshot: when the equipment's published
   // row changes while its record is open, its evidence is read again.
   if (this.record.details && this.record.row !== undefined && this.record.row !== this.rowSignature(node.node_id)) {
-    void this.refreshDetails(node.node_id);
+    void this.readDetails(node.node_id);
   }
   this.equipmentDiagnostic.update(node,this.record.details,this.snapshot!,this.messages);
   this.renderRecordTabs(node);
   // What stops with this equipment is asked for once its tab is in view.
   const impact = this.record.tab === "impact" ? this.readImpact<NodeImpact>(node.node_id) : undefined;
   // What the inventory holds for this equipment, once it was read: the record names it beside its tracking.
-  const trackingFacts = this.trackingWindow?.facts(node.node_id);
-  const key = JSON.stringify([this.locale.language, this.record.tab === "life", downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
+  const trackingFacts = this.tracking?.facts(node.node_id);
+  // The tabs that keep a part of their own in the body: it stands there while the tab is in view.
+  const own = this.record.tab === "life" || this.record.tab === "tracking" ? this.record.tab : "";
+  const key = JSON.stringify([this.locale.language, own, downstream, node, parent?.name, router?.name, ap?.name, activeIncidents, this.record.details, this.record.error,
     impact, impact?.answer && this.snapshot?.nodes.map(item => item.name),
-    trackingFacts, this.record.trackingUnreadable, this.record.linkHistory?.samples, this.record.linkHistory?.end,
+    trackingFacts, this.record.linkHistory?.samples, this.record.linkHistory?.end,
     (this.snapshot?.wifi_proposals ?? []).filter(item => item.node_id === node.node_id).length,
     // The age of a signal is written in minutes, and the levels follow the thresholds in force.
     node.link_quality?.signal_dbm != null ? Math.floor(Date.now() / 60_000) : 0, this.snapshot?.thresholds]);
@@ -135,10 +137,12 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.recordLocationFacts(node, facts, parent, router, ap);
   this.recordHardwareFacts(node, facts);
   this.recordStateFacts(node, facts, activeIncidents ?? 0);
+  this.recordTrackingFact(node, facts, trackingFacts);
   const services = this.recordTechnicalFacts(node, facts);
   for (const section of Array.from(facts.element.children)) if (!section.querySelector("dt")) section.remove();
-  // The last days stay in the record while it is written again, and so does the focus in them.
-  const focused = this.shadowRoot!.activeElement as HTMLElement | null, held = this.equipmentLife.element.contains(focused) ? focused : null;
+  // The last days and the tracking stay in the record while it is written again, and so does the focus in them.
+  const focused = this.shadowRoot!.activeElement as HTMLElement | null;
+  const held = [this.equipmentLife.element, this.tracking?.tab.element].some(part => part?.contains(focused)) ? focused : null;
   this.detailContent.replaceChildren(facts.element);
   if (impact) this.detailContent.append(this.impactBlock(node, impact));
   // An access point, router or gateway says what it broadcasts, and opens the window that declares it.
@@ -146,19 +150,21 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   // A switch shows its declared ports; any equipment, the smallest declared capacity on its path.
   if (node.node_type === "switch") this.detailContent.append(this.portsBlock(node, editable));
   if (node.path_rate) this.detailContent.append(this.pathRateBlock(node));
-  const tracking = this.recordTrackingSummary(node, trackingFacts);
-  if (tracking) this.detailContent.append(tracking);
   this.diagnosticRows.replaceChildren(...Array.from(facts.technical.children));
   this.diagnosticLabel.textContent = this.messages.diagnosis.technical;
   this.diagnosticFold.hidden = !this.diagnosticRows.childElementCount;
   if (services.childElementCount) this.detailContent.append(services);
   this.equipmentDiagnostic.element.append(this.diagnosticFold);
   this.detailContent.append(this.equipmentDiagnostic.element);
-  if (this.record.tab === "life") {
+  if (own === "life") {
     this.detailContent.append(this.equipmentLife.element);
     this.equipmentLife.show(node, this.messages);
-    held?.focus({preventScroll: true});
+  } else if (own === "tracking" && this.tracking) {
+    this.detailContent.append(this.tracking.tab.element);
+    // Another equipment or the first look: the tab reads the inventory and draws itself; it then follows by itself.
+    this.tracking.show(node.node_id);
   }
+  held?.focus({preventScroll: true});
   this.detailActions.querySelector("a")?.remove();
   this.recordWifiIssues(node);
   if (!this.record.details) {
@@ -318,7 +324,7 @@ function lanTopologyRecordFormerAddress(this: LanTopologyView, node: TopologyNod
       await hass.callWS({type: "ha_network_center/drop_address", node_id: node.node_id, mac: item.mac});
       console.info("[ha_network_center] Former address taken out of an equipment");
       this.showToast(k.former_done);
-      void this.refreshDetails(node.node_id);
+      void this.readDetails(node.node_id);
     } catch (error) {
       console.warn("[ha_network_center] Former address not taken out: code=%s", requestErrorCode(error));
       drop.disabled = false;
@@ -670,56 +676,14 @@ function lanTopologyRecordTechnicalFacts(this: LanTopologyView, node: TopologyNo
   return services;
 }
 
-/**
- * In the panel the record says how the equipment is tracked and opens the window that
- * changes it: the one a configured row of the inventory opens, over the view in use.
- */
-function lanTopologyRecordTrackingSummary(this: LanTopologyView, node: TopologyNode, trackingFacts: {entities?: number; reports?: number} | undefined) {
-  const trackingWindow = this.trackingWindow;
-  if (!trackingWindow) return undefined;
+/** How the equipment is tracked, with what the inventory holds for it once it was read: its tab changes them. */
+function lanTopologyRecordTrackingFact(this: LanTopologyView, node: TopologyNode, facts: RecordFacts, held: {entities?: number; reports?: number} | undefined) {
+  if (!this.tracking) return;
   const language = this.locale.language, r = this.messages.record, w = this.messages.workshop;
-  const counted = (count: number, forms: PluralForms) =>
-    formatTopologyMessage(pluralText(forms, language, count), language, {count});
-  const block = document.createElement("div");
-  block.className = "record-tracking-summary";
-  const name = document.createElement("span");
-  name.className = "record-tracking-name";
-  name.textContent = this.messages.record_tabs.tracking;
-  const state = document.createElement("strong");
-  state.textContent = {supervise: w.tracking_supervise, observe: w.tracking_observe, ignore: w.tracking_ignore}[node.setup?.tracking ?? "supervise"];
-  const line = document.createElement("p");
-  line.append(state, [
-    trackingFacts?.entities ? counted(trackingFacts.entities, pluralForms(r, "entities_optional")) : "",
-    trackingFacts?.reports ? counted(trackingFacts.reports, pluralForms(r, "reports_attached")) : "",
-  ].filter(Boolean).map(text => " · " + text).join(""));
-  const open = document.createElement("button");
-  open.type = "button";
-  open.className = "secondary-action record-tracking-open";
-  open.setAttribute("aria-haspopup", "dialog");
-  open.textContent = this.messages.record_tabs.tracking + "…";
-  open.onclick = async () => {
-    const nodeId = node.node_id;
-    open.disabled = true;
-    const opened = await trackingWindow.open(nodeId);
-    open.disabled = false;
-    if (this.selection !== nodeId) return;
-    // The inventory was read for the window: the record shows what it holds, or says that
-    // it cannot be read, in which case the button reads it again.
-    this.record.trackingUnreadable = !opened;
-    if (!opened) console.warn("[ha_network_center] Tracking window unavailable: inventory not read");
-    this.render();
-  };
-  // Asked from the tracking window, the record names its tracking without the way back
-  // to that window, which stays open under it.
-  block.append(name, line, ...(this.recordFromTracking ? [] : [open]));
-  if (this.record.trackingUnreadable) {
-    const unreadable = document.createElement("p");
-    unreadable.className = "record-tracking-unreadable";
-    unreadable.setAttribute("role", "status");
-    unreadable.textContent = r.unreadable_text;
-    block.append(unreadable);
-  }
-  return block;
+  const counted = (count: number, forms: PluralForms) => formatTopologyMessage(pluralText(forms, language, count), language, {count});
+  facts.add(r.tracking, {supervise: w.tracking_supervise, observe: w.tracking_observe, ignore: w.tracking_ignore}[node.setup?.tracking ?? "supervise"],
+    [held?.entities ? counted(held.entities, pluralForms(r, "entities_optional")) : "",
+      held?.reports ? counted(held.reports, pluralForms(r, "reports_attached")) : ""].filter(Boolean).join(" · ") || undefined);
 }
 
 /** The Wi-Fi declarations the router contradicts, each with its usual remedy, above the facts. */

@@ -1,9 +1,44 @@
-// Administration › To do: one card per finding with its action, and the windows those actions open.
+// Administration › To do: one card per problem, with the window that settles it. The cards say what is
+// wrong and on what; the window lists each equipment with what to do about it, opens its record
+// over itself and follows the network while it is open. What is no problem (the devices to sort, the
+// ignored records nobody sees, the updates) is counted by the list of devices instead.
+
+/** What a card of To do is about: its window, when it has one, is found again by this key. */
+type TodoKey = "unreached" | "local" | "stale" | "versions" | "access_points" | "place" | "coherence" | "addresses" | "gaps" | "backbone"
+  | "plan" | "radios" | "dead" | "lost" | "names" | "internet" | "sources" | "networks" | "agents";
+
+/** One problem: on the equipment or on the installation, what it is and what settles it. */
+interface TodoFinding {
+  key: TodoKey;
+  group: "equipment" | "installation";
+  tone: ShellTone;
+  title: string;
+  text: string;
+  /** The commands of the card, the first one being the way to settle it. */
+  actions: TodoAction[];
+  /** What the card shows besides its text: the image to install. */
+  extra?: () => HTMLElement;
+}
+interface TodoAction {label: string; run?: (card: HTMLElement) => void; quiet?: boolean; dialog?: boolean; href?: string; external?: boolean; title?: string}
+
+/** The window of a finding: what it says, each equipment with its detail and its command, and what applies to all of them. */
+interface TodoWindow {
+  icon: string;
+  title: string;
+  text: string;
+  lines: {node: TopologyNode; detail: string; action?: {label: string; run: () => void}}[];
+  actions: ShellAction[];
+}
 
 interface AdminWorkshop {
   staleFaults: typeof adminWorkshopStaleFaults;
   contradictions: typeof adminWorkshopContradictions;
-  todoCount: typeof adminWorkshopTodoCount;
+  findings: typeof adminWorkshopFindings;
+  findingWindow: typeof adminWorkshopFindingWindow;
+  openFinding: typeof adminWorkshopOpenFinding;
+  drawFinding: typeof adminWorkshopDrawFinding;
+  nameDevice: typeof adminWorkshopNameDevice;
+  unseenIgnored: typeof adminWorkshopUnseenIgnored;
   anonymous: typeof adminWorkshopAnonymous;
   enableReverseDns: typeof adminWorkshopEnableReverseDns;
   enableNameProbes: typeof adminWorkshopEnableNameProbes;
@@ -13,18 +48,21 @@ interface AdminWorkshop {
   acknowledgeLostSources: typeof adminWorkshopAcknowledgeLostSources;
   radiosToComplete: typeof adminWorkshopRadiosToComplete;
   acceptLocalAlerts: typeof adminWorkshopAcceptLocalAlerts;
-  versionCards: typeof adminWorkshopVersionCards;
+  versionFindings: typeof adminWorkshopVersionFindings;
   setVersionsAside: typeof adminWorkshopSetVersionsAside;
   renderTodo: typeof adminWorkshopRenderTodo;
-  confirmSwitchOff: typeof adminWorkshopConfirmSwitchOff;
   confirmUnmanaged: typeof adminWorkshopConfirmUnmanaged;
-  confirmRemoveIgnored: typeof adminWorkshopConfirmRemoveIgnored;
   switchOff: typeof adminWorkshopSwitchOff;
 }
 
 AdminWorkshop.prototype.staleFaults = adminWorkshopStaleFaults;
 AdminWorkshop.prototype.contradictions = adminWorkshopContradictions;
-AdminWorkshop.prototype.todoCount = adminWorkshopTodoCount;
+AdminWorkshop.prototype.findings = adminWorkshopFindings;
+AdminWorkshop.prototype.findingWindow = adminWorkshopFindingWindow;
+AdminWorkshop.prototype.openFinding = adminWorkshopOpenFinding;
+AdminWorkshop.prototype.drawFinding = adminWorkshopDrawFinding;
+AdminWorkshop.prototype.nameDevice = adminWorkshopNameDevice;
+AdminWorkshop.prototype.unseenIgnored = adminWorkshopUnseenIgnored;
 AdminWorkshop.prototype.anonymous = adminWorkshopAnonymous;
 AdminWorkshop.prototype.enableReverseDns = adminWorkshopEnableReverseDns;
 AdminWorkshop.prototype.enableNameProbes = adminWorkshopEnableNameProbes;
@@ -34,12 +72,10 @@ AdminWorkshop.prototype.lostSources = adminWorkshopLostSources;
 AdminWorkshop.prototype.acknowledgeLostSources = adminWorkshopAcknowledgeLostSources;
 AdminWorkshop.prototype.radiosToComplete = adminWorkshopRadiosToComplete;
 AdminWorkshop.prototype.acceptLocalAlerts = adminWorkshopAcceptLocalAlerts;
-AdminWorkshop.prototype.versionCards = adminWorkshopVersionCards;
+AdminWorkshop.prototype.versionFindings = adminWorkshopVersionFindings;
 AdminWorkshop.prototype.setVersionsAside = adminWorkshopSetVersionsAside;
 AdminWorkshop.prototype.renderTodo = adminWorkshopRenderTodo;
-AdminWorkshop.prototype.confirmSwitchOff = adminWorkshopConfirmSwitchOff;
 AdminWorkshop.prototype.confirmUnmanaged = adminWorkshopConfirmUnmanaged;
-AdminWorkshop.prototype.confirmRemoveIgnored = adminWorkshopConfirmRemoveIgnored;
 AdminWorkshop.prototype.switchOff = adminWorkshopSwitchOff;
 
 /** Equipment that has not answered for the configured number of days, oldest first. */
@@ -56,27 +92,12 @@ function adminWorkshopStaleFaults(this: AdminWorkshop, snapshot: Snapshot) {
     .sort((a, b) => a.since - b.since);
 }
 
+/**
+ * What is to review between what is declared and what is observed: each contradiction on an
+ * equipment, and each finding about the protection of the Wi-Fi networks nobody marked as seen.
+ */
 function adminWorkshopContradictions(this: AdminWorkshop, snapshot: Snapshot) {
-  return snapshot.nodes.filter(node => (node.wifi_issues ?? []).length > 0).length;
-}
-
-function adminWorkshopTodoCount(this: AdminWorkshop, snapshot: Snapshot) {
-  const inventory = this.inventory ? (this.inventory.review + this.inventory.fresh > 0 ? 1 : 0) : 0;
-  return (alertsStayLocal(snapshot) ? 1 : 0) + (snapshot.alerts_unreached?.length ?? 0) + (this.staleFaults(snapshot).length ? 1 : 0) + (this.host.waitingNodeIds().length ? 1 : 0)
-    + unknownAccessPointsByRouter(accessPointsToIdentify(snapshot)).size
-    + (this.contradictions(snapshot) ? 1 : 0) + (!this.host.waitingNodeIds().length && snapshot.nodes.some(node => node.link_to_specify) ? 1 : 0) + inventory + (this.host.sourcesNeedAttention() ? 1 : 0) + (this.host.agentsNeedAttention() ? 1 : 0)
-    + (snapshot.nodes.some(node => node.address_missing?.length) ? 1 : 0)
-    + (snapshot.nodes.some(node => node.suggested_name) || this.anonymous(snapshot).length ? 1 : 0)
-    + (snapshot.address_findings?.address_gaps.length ? 1 : 0)
-    + (snapshot.address_findings?.stale_ignored.length ? 1 : 0)
-    + (snapshot.address_findings?.dead_links?.length ? 1 : 0)
-    + (this.lostSources(snapshot).length ? 1 : 0)
-    + (internetSensorMissing(snapshot) ? 1 : 0)
-    + (this.backboneChanges(snapshot).length ? 1 : 0)
-    + (planPoints(snapshot.address_plans) ? 1 : 0)
-    + (this.radiosToComplete(snapshot).length ? 1 : 0)
-    + newAgentNetworks(snapshot).length
-    + new Set((snapshot.listener_versions ?? []).map(item => item.gap)).size;
+  return inconsistencyCount(snapshot);
 }
 
 /** Which ways of asking for a name are off: the mDNS and NetBIOS probes, and reverse DNS. */
@@ -181,43 +202,35 @@ function adminWorkshopRadiosToComplete(this: AdminWorkshop, snapshot: Snapshot) 
 }
 
 /** The listeners to update with the image to install, then the integration when a listener is ahead of it. */
-function adminWorkshopVersionCards(this: AdminWorkshop, snapshot: Snapshot): HTMLElement[] {
-  const m = this.host.messages(), words = m.listeners, language = this.host.language();
-  const integration = snapshot.version ?? "", cards: HTMLElement[] = [];
-  const link = (label: string, href: string, kind: ShellAction["kind"]) => {
-    const element = document.createElement("a");
-    element.className = "nc-button";
-    element.dataset.kind = kind;
-    element.dataset.external = "";
-    element.href = href;
-    element.textContent = label;
-    return element;
-  };
+function adminWorkshopVersionFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFinding[] {
+  const m = this.host.messages(), words = m.listeners, language = this.host.language(), found: TodoFinding[] = [];
+  const integration = snapshot.version ?? "";
   const older = listenersOff(snapshot, "older", language), newer = listenersOff(snapshot, "newer", language);
   if (older.length) {
     const image = listenerImage + ":" + integration;
-    const block = document.createElement("div"), caption = document.createElement("span"), code = document.createElement("code");
-    block.className = "nc-todo-image";
-    caption.textContent = words.update_image;
-    code.textContent = image;
-    block.append(caption, code);
-    const copy = this.button(words.update_copy, "secondary", () => {
-      void copyText(image, block).then(copied => this.host.showToast(copied ? words.update_copied : words.update_copy_failed));
-    });
-    const how = link(words.update_how, language.toLowerCase().startsWith("fr") ? listenerUpdateGuide.fr : listenerUpdateGuide.en, "quiet");
-    how.target = "_blank";
-    how.rel = "noopener noreferrer";
-    cards.push(this.card("warning", this.host.plural(pluralForms(words, "update_title"), older.length),
-      listenerVersionText(m, language, older, integration),
-      [copy, how, this.button(words.update_ignore, "quiet", () => void this.setVersionsAside(older))], block));
+    found.push({key: "versions", group: "installation", tone: "info", title: this.host.plural(pluralForms(words, "update_title"), older.length),
+      text: listenerVersionText(m, language, older, integration),
+      actions: [
+        {label: words.update_copy, run: card => void copyText(image, card.querySelector<HTMLElement>(".nc-todo-image")!)
+          .then(copied => this.host.showToast(copied ? words.update_copied : words.update_copy_failed))},
+        {label: words.update_how, href: language.toLowerCase().startsWith("fr") ? listenerUpdateGuide.fr : listenerUpdateGuide.en, external: true, quiet: true},
+        {label: words.update_ignore, quiet: true, run: () => void this.setVersionsAside(older)},
+      ],
+      extra: () => {
+        const block = document.createElement("div"), caption = document.createElement("span"), code = document.createElement("code");
+        block.className = "nc-todo-image";
+        caption.textContent = words.update_image;
+        code.textContent = image;
+        block.append(caption, code);
+        return block;
+      }});
   }
   if (newer.length) {
-    const updates = link(words.integration_action, "/config/updates", "secondary");
-    updates.title = m.opens_in_home_assistant;
-    cards.push(this.card("warning", words.integration_title, listenerVersionText(m, language, newer, integration),
-      [updates, this.button(words.update_ignore, "quiet", () => void this.setVersionsAside(newer))]));
+    found.push({key: "versions", group: "installation", tone: "info", title: words.integration_title, text: listenerVersionText(m, language, newer, integration),
+      actions: [{label: words.integration_action, href: "/config/updates", title: m.opens_in_home_assistant},
+        {label: words.update_ignore, quiet: true, run: () => void this.setVersionsAside(newer)}]});
   }
-  return cards;
+  return found;
 }
 
 /** These versions are chosen: they are not told again until a listener changes version. */
@@ -247,65 +260,40 @@ async function adminWorkshopAcceptLocalAlerts(this: AdminWorkshop) {
   }
 }
 
-function adminWorkshopRenderTodo(this: AdminWorkshop) {
-  const panel = this.panels.get("todo")!;
-  const snapshot = this.host.snapshot()!;
-  const m = this.host.messages();
-  const w = m.workshop;
-  const language = this.host.language();
-  const cards: HTMLElement[] = [];
-  // The alerts first: whether an outage would be told at all, and whether the last ones were received.
+/**
+ * What is to do, one finding per problem, each in its group: the equipment or the installation.
+ * The count of the section is their number.
+ */
+function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFinding[] {
+  const m = this.host.messages(), w = m.workshop, a = m.addresses, language = this.host.language();
+  const found: TodoFinding[] = [];
+  // A title says how many, as the states of the list of devices do.
+  const counted = (title: string, count: number) => title + " · " + count.toLocaleString(language);
+  /** A finding settled in its own window: the card names the equipment, the window lists them. */
+  const listed = (key: TodoKey, tone: ShellTone, title: string, nodes: {name: string}[]) => {
+    if (nodes.length) found.push({key, group: "equipment", tone, title: counted(title, nodes.length), text: firstNames(nodes.map(node => node.name), language),
+      actions: [{label: w.todo_see, dialog: true, run: () => this.openFinding(key)}]});
+  };
   for (const missed of snapshot.alerts_unreached ?? []) {
     const name = recipientName(this.host.hass(), missed.target);
-    cards.push(this.card("critical", fillText(this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count), {name}),
-      fillText(m.alerts.todo_unreached, {when: formatTopologyNearMoment(language, missed.since * 1000, m.addresses.moment_at, this.host.timeZone())}), [
-        this.button(m.alerts.todo_unreached_show, "secondary", () => this.host.openNotifications()),
-        this.button(m.alerts.todo_settings, "quiet", () => this.host.openAlerts()),
-      ]));
+    found.push({key: "unreached", group: "installation", tone: "critical",
+      title: fillText(this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count), {name}),
+      text: fillText(m.alerts.todo_unreached, {when: formatTopologyNearMoment(language, missed.since * 1000, a.moment_at, this.host.timeZone())}),
+      actions: [{label: m.alerts.todo_unreached_show, run: () => this.host.openNotifications()},
+        {label: m.alerts.todo_settings, quiet: true, dialog: true, run: () => this.host.openAlerts()}]});
   }
   if (alertsStayLocal(snapshot)) {
-    cards.push(this.card("warning", m.alerts.todo_local_title, m.alerts.todo_local, [
-      this.button(m.alerts.todo_local_choose, "secondary", () => this.host.openAlerts()),
-      this.button(m.alerts.todo_local_accept, "quiet", () => void this.acceptLocalAlerts()),
-    ]));
+    found.push({key: "local", group: "installation", tone: "warning", title: m.alerts.todo_local_title, text: m.alerts.todo_local,
+      actions: [{label: m.alerts.todo_local_choose, dialog: true, run: () => this.host.openAlerts()},
+        {label: m.alerts.todo_local_accept, quiet: true, run: () => void this.acceptLocalAlerts()}]});
   }
-  const stale = this.staleFaults(snapshot);
-  if (stale.length) {
-    const days = snapshot.supervision?.stale_fault_days ?? 3;
-    // The sentence gives the oldest date, with the month in full: an abbreviated month
-    // would end the sentence on two full stops.
-    const date = new Intl.DateTimeFormat(language, {day: "numeric", month: "long", timeZone: this.host.timeZone()})
-      .format(new Date(stale[0].since * 1000));
-    const list = document.createElement("ul");
-    list.className = "nc-todo-list";
-    list.hidden = !this.expandedStale;
-    for (const {node, since} of stale) {
-      const item = document.createElement("li");
-      const name = document.createElement("button");
-      name.type = "button";
-      name.className = "nc-link";
-      name.textContent = node.name;
-      name.onclick = () => this.host.openNode(node.node_id);
-      const when = document.createElement("small");
-      when.textContent = new Intl.DateTimeFormat(language, {day: "numeric", month: "short", timeZone: this.host.timeZone()})
-        .format(new Date(since * 1000));
-      item.append(name, when, this.button(w.switch_off_one, "quiet", () => void this.switchOff([node])));
-      list.append(item);
-    }
-    cards.push(this.card("critical", this.host.plural(pluralForms(w, "stale_title"), days),
-      fillText(this.host.plural(pluralForms(w, "stale"), stale.length), {date}) + " " + w.stale_hint, [
-        this.button(this.expandedStale ? w.hide_list : this.host.plural(pluralForms(w, "show_list"), stale.length),
-          "secondary", () => { this.expandedStale = !this.expandedStale; this.renderTodo(); }),
-        this.button(w.switch_off_all, "quiet", () => this.confirmSwitchOff(stale.map(item => item.node))),
-      ], list));
-  }
-  cards.push(...this.versionCards(snapshot));
+  listed("stale", "critical", this.host.plural(pluralForms(w, "stale_title"), snapshot.supervision?.stale_fault_days ?? 3),
+    this.staleFaults(snapshot).map(({node}) => node));
   // The access points a router names and no record answers to: one answer places all their clients.
   for (const [router, questions] of unknownAccessPointsByRouter(accessPointsToIdentify(snapshot))) {
-    const open = this.button(m.unknown_ap.action, "secondary", () => this.host.openAccessPoints(questions));
-    open.setAttribute("aria-haspopup", "dialog");
-    cards.push(this.card("warning", this.host.plural(pluralForms(m.unknown_ap, "todo_title"), questions.length),
-      unknownAccessPointText(m, language, snapshot.nodes.find(node => node.node_id === router)?.name ?? m.unknown, questions), [open]));
+    found.push({key: "access_points", group: "equipment", tone: "warning", title: this.host.plural(pluralForms(m.unknown_ap, "todo_title"), questions.length),
+      text: unknownAccessPointText(m, language, snapshot.nodes.find(node => node.node_id === router)?.name ?? m.unknown, questions),
+      actions: [{label: m.unknown_ap.action, dialog: true, run: () => this.host.openAccessPoints(questions)}]});
   }
   // The devices that answer while nothing says where they are attached, on one card: the Wi-Fi
   // clients without a known access point, the clients seen on a cable without knowing where, and
@@ -313,228 +301,300 @@ function adminWorkshopRenderTodo(this: AdminWorkshop) {
   // asks each the question that fits it.
   const waiting = this.host.waitingNodeIds();
   const unlinked = snapshot.nodes.filter(node => node.link_to_specify && !waiting.includes(node.node_id))
-    .sort((a, b) => a.name.localeCompare(b.name, language, {numeric: true}));
+    .sort((x, y) => x.name.localeCompare(y.name, language, {numeric: true}));
   if (waiting.length || unlinked.length) {
-    const w2 = m.waiting_placement;
-    const byId = new Map(displayNodes(snapshot.nodes).map(node => [node.node_id, node]));
+    const words = m.waiting_placement, shown = displayNodes(snapshot.nodes), byId = new Map(shown.map(node => [node.node_id, node]));
     const wired = waiting.filter(id => { const node = byId.get(id); return !!node && seenWired(node); }).length;
     const days = periodText(language, snapshot.thresholds?.link_unknown_days ?? 3, "day");
     const parts = [
-      waiting.length - wired ? this.host.plural(pluralForms(w2, "todo_ap"), waiting.length - wired) : "",
-      wired ? this.host.plural(pluralForms(w2, "todo_wired"), wired) : "",
-      unlinked.length ? fillText(this.host.plural(pluralForms(w2, "todo_link"), unlinked.length), {days}) : "",
+      waiting.length - wired ? this.host.plural(pluralForms(words, "todo_ap"), waiting.length - wired) : "",
+      wired ? this.host.plural(pluralForms(words, "todo_wired"), wired) : "",
+      unlinked.length ? fillText(this.host.plural(pluralForms(words, "todo_link"), unlinked.length), {days}) : "",
     ].filter(Boolean);
     // An absent client is never asked: counted apart, so the card says why it is not in the window.
-    const counts = countUnplaced(displayNodes(snapshot.nodes));
-    const absent = counts.offline + counts.resting;
-    const total = waiting.length + unlinked.length;
-    cards.push(this.card("warning", fillText(w2.todo_title, {count: total.toLocaleString(language)}),
-      fillText(w2.todo_lead, {parts: parts.join(", ")})
-        + (absent ? " " + fillText(w2.todo_absent, {count: absent.toLocaleString(language)}) : ""),
-      [this.button(w2.todo_place, "secondary", () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)]))]));
+    const counts = countUnplaced(shown), absent = counts.offline + counts.resting;
+    found.push({key: "place", group: "equipment", tone: "info",
+      title: fillText(words.todo_title, {count: (waiting.length + unlinked.length).toLocaleString(language)}),
+      text: fillText(words.todo_lead, {parts: parts.join(", ")}) + (absent ? " " + fillText(words.todo_absent, {count: absent.toLocaleString(language)}) : ""),
+      // The questions, device by device; or a pasted list of addresses, for many devices at once.
+      actions: [{label: words.todo_place, dialog: true, run: () => this.host.openWaitingPlacement([...waiting, ...unlinked.map(node => node.node_id)])},
+        {label: m.placement.from_list, quiet: true, dialog: true, run: () => this.host.openPlacement()}]});
   }
   const contradictions = this.contradictions(snapshot);
   if (contradictions) {
-    cards.push(this.card("warning", w.coherence_title, this.host.plural(pluralForms(w, "coherence"), contradictions),
-      [this.button(w.coherence_action, "secondary", () => this.host.openInconsistencies())]));
+    found.push({key: "coherence", group: "equipment", tone: "warning", title: counted(w.coherence_title, contradictions),
+      text: this.host.plural(pluralForms(w, "coherence"), contradictions),
+      actions: [{label: w.coherence_action, dialog: true, run: () => this.host.openInconsistencies()}]});
   }
-  if (this.inventory) {
-    const {review, fresh} = this.inventory;
-    const parts = [
-      fresh ? this.host.plural(pluralForms(w, "fresh"), fresh) : "",
-      review ? this.host.plural(pluralForms(w, "review"), review) : "",
-    ].filter(Boolean);
-    if (parts.length) {
-      cards.push(this.card("info", w.inventory_title, parts.join(" · "),
-        [this.button(w.inventory_action, "secondary", () => this.host.openInventory(review ? "duplicates" : "new_devices"))]));
-    }
-  } else if (!this.inventoryRead) {
-    // The inventory is read once, when To do is first shown.
-    this.inventoryRead = true;
-    void this.host.inventoryCounts().then(counts => {
-      this.inventory = counts;
-      if (counts) this.update();
-    });
-  }
-  // Equipment that answers without a known address, and equipment still named by its MAC
-  // address: each line opens the record, where the address is typed or the name taken.
-  const a = m.addresses;
-  // The thresholds in force give the periods these cards speak of.
-  const limits = snapshot.thresholds;
-  const listed = (key: "addresses" | "names" | "gaps" | "backbone" | "dead" | "lost", nodes: TopologyNode[], note: (node: TopologyNode) => string) => {
-    const list = document.createElement("ul");
-    list.className = "nc-todo-list";
-    list.hidden = !this.expandedLists.has(key);
-    for (const node of nodes) {
-      const item = document.createElement("li");
-      const name = document.createElement("button");
-      name.type = "button";
-      name.className = "nc-link";
-      name.textContent = node.name;
-      name.onclick = () => this.host.openNode(node.node_id);
-      const detail = document.createElement("small");
-      detail.textContent = note(node);
-      item.append(name, detail);
-      list.append(item);
-    }
-    const toggle = this.button(this.expandedLists.has(key) ? w.hide_list
-      : this.host.plural(pluralForms(w, "show_list"), nodes.length), "secondary", () => {
-      if (!this.expandedLists.delete(key)) this.expandedLists.add(key);
-      this.renderTodo();
-    });
-    return {list, toggle};
-  };
-  const lacking = snapshot.nodes.filter(node => node.address_missing?.length);
-  if (lacking.length) {
-    const {list, toggle} = listed("addresses", lacking, node => [missingAddressLabel(m, node), node.ip ?? macText(node),
-      node.mac_off_link ? a.off_link_short : ""].filter(Boolean).join(" · "));
-    // A switch that lacks both addresses is most often unmanaged: one action declares
-    // them all without an address. An address behind a router says why its MAC is to be typed.
-    const switches = lacking.filter(node => node.node_type === "switch" && node.address_missing?.length === 2);
-    const routed = lacking.filter(node => node.mac_off_link).length;
-    // The advice follows the sweep: turned on already, what it did not find is to be typed.
-    const swept = (snapshot.address_sweep?.state ?? "off") !== "off";
-    const onlyIp = lacking.every(node => node.address_missing?.join() === "ip");
-    cards.push(this.card("warning", a.todo_address_title,
-      [this.host.plural(pluralForms(a, onlyIp ? "todo_ip" : "todo_address"), lacking.length), swept ? a.todo_address_swept : a.todo_address_hint,
-        routed ? this.host.plural(pluralForms(a, "todo_off_link"), routed) : ""].filter(Boolean).join(" "),
-      [toggle, ...(switches.length ? [this.button(this.host.plural(pluralForms(a, "unmanaged_action"), switches.length),
-        "quiet", () => this.confirmUnmanaged(switches))] : [])], list));
-  }
+  listed("addresses", "info", a.todo_address_title, snapshot.nodes.filter(node => node.address_missing?.length));
   // A source that lists equipment as present without the address it normally gives.
-  const gaps = snapshot.address_findings?.address_gaps ?? [];
-  if (gaps.length) {
-    const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
-    const silent = gaps.flatMap(gap => gap.node_ids.map(id => byId.get(id)).filter((node): node is TopologyNode => !!node));
-    const {list, toggle} = listed("gaps", silent, node => node.ip ?? macText(node));
-    const lost = gaps.reduce((count, gap) => count + gap.lost, 0);
-    const sources = [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", ");
-    cards.push(this.card("warning", a.todo_gap_title,
-      [fillText(this.host.plural(pluralForms(a, "todo_gap"), silent.length), {source: sources,
+  listed("gaps", "warning", a.todo_gap_title, addressGaps(snapshot));
+  // Backbone equipment whose address changed: probes and bookmarks may still aim at the old one.
+  listed("backbone", "warning", a.todo_backbone_title, this.backboneChanges(snapshot).map(({node}) => node));
+  // What the address plans contradict: the findings open over Administration, where each has its action.
+  const points = planPoints(snapshot.address_plans);
+  if (points) {
+    found.push({key: "plan", group: "equipment", tone: "warning", title: this.host.plural(pluralForms(m.plan, "todo_title"), points), text: m.plan.todo_text,
+      actions: [{label: m.plan.todo_action, dialog: true, run: () => this.host.openPlanFindings()}]});
+  }
+  // Radio equipment whose declaration the readings can complete.
+  listed("radios", "info", m.radios.todo_title, this.radiosToComplete(snapshot));
+  // Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
+  listed("dead", "warning", a.todo_dead_title, deadLinks(snapshot));
+  // Records that read an entity Home Assistant no longer holds, while no entity certainly replaces it.
+  listed("lost", "warning", a.todo_lost_title, this.lostSources(snapshot).map(({node}) => node));
+  // Equipment still named by its MAC address: a source gives its name, or a way of asking for it is off.
+  listed("names", "info", a.todo_names_title, [...snapshot.nodes.filter(node => node.suggested_name), ...this.anonymous(snapshot)]);
+  // The Internet access has no record of its own: a sensor chosen for it and not found is told here.
+  if (internetSensorMissing(snapshot)) {
+    const words = m.source_settings;
+    found.push({key: "internet", group: "installation", tone: "warning", title: words.internet, text: words.missing,
+      actions: [{label: words.change, dialog: true, run: () => this.host.openOptions("wan", words.internet)}]});
+  }
+  if (this.host.sourcesNeedAttention()) {
+    found.push({key: "sources", group: "installation", tone: "warning", title: m.discovery.sources, text: this.host.sourcesSummary(),
+      actions: [{label: m.open_sources, dialog: true, run: () => this.host.openSources()}]});
+  }
+  found.push(...this.versionFindings(snapshot));
+  // A network an agent stands on and nobody declared: what it is decides where its devices go.
+  for (const {agent, network} of newAgentNetworks(snapshot)) {
+    found.push({key: "networks", group: "installation", tone: "info", title: m.agents.new_title,
+      text: agentCount(m, language, "new_text", network.devices ?? 0, {name: agent.name}),
+      actions: [{label: m.agents.new_answer, dialog: true, run: () => this.host.openAgentNetwork(agent, network)}]});
+  }
+  if (this.host.agentsNeedAttention()) {
+    found.push({key: "agents", group: "installation", tone: "warning", title: m.settings.sections.agents, text: this.host.agentsSummary(),
+      actions: [{label: m.open_agents, dialog: true, run: () => this.host.openAgents()}]});
+  }
+  return found;
+}
+
+/** The equipment a source lists as present without the address it normally gives. */
+function addressGaps(snapshot: Snapshot) {
+  const byId = new Map(snapshot.nodes.map(node => [node.node_id, node]));
+  return (snapshot.address_findings?.address_gaps ?? []).flatMap(gap => gap.node_ids.map(id => byId.get(id)).filter((node): node is TopologyNode => !!node));
+}
+
+/** The records linked to a device Home Assistant no longer holds. */
+function deadLinks(snapshot: Snapshot) {
+  return (snapshot.address_findings?.dead_links ?? []).map(item => snapshot.nodes.find(node => node.node_id === item.node_id))
+    .filter((node): node is TopologyNode => !!node);
+}
+
+function adminWorkshopRenderTodo(this: AdminWorkshop) {
+  const panel = this.panels.get("todo")!, w = this.host.messages().workshop;
+  const findings = this.findings(this.host.snapshot()!), parts: HTMLElement[] = [];
+  // The most serious first in each group, then in the order they are found.
+  const rank = (finding: TodoFinding) => ["critical", "warning"].indexOf(finding.tone) + 1 || 3;
+  for (const group of ["equipment", "installation"] as const) {
+    const cards = findings.filter(finding => finding.group === group).sort((x, y) => rank(x) - rank(y));
+    if (!cards.length) continue;
+    const section = document.createElement("section"), title = document.createElement("h3"), grid = document.createElement("div");
+    section.className = "nc-todo-group";
+    title.className = "nc-subtitle";
+    title.textContent = group === "equipment" ? w.group_equipment : w.group_installation;
+    grid.className = "nc-todo-grid";
+    grid.append(...cards.map(todoCard));
+    section.append(title, grid);
+    parts.push(section);
+  }
+  if (!parts.length) {
+    const empty = document.createElement("p");
+    empty.className = "nc-workshop-empty";
+    empty.textContent = w.todo_empty;
+    parts.push(empty);
+  }
+  // Drawn again at each revision: the action in use keeps the focus.
+  replaceShown(panel, parts);
+}
+
+/** One card: what is wrong and on what, then the way to settle it. */
+function todoCard(finding: TodoFinding) {
+  const card = document.createElement("article"), said = document.createElement("div"), title = document.createElement("h4"), text = document.createElement("p"),
+    actions = document.createElement("div");
+  card.className = "nc-todo-card";
+  card.dataset.tone = finding.tone;
+  card.dataset.finding = finding.key;
+  title.textContent = finding.title;
+  text.textContent = finding.text;
+  said.append(title, text, ...(finding.extra ? [finding.extra()] : []));
+  actions.className = "nc-todo-actions";
+  actions.append(...finding.actions.map(action => {
+    if (action.href) {
+      const link = document.createElement("a");
+      link.className = "nc-button";
+      link.dataset.kind = action.quiet ? "quiet" : "secondary";
+      link.dataset.external = "";
+      link.href = action.href;
+      link.textContent = action.label;
+      if (action.title) link.title = action.title;
+      if (action.external) { link.target = "_blank"; link.rel = "noopener noreferrer"; }
+      return link;
+    }
+    const button = actionButton(action.label, action.quiet ? "quiet" : "secondary", () => action.run?.(card));
+    if (action.dialog) button.setAttribute("aria-haspopup", "dialog");
+    return button;
+  }));
+  card.append(said, actions);
+  return card;
+}
+
+/** Opens the window of a finding: it follows the network for as long as it is open. */
+function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey) {
+  const snapshot = this.host.snapshot();
+  if (!snapshot) return;
+  const shell = this.finding?.shell ?? new DialogShell("todo-window", this.host.messages().record.close);
+  this.finding = {key, shell};
+  shell.clearBanner();
+  shell.clearResult();
+  console.debug("[ha_network_center] Opened a finding of To do: finding=%s", key);
+  this.drawFinding(snapshot, true);
+  shell.show(this.element.getRootNode() as Node);
+}
+
+/** Draws the open window again from this revision: what no longer holds leaves it, and the control in use keeps the focus. */
+function adminWorkshopDrawFinding(this: AdminWorkshop, snapshot: Snapshot, opening = false) {
+  const finding = this.finding;
+  if (!finding || !opening && !finding.shell.open) return;
+  const m = this.host.messages(), shell = finding.shell, view = this.findingWindow(finding.key, snapshot);
+  const text = document.createElement("p"), list = document.createElement("ul");
+  text.className = "nc-field-help";
+  text.textContent = view.lines.length ? view.text : m.workshop.todo_empty;
+  list.className = "nc-todo-list";
+  for (const {node, detail, action} of view.lines) {
+    const line = document.createElement("li"), said = document.createElement("span"), name = document.createElement("button"), note = document.createElement("small");
+    name.type = "button";
+    name.className = "nc-link";
+    name.textContent = node.name;
+    name.onclick = () => this.host.openNode(node.node_id);
+    note.textContent = detail;
+    said.append(name, note);
+    line.append(said);
+    if (action) {
+      const button = actionButton(action.label, "secondary", action.run);
+      // Several lines offer the same command: each says whom it concerns.
+      button.setAttribute("aria-label", action.label + " · " + node.name);
+      line.append(button);
+    }
+    list.append(line);
+  }
+  shell.setHeader({icon: view.icon, title: view.title});
+  replaceShown(shell.body, [text, list]);
+  shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}, ...(view.lines.length ? view.actions : [])]);
+}
+
+/** What the window of a finding says: each equipment with what is known of it and its own command, then what applies to all. */
+function adminWorkshopFindingWindow(this: AdminWorkshop, key: TodoKey, snapshot: Snapshot): TodoWindow {
+  const m = this.host.messages(), w = m.workshop, a = m.addresses, language = this.host.language(), limits = snapshot.thresholds;
+  const edit = (node: TopologyNode, label = m.record.edit_short) => ({label, run: () => this.host.openOptions(node.node_id, node.name)});
+  const address = (node: TopologyNode) => node.ip ?? macText(node);
+  switch (key) {
+    case "stale": {
+      const stale = this.staleFaults(snapshot), date = new Intl.DateTimeFormat(language, {day: "numeric", month: "long", timeZone: this.host.timeZone()});
+      return {icon: "mdi:power-plug-off-outline", title: this.host.plural(pluralForms(w, "stale_title"), snapshot.supervision?.stale_fault_days ?? 3),
+        text: w.stale_hint + " " + w.switch_text,
+        lines: stale.map(({node, since}) => ({node, detail: date.format(new Date(since * 1000)), action: {label: w.switch_off_one, run: () => void this.switchOff([node])}})),
+        actions: stale.length > 1 ? [{label: this.host.plural(pluralForms(w, "switch_action"), stale.length), kind: "primary",
+          onClick: () => void this.switchOff(stale.map(({node}) => node))}] : []};
+    }
+    case "addresses": {
+      const lacking = snapshot.nodes.filter(node => node.address_missing?.length);
+      // A switch that lacks both addresses is most often unmanaged: one action declares
+      // them all without an address. An address behind a router says why its MAC is to be typed.
+      const switches = lacking.filter(node => node.node_type === "switch" && node.address_missing?.length === 2);
+      const routed = lacking.filter(node => node.mac_off_link).length;
+      // The advice follows the sweep: turned on already, what it did not find is to be typed.
+      const swept = (snapshot.address_sweep?.state ?? "off") !== "off", onlyIp = lacking.every(node => node.address_missing?.join() === "ip");
+      return {icon: "mdi:ip-network-outline", title: a.todo_address_title,
+        text: [this.host.plural(pluralForms(a, onlyIp ? "todo_ip" : "todo_address"), lacking.length), swept ? a.todo_address_swept : a.todo_address_hint,
+          routed ? this.host.plural(pluralForms(a, "todo_off_link"), routed) : ""].filter(Boolean).join(" "),
+        lines: lacking.map(node => ({node, detail: [missingAddressLabel(m, node), address(node), node.mac_off_link ? a.off_link_short : ""].filter(Boolean).join(" · "),
+          action: edit(node, a.enter)})),
+        actions: switches.length ? [{label: this.host.plural(pluralForms(a, "unmanaged_action"), switches.length), kind: "secondary", onClick: () => this.confirmUnmanaged(switches)}] : []};
+    }
+    case "gaps": {
+      const gaps = snapshot.address_findings?.address_gaps ?? [], silent = addressGaps(snapshot), lost = gaps.reduce((count, gap) => count + gap.lost, 0);
+      return {icon: "mdi:ip-network-outline", title: a.todo_gap_title,
+        text: [fillText(this.host.plural(pluralForms(a, "todo_gap"), silent.length), {source: [...new Set(gaps.map(gap => addressSourceLabel(m, gap.source)))].join(", "),
           // "24 hours" reads better than "1 day" after "more than"; whole days are named from two days on.
           period: limits.address_gap_hours % 24 || limits.address_gap_hours < 48
             ? periodText(language, limits.address_gap_hours, "hour") : periodText(language, limits.address_gap_hours / 24, "day")}),
         lost ? this.host.plural(pluralForms(a, "todo_gap_lost"), lost) : "", a.todo_gap_hint].filter(Boolean).join(" "),
-      [toggle, this.button(m.open_sources, "quiet", () => this.host.openSources())], list));
-  }
-  // Backbone equipment whose address changed: probes and bookmarks may still aim at the old one.
-  const moved = this.backboneChanges(snapshot);
-  if (moved.length) {
-    const changes = new Map(moved.map(({node, change}) => [node.node_id, change]));
-    const {list, toggle} = listed("backbone", moved.map(item => item.node), node => {
-      const change = changes.get(node.node_id)!;
-      return change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone());
-    });
-    cards.push(this.card("warning", a.todo_backbone_title,
-      fillText(this.host.plural(pluralForms(a, "todo_backbone"), moved.length),
-        {period: periodText(language, limits.backbone_review_days, "day")}) + " " + a.todo_backbone_hint,
-      [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeAddressChanges([...changes.keys()]))], list));
-  }
-  // What the address plans contradict: the findings open over Administration, where each has its action.
-  const points = planPoints(snapshot.address_plans);
-  if (points) {
-    const open = this.button(m.plan.todo_action, "secondary", () => this.host.openPlanFindings());
-    open.setAttribute("aria-haspopup", "dialog");
-    cards.push(this.card("warning", this.host.plural(pluralForms(m.plan, "todo_title"), points), m.plan.todo_text, [open]));
-  }
-  // Radio equipment whose declaration the clients' readings can complete.
-  const radios = this.radiosToComplete(snapshot);
-  if (radios.length) {
-    const list = document.createElement("ul");
-    list.className = "nc-todo-list";
-    const proposals = snapshot.wifi_proposals ?? [];
-    for (const node of radios) {
-      const item = document.createElement("li");
-      const name = document.createElement("button");
-      name.type = "button";
-      name.className = "nc-link";
-      name.textContent = node.name;
-      name.onclick = () => this.host.openNode(node.node_id);
-      const detail = document.createElement("small");
-      const waiting = proposals.filter(proposal => proposal.node_id === node.node_id).length;
-      detail.textContent = waiting ? this.host.plural(pluralForms(m.radios, "proposals_short"), waiting)
-        : radiosLackBand(node) ? m.radios.band_missing : m.radios.heard_todo;
-      item.append(name, detail, this.button(m.radios.todo_action, "quiet", () => this.host.openRadios(node.node_id)));
-      list.append(item);
+        lines: silent.map(node => ({node, detail: address(node)})),
+        actions: [{label: m.open_sources, kind: "secondary", onClick: () => this.host.openSources()}]};
     }
-    cards.push(this.card("info", m.radios.todo_title, this.host.plural(pluralForms(m.radios, "todo"), radios.length),
-      [], list));
+    case "backbone": {
+      const moved = this.backboneChanges(snapshot);
+      return {icon: "mdi:swap-horizontal", title: a.todo_backbone_title,
+        text: fillText(this.host.plural(pluralForms(a, "todo_backbone"), moved.length), {period: periodText(language, limits.backbone_review_days, "day")}) + " " + a.todo_backbone_hint,
+        lines: moved.map(({node, change}) => ({node, detail: change.before + " → " + change.after + " · " + formatTopologyMoment(language, change.at * 1000, this.host.timeZone())})),
+        actions: [{label: a.todo_backbone_ack, kind: "primary", onClick: () => void this.acknowledgeAddressChanges(moved.map(({node}) => node.node_id))}]};
+    }
+    case "radios": {
+      const radios = this.radiosToComplete(snapshot), proposals = snapshot.wifi_proposals ?? [];
+      return {icon: "mdi:access-point", title: m.radios.todo_title, text: this.host.plural(pluralForms(m.radios, "todo"), radios.length),
+        lines: radios.map(node => {
+          const count = proposals.filter(proposal => proposal.node_id === node.node_id).length;
+          return {node, detail: count ? this.host.plural(pluralForms(m.radios, "proposals_short"), count) : radiosLackBand(node) ? m.radios.band_missing : m.radios.heard_todo,
+            action: {label: m.radios.todo_action, run: () => this.host.openRadios(node.node_id)}};
+        }), actions: []};
+    }
+    case "dead": {
+      const dead = deadLinks(snapshot);
+      return {icon: "mdi:link-variant-off", title: a.todo_dead_title, text: this.host.plural(pluralForms(a, "todo_dead"), dead.length),
+        lines: dead.map(node => ({node, detail: address(node), action: edit(node)})), actions: []};
+    }
+    case "lost": {
+      const lost = this.lostSources(snapshot);
+      return {icon: "mdi:link-variant-off", title: a.todo_lost_title, text: this.host.plural(pluralForms(a, "todo_lost"), lost.length),
+        lines: lost.map(({node, fields}) => ({node, detail: sourceFieldNames(language, fields).join(", "), action: edit(node)})),
+        actions: [{label: a.todo_backbone_ack, kind: "primary", onClick: () => void this.acknowledgeLostSources(lost.map(({node}) => node.node_id))}]};
+    }
+    default: {
+      // The names: those a source or a probe gives, each taken by its line, then the equipment nobody names.
+      const named = snapshot.nodes.filter(node => node.suggested_name), anonymous = this.anonymous(snapshot), off = nameProbesOff(snapshot);
+      return {icon: "mdi:rename-outline", title: a.todo_names_title, text: [
+        named.length ? this.host.plural(pluralForms(a, "todo_names"), named.length) : "",
+        anonymous.length ? this.host.plural(pluralForms(a, "todo_anonymous"), anonymous.length) : "",
+        anonymous.length && off.probes ? a.todo_anonymous_probes_hint : "",
+        anonymous.length && off.reverse ? a.todo_anonymous_hint : "",
+      ].filter(Boolean).join(" "),
+      lines: [...named.map(node => ({node, detail: node.suggested_name_source ? suggestedNameNote(m, node.suggested_name_source) : address(node),
+        action: {label: fillText(a.rename, {name: node.suggested_name!}), run: () => void this.nameDevice(node)}})),
+      ...anonymous.map(node => ({node, detail: node.ip ?? ""}))],
+      actions: anonymous.length ? [
+        ...(off.reverse ? [{label: a.todo_anonymous_action, kind: "secondary" as const, onClick: () => void this.enableReverseDns()}] : []),
+        ...(off.probes ? [{label: a.todo_anonymous_probes_action, kind: "secondary" as const, onClick: () => void this.enableNameProbes()}] : []),
+      ] : []};
+    }
   }
-  // Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
-  const dead = (snapshot.address_findings?.dead_links ?? []).map(item => snapshot.nodes.find(node => node.node_id === item.node_id))
-    .filter((node): node is TopologyNode => !!node);
-  if (dead.length) {
-    const {list, toggle} = listed("dead", dead, node => node.ip ?? macText(node));
-    cards.push(this.card("warning", a.todo_dead_title, this.host.plural(pluralForms(a, "todo_dead"), dead.length), [toggle], list));
-  }
-  // Records that read an entity Home Assistant no longer holds, while no entity certainly replaces it.
-  const lost = this.lostSources(snapshot);
-  if (lost.length) {
-    const fields = new Map(lost.map(({node, fields}) => [node.node_id, fields]));
-    const {list, toggle} = listed("lost", lost.map(item => item.node),
-      node => sourceFieldNames(language, fields.get(node.node_id) ?? []).join(", "));
-    cards.push(this.card("warning", a.todo_lost_title, this.host.plural(pluralForms(a, "todo_lost"), lost.length),
-      [toggle, this.button(a.todo_backbone_ack, "quiet", () => void this.acknowledgeLostSources([...fields.keys()]))], list));
-  }
-  // Ignored records no source has seen for the time set in the thresholds (thirty days by default).
-  const unseen = snapshot.address_findings?.stale_ignored ?? [];
-  if (unseen.length) {
-    cards.push(this.card("info", a.todo_stale_title, fillText(this.host.plural(pluralForms(a, "todo_stale"), unseen.length),
-        {period: periodText(language, limits.stale_ignored_days, "day")}),
-      [this.button(a.todo_stale_action, "secondary", () => this.confirmRemoveIgnored(unseen))]));
-  }
-  const unnamed = snapshot.nodes.filter(node => node.suggested_name);
-  // Equipment no source names: the reverse DNS probe, off by default, can ask the network's name server.
-  const anonymous = this.anonymous(snapshot);
-  const namesOff = nameProbesOff(snapshot);
-  if (unnamed.length || anonymous.length) {
-    const {list, toggle} = listed("names", [...unnamed, ...anonymous], node => node.suggested_name
-      ? node.suggested_name + (node.suggested_name_source ? " · " + suggestedNameNote(m, node.suggested_name_source) : "")
-      : node.ip ?? "");
-    cards.push(this.card("info", a.todo_names_title, [
-      unnamed.length ? this.host.plural(pluralForms(a, "todo_names"), unnamed.length) : "",
-      anonymous.length ? this.host.plural(pluralForms(a, "todo_anonymous"), anonymous.length) : "",
-      anonymous.length && namesOff.probes ? a.todo_anonymous_probes_hint : "",
-      anonymous.length && namesOff.reverse ? a.todo_anonymous_hint : "",
-    ].filter(Boolean).join(" "), [toggle,
-      ...(anonymous.length && namesOff.probes
-        ? [this.button(a.todo_anonymous_probes_action, "quiet", () => void this.enableNameProbes())] : []),
-      ...(anonymous.length && namesOff.reverse
-        ? [this.button(a.todo_anonymous_action, "quiet", () => void this.enableReverseDns())] : [])], list));
-  }
-  // The Internet access has no record of its own: a sensor chosen for it and not found is told here.
-  if (internetSensorMissing(snapshot)) {
-    const words = m.source_settings;
-    cards.push(this.card("warning", words.internet, words.missing,
-      [this.button(words.change, "secondary", () => this.host.openOptions("wan", words.internet))]));
-  }
-  if (this.host.sourcesNeedAttention()) {
-    cards.push(this.card("warning", m.discovery.sources, this.host.sourcesSummary(),
-      [this.button(m.open_sources, "secondary", () => this.host.openSources())]));
-  }
-  // A network an agent stands on and nobody declared: what it is decides where its devices go.
-  for (const {agent, network} of newAgentNetworks(snapshot)) {
-    cards.push(this.card("info", m.agents.new_title, agentCount(m, this.host.language(), "new_text", network.devices ?? 0, {name: agent.name}),
-      [this.button(m.agents.new_answer, "secondary", () => this.host.openAgentNetwork(agent, network))]));
-  }
-  if (this.host.agentsNeedAttention()) {
-    cards.push(this.card("warning", m.settings.sections.agents, this.host.agentsSummary(),
-      [this.button(m.open_agents, "secondary", () => this.host.openAgents())]));
-  }
-  if (!cards.length) {
-    const empty = document.createElement("p");
-    empty.className = "nc-workshop-empty";
-    empty.textContent = w.todo_empty;
-    cards.push(empty);
-  }
-  const grid = document.createElement("div");
-  grid.className = "nc-todo-grid";
-  grid.append(...cards);
-  // Drawn again at each revision: the cards stay when they say the same, and the action in use keeps the focus.
-  replaceShown(panel, [grid], true);
 }
 
-/** Declares several faults switched off on purpose, after one confirmation. */
+/** Takes the name a source or a probe gives, as its record offers to. */
+async function adminWorkshopNameDevice(this: AdminWorkshop, node: TopologyNode) {
+  const hass = this.host.hass(), a = this.host.messages().addresses;
+  if (!hass || !node.suggested_name) return;
+  try {
+    await hass.callWS({type: "ha_network_center/update_nodes", node_ids: [node.node_id], name: node.suggested_name});
+    console.info("[ha_network_center] Took a reported name from Administration");
+  } catch (error) {
+    console.warn("[ha_network_center] Reported name refused: code=%s", requestErrorCode(error));
+    this.host.showToast(a.rename_failed);
+  }
+}
+
+/** The ignored records no source has seen for the time set in the thresholds (thirty days by default), for the list of the ignored devices. */
+function adminWorkshopUnseenIgnored(this: AdminWorkshop) {
+  const snapshot = this.host.snapshot(), unseen = snapshot?.address_findings?.stale_ignored ?? [], a = this.host.messages().addresses;
+  if (!snapshot || !unseen.length) return undefined;
+  const day = new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()});
+  return {text: fillText(this.host.plural(pluralForms(a, "todo_stale"), unseen.length), {period: periodText(this.host.language(), snapshot.thresholds.stale_ignored_days, "day")}),
+    label: a.todo_stale_action,
+    // All ticked, each free to be left out.
+    open: () => this.host.removeEquipment({nodeIds: unseen.map(record => record.node_id), choice: new Map(unseen.map(record => [record.node_id,
+      record.seen_at ? fillText(a.stale_seen, {when: day.format(new Date(record.seen_at * 1000))}) : a.stale_never]))})};
+}
+
 /** The names a confirmation applies to, one per line. */
 function adminWorkshopNameList(nodes: {name: string}[]) {
   const list = document.createElement("ul");
@@ -566,17 +626,6 @@ function adminWorkshopConfirmList(workshop: AdminWorkshop, header: {icon: string
   actions();
   shell.show(workshop.element.getRootNode() as Node);
   return actions;
-}
-
-function adminWorkshopConfirmSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {
-  const w = this.host.messages().workshop;
-  const shell = this.dialogShell();
-  adminWorkshopConfirmList(this, {icon: "mdi:power-plug-off-outline", title: w.switch_title,
-    subtitle: this.host.plural(pluralForms(w, "switch_subtitle"), nodes.length)},
-  adminWorkshopNameList(nodes), w.switch_text, () => ({
-    label: this.host.plural(pluralForms(w, "switch_action"), nodes.length), kind: "primary",
-    onClick: () => { shell.dialog.close(); void this.switchOff(nodes); },
-  }));
 }
 
 /** Declares switches without a network address, after naming them: they are no longer asked for one. */
@@ -613,14 +662,7 @@ function adminWorkshopConfirmUnmanaged(this: AdminWorkshop, nodes: TopologyNode[
   }));
 }
 
-/** Offers the removal of the ignored records nobody has seen for long: all ticked, each free to be left out. */
-function adminWorkshopConfirmRemoveIgnored(this: AdminWorkshop, stale: {node_id: string; name: string; seen_at?: number | null}[]) {
-  const a = this.host.messages().addresses;
-  const day = new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", year: "numeric", timeZone: this.host.timeZone()});
-  this.host.removeEquipment({nodeIds: stale.map(record => record.node_id), choice: new Map(stale.map(record => [record.node_id,
-    record.seen_at ? fillText(a.stale_seen, {when: day.format(new Date(record.seen_at * 1000))}) : a.stale_never]))});
-}
-
+/** Declares faults switched off on purpose, one after the other; all of them can be taken back at once. */
 async function adminWorkshopSwitchOff(this: AdminWorkshop, nodes: TopologyNode[]) {
   const w = this.host.messages().workshop;
   let applied = 0;

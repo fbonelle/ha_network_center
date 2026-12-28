@@ -215,7 +215,7 @@ const designStyles = `
     color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   button:where(:not([class])):hover {background:color-mix(in srgb,var(--topology-accent) 23%,transparent)}
   button:disabled {opacity:.5;cursor:default}
-  button:where(:not([class]))[aria-pressed="true"] {font-weight:500;color:color-mix(in srgb,#000 80%,var(--topology-accent));
+  button:where(:not([class]))[aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));
     background:var(--topology-accent)}
   .search-match {box-shadow:inset 0 0 0 2px var(--topology-accent)}
   [data-incident-state][aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
@@ -734,8 +734,8 @@ const designStyles = `
   @media (max-width:600px) {.view-switch {overflow-x:auto;scrollbar-width:none}
     .view-switch::-webkit-scrollbar {display:none}
     .view-switch button {padding-inline:9px}}
-  /* The chosen view is told by its colours alone: written in the weight of the others, it keeps its width and moves none of them. */
-  .view-switch button[aria-pressed="true"] {font-weight:inherit;color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
+  /* As every choice of a group, the chosen view is told by its colours alone: in the weight of the others, it keeps its width and moves none of them. */
+  .view-switch button[aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
   .view-switch button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   /* Panel sub-view bar: the view switch, then the explorer path, then the action on the selected device. */
   .subview-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:-4px 0 12px;min-width:0}
@@ -884,8 +884,6 @@ const designStyles = `
   .inventory-report :is(p,ul,details) {flex-basis:100%;margin-block:.25rem}
   .inventory-report label {display:inline-flex;gap:.3rem;align-items:center}
   .inventory-report ul {padding-inline-start:1.25rem}
-  .inventory-instead > * {margin-block:0}
-  .inventory-instead > .inventory-report > summary {display:none}
   .inventory-report li {margin-block:.35rem}
   /* The Journal starts where the other tabs do. */
   .changes-area.view-content,.changes-area .network-changes {margin:0;padding:0;border:0;box-shadow:none;background:transparent}
@@ -1330,7 +1328,7 @@ const designStyles = `
   .view-tools + .wifi-legend {margin-block-end:12px}
   .wifi-dbm {font-variant-numeric:tabular-nums}
   .wifi-weak {border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 70%,transparent);background:none}
-  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
+  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent)}
   /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
   .wifi-advice {container:advice / inline-size;display:block}
   .wifi-advice-intro {margin:12px 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
@@ -1600,17 +1598,34 @@ const designStyles = `
   :is(.overview-watch-item,.overview-point,.source-group)[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   /* Inventory: the categories, one line of tools and the last discovery stand above the list. */
   .inventory-top {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-  .inventory-top > :is(.inventory-groups,.inventory-toolbar,.inventory-note) {margin:0}
+  .inventory-top > :is(.inventory-toolbar,.inventory-note) {margin:0}
+  /* The three states in one switch, then the shortcuts to a part of the same equipment, drawn apart. */
+  .inventory-states {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-width:0}
+  .inventory-states > .inventory-groups {margin:0;min-width:0;max-width:100%}
+  .inventory-shortcuts {display:flex;flex-wrap:wrap;gap:8px}
+  .inventory-shortcuts button {min-height:32px;margin:0;padding:4px 14px;border:1px dashed color-mix(in srgb,var(--primary-text-color,CanvasText) 45%,transparent);border-radius:16px;
+    background:transparent;color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
+  .inventory-shortcuts button:hover {background:var(--lt-raised-hover)}
+  .inventory-shortcuts button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .inventory-shortcuts button[aria-pressed=true] {border-style:solid;border-color:var(--topology-accent);background:color-mix(in srgb,var(--topology-accent) 20%,transparent)}
   .inventory-groups.view-switch {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,transparent)}
   .inventory-groups.view-switch button {font-size:var(--nc-font-m)}
   .inventory-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .inventory-toolbar > input[type=search] {flex:1 1 12rem;min-width:0;height:40px;min-height:40px;margin:0;padding-inline:16px;border-radius:20px}
   .inventory-discovery {display:flex;flex-wrap:wrap;gap:8px}
-  .inventory-toolbar :is(.secondary-action,.inventory-tool) {margin:0;min-height:40px;border-radius:20px;font-size:var(--nc-font-m);font-weight:400}
-  .inventory-toolbar .inventory-tool,.inventory-filters.fold-menu > summary {padding:8px 16px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color,CanvasText);
+  .inventory-toolbar :is(.secondary-action,.inventory-tool,.inventory-add) {margin:0;min-height:40px;border-radius:20px;font-size:var(--nc-font-m);font-weight:400}
+  .inventory-toolbar .inventory-tool,:is(.inventory-filters,.inventory-others).fold-menu > summary {padding:8px 16px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color,CanvasText);
     font:inherit;font-size:var(--nc-font-m);cursor:pointer}
-  .inventory-filters.fold-menu > summary {min-height:40px;border-radius:20px}
-  .inventory-toolbar .inventory-tool:hover,.inventory-filters.fold-menu > summary:hover {background:var(--lt-raised-hover)}
+  :is(.inventory-filters,.inventory-others).fold-menu > summary {min-height:40px;border-radius:20px}
+  .inventory-toolbar .inventory-tool:hover,:is(.inventory-filters,.inventory-others).fold-menu > summary:hover {background:var(--lt-raised-hover)}
+  /* On a phone alone: what the line of tools has no room for, behind one button. */
+  .inventory-others.fold-menu {display:none}
+  .inventory-others.fold-menu > summary {display:grid;place-content:center;min-width:44px;padding:0 12px;list-style:none}
+  .inventory-others.fold-menu > summary::-webkit-details-marker {display:none}
+  .inventory-others.fold-menu > summary::after {content:none}
+  .inventory-others > .fold-menu-body {display:grid;gap:8px;padding:10px}
+  .inventory-others > .fold-menu-body > .nc-menu-item {padding-inline:12px}
+  .inventory-others > .fold-menu-body > .nc-menu-item ~ .nc-menu-item {margin-block-start:0}
   .inventory-filters.fold-menu[data-used] > summary {border-color:transparent}
   .wifi-inventory > [role=status] {margin:12px 0 0}
   .wifi-inventory > [role=status]:empty {display:none}
@@ -1626,8 +1641,21 @@ const designStyles = `
   .inventory-line {cursor:pointer}
   .inventory-line:hover {background:var(--lt-raised-hover)}
   .inventory-table .inventory-name {min-height:36px;min-width:8rem;margin:0;font-size:var(--nc-font-m);overflow-wrap:anywhere}
-  .inventory-table :is(.inventory-ip,.inventory-mac) {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .inventory-table :is(.inventory-maker,.inventory-tracking,.inventory-seen) {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-table .inventory-addresses {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .inventory-table .inventory-addresses > * {display:block}
+  .inventory-table .inventory-mac {color:var(--secondary-text-color)}
+  .inventory-table :is(.inventory-parent,.inventory-seen) {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .inventory-table .inventory-tracking > * {width:fit-content}
+  .inventory-table .inventory-tracking > .inventory-question {display:block}
+  .inventory-table .inventory-tracking > .inventory-question {margin-block-start:4px}
+  /* The box of a line, and the lines ticked. */
+  .inventory-table .inventory-tick {width:36px;padding-inline:0 4px;vertical-align:middle}
+  .inventory-table thead .inventory-tick {padding-inline:0 4px}
+  .inventory-tick input {display:block;width:20px;height:20px;margin:0 auto;accent-color:var(--topology-accent);cursor:pointer}
+  .inventory-line[data-selected] {background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
+  .inventory-unseen {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .inventory-unseen button {min-height:32px;margin:0;padding:4px 12px;border:1px solid var(--divider-color);border-radius:16px;background:transparent;
+    color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-s);cursor:pointer}
   .inventory-quiet {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .inventory-note-line {display:block;padding-block-end:6px}
   .inventory-question {color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color,#212121))}
@@ -1635,7 +1663,7 @@ const designStyles = `
   .inventory-actions button {margin:2px 0 2px 8px;min-height:32px;padding:4px 12px;border:1px solid var(--divider-color);border-radius:16px;background:transparent;
     color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-s);white-space:nowrap;cursor:pointer}
   .inventory-actions button:hover {background:var(--lt-raised-hover)}
-  .inventory-folded,.inventory-narrow {display:none}
+  .inventory-folded {display:none}
   /* Records of one device with changing private addresses, gathered under one line. */
   .inventory-private-group button {display:flex;align-items:center;gap:8px;min-height:36px;margin:0;padding:2px 0;border:0;background:transparent;
     color:var(--primary-text-color,CanvasText);font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;cursor:pointer}
@@ -1644,15 +1672,30 @@ const designStyles = `
   .inventory-line[data-grouped] > .inventory-device {padding-inline-start:20px}
   /* Without the room for its columns, a line stacks: the name, its address, then what is known of the device. */
   @container (max-width:43rem) {
-    .inventory-wide {display:none}
-    .inventory-narrow {display:inline}
+    .inventory-toolbar :is(.inventory-tool,.inventory-add) {display:none}
+    .inventory-others.fold-menu {display:block}
+    /* The search has its line, the discovery the room its neighbours leave. */
+    .inventory-toolbar > input[type=search] {flex-basis:100%}
+    .inventory-toolbar {gap:8px 6px}
+    .inventory-toolbar > .inventory-discovery {flex:1 1 8rem;min-width:0}
+    .inventory-toolbar > .inventory-discovery > .secondary-action {flex:1 1 0;min-width:0;padding:2px 12px;line-height:1.2;white-space:normal}
+    .inventory-toolbar > :is(.inventory-filters,.inventory-others).fold-menu > summary {min-width:40px;padding-inline:12px}
+    /* A menu opens under the whole line, wherever the line leaves its button, and as wide as a phone allows: with larger text, one long word still holds. */
+    .inventory-toolbar {position:relative}
+    .inventory-toolbar > :is(.inventory-filters,.inventory-others).fold-menu {position:static}
+    .inventory-toolbar > :is(.inventory-filters,.inventory-others) > .fold-menu-body {max-width:calc(100vw - 48px)}
+    .inventory-toolbar > .inventory-filters > .fold-menu-body {inset-inline:0 auto}
+    .inventory-shortcuts {gap:6px}
+    .inventory-shortcuts button {padding-inline:10px}
     .inventory-table,.inventory-table tbody,.inventory-table tr,.inventory-table td {display:block}
-    .inventory-table thead,.inventory-line > :not(.inventory-device,.inventory-actions) {display:none}
+    .inventory-table thead,.inventory-line > :not(.inventory-device,.inventory-actions,.inventory-tick) {display:none}
     .inventory-table tr {padding-block:10px;border-bottom:1px solid var(--divider-color)}
+    .inventory-line:has(> .inventory-tick) {display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start}
+    .inventory-table .inventory-tick {padding-block-start:4px}
     .inventory-table tbody tr:last-child {border-bottom:0}
     .inventory-table tbody td {padding:0;border:0}
     .inventory-table .inventory-name {min-height:28px}
-    .inventory-folded {display:grid;gap:2px}
+    .inventory-folded {display:grid;justify-items:start;gap:4px}
     .inventory-address:empty {display:none}
     .inventory-address {font-size:var(--nc-font-s);font-variant-numeric:tabular-nums}
     .inventory-note-line {padding-block-end:2px}

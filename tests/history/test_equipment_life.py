@@ -2,10 +2,12 @@
 
 import inspect
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
+
+from homeassistant.util import dt as dt_util
 
 from custom_components.ha_network_center.history import equipment_life
 from custom_components.ha_network_center.history.equipment_life import MOST_LINES, access_points, summarize_life
@@ -166,12 +168,42 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(day["at"], day["mean"], day["low"]) for day in found["signal"]["days"]], [(1.0, -61, -70), (4.0, -63, -63)])
         self.assertEqual([call.kwargs for call in self.history.call_args_list], [{"changes_only": True}, {}])
         self.assertEqual([call.args[1] for call in self.history.call_args_list], [["sensor.status"], ["event.changes"]], "neither the Internet access nor a switch is read")
-        self.assertEqual(self.statistics_read.call_args.args[1:3], (self.now - timedelta(days=30), self.now), "the statistics are kept longer than the states")
-        self.quality.assert_awaited_once_with(self.hass, self.entry, 30, NODE, alone=True)
+        first = datetime(2026, 11, 26, tzinfo=UTC)
+        self.assertEqual(self.statistics_read.call_args.args[1:3], (first, self.now), "the statistics are kept longer than the states")
+        self.quality.assert_awaited_once_with(self.hass, self.entry, 30, NODE, alone=True, since=first)
         # A radio of the equipment that kept changing channel has its line, whatever groups its changes of state.
         self.assertEqual([line["detail"]["count"] for line in found["lines"] if line["kind"] == "radio_channel_unstable"], [9])
         self.keep = 30
         self.assertNotIn("kept_days", await self.read(7))
+
+    async def test_a_period_is_counted_in_calendar_days_today_included(self):
+        # Seven days are the seven cells of the record: today and the six days before it, from midnight.
+        self.keep = 60
+        found = await self.read(7)
+        first = datetime(2026, 12, 19, tzinfo=UTC)
+        self.assertEqual((found["start"], found["end"]), (first.timestamp(), self.now.timestamp()))
+        self.assertEqual(self.history.call_args_list[0].args[2:4], (first, self.now), "the states are read from that midnight")
+        self.assertEqual(self.statistics_read.call_args.args[1:3], (first, self.now))
+        self.quality.assert_awaited_once_with(self.hass, self.entry, 7, NODE, alone=True, since=first)
+        self.assertNotIn("kept_days", found)
+
+    def test_the_midnight_is_the_one_of_home_assistant(self):
+        zone = dt_util.get_default_time_zone()
+        self.addCleanup(dt_util.set_default_time_zone, zone)
+        dt_util.set_default_time_zone(dt_util.get_time_zone("Europe/Paris"))
+        start = equipment_life.period_start
+        # 21:00 in Paris on the 25th: the 19th at midnight there, which is the 18th at 23:00 UTC.
+        self.assertEqual(start(self.now, 7), datetime(2026, 12, 18, 23, 0, tzinfo=UTC))
+        self.assertEqual(start(self.now, 30), datetime(2026, 11, 25, 23, 0, tzinfo=UTC))
+        # Half past midnight in Paris: the day that has just begun is one of the seven.
+        self.assertEqual(start(datetime(2026, 12, 25, 23, 30, tzinfo=UTC), 7), datetime(2026, 12, 19, 23, 0, tzinfo=UTC))
+        # The very second of midnight belongs to the new day, the one before to the former.
+        self.assertEqual(start(datetime(2026, 12, 25, 23, 0, tzinfo=UTC), 7), datetime(2026, 12, 19, 23, 0, tzinfo=UTC))
+        self.assertEqual(start(datetime(2026, 12, 25, 22, 59, 59, tzinfo=UTC), 7), datetime(2026, 12, 18, 23, 0, tzinfo=UTC))
+        # Across the change to summer time (29 March 2026), a day of 23 hours is still one day: midnight on the 24th, in winter time.
+        self.assertEqual(start(datetime(2026, 3, 30, 10, 0, tzinfo=UTC), 7), datetime(2026, 3, 23, 23, 0, tzinfo=UTC))
+        # Across the change to winter time (25 October 2026), midnight on the 21st is still in summer time.
+        self.assertEqual(start(datetime(2026, 10, 27, 10, 0, tzinfo=UTC), 7), datetime(2026, 10, 20, 22, 0, tzinfo=UTC))
 
     async def test_two_signal_sensors_say_nothing_of_the_equipment(self):
         for sensors in ((), None, ("sensor.one", "sensor.two")):

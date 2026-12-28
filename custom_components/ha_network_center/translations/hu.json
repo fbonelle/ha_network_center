@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Gyakran váltanak állapotot: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Folyamatosan csatornát váltó rádiók: {names}"
+    },
     "week_weak": {
       "message": "Gyenge Wi-Fi-jel: {names}"
     },

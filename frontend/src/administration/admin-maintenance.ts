@@ -1,205 +1,100 @@
-// Administration › Maintenance and switch-offs: what is paused with its end, and the choice of a new maintenance.
+// Administration › Devices: what is paused on purpose, as a state of the list. An equipment under a
+// maintenance of its own, or declared switched off, says so in its tracking with its end; the
+// selection extends a maintenance, ends it or withdraws a switch-off; the maintenance of the
+// whole network stands under the list.
 
 interface AdminWorkshop {
-  activeMaintenance: typeof adminWorkshopActiveMaintenance;
-  renderMaintenance: typeof adminWorkshopRenderMaintenance;
+  pauseLine: typeof adminWorkshopPauseLine;
+  pauseCommands: typeof adminWorkshopPauseCommands;
+  changePause: typeof adminWorkshopChangePause;
+  networkPause: typeof adminWorkshopNetworkPause;
 }
 
-AdminWorkshop.prototype.activeMaintenance = adminWorkshopActiveMaintenance;
-AdminWorkshop.prototype.renderMaintenance = adminWorkshopRenderMaintenance;
+AdminWorkshop.prototype.pauseLine = adminWorkshopPauseLine;
+AdminWorkshop.prototype.pauseCommands = adminWorkshopPauseCommands;
+AdminWorkshop.prototype.changePause = adminWorkshopChangePause;
+AdminWorkshop.prototype.networkPause = adminWorkshopNetworkPause;
 
-/** Maintenances set on purpose: the network, or a device (not those it inherits). */
-function adminWorkshopActiveMaintenance(this: AdminWorkshop, snapshot: Snapshot) {
-  return snapshot.nodes.filter(node => node.maintenance && !node.maintenance_inherited);
+/** What pauses an equipment on purpose: a maintenance of its own, not one it inherits, or its declared switch-off. */
+function equipmentPause(node: TopologyNode): "maintenance" | "off" | undefined {
+  return node.maintenance && !node.maintenance_inherited ? "maintenance" : node.switched_off ? "off" : undefined;
 }
 
-function adminWorkshopRenderMaintenance(this: AdminWorkshop) {
-  const panel = this.panels.get("maintenance")!;
-  const snapshot = this.host.snapshot()!;
-  const hass = this.host.hass();
-  const m = this.host.messages();
-  const w = m.workshop;
-  const language = this.host.language();
-  const zone = this.host.timeZone();
-  const time = (seconds: number) => new Intl.DateTimeFormat(language, timeOptions({hour: "2-digit", minute: "2-digit", timeZone: zone}))
-    .format(new Date(seconds * 1000));
-  const left = (seconds: number) => {
-    const minutes = Math.max(1, Math.round((seconds - Date.now() / 1000) / 60));
-    // To the hour from two hours on: the section is drawn again only when what it says changes.
-    return durationText(language, (minutes >= 120 ? Math.round(minutes / 60) * 60 : minutes) * 60, {least: "minute"});
-  };
-  const below = (id: string) => {
-    const children = new Map<string, string[]>();
-    for (const node of snapshot.nodes) if (node.parent_id) children.set(node.parent_id, [...children.get(node.parent_id) ?? [], node.node_id]);
-    const found: string[] = [];
-    const stack = [...children.get(id) ?? []];
-    while (stack.length) { const next = stack.pop()!; if (!found.includes(next)) { found.push(next); stack.push(...children.get(next) ?? []); } }
-    return found;
-  };
-  const call = async (message: Record<string, unknown>, done: string) => {
-    if (!hass) return;
-    try {
-      await hass.callWS(message);
-      this.host.showToast(done);
-    } catch (error) {
-      console.warn("[ha_network_center] Maintenance change failed: code=%s", requestErrorCode(error));
-      this.host.showToast(m.maintenance_change_failed);
-    }
-  };
-  // In progress: what is paused now, with its end and a way to change it.
-  const current = document.createElement("section");
-  current.className = "nc-workshop-box";
-  const currentTitle = document.createElement("h3");
-  currentTitle.textContent = w.in_progress;
-  current.append(currentTitle);
-  const entry = (chip: string, name: string, line: string, actions: HTMLElement[], tone: ShellTone) => {
-    const item = document.createElement("div");
-    item.className = "nc-maintenance-item";
-    const head = document.createElement("div");
-    const badge = document.createElement("span");
-    badge.className = "nc-chip";
-    badge.dataset.tone = tone;
-    badge.textContent = chip;
-    const strong = document.createElement("strong");
-    strong.textContent = name;
-    head.append(badge, strong);
-    const detail = document.createElement("small");
-    detail.textContent = line;
-    const row = document.createElement("div");
-    row.className = "nc-todo-actions";
-    row.append(...actions);
-    item.append(head, detail, row);
-    return item;
-  };
-  const extend = (until: number | null, nodeId?: string) => this.button(w.extend, "secondary", () => {
-    const base = Math.max(until ?? Date.now() / 1000, Date.now() / 1000);
-    const seconds = Math.min(604800, Math.round(base + 3600 - Date.now() / 1000));
-    void call({type: "ha_network_center/set_maintenance", enabled: true, ...(nodeId ? {node_id: nodeId} : {}), duration_seconds: seconds},
-      fillText(w.extended, {time: time(Date.now() / 1000 + seconds)}));
+/** How long a maintenance still lasts and when it ends, or that nothing ends it. */
+function maintenanceEnd(workshop: AdminWorkshop, until: number | null | undefined) {
+  const w = workshop.host.messages().workshop, language = workshop.host.language();
+  if (!until) return w.open_ended;
+  const minutes = Math.max(1, Math.round((until - Date.now() / 1000) / 60));
+  return fillText(w.until, {
+    time: new Intl.DateTimeFormat(language, timeOptions({hour: "2-digit", minute: "2-digit", timeZone: workshop.host.timeZone()})).format(new Date(until * 1000)),
+    // To the hour from two hours on: the list is drawn again only when what it says changes.
+    left: durationText(language, (minutes >= 120 ? Math.round(minutes / 60) * 60 : minutes) * 60, {least: "minute"}),
   });
+}
+
+/** Until when an equipment is paused and how many equipment its maintenance covers below it, or since when it is switched off. */
+function adminWorkshopPauseLine(this: AdminWorkshop, node: TopologyNode, nodes: TopologyNode[]) {
+  const w = this.host.messages().workshop;
+  if (equipmentPause(node) === "off") {
+    const date = node.switched_off_since ? new Intl.DateTimeFormat(this.host.language(), {day: "numeric", month: "short", timeZone: this.host.timeZone()})
+      .format(new Date(node.switched_off_since * 1000)) : "";
+    return fillText(w.off_since, {date});
+  }
+  const covered = this.blockedParents(nodes, new Set([node.node_id])).size - 1;
+  return [maintenanceEnd(this, node.maintenance_until), covered ? this.host.plural(pluralForms(w, "behind"), covered) : ""].filter(Boolean).join(" · ");
+}
+
+/** What the paused equipment of a selection offer: one hour more, the end now, a switch-off withdrawn. */
+function adminWorkshopPauseCommands(this: AdminWorkshop, nodes: TopologyNode[]): SelectionCommand[] {
+  const w = this.host.messages().workshop;
+  const held = nodes.filter(node => equipmentPause(node) === "maintenance"), timed = held.filter(node => node.maintenance_until);
+  const off = nodes.filter(node => node.switched_off);
+  return [
+    ...(timed.length ? [{label: w.extend, run: () => void this.changePause("extend", timed)}] : []),
+    ...(held.length ? [{label: w.end, run: () => void this.changePause("end", held)}] : []),
+    ...(off.length ? [{label: w.withdraw, run: () => void (async () => {
+      for (const node of off) if (!await this.host.setSwitchedOff(node.node_id, false)) return;
+      this.host.showToast(w.withdrawn);
+    })()}] : []),
+  ];
+}
+
+/** One hour more, or the end now, of the maintenance of these equipment, or of the whole network when none is named. */
+async function adminWorkshopChangePause(this: AdminWorkshop, change: "extend" | "end", nodes?: TopologyNode[]) {
+  const hass = this.host.hass(), snapshot = this.host.snapshot(), m = this.host.messages();
+  if (!hass || !snapshot) return;
+  const now = Date.now() / 1000;
+  const held = nodes ? nodes.map(node => ({id: node.node_id, until: node.maintenance_until})) : [{id: undefined, until: snapshot.global_maintenance_until}];
+  try {
+    for (const {id, until} of held) {
+      await hass.callWS({type: "ha_network_center/set_maintenance", enabled: change === "extend", ...(id ? {node_id: id} : {}),
+        ...(change === "extend" ? {duration_seconds: Math.min(604800, Math.round(Math.max(until ?? now, now) + 3600 - now))} : {})});
+    }
+    console.info("[ha_network_center] Maintenance changed from the list of devices: change=%s, scope=%s, count=%d", change, nodes ? "device" : "network", held.length);
+    this.host.showToast(change === "extend" ? m.workshop.extended_hour : m.workshop.ended);
+  } catch (error) {
+    console.warn("[ha_network_center] Maintenance change failed: code=%s", requestErrorCode(error));
+    this.host.showToast(m.maintenance_change_failed);
+  }
+}
+
+/** The maintenance of the whole network, under the paused equipment: what holds, with its end, or the way to start one. */
+function adminWorkshopNetworkPause(this: AdminWorkshop, snapshot: Snapshot) {
+  const m = this.host.messages(), w = m.workshop;
+  const line = document.createElement("div"), said = document.createElement("p");
+  line.className = "nc-network-pause";
+  line.append(said);
   if (snapshot.global_maintenance) {
-    const until = snapshot.global_maintenance_until;
-    current.append(entry(m.maintenance, w.whole, until ? fillText(w.until, {time: time(until), left: left(until)}) : w.open_ended, [
-      ...(until ? [extend(until)] : []),
-      this.button(w.end, "quiet", () => void call({type: "ha_network_center/set_maintenance", enabled: false}, w.ended)),
-    ], "info"));
+    const name = document.createElement("strong");
+    name.textContent = w.whole;
+    said.append(name, " ", deviceState("maintenance", m), " " + maintenanceEnd(this, snapshot.global_maintenance_until));
+    line.append(...(snapshot.global_maintenance_until ? [actionButton(w.extend, "secondary", () => void this.changePause("extend"))] : []),
+      actionButton(w.end, "quiet", () => void this.changePause("end")));
+  } else {
+    said.textContent = w.network_idle;
+    const start = actionButton(w.start_network, "quiet", () => this.host.quickMaintenance());
+    start.setAttribute("aria-haspopup", "dialog");
+    line.append(start);
   }
-  for (const node of this.activeMaintenance(snapshot)) {
-    const covered = below(node.node_id).length;
-    const until = node.maintenance_until;
-    current.append(entry(m.maintenance, node.name + (covered ? " " + this.host.plural(pluralForms(w, "behind"), covered) : ""),
-      until ? fillText(w.until, {time: time(until), left: left(until)}) : w.open_ended, [
-        ...(until ? [extend(until, node.node_id)] : []),
-        this.button(w.end, "quiet", () => void call({type: "ha_network_center/set_maintenance", enabled: false, node_id: node.node_id}, w.ended)),
-      ], "info"));
-  }
-  for (const node of snapshot.nodes.filter(item => item.switched_off)) {
-    const since = node.switched_off_since;
-    const date = since ? new Intl.DateTimeFormat(language, {day: "numeric", month: "short", timeZone: zone}).format(new Date(since * 1000)) : "";
-    current.append(entry(w.chip_off, node.name, fillText(w.off_since, {date}), [
-      this.button(w.withdraw, "quiet", () => void this.host.setSwitchedOff(node.node_id, false).then(ok => { if (ok) this.host.showToast(w.withdrawn); })),
-    ], "neutral"));
-  }
-  if (current.children.length === 1) {
-    const nothing = document.createElement("p");
-    nothing.className = "nc-workshop-empty";
-    nothing.textContent = w.nothing_paused;
-    current.append(nothing);
-  }
-  // A new maintenance: a device (and what it carries) or the whole network, deliberately.
-  const create = document.createElement("section");
-  create.className = "nc-workshop-box";
-  const createTitle = document.createElement("h3");
-  createTitle.textContent = w.new_title;
-  const scope = document.createElement("fieldset");
-  scope.className = "nc-choices";
-  const legend = document.createElement("legend");
-  legend.textContent = w.on_what;
-  scope.append(legend);
-  const select = document.createElement("select");
-  select.add(new Option(w.choose_device, ""));
-  // Observed equipment with nothing supervised below it has nothing to pause: it is left out.
-  for (const {node, depth} of treeOrder(snapshot.nodes, language)) {
-    if (maintenancePauses(snapshot.nodes, node.node_id)) select.add(new Option(" ".repeat(Math.min(depth, 6)) + node.name, node.node_id));
-  }
-  select.value = [...select.options].some(option => option.value === this.maintenanceNode) ? this.maintenanceNode : "";
-  const covered = this.maintenanceNode ? below(this.maintenanceNode) : [];
-  const names = new Map(snapshot.nodes.map(node => [node.node_id, node.name]));
-  const coverage = document.createElement("small");
-  coverage.className = "nc-field-help";
-  coverage.textContent = !this.maintenanceNode ? "" : covered.length
-    ? fillText(this.host.plural(pluralForms(w, "covers"), covered.length), {names: covered.slice(0, 8).map(id => names.get(id)).join(", ") + (covered.length > 8 ? "…" : "")})
-    : w.covers_nothing;
-  select.onchange = () => { this.maintenanceNode = select.value; this.maintenanceScope = "device"; this.renderMaintenance(); };
-  const option = (value: "device" | "network", title: string, hint: string, detail?: HTMLElement[]) => {
-    const box = document.createElement("div");
-    box.className = "nc-choice";
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "nc-maintenance-scope";
-    input.checked = this.maintenanceScope === value;
-    input.onchange = () => { this.maintenanceScope = value; this.renderMaintenance(); };
-    const text = document.createElement("span");
-    text.className = "nc-choice-text";
-    const heading = document.createElement("span");
-    heading.textContent = title;
-    const line = document.createElement("small");
-    line.textContent = hint;
-    text.append(heading, ...(hint ? [line] : []));
-    label.append(input, text);
-    box.append(label);
-    if (detail && this.maintenanceScope === value) {
-      const extra = document.createElement("div");
-      extra.className = "nc-choice-detail";
-      extra.append(...detail);
-      box.append(extra);
-    }
-    scope.append(box);
-  };
-  option("device", w.one_device, "", [select, coverage]);
-  option("network", w.whole, w.whole_hint);
-  const durations = maintenanceChoices(language, m);
-  if (!durations.some(choice => choice.seconds === this.maintenanceSeconds)) this.maintenanceSeconds = 3600;
-  const during = document.createElement("div");
-  during.className = "nc-field";
-  const duringTitle = document.createElement("span");
-  duringTitle.className = "nc-subtitle";
-  duringTitle.textContent = w.during;
-  const chips = document.createElement("div");
-  chips.className = "nc-duration-chips";
-  chips.setAttribute("role", "radiogroup");
-  chips.setAttribute("aria-label", w.during);
-  for (const choice of durations) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "filter-chip";
-    chip.setAttribute("role", "radio");
-    chip.setAttribute("aria-checked", String(choice.seconds === this.maintenanceSeconds));
-    chip.textContent = choice.label;
-    chip.onclick = () => { this.maintenanceSeconds = choice.seconds; this.renderMaintenance(); };
-    chips.append(chip);
-  }
-  const ends = document.createElement("small");
-  ends.className = "nc-field-help";
-  ends.textContent = this.maintenanceSeconds ? fillText(w.ends_at, {time: time(Date.now() / 1000 + this.maintenanceSeconds)}) : w.no_end;
-  during.append(duringTitle, chips, ends);
-  const network = this.maintenanceScope === "network";
-  const total = covered.length + 1;
-  const start = this.button(network ? w.start_network : this.host.plural(pluralForms(w, "start"), total), "primary", () => {
-    const seconds = Math.min(this.maintenanceSeconds, 604800);
-    void call({type: "ha_network_center/set_maintenance", enabled: true, ...(network ? {} : {node_id: this.maintenanceNode}),
-      ...(seconds ? {duration_seconds: seconds} : {})}, w.started).then(() => console.info(
-      "[ha_network_center] Started maintenance from Administration: scope=%s, covered=%d", network ? "network" : "device", network ? 0 : total));
-  });
-  start.disabled = !network && !this.maintenanceNode;
-  const footer = document.createElement("div");
-  footer.className = "nc-workshop-footer";
-  footer.append(start);
-  create.append(createTitle, scope, during, footer);
-  const grid = document.createElement("div");
-  grid.className = "nc-workshop-columns";
-  grid.append(current, create);
-  // Drawn again at each revision: a list that is open stays open while the section says the same.
-  replaceShown(panel, [grid], true);
+  return line;
 }

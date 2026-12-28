@@ -27,6 +27,28 @@ interface GatheredDevice {kind: "own" | "report" | "address"; macs: string[]; ke
 interface NetworkInventoryResult {undo?: string; aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
 type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
+/**
+ * What the list of devices shows: one of its three states (the devices to sort, the configured
+ * equipment, the ignored ones), or a shortcut to a part of the configured equipment (what is
+ * paused on purpose, what is to place) or to their updates.
+ */
+type DeviceList = "sort" | "known" | "ignored" | "paused" | "place" | "updates";
+
+/** What the list of devices takes from Administration, which draws the tree of the configured equipment. */
+interface ConfiguredDevices {
+  /** How many configured equipment the words name, all of them without words; `part` counts the paused ones or those to place. */
+  count(term: string, part?: EquipmentPart): number;
+  /** The table of the configured equipment the words name, or of a part of them, with its selection bar and what stands under it. */
+  table(term: string, part?: EquipmentPart): HTMLElement;
+  /** How many updates wait to be installed, and the view that lists them. */
+  updates(): {waiting: number; view(): HTMLElement};
+  /** Opens a blank record. */
+  add(): void;
+  /** The ignored records no source has seen for long: what to say of them, and the window that removes them. */
+  unseen(): {text: string; label: string; open(): void} | undefined;
+  /** The inventory was read again: what counts its devices elsewhere follows. */
+  changed(): void;
+}
 
 // A report still waiting for an answer. A report that shares its address with a single
 // configured equipment is accepted by the backend and never waits.
@@ -77,6 +99,11 @@ function privateAddresses(item: {macs: string[]}): boolean {
   return item.macs.length > 0 && item.macs.every(mac => (Number.parseInt(mac.replaceAll("-", ":").slice(0, 2), 16) & 2) === 2);
 }
 
+/** A state of the list with what it counts: "To sort · 8", its name alone while nothing counts it. */
+function countedState(label: string, count: number | undefined, language: string | undefined) {
+  return count === undefined ? label : label + " · " + count.toLocaleString(language);
+}
+
 class NetworkInventory {
   readonly element = document.createElement("div");
   private opened = false;
@@ -87,25 +114,33 @@ class NetworkInventory {
   private selected = "";
   // The line that opened the record in view: several questions can concern one equipment.
   private line = "";
-  private category: InventoryCategory|undefined;
-  // The network inconsistencies are a category too: their review then takes the place of the list.
-  private inconsistent = false;
-  // So is the comparison of two days: it keeps the days chosen while it is in view.
-  private comparison?: HTMLDetailsElement;
+  // What the list shows: the configured equipment until a card, an address or the reader asks for another state.
+  private list: DeviceList = "known";
   private query = "";
+  // The search field is the same element from one drawing to the next: its text, its caret and its focus stay.
+  private search = document.createElement("input");
   private filtersExpanded = false;
-  // The category whose list was drawn last: drawn again, that list keeps its place.
-  private drawnCategory?: InventoryCategory;
+  // The state whose list was drawn last: drawn again, that list keeps its place.
+  private drawnList?: DeviceList;
+  /** What Administration draws of the configured equipment, set once both exist. */
+  configured?: ConfiguredDevices;
   private lastError = "";
   private includeOptional = false;
   // A record opened from a review list opens in a dialog above that list, a bottom
   // sheet on a phone, so the list keeps its filter, its position and its focus.
   private record: InventoryRecordDialog;
+  // What a record asks of the inventory, the same for the window and for the tabs of the records.
+  private recordHost: InventoryRecordHost;
+  // The tracking tabs given to the records of the panel: each follows the inventory as it is read again.
+  private tabs: TrackingTab[] = [];
+  // The new devices ticked in the devices to sort, by their key, and what they can do together.
+  private ticked = new Set<string>();
+  private bar: SelectionBar;
+  private bulk: BulkSorting;
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
-              private inconsistencies: () => {count:number; element?:HTMLElement; show:(visible:boolean) => void} = () => ({count:0, show:() => {}}),
-              private openNode: (nodeId: string) => void = () => {},
+              private openNode: (nodeId: string, tab?: RecordTab) => boolean = () => false,
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
               private removal: (request: RemovalRequest) => void = () => {},
@@ -114,9 +149,11 @@ class NetworkInventory {
     this.element.setAttribute("role","region");
     this.body.className = "inventory-body";
     this.status.setAttribute("role","status");
-    this.record = new InventoryRecordDialog({
+    this.search.type = "search";
+    this.search.oninput = () => { this.query = this.search.value; this.draw(); };
+    this.recordHost = {
       rows: () => this.data?.rows ?? [],
-      openNode: nodeId => this.openNode(nodeId),
+      read: async () => !!await this.load(),
       node: nodeId => this.node(nodeId),
       carried: nodeId => this.carried(nodeId),
       messages: () => this.messages,
@@ -134,10 +171,6 @@ class NetworkInventory {
       told: (text, follow) => this.told(text, follow),
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
-        // Opened from the record of an equipment, the window gives the focus back to that record.
-        const returned = this.recordReturn;
-        this.recordReturn = undefined;
-        if (returned) { returned(); return; }
         this.selected = key;
         this.draw();
         // The line of a record that left with its answer is gone: the focus goes to the category in view.
@@ -145,7 +178,10 @@ class NetworkInventory {
         (this.body.querySelector<HTMLElement>(lines + '[data-line="' + CSS.escape(this.line) + '"]') ?? this.body.querySelector<HTMLElement>(lines)
           ?? this.body.querySelector<HTMLElement>('[aria-pressed="true"]'))?.focus({preventScroll:true});
       },
-    }, () => this.dialogHost());
+    };
+    this.record = new InventoryRecordDialog(this.recordHost, () => this.dialogHost());
+    this.bar = new SelectionBar(() => this.messages!, () => this.hass()?.language ?? "en", () => this.dialogHost());
+    this.bulk = new BulkSorting(this.recordHost, () => this.dialogHost(), key => this.ticked.delete(key));
     this.element.append(this.body, this.status);
   }
   /** Whether the inventory is in view: it is read each time it comes back into it. */
@@ -161,10 +197,11 @@ class NetworkInventory {
   /**
    * Opens the record a key names; false when the inventory holds it no more, undefined when it
    * cannot be read. A device known by its MAC address changes key once it is added: the row
-   * that carries that address then stands for it. `added` opens the record of its equipment; an
-   * equipment without one in view (an ignored one) opens in the inventory.
+   * that carries that address then stands for it. An equipment the network holds a record of
+   * opens that record, on its tracking and its reports when the key is that of a report; one
+   * without a record in view (an ignored one, a device to sort) opens in the inventory.
    */
-  async openEquipment(key:string, compare=false, added?: (nodeId: string) => boolean): Promise<boolean|undefined> {
+  async openEquipment(key:string): Promise<boolean|undefined> {
     const mac = key.startsWith("mac:") ? key.slice(4) : "";
     const find = (data?:NetworkInventoryResult) => {
       const canonical = data?.aliases?.[key] ?? key;
@@ -183,73 +220,45 @@ class NetworkInventory {
     }
     if (!row) return false;
     this.closeDialog();
-    // A report of the equipment keeps its own window, where its question is asked.
-    if (added && row.node && row.key !== key && !row.reports?.some(item=>[item.key,item.device].includes(key))
-        && added(row.node)) return true;
-    // A record opened from elsewhere (the Journal, an address) opens alone, in the category it
-    // belongs to. Over another tab the list of the Inventory tab keeps its category and its
-    // selection: the reader finds the inventory as it was left.
+    // A record opened from elsewhere (the Journal, an address) opens alone, in the state it
+    // belongs to. Over another tab the list of devices keeps its state and its selection: the
+    // reader finds it as it was left.
     const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
     if (this.element.getClientRects().length) {
-      this.category = category;
-      this.comparison = undefined;
+      this.list = category === "new_devices" ? "sort" : category;
       this.selected = row.key;
       this.open = true;
       this.draw();
       this.element.scrollIntoView({block:"nearest"});
     }
+    const reported = row.reports?.some(item=>[item.key,item.device].includes(key));
+    if (category === "known" && row.node && this.openNode(row.node, reported ? "tracking" : undefined)) return true;
     this.record.open([row.key], row.key, category);
-    if (compare) this.compare(row);
     return true;
   }
-  // Windows stand on the page, not in the Inventory tab, which is hidden while another tab
+  // Windows stand on the page, not in the list of devices, which is hidden while another tab
   // shows: the same window opens over the inventory list and over a view of the network.
   private dialogHost(): Node {
     const root = this.element.getRootNode();
     return root instanceof ShadowRoot ? root : root instanceof Document ? root.body : this.element;
   }
-  private recordReturn?: () => void;
   /**
-   * Opens the tracking and reports of a configured equipment over the view in use, from the
-   * record of that equipment. The inventory is read again first, so the window shows what a
-   * decision would be checked against; false when the equipment's row cannot be read.
-   * `returned` runs when the window closes.
+   * The tracking and the reports of an equipment as a tab of its record: one tab per record of
+   * the panel, each drawn from the inventory read last and following it as it is read again.
    */
-  async openTracking(nodeId: string, returned: () => void) {
-    // A read that fails leaves the previous one in place: the window does not open on it.
-    if (!await this.load()) return false;
-    const row = this.rowOf(nodeId);
-    if (!row) return false;
-    console.debug("[ha_network_center] Opened the tracking window from an equipment record");
-    this.recordReturn = returned;
-    this.record.open([row.key], row.key, "known", false, true);
-    return true;
+  trackingTab() {
+    const tab = new TrackingTab(this.recordHost);
+    this.tabs.push(tab);
+    return tab;
   }
-  /**
-   * Opens the records of a category one after the other, over the page in view: the review of
-   * the inventory asked from another tab. The inventory is read again first; false when the
-   * category is empty or the inventory cannot be read. `returned` runs when the window closes.
-   */
-  async openQueue(category: InventoryCategory, returned: () => void) {
-    const data = await this.load();
-    if (!data) return false;
-    const rows = category === "duplicates" ? data.rows.filter(awaitsReview)
-      : category === "new_devices" ? data.rows.filter(newDevice)
-      : category === "ignored" ? data.rows.filter(item => item.policy === "ignore")
-      : data.rows.filter(item => item.policy !== "ignore" && (item.node || item.policy !== "review"));
-    if (!rows.length) return false;
-    console.debug("[ha_network_center] Opened an inventory queue over another page: records=%d", rows.length);
-    this.recordReturn = returned;
-    this.record.open(rows.map(row => row.key), rows[0].key, category);
-    return true;
-  }
-  /** The tracking window steps aside while the record of its equipment stands in its place. */
-  stepAside() { this.record.stepAside(); }
-  /** The tracking window comes back where the record stood, or closes with it (`close`). */
-  stepBack(close: boolean) { this.record.stepBack(close); }
   /** The inventory row of a configured equipment, once the inventory was read. */
   rowOf(nodeId: string) {
     return this.data?.rows.find(row => row.node === nodeId);
+  }
+  /** Who sees a configured equipment and how many reports are attached to it, once the inventory was read. */
+  seenBy(nodeId: string): {names: string[]; reports: number} | undefined {
+    const row = this.rowOf(nodeId);
+    return row && {names: this.sourceNames(row), reports: (row.reports ?? []).length};
   }
   /** Answers whether a new device is the equipment proposed, then reads the inventory again. */
   private async answerKnown(row: InventoryRow, same: boolean) {
@@ -296,12 +305,18 @@ class NetworkInventory {
   }
   private sourceNames(item:InventoryRow) {
     // A source the catalogs do not name is told by the name Home Assistant gives it, like any integration.
-    return [...item.sources.map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? this.providerName(s)),
+    // The tree itself is no source: that an equipment is declared is its state, not somebody who sees it.
+    return [...item.sources.filter(s => s !== "topology").map(s => (this.messages && inventorySourceLabel(this.messages, s)) ?? this.providerName(s)),
       ...(item.providers ?? []).map(key => this.providerName(key))];
   }
   private compare(row:InventoryRow) {
     const hass = this.hass();
     if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
+  }
+  /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
+  private removeTicked() {
+    const rows = this.tickedRows();
+    this.removal({keys: rows.map(row => row.key), ignore: () => this.bulk.ignore(rows, true)});
   }
   /** Opens the window that removes the equipment or the device of a row, over the list. */
   private remove(row: InventoryRow) {
@@ -321,62 +336,61 @@ class NetworkInventory {
   private closeDialog() {
     this.record.close();
   }
-  // Administration › To do opens the category its card counts.
-  showCategory(category: InventoryCategory) {
+  /** Shows one state of the list, as a card of To do or an address asks, with every device of that state. */
+  showList(list: DeviceList) {
     this.closeDialog();
-    this.leaveInconsistencies(false);
-    this.comparison = undefined;
-    this.category = category;
-    this.query = "";
+    this.list = list;
+    this.query = this.search.value = "";
     this.open = true;
-    if (this.data) this.draw();
-  }
-  /** Shows the network inconsistencies in place of the list, as their category does. */
-  showInconsistencies() {
-    this.closeDialog();
-    this.inconsistent = true;
-    this.comparison = undefined;
-    this.open = true;
-    if (this.data) this.draw();
-    this.inconsistencies().show(true);
-  }
-  /** Shows what changed between two days in place of the list, as its category does. */
-  private showComparison() {
-    const hass = this.hass();
-    if (!hass || !this.messages || this.comparison) return;
-    this.closeDialog();
-    this.leaveInconsistencies(false);
-    this.comparison = inventoryReport(hass, this.messages, key => void this.openEquipment(key).then(found => {
-      if (!found) this.status.textContent = this.messages?.panel_tasks.removed ?? "";
-    }));
-    this.comparison.open = true;
     this.draw();
   }
-  /** Leaves the inconsistencies for the list of a category; `redraw` when the list must come back at once. */
-  leaveInconsistencies(redraw = true) {
-    if (!this.inconsistent) return;
-    this.inconsistent = false;
-    this.inconsistencies().show(false);
-    if (redraw && this.data) this.draw();
-  }
   /**
-   * What waits in the inventory, for Administration › To do: decisions to take and new
-   * devices. Reads the inventory once when it was not read yet.
+   * The network changed, or the selection of the configured equipment: what lists that equipment
+   * is drawn again. The devices to sort and the ignored ones come from the inventory, which
+   * draws them when it changes: there only the count of the configured equipment follows the
+   * network, so that a line being read, or a group just unfolded, stays as it is.
    */
-  async counts(): Promise<{review: number; fresh: number} | undefined> {
-    const data = this.data ?? await this.load();
-    if (!data) return undefined;
-    return {review: data.rows.reduce((count, item) => count + reviewCount(item), 0),
-      fresh: data.rows.filter(newDevice).length};
+  redraw() {
+    const {configured, messages} = this;
+    const button = (list: DeviceList) => this.body.querySelector<HTMLElement>('.inventory-states [data-list="' + list + '"]');
+    if ((this.list === "sort" || this.list === "ignored") && button("known") && configured && messages) {
+      const language = this.hass()?.language, term = this.query.trim().toLocaleLowerCase(language);
+      const label = (list: DeviceList, name: string, count: number | undefined) => {
+        const element = button(list);
+        if (element) element.textContent = countedState(name, count, language);
+      };
+      label("known", messages.workflow.configured, configured.count(term));
+      label("paused", messages.workflow.paused, configured.count(term, "paused") || undefined);
+      label("place", messages.workflow.to_place, configured.count(term, "place") || undefined);
+      return;
+    }
+    this.draw();
   }
+  /** How many devices are to sort: the questions that wait and the new devices, once the inventory was read. */
+  get waiting() {
+    const rows = this.data?.rows ?? [];
+    return rows.reduce((count, item) => count + reviewCount(item) + (newDevice(item) ? 1 : 0), 0);
+  }
+  /** Reads the inventory once per visit of Administration, for the count of the devices to sort. */
+  readOnce() {
+    if (!this.asked) void this.load();
+  }
+  /** Administration is left: its next visit reads the inventory again. */
+  leave() {
+    this.open = false;
+    this.asked = false;
+  }
+  private asked = false;
+  private unfolded = new Set<string>();
   reset() {
     this.closeDialog();
-    this.inconsistent = false;
-    this.comparison = undefined;
-    this.category = undefined;
-    this.query = "";
+    this.list = "known";
+    this.query = this.search.value = "";
     this.generation++;
     this.data = undefined;
+    this.asked = false;
+    this.ticked.clear();
+    this.unfolded.clear();
     this.selected = "";
     this.open = false;
     this.body.replaceChildren();
@@ -386,7 +400,6 @@ class NetworkInventory {
     if (m === this.messages) return;
     this.messages = m;
     this.element.setAttribute("aria-label",m.inventory.title);
-    this.comparison = undefined;
     this.draw();
   }
   // A read superseded by a newer one (opening the section while a device is being
@@ -395,6 +408,7 @@ class NetworkInventory {
   private latest?: Promise<NetworkInventoryResult | undefined>;
   private latestGeneration = 0;
   private load(decision?: Record<string,unknown>, scan = false, includeOptional = this.includeOptional) {
+    this.asked = true;
     // read() takes its generation synchronously, before its first await.
     const read = this.read(decision, scan, includeOptional);
     this.latest = read;
@@ -409,15 +423,15 @@ class NetworkInventory {
     const hass = this.hass();
     if (!hass) return;
     const generation = ++this.generation;
-    this.body.inert = true;
+    // The list waits for an answer, a discovery or its first reading. While it is only read again,
+    // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
+    // changed since is refused, and the list read again.
+    if (decision || scan || !this.data) this.body.inert = true;
     try {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
       if (generation === this.generation) await learnIntegrationNames(hass, this.messages!,
         result.rows.flatMap(row => [row, ...(row.reports ?? [])]).flatMap(row => row.providers ?? []));
       if (generation !== this.generation) return this.superseding(generation);
-      if (!this.data && !this.category) {
-        this.category = result.rows.some(awaitsReview) ? "duplicates" : result.rows.some(newDevice) ? "new_devices" : "known";
-      }
       this.data = result;
       this.lastError = "";
       this.status.textContent = decision ? this.messages!.supervision_saved : "";
@@ -432,7 +446,11 @@ class NetworkInventory {
       // A refused decision is explained inside the open record; the list keeps its status line.
       if (!this.record.isOpen) this.status.textContent = this.lastError === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
     } finally {
-      if (generation === this.generation) { this.body.inert = false; this.draw(); }
+      if (generation === this.generation) {
+        this.body.inert = false;
+        this.draw();
+        this.configured?.changed();
+      }
     }
   }
   // "Last discovery 2 min ago · next in 3 min · no change", in the reader's language.
@@ -456,54 +474,43 @@ class NetworkInventory {
       scan.last ? (scan.changes ? fillText(pluralText(pluralForms(m, "changes"), language, scan.changes), {count: scan.changes.toLocaleString(language)}) : m.no_changes) : "",
     ].filter(Boolean).join(" · ");
   }
-  /** What a category shows in the place of the list: it scrolls as the list does, under what stands above it. */
-  private instead(content: HTMLElement) {
-    const place = document.createElement("div");
-    place.className = "inventory-instead";
-    place.append(content);
-    return place;
-  }
   /** What scrolls the list: the list itself, or the whole page where it has no height of its own (a phone). */
   private scroller(list: HTMLElement) {
     return getComputedStyle(list).overflowY === "auto" ? list : this.element.parentElement ?? list;
   }
+  /** The new devices ticked that still wait for an answer. */
+  private tickedRows() {
+    return (this.data?.rows ?? []).filter(row => this.ticked.has(row.key) && !row.node && row.policy === "review");
+  }
   private draw() {
     const labels = this.messages;
     if (!labels) return;
-    const m = labels.inventory;
+    const m = labels.inventory, language = this.hass()?.language;
     const before = this.body.querySelector<HTMLElement>(".inventory-results"), strip = this.body.querySelector<HTMLElement>(".inventory-groups");
-    const place = before && this.drawnCategory === this.category ? this.scroller(before).scrollTop : undefined;
-    this.drawnCategory = this.category;
-    this.body.replaceChildren();
-    // What stands above the list stays in view: the categories, one line of tools, then the last
+    const place = before && this.drawnList === this.list ? this.scroller(before).scrollTop : undefined;
+    const slid = strip?.scrollLeft ?? 0;
+    this.drawnList = this.list;
+    // Read before the search field moves into the new drawing: moving it drops the focus.
+    const root = this.element.getRootNode();
+    const typing = root instanceof ShadowRoot && root.activeElement === this.search;
+    // What stands above the list stays in view: the states, one line of tools, then the last
     // discovery. The list takes the rest of the page and is all that scrolls.
     const main = document.createElement("div"), top = document.createElement("div"), tools = document.createElement("div");
     main.className = "inventory-main";
     top.className = "inventory-top";
     tools.className = "inventory-toolbar";
-    main.append(top);
-    this.body.append(main);
     const discovery = document.createElement("div");
     discovery.className = "inventory-discovery";
     discovery.setAttribute("role","group");
     discovery.setAttribute("aria-label",m.discovery_title);
     const refresh = inventoryButton(m.scan, () => void this.load(undefined, true));
     refresh.className = "secondary-action";
-    // On a phone the button keeps one line with a shorter label, its full name still read aloud.
-    const settings = inventoryButton("", this.openSettings), whole = document.createElement("span"), short = document.createElement("span");
+    const settings = inventoryButton(labels.discovery.configure, this.openSettings);
     settings.className = "inventory-tool";
-    settings.setAttribute("aria-label",labels.discovery.configure);
-    whole.className = "inventory-wide";
-    whole.textContent = labels.discovery.configure;
-    short.className = "inventory-narrow";
-    short.textContent = labels.inventory_list.configure;
-    settings.append(whole,short);
     discovery.append(refresh,settings);
-    tools.append(discovery);
     const scanLine = document.createElement("p");
     scanLine.className = "inventory-scan-status";
     scanLine.textContent = this.scanSentence(labels);
-    top.append(tools,scanLine);
     const optional = document.createElement("input");
     optional.type = "checkbox";
     optional.checked = this.includeOptional;
@@ -521,113 +528,170 @@ class NetworkInventory {
     filters.className = "inventory-filters fold-menu";
     if (this.includeOptional) filters.dataset.used = "";
     bindFoldAsMenu(filters,() => true);
-    if (!this.data?.rows.length) {
-      // Without a list the filters stay: they may be what brings records back.
-      tools.prepend(filters);
-      if (this.data) main.append(document.createTextNode(m.empty));
-      return;
+    // The search and its filters start the line of tools, above the devices they act on; a blank record ends it.
+    this.search.placeholder = labels.panel_tasks.filter_inventory;
+    this.search.setAttribute("aria-label",this.search.placeholder);
+    if (this.search.value !== this.query) this.search.value = this.query;
+    tools.append(this.search,filters,discovery);
+    const configured = this.configured;
+    if (configured) {
+      const add = inventoryButton(labels.workshop.add, () => configured.add());
+      // The one command of the line that adds something: drawn as the main action of a window is.
+      add.className = "nc-button inventory-add";
+      add.dataset.kind = "primary";
+      add.setAttribute("aria-haspopup","dialog");
+      // On a phone the settings of the discovery and the blank record wait behind one button, so
+      // that the search and the discovery keep the line.
+      const others = document.createElement("details"), othersTitle = document.createElement("summary"), othersBody = document.createElement("div");
+      others.className = "inventory-others fold-menu";
+      othersTitle.textContent = "⋯";
+      othersTitle.setAttribute("aria-label",labels.record.more_title);
+      othersBody.className = "fold-menu-body";
+      const entry = (label: string, run: () => void) => {
+        const button = inventoryButton(label, () => { others.open = false; run(); });
+        button.className = "nc-menu-item";
+        button.setAttribute("aria-haspopup","dialog");
+        return button;
+      };
+      othersBody.append(entry(labels.discovery.configure, this.openSettings), entry(labels.workshop.add, () => configured.add()));
+      others.append(othersTitle,othersBody);
+      bindFoldAsMenu(others,() => true);
+      tools.append(add,others);
     }
-    const actions = document.createElement("div");
-    actions.className = "inventory-groups view-switch";
-    actions.setAttribute("role","group");
-    actions.setAttribute("aria-label",m.title);
-    const categories: Record<InventoryCategory, InventoryRow[]> = {
-      duplicates:this.data.rows.filter(awaitsReview),
-      new_devices:this.data.rows.filter(newDevice),
-      known:this.data.rows.filter(item=>item.policy !== "ignore" && (item.node || item.policy !== "review")),
-      ignored:this.data.rows.filter(item=>item.policy === "ignore")
-    };
-    const names: Record<InventoryCategory, string> = {duplicates:labels.workflow.to_review,
-      new_devices:labels.workflow.new_short, known:labels.workflow.configured, ignored:labels.workflow.ignored};
-    const number = (count:number) => count.toLocaleString(this.hass()?.language);
-    for (const key of ["duplicates","new_devices","known","ignored"] as const) {
-      const count = key === "duplicates" ? categories.duplicates.reduce((n,item)=>n + reviewCount(item),0) : categories[key].length;
-      const button = inventoryButton(names[key] + " · " + number(count),()=>{
+    // The devices of each state the words searched name: every device without words. One search
+    // looks in every state, and each state says how many it found.
+    const rows = this.data?.rows ?? [];
+    const term = this.query.trim().toLocaleLowerCase(language);
+    const found = (row: InventoryRow) => [row.name,...row.macs,...row.ips,...this.sourceNames(row),...(row.providers ?? [])]
+      .some(value=>value.toLocaleLowerCase(language).includes(term));
+    // A question answers to the name of the equipment it concerns too, any other line to those of its reports.
+    const named = (entry: InventoryEntry) => !term || found(entry.item) || (entry.item.reports ?? []).some(found);
+    const sorting: InventoryEntry[] = [
+      ...inventoryEntries(rows.filter(awaitsReview), rows, labels).filter(entry => !term || found(entry.shown) || found(entry.item)),
+      ...rows.filter(newDevice).map(item => ({item, shown: item, question: labels.record.question_new, fresh: true})).filter(named)];
+    const ignored: InventoryEntry[] = rows.filter(item => item.policy === "ignore").map(item => ({item, shown: item})).filter(named);
+    const updates = configured?.updates();
+    const number = (count:number) => count.toLocaleString(language);
+    const line = document.createElement("div"), states = document.createElement("div");
+    line.className = "inventory-states";
+    states.className = "inventory-groups view-switch";
+    states.setAttribute("role","group");
+    states.setAttribute("aria-label",m.title);
+    const state = (list: DeviceList, label: string, count: number | undefined) => {
+      const button = inventoryButton(countedState(label, count, language), () => {
+        if (this.list === list) return;
         this.closeDialog();
-        this.leaveInconsistencies(false);
-        this.comparison = undefined;
-        this.category = key;
-        this.query = "";
+        this.list = list;
+        console.debug("[ha_network_center] Devices list changed: state=%s", list);
         this.draw();
       });
-      button.setAttribute("aria-pressed",String(!this.inconsistent && !this.comparison && this.category === key));
-      actions.append(button);
+      button.dataset.list = list;
+      // A state is known by what it lists, whatever it counts: the one just chosen keeps the focus through the drawing.
+      button.dataset.kept = "list-" + list;
+      button.setAttribute("aria-pressed",String(this.list === list));
+      states.append(button);
+      return button;
+    };
+    line.append(states);
+    // The inventory counts what waits and what is ignored once it was read; the configured equipment are known at once.
+    state("sort", labels.workflow.to_sort, this.data ? sorting.length : undefined);
+    state("known", labels.workflow.configured, configured ? configured.count(term) : undefined);
+    state("ignored", labels.workflow.ignored, this.data ? ignored.length : undefined);
+    // Shortcuts, not states: the configured equipment by what is paused on purpose, by what waits
+    // to be installed on them, and by what nothing says where it is attached. They keep their place
+    // at zero, without a count.
+    const shortcuts = document.createElement("div");
+    shortcuts.className = "inventory-shortcuts";
+    shortcuts.setAttribute("role","group");
+    shortcuts.setAttribute("aria-label",labels.workflow.configured);
+    if (configured && updates) {
+      shortcuts.append(state("paused", labels.workflow.paused, configured.count(term, "paused") || undefined),
+        state("updates", labels.updates.mode, updates.waiting || undefined),
+        state("place", labels.workflow.to_place, configured.count(term, "place") || undefined));
+      line.append(shortcuts);
     }
-    // The network inconsistencies are a category of their own, and so is the comparison of two
-    // days: what they show takes the place of the list.
-    const inconsistencies = this.inconsistencies();
-    const conflicts = inventoryButton(labels.workflow.inconsistencies + " · " + number(inconsistencies.count),()=>this.showInconsistencies());
-    conflicts.setAttribute("aria-pressed",String(this.inconsistent));
-    const compared = inventoryButton(labels.workflow.comparison,()=>this.showComparison());
-    compared.setAttribute("aria-pressed",String(!!this.comparison));
-    actions.append(conflicts,compared);
-    top.prepend(actions);
-    // Where the categories slide on one line, the one in view is brought whole into it.
-    const chosen = actions.querySelector<HTMLElement>('[aria-pressed="true"]');
-    actions.scrollLeft = strip?.scrollLeft ?? 0;
-    if (chosen) {
-      const start = chosen.offsetLeft - actions.offsetLeft, end = start + chosen.offsetWidth;
-      if (start < actions.scrollLeft || end > actions.scrollLeft + actions.clientWidth) actions.scrollLeft = (start + end - actions.clientWidth) / 2;
-    }
-    const category = this.category;
-    if (this.comparison) main.append(this.instead(this.comparison));
-    else if (this.inconsistent) {
-      if (inconsistencies.element) main.append(this.instead(inconsistencies.element));
-    } else if (category) {
-      const search = document.createElement("input"), list = document.createElement("div");
-      search.type = "search";
-      search.placeholder = labels.panel_tasks.filter_inventory;
-      search.setAttribute("aria-label",search.placeholder);
-      search.value = this.query;
-      const data = this.data;
-      const open = (entry: InventoryEntry, reconsider = false) => {
-        console.debug("[ha_network_center] Opened an inventory record from", category);
-        this.selected = entry.item.key;
-        this.line = inventoryLineKey(entry);
-        this.record.open(this.visible.slice(), entry.item.key, category, reconsider, false, this.line);
-      };
-      const populate = () => {
-        this.query = search.value;
-        const term = this.query.trim().toLocaleLowerCase();
-        const found = (row: InventoryRow) => [row.name,...row.macs,...row.ips,...this.sourceNames(row),...(row.providers ?? [])]
-          .some(value=>value.toLocaleLowerCase().includes(term));
-        // A question answers to the name of the equipment it concerns too, a configured row to those of its reports.
-        const entries = inventoryEntries(categories[category], category, data.rows, labels).filter(({item,shown}) =>
-          found(shown) || found(item) || (category !== "duplicates" && (item.reports ?? []).some(found)));
-        this.visible = [...new Set(entries.map(entry=>entry.item.key))];
-        if (entries.length) {
-          list.replaceChildren(inventoryTable(entries, category, labels, number, {
-            open, opened: this.selected, sourceNames: row => this.sourceNames(row), probeName: key => this.providerName(key),
-            // An ignored device comes back from its line: the record opens on that question.
-            restore: entry => open(entry, true),
-            remove: entry => {
-              this.selected = entry.item.key;
-              this.line = inventoryLineKey(entry);
-              this.remove(entry.item);
-            },
-          }));
-        } else if (term) {
-          list.replaceChildren(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
-            search.value="";populate();search.focus();
-          }));
-        } else list.textContent=category==="duplicates"?labels.panel_tasks.none_pending:labels.workflow.empty;
-      };
-      list.className = "inventory-results";
-      search.oninput = populate;
-      populate();
-      // The search and its filters start the line of tools, above the records they act on.
-      tools.prepend(search,filters);
-      main.append(list);
-      if (category === "ignored" && categories.ignored.length) {
+    top.append(line,tools,scanLine);
+    main.append(top);
+    const list = document.createElement("div");
+    list.className = "inventory-results";
+    list.dataset.list = this.list;
+    const open = (entry: InventoryEntry, reconsider = false) => {
+      console.debug("[ha_network_center] Opened an inventory record from", this.list);
+      this.selected = entry.item.key;
+      this.line = inventoryLineKey(entry);
+      // The devices to sort are one queue: a report to compare, then a new device, each with its own question.
+      this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, this.line);
+    };
+    if (this.list !== "sort" && this.list !== "ignored") {
+      if (configured) list.append(this.list === "updates" ? configured.updates().view() : configured.table(term, this.list === "known" ? undefined : this.list));
+    } else {
+      const entries = this.list === "sort" ? sorting : ignored;
+      this.visible = [...new Set(entries.map(entry=>entry.item.key))];
+      if (entries.length) {
+        list.append(inventoryTable(entries, this.list, labels, number, {
+          open, opened: this.selected, unfolded: this.unfolded, sourceNames: row => this.sourceNames(row), probeName: key => this.providerName(key),
+          // An ignored device comes back from its line: the record opens on that question.
+          restore: entry => open(entry, true),
+          remove: entry => {
+            this.selected = entry.item.key;
+            this.line = inventoryLineKey(entry);
+            this.remove(entry.item);
+          },
+          ...(this.list === "sort" ? {ticks: {has: (key: string) => this.ticked.has(key), set: (keys: string[], on: boolean) => {
+            for (const key of keys) if (on) this.ticked.add(key); else this.ticked.delete(key);
+            this.draw();
+          }}} : {}),
+        }));
+        if (this.list === "sort") {
+          // One answer for several new devices: a question about a report keeps its own window.
+          const chosen = this.tickedRows();
+          this.ticked = new Set(chosen.map(row => row.key));
+          const r = labels.record;
+          list.append(this.bar.draw(chosen.map(row => row.name), [
+            {label: r.add + "…", hint: labels.selection.add, run: () => this.bulk.add(this.tickedRows())},
+            {label: r.associate + "…", hint: labels.selection.associate, run: () => this.bulk.associate(this.tickedRows())},
+            {label: r.ignore, hint: labels.selection.ignore, run: () => void this.bulk.ignore(this.tickedRows())},
+            {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: () => this.removeTicked()},
+          ], () => { this.ticked.clear(); this.draw(); }));
+        }
+      } else if (term) {
+        list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
+          this.query = this.search.value = "";
+          this.draw();
+          this.search.focus();
+        }));
+      } else if (this.data) list.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+      if (this.list === "ignored" && ignored.length) {
         // One list of ignored devices: those excluded from discovery in earlier versions are in it.
         const note = document.createElement("p");
         note.className = "inventory-note";
         note.textContent = [labels.panel_tasks.ignored_note,
-          categories.ignored.some(item => !item.node) ? labels.panel_tasks.excluded_note : ""].filter(Boolean).join(" ");
-        scanLine.after(note);
+          ignored.some(entry => !entry.item.node) ? labels.panel_tasks.excluded_note : ""].filter(Boolean).join(" ");
+        top.append(note);
+        // Those no source has seen for long, with the window that removes them.
+        const unseen = configured?.unseen();
+        if (unseen) {
+          const line = document.createElement("p"), clear = inventoryButton(unseen.label, () => unseen.open());
+          line.className = "inventory-note inventory-unseen";
+          clear.setAttribute("aria-haspopup","dialog");
+          line.append(unseen.text, " ", clear);
+          top.append(line);
+        }
       }
-      if (place !== undefined) this.scroller(list).scrollTop = place;
     }
+    main.append(list);
+    // The control in use keeps the focus through the drawing: a state just chosen, a box just ticked.
+    replaceShown(this.body, [main]);
+    // Where the states slide on one line, the one in view is brought whole into it.
+    const chosen = states.querySelector<HTMLElement>('[aria-pressed="true"]');
+    states.scrollLeft = slid;
+    if (chosen) {
+      const start = chosen.offsetLeft - states.offsetLeft, end = start + chosen.offsetWidth;
+      if (start < states.scrollLeft || end > states.scrollLeft + states.clientWidth) states.scrollLeft = (start + end - states.clientWidth) / 2;
+    }
+    if (place !== undefined) this.scroller(list).scrollTop = place;
+    if (typing) this.search.focus({preventScroll:true});
     this.record.refresh();
+    for (const tab of this.tabs) tab.refresh();
   }
 }

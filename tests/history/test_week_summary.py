@@ -98,6 +98,19 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual((found[1]["names"], found[2]["median"], found[2]["baseline"], found[3]["count"]), (["Router"], 147, 33, 15))
         self.assertEqual((found[4]["names"], found[4]["signal_dbm"], found[5]["count"], found[6]["count"]), (["Speaker", "Attic"], -91, 1, 3))
 
+    def test_a_radio_that_does_not_settle_is_to_look_at_once_for_the_week(self):
+        def unsettled(at, node, count, channels, **radio):
+            return line("radio_channel_unstable", "wifi", at, node, node.title(), count=count, channels=channels, **radio)
+        found = week(unsettled(5, "attic", 7, [1, 6], band_ghz=2.4, index=None), unsettled(6, "hall", 20, [100, 116], band_ghz=5, index=2),
+                     unsettled(DAY + 5, "hall", 17, [116, 132], band_ghz=5, index=2), unsettled(DAY + 6, "hall", 8, [36, 52], band_ghz=5, index=1),
+                     unsettled(9, "gone", 90, [1, 6], band_ghz=2.4), line("flapping", "availability", 5, "nas", "Nas", routine=True, count=7), waiting=1)["look"]
+        self.assertEqual(kinds(found), ["unstable", "radio_unstable", "radio_unstable", "radio_unstable", "waiting"], "after the equipment that changes state; one removed is over")
+        self.assertEqual(found[1], {"kind": "radio_unstable", "node_id": "hall", "name": "Hall", "band_ghz": 5, "index": 2, "count": 37,
+                                    "channels": [100, 116, 132], "dates": ["2026-12-19", "2026-12-20"]})
+        self.assertEqual([(row["count"], row.get("index")) for row in found[2:4]], [(8, 1), (7, None)], "each radio of an equipment has its line, the one that changed the most first")
+        many = week(unsettled(5, "hall", 30, list(range(1, 9)), band_ghz=2.4), unsettled(DAY, "hall", 9, [9, 10], band_ghz=2.4))["look"][0]
+        self.assertEqual((many["count"], many["channels"]), (39, list(range(1, 9))), "the channels named stay bounded")
+
 
 class MessageTests(unittest.TestCase):
     def message(self, **found):
@@ -117,6 +130,13 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(text.split("\n"), ["Failures: 1 · Internet outages: 1 · short absences: 0", "Time without Internet: 6 min", "Not answering: Nas",
             "Sources that no longer answer: Source 0, Source 1, Source 2, Source 3, Source 4 and 2 more", "High latency from 20:00 to 00:00: 147 ms, against 33 ms",
             "Internet outages from 08:00 to 12:00, on several days", "Local network trouble from 00:00 to 04:00, on several days", "New devices to sort: 2"])
+
+    def test_a_radio_is_named_by_its_equipment_and_its_band(self):
+        radio = {"kind": "radio_unstable", "node_id": "hall", "count": 9, "channels": [], "dates": []}
+        look = [{**radio, "name": "Hall", "band_ghz": 5, "index": 2}, {**radio, "name": "Two\nlines", "band_ghz": 2.4}, {**radio, "name": "Attic", "band_ghz": None}]
+        for language, band in (("en", "2.4"), ("fr", "2,4")):
+            text = week_report.week_message(week_report.WEEK_WORDS, {**week(), "look": look}, Writer({}).duration, language)[1]
+            self.assertEqual(text.split("\n")[1], f"Radios that keep changing channel: Hall (5\u00a0GHz – 2), Two lines ({band}\u00a0GHz), Attic")
 
     def test_a_name_stays_on_its_line(self):
         found = week(sources=[{"name": "Two\nlines", "state": "failing"}])
@@ -325,9 +345,19 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
                                       (AsyncMock(side_effect=HistoryUnavailable("Recorder read failed")), [], [(7, "unavailable")])):
             connection = MagicMock()
             with patch.object(report_commands, "_entry", return_value=entry), patch.object(report_commands, "read_week", answer):
-                await request(hass, connection, {"id": 7, "type": "ha_network_center/week_summary"})
+                await request(hass, connection, {"id": 7, "type": "ha_network_center/week_summary", "radios": True})
             self.assertEqual([call.args for call in connection.send_result.call_args_list], sent)
             self.assertEqual([call.args[:2] for call in connection.send_error.call_args_list], refused)
+
+    async def test_a_page_of_an_earlier_version_is_not_given_a_line_it_has_no_words_for(self):
+        found = {"look": [{"kind": "unstable"}, {"kind": "radio_unstable"}, {"kind": "waiting", "count": 1}], "changes": []}
+        request = inspect.unwrap(report_commands.week_summary)
+        for radios, expected in ((True, ["unstable", "radio_unstable", "waiting"]), (False, ["unstable", "waiting"])):
+            connection = MagicMock()
+            with patch.object(report_commands, "_entry", return_value=SimpleNamespace()), patch.object(report_commands, "read_week", AsyncMock(return_value=found)):
+                await request(SimpleNamespace(), connection, {"id": 7, "type": "ha_network_center/week_summary", "radios": radios})
+            self.assertEqual(kinds(connection.send_result.call_args.args[1]["look"]), expected)
+        self.assertEqual(len(found["look"]), 3, "what was read is left as it is")
 
 
 if __name__ == "__main__":

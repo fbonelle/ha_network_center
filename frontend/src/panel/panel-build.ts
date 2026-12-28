@@ -115,7 +115,7 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.openPanelView = openView;
     for (const {view} of this.navigationCards) {
       // Secondary views of a group are reached through the view switch, not the tab bar.
-      if (view === "conflicts" || view === "explorer" || view === "network_map" || view === "network_graph" || view === "diagram") continue;
+      if (view === "explorer" || view === "network_map" || view === "network_graph" || view === "diagram") continue;
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.view = view;
@@ -160,19 +160,6 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
   });
 
   if (this.manage) {
-    this.conflictSection.className = "inventory-conflicts";
-    this.conflictSection.append(this.conflictSummary);
-    // The inconsistencies show only once their category is chosen, so that Inventory names them
-    // once, among its categories, and not again as a closed section under the list.
-    this.conflictSection.hidden = true;
-    this.conflictSection.ontoggle = () => {
-      this.conflictSection.hidden = !this.conflictSection.open;
-      // Folded by hand, the review gives its place back to the list.
-      if (!this.conflictSection.open) this.networkInventory.leaveInconsistencies();
-      if (this.view !== "inventory" && this.view !== "conflicts") return;
-      console.debug("[ha_network_center] Network inconsistencies disclosure", this.conflictSection.open);
-      this.render();
-    };
     this.adminButton.type = "button";
     this.adminButton.dataset.view = "administration";
     this.adminButton.onclick = () => this.openAdministration();
@@ -182,14 +169,12 @@ function lanTopologyBuildNavigation(this: LanTopologyView) : HTMLElement {
     this.journalButton.type = "button";
     this.journalButton.dataset.view = "journal";
     this.journalButton.onclick = () => this.openJournal();
-    this.qualityButton.type = this.inventoryTab.type = "button";
+    this.qualityButton.type = "button";
     this.qualityButton.dataset.view = "quality";
     this.qualityButton.onclick = () => this.openQuality();
-    this.inventoryTab.dataset.view = "inventory";
-    this.inventoryTab.onclick = () => this.openInventory();
-    // Tab order: overview, infrastructure, network, Wi-Fi, quality, incidents, journal, inventory, administration, configuration.
+    // Tab order: overview, infrastructure, network, Wi-Fi, quality, incidents, journal, administration, configuration.
     nav.insertBefore(this.qualityButton, this.navigationButtons.get("incidents") ?? null);
-    nav.append(this.journalButton, this.inventoryTab, this.adminButton, this.configButton);
+    nav.append(this.journalButton, this.adminButton, this.configButton);
     this.deviceMaintenance.type = "button";
     this.deviceMaintenance.onclick = () => { if (selectsEquipment(this.selection)) this.quickMaintenance(this.selection); };
     this.deviceSwitchedOff.type = "button";
@@ -238,6 +223,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
   this.detailClose.addEventListener("click", () => {
+    if (!this.mayCloseRecord()) return;
     const selected = this.selection;
     this.clearDetails();
     if (this.config.remember_navigation === false) {
@@ -264,16 +250,15 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     const trigger = this.view === "conflicts"
       ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)
       : named(selected) ?? (this.view === "overview" ? named(this.sourceOfSilence(selected)) : undefined);
-    const target = trigger ?? (this.manage && this.view === "conflicts" ? this.conflictSummary : this.view === "incidents" ? incidentFocus : this.search);
+    const target = trigger ?? (this.view === "incidents" ? incidentFocus : this.search);
     target.focus({preventScroll:true});
     if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
     else if (this.view === "explorer") this.explorer.restorePosition(this.list);
-    // A record that stood in the place of the tracking window gives it back, or closes it too.
+    // The command that opened the record as a window takes the focus back.
     if (this.recordWindow) {
-      const closed = this.recordClosed, back = this.recordGoingBack;
+      const closed = this.recordClosed;
       this.recordClosed = undefined;
-      this.recordGoingBack = false;
-      closed?.(back);
+      closed?.();
     }
   });
   const header = document.createElement("header");
@@ -313,16 +298,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);
   this.recordTabs.className = "record-tabs";
   this.recordTabs.setAttribute("role", "tablist");
-  // Asked from the tracking window, the record stands in its place: the way back to it comes first.
-  this.detailBack.type = "button";
-  this.detailBack.className = "record-back";
-  this.detailBack.hidden = true;
-  this.detailBack.addEventListener("click", () => {
-    this.recordGoingBack = true;
-    this.detailClose.click();
-  });
   this.recordPath.className = "record-path";
-  this.detailRegion.append(this.detailBack, header, this.recordPath, this.recordTabs, this.detailContent, this.detailActions);
+  this.detailRegion.append(header, this.recordPath, this.recordTabs, this.detailContent, this.detailActions);
 }
 
 function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: HTMLStyleElement, heading: HTMLHeadingElement, nav: HTMLElement) : void {

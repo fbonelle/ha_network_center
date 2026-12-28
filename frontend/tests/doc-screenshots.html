@@ -47,6 +47,22 @@ document.body.dataset.shot = language + ":" + view;
 document.body.dataset.page = params.get("page") ?? "";
 const fr = language === "fr";
 const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
+/** The tracking and the reports of an equipment in its record, once the inventory was read for them. */
+const trackingOf = async card => {
+  const tab = () => card.shadowRoot.querySelector('.record-tabs [data-tab="tracking"]');
+  for (let attempt = 0; attempt < 40 && !tab()?.getClientRects().length; attempt++) await settle(50);
+  if (!tab()) throw new Error("The record does not offer its tracking");
+  if (tab().getAttribute("aria-selected") !== "true") tab().click();
+  const part = () => card.shadowRoot.querySelector(".record-tracking");
+  for (let attempt = 0; attempt < 40 && !part()?.querySelector(".nc-segmented"); attempt++) await settle(50);
+  if (!part()?.querySelector(".nc-segmented")) throw new Error("The record does not show the tracking of its equipment: " + part()?.textContent);
+  return part();
+};
+/** Clips the picture to a record shown as a window. */
+const clipRecord = card => {
+  const box = card.shadowRoot.querySelector("dialog.detail-dialog").getBoundingClientRect();
+  document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+};
 const ids = ["gateway", "router", "office", "hall", "ap", "cellar-ap"];
 const names = fr ? ["Passerelle", "Routeur", "Switch bureau", "Switch du hall", "Borne du hall", "Borne de la cave"]
                  : ["Gateway", "Router", "Office switch", "Hall switch", "Hall access point", "Cellar access point"];
@@ -207,11 +223,11 @@ const addressPlans = planned ? [{node_id: "router", network: "192.168.50.0/24", 
 const day = 86400, now = Math.floor(Date.now() / 1000), start = now - 7 * day;
 // Configuration shots open one section each; network shots pick a view of the Network tab.
 const tabs = {controls: "configuration", discovery: "configuration", providers: "configuration", wifientities: "configuration",
-  pasted: "administration", comparison: "inventory",
+  pasted: "administration", comparison: "journal",
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
-  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
+  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "inventory", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
+  removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory", sorting: "inventory", paused: "inventory", todowindow: "administration", todo: "administration",
   sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
@@ -264,9 +280,9 @@ if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
 const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
-  alert_settings: {targets: view === "administration" ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
+  alert_settings: {targets: ["administration", "todo"].includes(view) ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
     internet: true, internet_minutes: 2, accepted: false, week: false, week_day: 6, week_hour: 18, important: ["gateway", "router", "office", "hall", "ap", "cellar-ap"]},
-  alerts_unreached: view === "administration" ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
+  alerts_unreached: ["administration", "todo"].includes(view) ? [{target: "notify.tablet_demo", since: now - 5 * 3600, count: 2}] : [], storage_failed_at: null,
   address_alert: {enabled: false, target: null},
   network_controls: {supervision_enabled: true, automatic_discovery: true, discovery_events: false, discovery_notifications: true,
     address_sweep: true, reverse_dns: true, probe_mdns: true, probe_netbios: true, probe_snmp: false},
@@ -295,6 +311,14 @@ if (["weakpoints", "impact"].includes(view)) {
   snapshot.observer_node_id = "nas";
   nodes.find(node => node.node_id === "nas").parent_id = "hall";
 }
+// What is paused on purpose: an access point with what it carries, a server without an end, and a printer switched off.
+if (view === "paused") {
+  const held = (id, change) => Object.assign(nodes.find(node => node.node_id === id), {effective_status: "maintenance", maintenance: true, maintenance_inherited: false, ...change});
+  held("cellar-ap", {maintenance_until: now + 3 * 3600});
+  held("nas", {maintenance_until: null});
+  for (const node of nodes) if (node.parent_id === "cellar-ap") Object.assign(node, {effective_status: "maintenance", maintenance: true, maintenance_inherited: true});
+  Object.assign(nodes.find(node => node.node_id === "printer"), {effective_status: "powered_off", switched_off: true, switched_off_since: now - 3 * day});
+}
 // The updates Home Assistant knows of, as the backend gives them (sources/equipment_updates.py): one to install, one being installed among two, one skipped.
 const demoUpdates = [
   {node_id: "camera", updates: [{entity_id: "update.demo_camera", state: "available", title: "Demo camera firmware", installed: "3.0.0.2356", latest: "3.1.0.1643"}]},
@@ -313,6 +337,7 @@ const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: wee
   look: [{kind: "fault_open", node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, since: now - 5400},
     {kind: "recurring", what: "latency", hour: 12, dates: [weekDay(6), weekDay(3), weekDay(1)], median: 147, baseline: 33},
     {kind: "unstable", node_id: "client4", name: nodes.find(node => node.node_id === "client4").name, count: 9},
+    {kind: "radio_unstable", node_id: "ap", name: nodes.find(node => node.node_id === "ap").name, count: 37, band_ghz: 5, channels: [100, 116, 132], dates: [weekDay(5), weekDay(1)]},
     {kind: "weak", clients: ["client9", "client6"], names: ["client9", "client6"].map(id => nodes.find(node => node.node_id === id).name), signal_dbm: -91},
     {kind: "wifi", count: 1}, {kind: "waiting", count: 3}],
   changes: [{kind: "equipment", added: 3, removed: 12},
@@ -432,7 +457,7 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
         {...report("phone-mesh", "Demo", "02:00:5e:10:00:72", ["demo_mesh"]), report_review: {owner: "phone1", status: "confirmed", auto: true}},
         {...report("phone-app", "Demo application", "02:00:5e:10:00:14", ["demo_scan"]), report_review: {owner: "phone1", status: "confirmed", auto: true}}]}] : []),
     // The list of new devices: a manufacturer, a name a probe obtained, and a phone under two private addresses.
-    ...(view === "inventorylist" ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
+    ...(["inventorylist", "sorting"].includes(view) ? [["printer", fr ? "Imprimante" : "Printer", "192.0.2.34", "02:00:5e:10:01:34", ["dhcp", "arp"], {identity: [{field: "manufacturer", value: "Synthetic Print", source: "registry"}]}],
       ["plug", "02:00:5e:10:01:41", "192.0.2.41", "02:00:5e:10:01:41", ["dhcp", "arp"], {vendor: "Synthetic Networks", probe_name: {value: "plug-demo", source: "mdns"}}],
       ["phone-a", "phone-demo", "", "02:00:5e:10:01:71", ["registry", "wifi_listener"]], ["phone-b", "phone-demo", "", "02:00:5e:10:01:72", ["wifi_listener"]]]
       .map(([key, name, ip, mac, sources, more]) => ({key, name, policy: "review", node: null, device: null, sources, ips: ip ? [ip] : [], macs: [mac], trackers: [],
@@ -488,6 +513,15 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/network_inventory":
         // An association is answered with what undoes it.
         if (message.decision) (window.sent ??= []).push(message);
+        // An answer about a device takes it out of the devices to sort, and what follows is asked on the inventory as it then is.
+        if (message.decision && window.answersApply) {
+          const {key, token, policy, target} = message.decision;
+          if (token !== inventory.token) throw {code: "inventory_changed"};
+          if (window.refusedKeys?.includes(key)) throw {code: "invalid_association"};
+          inventory.token += "+";
+          inventory.rows = policy === "ignore" && !target ? inventory.rows.map(row => row.key === key ? {...row, policy} : row) : inventory.rows.filter(row => row.key !== key);
+        }
+        if (window.answersApply) return {...inventory};
         return message.decision?.target ? {...inventory, undo: "a".repeat(32)} : inventory;
       case "ha_network_center/separate_device": case "ha_network_center/undo_inventory_answer":
         (window.sent ??= []).push(message);
@@ -505,7 +539,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
           bssids: node.node_id === "ap" ? 4 : 0, network: 0, ranges: false, device_id: "demo-" + node.node_id});
         const chosen = nodes.filter(node => message.node_ids.includes(node.node_id)), branch = below(message.node_ids, 1);
         const gone = new Set([...message.node_ids, ...branch.map(item => item.node_id)]);
-        return {devices: [...chosen.map(removed), ...message.keys.map(key => ({key, name: inventory.rows.find(row => row.key === key).name, seen: [], returns: false}))],
+        return {devices: [...chosen.map(removed), ...message.keys.map(key => ({key, name: inventory.rows.find(row => row.key === key).name, seen: window.seenNow ? ["arp"] : [], returns: !!window.seenNow}))],
           branch, parents: branch.length ? nodes.filter(node => !gone.has(node.node_id)).map(node => node.node_id) : [],
           parent: chosen.length === 1 ? chosen[0].parent_id : null, token: "synthetic",
           // What uses its entities elsewhere, for the picture of a single equipment.
@@ -601,7 +635,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       }
       case "ha_network_center/equipment_life": (window.lifeAsked ??= []).push([message.node_id, message.days]);
         if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
-      case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
+      case "ha_network_center/week_summary": if (message.radios !== true) throw Error("The page must say that it knows the radios that do not settle"); (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
       case "ha_network_center/network_sources":
         if (message.change) {
@@ -660,6 +694,19 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
          radio: null, mapped: ["phone1"], disabled: null, value: "Demo-IoT"},
         {entity: "sensor.demo_phone_bssid", name: fr ? "Téléphone de démo BSSID" : "Demo phone BSSID", kind: "bssid", source: "demo_router",
          radio: null, mapped: [], disabled: "integration", value: null}]};
+      // One hour more or the end of a maintenance, and a switch-off withdrawn, are published at once.
+      case "ha_network_center/set_maintenance": {
+        (window.sent ??= []).push(message);
+        if (window.refuseMaintenance) throw {code: "not_loaded", message: "refused"};
+        const until = message.duration_seconds ? now + message.duration_seconds : null;
+        if (message.node_id) publishDelta({}, {[message.node_id]: message.enabled ? {maintenance_until: until} : {maintenance: false, effective_status: "online"}});
+        else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until});
+        return snapshot;
+      }
+      case "ha_network_center/set_switched_off":
+        (window.sent ??= []).push(message);
+        publishDelta({}, {[message.node_id]: {switched_off: message.enabled, effective_status: message.enabled ? "powered_off" : "offline"}});
+        return snapshot;
       default: return snapshot;
     }
   }};
@@ -862,8 +909,18 @@ if (cardViews[view]) {
   }
   // A screen asked in the dark scheme is drawn with Home Assistant's dark theme colours.
   if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
-  root.querySelector('nav [data-view="' + (tabs[view] ?? view) + '"]').click();
+  // The list of devices is a section of Administration: its screens open it on the devices to sort.
+  const devicesPanel = () => root.querySelector('.nc-workshop-panel[data-tab="equipment"]');
+  const devicesList = name => devicesPanel().querySelector('.inventory-states [data-list="' + name + '"]');
+  const onDevices = (tabs[view] ?? view) === "inventory";
+  root.querySelector('nav [data-view="' + (onDevices ? "administration" : tabs[view] ?? view) + '"]').click();
   await settle(300);
+  if (onDevices) {
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
+    await settle(400);
+    devicesList("sort").click();
+    await settle(300);
+  }
   if (view === "diagram" || view === "explorer" || view === "pathrate") {
     root.querySelector('.view-switch [data-view-mode="' + (view === "pathrate" ? "explorer" : view) + '"]').click();
     await settle(view === "diagram" ? 1500 : 400);
@@ -914,17 +971,41 @@ if (cardViews[view]) {
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "inventory") {
-    const inventoryView = root.querySelector(".inventory-page .wifi-inventory");
-    inventoryView.querySelector(".inventory-results [data-item]").click();
+    devicesPanel().querySelector(".inventory-results [data-item]").click();
     await settle(200);
     // The record shows its question and answers; the technical details stay folded.
   }
   if (view === "inventorylist") {
-    // The new devices, as the table lists them, the two addresses of the phone unfolded.
-    [...root.querySelectorAll(".inventory-page .inventory-groups button")][1].click();
-    await settle(200);
-    root.querySelector(".inventory-page .inventory-private-group button").click();
+    // The devices to sort, as the table lists them, the two addresses of the phone unfolded.
+    devicesPanel().querySelector(".inventory-private-group button").click();
     root.activeElement?.blur();
+  }
+  if (view === "sorting") {
+    // Three new devices ticked: one answer for all of them stands at the foot of the list.
+    for (const key of ["printer", "plug", "station"]) {
+      devicesPanel().querySelector('[data-item="' + key + '"]').closest('[role="row"]').querySelector('input[type="checkbox"]').click();
+      await settle(60);
+    }
+    if (devicesPanel().querySelector(".nc-selection-bar").hidden) throw new Error("Several devices to sort offer no answer in common");
+    root.activeElement?.blur();
+  }
+  if (view === "paused") {
+    // What is paused on purpose, a shortcut beside the states: two lines ticked, their commands at the foot of the list.
+    devicesList("paused").click();
+    await settle(300);
+    const line = name => [...devicesPanel().querySelectorAll(".nc-row:not(.nc-row-head)")].find(row => row.querySelector(".nc-link, button")?.textContent === name);
+    for (const id of ["cellar-ap", "printer"]) {
+      line(nodes.find(node => node.node_id === id).name).querySelector('input[type="checkbox"]').click();
+      await settle(60);
+    }
+    root.activeElement?.blur();
+  }
+  if (view === "todo" && root.querySelectorAll(".nc-todo-group").length !== 2) throw new Error("To do should show its two groups");
+  if (view === "todowindow") {
+    // A card names one problem, its window lists the equipment and settles each.
+    root.querySelector('.nc-todo-card[data-finding="names"] .nc-todo-actions button').click();
+    await settle(300);
+    if (!root.querySelector("dialog.todo-window[open] .nc-todo-list li")) throw new Error("The window of a finding lists nothing");
   }
   if (view === "wifientities") {
     // The Wi-Fi entities Home Assistant holds, under the network sources: the block is read when it opens.
@@ -937,10 +1018,11 @@ if (cardViews[view]) {
     block.scrollIntoView({block: "start"});
   }
   if (view === "comparison") {
-    // The comparison of two days, in the place of the inventory list, with each of its parts unfolded.
-    [...root.querySelectorAll(".inventory-page .inventory-groups button")].at(-1).click();
-    const report = root.querySelector(".inventory-page details.inventory-report");
-    if (!report) throw new Error("The inventory comparison is missing");
+    // The comparison of two days, a view of the Journal, with each of its parts unfolded.
+    root.querySelector('.network-changes [data-journal-mode="compare"]').click();
+    await settle(300);
+    const report = root.querySelector(".network-changes .journal-comparison details.inventory-report");
+    if (!report) throw new Error("The comparison of two days is missing");
     await settle(400);
     for (const part of report.querySelectorAll("details")) part.open = true;
     await settle(200);
@@ -948,10 +1030,10 @@ if (cardViews[view]) {
   }
   if (view === "pasted") {
     // A pasted client list: three lines read, the two devices they name as cards, the first one answered.
-    root.querySelector('.nc-workshop [role="tab"][data-tab="attachments"]').click();
+    root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
     await settle(200);
-    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="attachments"] button')]
-      .find(button => button.textContent.trim() === panel.messages.placement.paste).click();
+    [...root.querySelectorAll('.nc-workshop [role="tabpanel"][data-tab="equipment"] .nc-table-beyond button')]
+      .find(button => button.textContent.trim() === panel.messages.placement.attach_from_list).click();
     await settle(300);
     const dialog = [...root.querySelectorAll("dialog.waiting-placement")].find(item => item.open && item.querySelector("textarea"));
     if (!dialog) throw new Error("The pasted list window did not open");
@@ -1064,7 +1146,7 @@ if (cardViews[view]) {
   if (view === "planfindings") {
     // What the address plan contradicts opens over Administration, from its To do card.
     const open = [...root.querySelectorAll(".nc-todo-card")].find(card => card.querySelector('[aria-haspopup="dialog"]')
-      && /^(Address plan|Plan d’adressage)/.test(card.querySelector("h3").textContent));
+      && /^(Address plan|Plan d’adressage)/.test(card.querySelector("h4").textContent));
     if (!open) throw new Error("Administration does not count the findings of the address plan");
     open.querySelector('[aria-haspopup="dialog"]').click();
     await settle(300);
@@ -1162,26 +1244,40 @@ if (cardViews[view]) {
       "A reading that fails must keep the rules read before and say that it failed");
   }
   if (view === "explorer" && params.get("check") === "tracking") {
-    // The record of an equipment opens the tracking window over the Network view, in the
-    // reader's language, although the Inventory tab was never shown.
-    const card = [...root.querySelectorAll("*")].find(element => element.shadowRoot?.querySelector(".record-tracking-open"));
-    if (!card) throw new Error("The record does not offer its tracking window");
+    // The tracking and the reports of an equipment are a tab of its record, in the reader's
+    // language although the list of devices was never shown: no other window opens for them.
+    const card = root.querySelector("network-center-explorer-card");
     await card.selectNode("nas");
     await settle(300);
-    card.shadowRoot.querySelector(".record-tracking-open").click();
-    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
-    const dialog = root.querySelector("dialog.inventory-record[open]");
-    if (!dialog) throw new Error("The tracking window did not open from the record");
-    const expected = fr ? ["Suivi et signalements", "Enregistrer"] : ["Tracking and reports", "Save"];
-    const shown = [dialog.querySelector(".nc-dialog-eyebrow").textContent, [...dialog.querySelectorAll(".nc-dialog-actions button")].at(-1).textContent];
-    if (shown.join() !== expected.join()) throw new Error("The tracking window is not in the reader's language: " + shown.join());
-    if (root.querySelector(".inventory-page").hidden !== true || card.selection !== "nas") throw new Error("The window must open over the Network view");
-    if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
+    const part = await trackingOf(card), record = card.shadowRoot;
+    const tab = record.querySelector('.record-tabs [aria-selected="true"]');
+    if (tab.textContent !== (fr ? "Suivi et signalements" : "Tracking and reports")) throw new Error("The tab is not in the reader's language: " + tab.textContent);
+    if (devicesPanel().getClientRects().length || card.selection !== "nas" || root.querySelector("dialog[open]")) throw new Error("The tracking must stay in the record");
+    // Nothing waits, so nothing to save; a change brings Save, and giving it up takes it away.
+    const actions = () => [...part.querySelectorAll(".nc-dialog-actions button")].map(button => button.textContent).join();
+    if (actions()) throw new Error("Nothing waits to be saved yet: " + actions());
+    part.querySelector('.nc-segmented [data-value="observe"]').click();
+    if (actions() !== (fr ? "Abandonner,Enregistrer" : "Discard,Save")) throw new Error("A change must bring Discard and Save: " + actions());
+    // Closing the record keeps it once, on this tab, with a word about the change.
+    record.querySelector('.record-tabs [data-tab="overview"]').click();
+    await settle();
+    const close = record.querySelector(".inspector-close");
+    close.click();
+    await settle();
+    const banner = record.querySelector(".record-tracking .nc-dialog-banner");
+    if (card.selection !== "nas" || record.querySelector('.record-tabs [aria-selected="true"]').dataset.tab !== "tracking" || banner.hidden)
+      throw new Error("A record with unsaved changes must stay once, and say so");
+    part.querySelector(".nc-dialog-actions button").click();
+    await settle();
+    if (actions() || !banner.hidden) throw new Error("Giving a change up must take the actions and the warning away");
+    record.querySelector('.record-tabs [data-tab="overview"]').click();
+    await settle();
+    if (!/1 (signalement rattaché|report attached)/.test(record.querySelector(".inspector-facts").textContent))
       throw new Error("The record does not name what the inventory holds");
   }
   if (view === "administration" && params.get("check") === "alerting") {
     // Alerts nobody receives are the first things to do; what decides them opens over the tab.
-    const card = title => [...root.querySelectorAll(".nc-todo-card")].find(item => item.querySelector("h3").textContent.includes(title));
+    const card = title => [...root.querySelectorAll(".nc-todo-card")].find(item => item.querySelector("h4").textContent.includes(title));
     const press = (host, text) => {
       const button = [...host.querySelectorAll("button")].find(item => item.textContent.includes(text));
       if (!button) throw new Error("No command " + text + " in: " + host.textContent.slice(0, 200));
@@ -1191,8 +1287,9 @@ if (cardViews[view]) {
     const must = (truth, text) => { if (!truth) throw new Error(text); };
     const missed = card(fr ? "n’a pas reçu 2 alertes" : "has not received 2 alerts");
     const local = card(fr ? "ne quittent pas Home Assistant" : "do not leave Home Assistant");
-    must(missed && local && missed.dataset.tone === "critical" && missed.compareDocumentPosition(local) & 4,
-      "To do must start with the alerts nobody received: " + [...root.querySelectorAll(".nc-todo-card h3")].map(item => item.textContent).join(" | "));
+    must(missed && local && missed.dataset.tone === "critical" && missed.compareDocumentPosition(local) & 4 &&
+      missed.closest(".nc-todo-group")?.querySelector("h3").textContent === document.querySelector("ha-network-center-panel").messages.workshop.group_installation && !missed.previousElementSibling?.matches(".nc-todo-card"),
+      "What concerns the installation must start with the alerts nobody received: " + [...root.querySelectorAll(".nc-todo-card h4")].map(item => item.textContent).join(" | "));
     root.querySelector('.nc-workshop [role="tab"][data-tab="todo"]').click();
     let drawer = 0;
     document.addEventListener("hass-show-notifications", () => { drawer++; });
@@ -1257,7 +1354,7 @@ if (cardViews[view]) {
     // Its card is found by the name the router gives, which reads the same in every language.
     const card = [...root.querySelectorAll(".nc-todo-card")].find(item => item.textContent.includes("demo.box"));
     if (!card) throw new Error("To do does not list the access point to identify");
-    if (params.get("check") !== "answers" && [...root.querySelectorAll(".nc-todo-card h3")].some(title => /^(Appareils à placer|Devices to place)/.test(title.textContent)))
+    if (params.get("check") !== "answers" && [...root.querySelectorAll(".nc-todo-card h4")].some(title => /^(Appareils à placer|Devices to place)/.test(title.textContent)))
       throw new Error("Its devices must not be asked about one by one");
     // A record is a view of its own inside the panel: what it opens is looked for there too.
     const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
@@ -1341,7 +1438,7 @@ if (cardViews[view]) {
   }
   if (view === "linkquestion") {
     // Administration places the devices nothing describes, in one window that asks each its question.
-    const card = [...root.querySelectorAll(".nc-todo-card")].find(item => /^(Appareils à placer|Devices to place)/.test(item.querySelector("h3").textContent));
+    const card = [...root.querySelectorAll(".nc-todo-card")].find(item => /^(Appareils à placer|Devices to place)/.test(item.querySelector("h4").textContent));
     if (!card) throw new Error("To do does not list the devices to place");
     [...card.querySelectorAll("button")].find(button => /^(Placer|Place)…$/.test(button.textContent)).click();
     await settle(300);
@@ -1395,8 +1492,7 @@ if (cardViews[view]) {
   if (view === "joined") {
     // One line for the three reports of the phone; its window offers every equipment with its address.
     await settle(400);
-    [...root.querySelectorAll(".inventory-groups button")].find(button => /^(Nouveaux|New|[^·]+) · 2$/.test(button.textContent) && !button.matches('[aria-pressed="true"]')).click();
-    await settle(200);
+    if (devicesList("sort").getAttribute("aria-pressed") !== "true") throw new Error("The devices to sort should be in view");
     const lines = [...root.querySelectorAll(".inventory-results button")].filter(button => button.textContent.includes("phone-demo"));
     if (lines.length !== 1) throw new Error("A device several integrations report must show once: " + lines.length);
     lines[0].click();
@@ -1414,27 +1510,28 @@ if (cardViews[view]) {
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "apart") {
-    // The tracking window of the equipment says what it gathers; taking the device apart says first what that changes.
+    // The tracking of the equipment says what it gathers; taking the device apart says first what that changes.
     await settle(400);
     const must = (truth, text) => { if (!truth) throw new Error(text); };
     const press = async button => { button.focus(); button.click(); await settle(300); };
-    await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Configurés" : "Configured")));
-    await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Téléphone 1" : "Phone 1")));
-    const dialog = root.querySelector("dialog.inventory-record[open]"), body = dialog.querySelector(".nc-dialog-body");
-    const apart = () => dialog.querySelectorAll("[data-separate]"), group = () => dialog.querySelector(".nc-separation");
-    const result = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
+    await press(devicesList("known"));
+    // Who sees a configured equipment opens its tracking and its reports.
+    await press(devicesPanel().querySelector('.nc-row[data-node="phone1"] .nc-seen-by'));
+    const record = root.querySelector("network-center-tree-card[data-record-window]"), part = await trackingOf(record);
+    const apart = () => part.querySelectorAll("[data-separate]"), group = () => part.querySelector(".nc-separation");
+    const result = () => part.querySelector(".nc-dialog-result:not([hidden])");
     must(apart().length === 1, "One device, whatever the number of its reports: " + apart().length);
-    must(body.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
+    must(part.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
     if (params.get("check") === "undo") {
       await press(apart()[0]);
-      must(group() && !apart().length && root.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
+      must(group() && !apart().length && record.shadowRoot.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
       must(group().textContent.includes("02:00:5E:10:00:72"), "The question must name the address given back");
       await press(group().querySelector("button"));
-      must(!group() && root.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
+      must(!group() && record.shadowRoot.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
       window.refuseAnswer = "inventory_changed";
       await press(apart()[0]);
       await press(group().querySelectorAll("button")[1]);
-      must(!dialog.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
+      must(!part.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
       window.refuseAnswer = undefined;
       await press(group().querySelectorAll("button")[1]);
       const asked = window.sent.at(-1);
@@ -1442,12 +1539,13 @@ if (cardViews[view]) {
       must(!group() && !apart().length && result()?.textContent.includes("phone-demo"), "The device leaves, and it is told");
       window.refuseAnswer = "settings_changed";
       await press(result().querySelector("button"));
-      must(!dialog.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
+      must(!part.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
       window.refuseAnswer = undefined;
-      await press(root.querySelector("dialog.inventory-record[open] .nc-dialog-close"));
+      await press(record.shadowRoot.querySelector(".inspector-close"));
       // A new device associated, then given back: the way back is offered beside the outcome.
-      await press([...root.querySelectorAll(".inventory-groups button")].find(button => button.textContent.startsWith(fr ? "Nouveaux" : "New")));
+      await press(devicesList("sort"));
       await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Station météo" : "Weather station")));
+      const dialog = root.querySelector("dialog.inventory-record[open]"), told = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
       dialog.querySelectorAll('input[name^="fate-"]')[1].click();
       await settle(100);
       const select = dialog.querySelector(".nc-choice select");
@@ -1455,15 +1553,14 @@ if (cardViews[view]) {
       select.dispatchEvent(new Event("change"));
       await settle(100);
       await press(dialog.querySelector('.nc-dialog-footer [data-kind="primary"]'));
-      must(window.sent.at(-1).decision.target === "phone1" && result()?.querySelector("button"), "An association must offer its way back");
-      await press(result().querySelector("button"));
+      must(window.sent.at(-1).decision.target === "phone1" && told()?.querySelector("button"), "An association must offer its way back");
+      await press(told().querySelector("button"));
       must(window.sent.at(-1).type.endsWith("undo_inventory_answer") && window.sent.at(-1).token === "a".repeat(32), JSON.stringify(window.sent.at(-1)));
-      must(result().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
+      must(told().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
     } else {
       await press(apart()[0]);
       group().scrollIntoView({block: "end"});
-      const box = dialog.getBoundingClientRect();
-      document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+      clipRecord(record);
     }
   }
   if (view === "uses") {
@@ -1495,7 +1592,7 @@ if (cardViews[view]) {
     // The second view of the equipment of Administration: what is to install, up to date, and not known.
     root.querySelector('.nc-workshop [role="tab"][data-tab="equipment"]').click();
     await settle(200);
-    root.querySelector('.equipment-modes [data-kept="mode-updates"]').click();
+    root.querySelector('.inventory-shortcuts [data-list="updates"]').click();
     await settle(200);
     if (!root.querySelector(".update-row [data-kept^=open-]")) throw new Error("The updates are not shown");
     root.activeElement?.blur();
@@ -1546,26 +1643,20 @@ if (cardViews[view]) {
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "effect") {
-    // The tracking window says what the tracking chosen will do, just above its buttons.
+    // The tracking of an equipment says what the tracking chosen will do, just above its buttons.
     inventory.rows.push({key: "printer", name: fr ? "Imprimante" : "Printer", policy: "supervise", node: "printer", device: null,
       sources: ["topology", "arp"], ips: ["192.0.2.21"], macs: ["02:00:00:00:00:21"], trackers: [], conflict: false, publish: []});
-    root.querySelector('.view-switch [data-view-mode="explorer"]').click();
+    devicesList("known").click();
     await settle(400);
-    const card = root.querySelector("network-center-explorer-card");
-    await card.selectNode("printer");
+    devicesPanel().querySelector('.nc-row[data-node="printer"] .nc-link').click();
     await settle(300);
-    if (!card.shadowRoot.querySelector(".record-tracking-open")) throw new Error("The record does not offer its tracking window");
-    card.shadowRoot.querySelector(".record-tracking-open").click();
-    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
-    const dialog = root.querySelector("dialog.inventory-record[open]");
-    if (!dialog) throw new Error("The tracking window did not open from the record");
-    dialog.querySelector('.nc-segmented [data-value="observe"]').click();
-    const effect = dialog.querySelector(".nc-dialog-effect");
+    const card = root.querySelector("network-center-tree-card[data-record-window]"), part = await trackingOf(card);
+    part.querySelector('.nc-segmented [data-value="observe"]').click();
+    const effect = part.querySelector(".nc-dialog-effect");
     for (let attempt = 0; attempt < 40 && effect.hidden; attempt++) await settle(50);
     if (!/(sera clos comme « suite à un réglage »|will be closed as “following a setting”)/.test(effect.textContent))
-      throw new Error("The tracking window does not announce what the tracking will do: " + effect.textContent);
-    const box = dialog.getBoundingClientRect();
-    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+      throw new Error("The record does not announce what the tracking will do: " + effect.textContent);
+    clipRecord(card);
   }
   if (view === "quality") {
     root.querySelector('.quality-page .quality-period [data-value="7"]').click();
@@ -1616,6 +1707,47 @@ if (cardViews[view]) {
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
   }
+  if (params.get("check") === "compare") {
+    // The comparison of two days beside the day and the week of the Journal: it takes the place
+    // of the day, names what changed, opens a device over the Journal, and gives the day back.
+    const host = deep(".network-changes").getRootNode(), journal = host.querySelector(".network-changes");
+    const mode = name => host.querySelector('[data-journal-mode="' + name + '"]'), shown = element => element.getClientRects().length > 0;
+    const words = panel.messages;
+    const modes = [...host.querySelectorAll("[data-journal-mode]")].map(button => button.textContent).join("|");
+    if (modes !== [words.week.mode_day, words.week.mode, words.workflow.comparison].join("|")) throw new Error("The views of the Journal read " + modes);
+    const report = () => journal.querySelector(".journal-comparison > details.inventory-report");
+    if (journal.dataset.mode !== "compare" || mode("compare").getAttribute("aria-pressed") !== "true" || !report()?.open) throw new Error("The comparison is not in view");
+    if (journal.querySelector("header").firstElementChild.textContent !== words.insights.report) throw new Error("The title does not name the comparison: " + journal.querySelector("header").textContent);
+    if ([...journal.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol,.week-summary")].some(shown)) throw new Error("The day or the week stays beside the comparison");
+    if (shown(report().querySelector(":scope > summary"))) throw new Error("The comparison keeps a title to fold it by");
+    const camera = nodes.find(item => item.node_id === "camera").name;
+    if (report().querySelectorAll("select").length !== 2 || !report().textContent.includes(camera) || !report().textContent.includes("192.0.2.23")) throw new Error("The comparison lacks its days or its change: " + report().textContent.slice(0, 200));
+    if (document.documentElement.scrollWidth > innerWidth + 1 || report().scrollWidth > report().clientWidth + 1) throw new Error("The comparison is wider than its place");
+    // A device the comparison names opens over the Journal: the tab and the comparison stay.
+    const named = [...report().querySelectorAll("button")].find(button => button.textContent === camera);
+    named.focus();
+    named.click();
+    await settle(600);
+    const tab = root.querySelector('nav [data-view="journal"]');
+    const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, opened = record?.querySelector("dialog.detail-dialog[open]");
+    if (!opened || record.querySelector("#lan-node-details").textContent !== camera || tab.getAttribute("aria-pressed") !== "true" || journal.dataset.mode !== "compare" || !report()?.isConnected) throw new Error("A device of the comparison should open its record over the Journal: " + !!opened);
+    record.querySelector(".inspector-close").click();
+    await settle(400);
+    if (opened.open || host.activeElement !== named) throw new Error("Closing the record should give the focus back to the device of the comparison");
+    // The days chosen hold while the comparison is in view: a revision of the network draws nothing again.
+    const kept = report();
+    publish({});
+    await settle(300);
+    if (report() !== kept) throw new Error("A revision of the network drew the comparison again");
+    // The day comes back with its navigation, the choice keeping the focus; the comparison then forgets its days.
+    mode("day").focus();
+    mode("day").click();
+    await settle(500);
+    if (journal.dataset.mode !== "day" || report() || !shown(journal.querySelector(".change-controls")) || host.activeElement !== mode("day")) throw new Error("The day did not come back from the comparison");
+    mode("compare").click();
+    await settle(500);
+    if (!report()?.open || report() === kept) throw new Error("The comparison did not open again from its first days");
+  }
   if (params.get("check") === "week") {
     // The week beside the day: its figures and lists, a record opened over the Journal, the switch
     // that sends it with its day and hour, a refusal, an unreadable history, then the day again.
@@ -1625,9 +1757,10 @@ if (cardViews[view]) {
     const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
     // The unit of the latency is the one of the reader's language.
     if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 " + panel.messages.thresholds.units.ms + ":warn") throw new Error("The figures read " + figures());
-    if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
+    if (lines("look").length !== 7 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
     if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
     if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
+    if (!/37[\s\S]*100[\s\S]*116[\s\S]*132/.test(lines("look")[3].textContent) || !lines("look")[3].querySelector("a")) throw new Error("The radio that keeps changing channel reads " + lines("look")[3].textContent);
     lines("look")[2].querySelector("a").click();
     await settle(400);
     const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, dialog = record?.querySelector("dialog.detail-dialog");
@@ -1757,14 +1890,157 @@ if (cardViews[view]) {
     if (mode("clients").getAttribute("aria-pressed") !== "true" || weights[0] !== weights[1]) throw new Error("The chosen view is written in another weight: " + weights.join(" / "));
     if (Math.abs(opened[1] - before[1]) > 1 || Math.abs(top() - before[1]) > 1) throw new Error("The client moved under its record: " + [before[1], opened[1], top()].join(" / "));
   }
+  if (["sorting", "paused"].includes(params.get("check"))) {
+    const page = devicesPanel(), m = panel.messages, bar = () => page.querySelector(".nc-selection-bar"), must = (truth, text) => { if (!truth) throw new Error(text); };
+    const shown = element => element?.getClientRects().length > 0;
+    // A command of the selection: in the bar, or in the menu of a phone, which says what each one does.
+    const command = async label => {
+      const wide = bar().querySelector(".nc-selection-commands");
+      if (shown(wide)) [...wide.querySelectorAll("button")].find(button => button.textContent === label).click();
+      else {
+        bar().querySelector(".nc-selection-actions").click();
+        await settle(150);
+        const menu = root.querySelector("dialog.selection-menu[open]"), entry = [...menu.querySelectorAll(".nc-menu-item")].find(item => item.querySelector("span").textContent === label);
+        must(entry, "The menu of the selection does not offer " + label + ": " + menu.textContent);
+        entry.click();
+      }
+      await settle(250);
+    };
+    const count = name => Number(devicesList(name).textContent.split(" · ")[1]?.replace(/\D/g, "") ?? 0);
+    const boxes = () => [...page.querySelectorAll('.inventory-line input[type="checkbox"]')];
+    const told = () => root.querySelector(".nc-toast")?.textContent ?? "";
+    const plain = text => text.replace(/\s/g, " ");
+    if (params.get("check") === "sorting") {
+      window.answersApply = true;
+      window.sent = [];
+      const row = key => page.querySelector('[data-item="' + key + '"]')?.closest('[role="row"]'), box = key => row(key)?.querySelector('input[type="checkbox"]'), tick = async key => { box(key).focus(); box(key).click(); await settle(80); };
+      // A question about a report is an answer of its own: only the new devices can be ticked.
+      const questions = [...page.querySelectorAll(".inventory-line")].filter(item => !item.querySelector('input[type="checkbox"]')).map(item => item.querySelector("[data-item]")?.dataset.item);
+      must(questions.length === 3 && questions.every(key => ["router", "nas"].includes(key)), "Only the new devices are ticked together: " + questions);
+      must(plain(bar().querySelector("span").textContent).startsWith("3 "), "The bar must count the devices: " + bar().textContent);
+      await tick("station");
+      must(root.activeElement === box("station") && !box("station").checked && plain(bar().querySelector("span").textContent).startsWith("2 "), "A ticked box must keep the focus");
+      // Every device of the list, then none, from the head of the table.
+      const all = () => page.querySelector('.inventory-table thead input[type="checkbox"]');
+      if (shown(all())) {
+        all().click();
+        await settle(80);
+        must(boxes().every(item => item.checked && shown(item)), "The box of the head must tick every new device, none of them out of sight");
+        all().click();
+        await settle(80);
+        must(boxes().every(item => !item.checked) && bar().hidden, "The box of the head must untick them");
+        await tick("printer"); await tick("plug");
+      }
+      // Each menu of the line of tools opens inside the window, wherever the line leaves its button.
+      for (const menu of page.querySelectorAll(".inventory-toolbar > details.fold-menu")) {
+        if (!shown(menu)) continue;
+        menu.querySelector("summary").click();
+        await settle(60);
+        const place = menu.querySelector(".fold-menu-body").getBoundingClientRect();
+        must(menu.open && place.width > 40 && place.left >= 0 && place.right <= innerWidth, "A menu opens out of the window: " + menu.className + " " + [place.left, place.right].map(Math.round));
+        menu.querySelector("summary").click();
+        await settle(60);
+      }
+      const before = count("sort"), window_ = () => root.querySelector("dialog.bulk-sorting[open]"), act = () => [...window_().querySelectorAll(".nc-dialog-footer button")].at(-1);
+      // Added together, observed unless somebody chooses to supervise them: one decision each, on the inventory the one before left.
+      await command(m.record.add + "…");
+      must(window_() && window_().querySelector('[role="radio"][aria-checked="true"] span').textContent === m.record.observe_short && window_().textContent.includes("02:00:5e:10:01:41"),
+        "The window must name the devices and propose to observe them: " + window_()?.textContent);
+      act().click();
+      await settle(400);
+      must(JSON.stringify(window.sent.map(({decision}) => [decision.key, decision.policy, decision.token])) === JSON.stringify([["printer", "observe", "demo"], ["plug", "observe", "demo+"]]),
+        "Each device must be one decision, in turn: " + JSON.stringify(window.sent));
+      must(!window_() && count("sort") === before - 2 && bar().hidden && plain(told()).includes("2"), "What was added must leave the devices to sort: " + told());
+      // Associated with one equipment, one of them refused: the others go through, and the window goes on with the one that is left.
+      const fold = () => page.querySelector(".inventory-private-group button");
+      if (fold().getAttribute("aria-expanded") !== "true") fold().click();
+      await settle(100);
+      window.sent = [];
+      window.refusedKeys = ["phone-b"];
+      for (const key of ["phone-a", "phone-b"]) {
+        await tick(key);
+        must(shown(box("phone-b")) && root.activeElement === box(key), "Ticking an address must leave the others of its group unfolded");
+      }
+      await command(m.record.associate + "…");
+      must(act().disabled, "Nothing is chosen in advance");
+      const target = window_().querySelector("select");
+      target.value = "nas";
+      target.dispatchEvent(new Event("change"));
+      act().click();
+      await settle(400);
+      must(window_()?.querySelector(".nc-dialog-banner") && plain(window_().querySelector(".nc-dialog-banner").textContent).includes("1") && box("phone-b").checked && !box("phone-a"),
+        "What was refused must stay ticked and be told: " + window_()?.textContent);
+      window.sent = [];
+      window.refusedKeys = [];
+      act().click();
+      await settle(400);
+      must(window.sent.map(({decision}) => decision.key + ">" + decision.target).join() === "phone-b>nas" && !window_() && bar().hidden, "The window must send the device that is left only: " + JSON.stringify(window.sent));
+      // Several connected devices are not removed: the window ignores them instead, and what is refused stays ticked behind it.
+      inventory.rows.push(...["seen-a", "seen-b"].map(key => ({...inventory.rows.find(item => item.key === "station"), key, name: key, macs: ["02:00:5e:10:02:0" + (key === "seen-a" ? 1 : 2)]})));
+      await panel.networkInventory.changed();
+      await settle(200);
+      for (const key of ["seen-a", "seen-b"]) await tick(key);
+      window.seenNow = true;
+      window.refusedKeys = ["seen-b"];
+      await command(m.removal.menu);
+      const removal = () => root.querySelector("dialog.nc-removal-window[open]");
+      must(removal() && [...removal().querySelectorAll(".nc-dialog-footer button")].at(-1).textContent === m.record.ignore, "Connected devices can only be ignored: " + removal()?.textContent);
+      [...removal().querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+      await settle(400);
+      must(!removal() && plain(told()).includes("1") && plain(told()).includes("2") && !row("seen-a") && box("seen-b").checked, "What was refused must stay ticked and be told: " + told());
+      window.seenNow = false;
+      window.refusedKeys = [];
+      await tick("seen-b");
+      // Ignored at once, without a window; an inventory changed meanwhile is read again and the device asked once more.
+      window.sent = [];
+      await tick("station");
+      inventory.token = "elsewhere";
+      await command(m.record.ignore);
+      await settle(300);
+      must(window.sent.filter(({decision}) => decision).length === 2 && window.sent.at(-1).decision.policy === "ignore" && count("ignored") === 2, "An inventory that changed must be read again: " + JSON.stringify(window.sent));
+      must(page.contains(root.activeElement) || root.activeElement === null || root.activeElement === document.body, "The focus must stay on the page");
+    } else {
+      window.sent = [];
+      const line = id => [...page.querySelectorAll(".nc-row:not(.nc-row-head)")].find(row => row.querySelector(".nc-link, button")?.textContent === nodes.find(node => node.node_id === id).name);
+      const tick = async id => { line(id).querySelector("input").click(); await settle(80); };
+      must(count("paused") === 3 && page.querySelectorAll(".nc-row:not(.nc-row-head)").length === 3, "What an equipment inherits is no pause of its own: " + devicesList("paused").textContent);
+      must(plain(line("cellar-ap").textContent).includes(plain(panel.adminWorkshop.pauseLine(nodes.find(node => node.node_id === "cellar-ap"), nodes))) && line("nas").textContent.includes(m.workshop.open_ended),
+        "Each line must say until when it is paused: " + line("cellar-ap").textContent + " / " + line("nas").textContent);
+      // One hour more goes to the maintenance that has an end, the withdrawal to what is switched off.
+      await command(m.workshop.extend);
+      must(window.sent.length === 1 && window.sent[0].node_id === "cellar-ap" && window.sent[0].enabled && Math.abs(window.sent[0].duration_seconds - 4 * 3600) < 60, "One hour more must be added to what is left: " + JSON.stringify(window.sent));
+      await command(m.workshop.withdraw);
+      must(window.sent.at(-1).node_id === "printer" && window.sent.at(-1).enabled === false && count("paused") === 2, "A switch-off withdrawn must leave the list: " + JSON.stringify(window.sent));
+      must(plain(bar().querySelector("span").textContent).startsWith("1 "), "What left the list is no longer ticked: " + bar().textContent);
+      await tick("cellar-ap"); await tick("nas");
+      window.refuseMaintenance = true;
+      await command(m.workshop.end);
+      must(count("paused") === 2 && told().includes(m.maintenance_change_failed), "A refusal must be told and change nothing: " + told());
+      window.refuseMaintenance = false;
+      await command(m.workshop.end);
+      must(window.sent.at(-1).node_id === "nas" && window.sent.at(-1).enabled === false && count("paused") === 1, "A maintenance ended must leave the list");
+      // The whole network, under the list, with its own window and its own end.
+      const network = () => page.querySelector(".nc-network-pause");
+      network().querySelector("button").click();
+      await settle(200);
+      const menu = [...root.querySelectorAll("dialog[open]")].at(-1);
+      must(menu.textContent.includes(m.workshop.start_network), "The whole network must be paused deliberately: " + menu.textContent);
+      menu.querySelector(".nc-menu-item").click();
+      await settle(300);
+      must(window.sent.at(-1).enabled && !("node_id" in window.sent.at(-1)) && network().textContent.includes(m.workshop.whole) && network().querySelectorAll("button").length === 2, "The line must then tell its end: " + network().textContent);
+      [...network().querySelectorAll("button")].at(-1).click();
+      await settle(300);
+      must(network().textContent.includes(m.workshop.network_idle), "The maintenance of the network must end from its line");
+    }
+  }
   if (params.get("check") === "updates") {
     // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
-    const w = panel.messages.updates, all = selector => [...root.querySelectorAll(selector)], mode = name => root.querySelector('.equipment-modes [data-kept="mode-' + name + '"]');
+    const w = panel.messages.updates, all = selector => [...root.querySelectorAll(selector)], mode = name => root.querySelector('.inventory-states [data-list="' + (name === "list" ? "known" : name) + '"]');
     const groups = () => all(".update-group h4").map(title => title.textContent), rows = () => all(".update-row:not(.update-head)");
     const waiting = nodes.length - 7;
     const expected = [w.available_one.replace("{count}", "1"), w.current + " · 5", w.unknown + " · " + waiting];
     if (JSON.stringify(groups()) !== JSON.stringify(expected)) throw new Error("The groups read " + JSON.stringify(groups()) + ", not " + JSON.stringify(expected));
-    if (mode("updates").textContent !== w.mode + " (1)" || mode("updates").getAttribute("aria-pressed") !== "true") throw new Error("The switch reads " + mode("updates").textContent);
+    if (mode("updates").textContent !== w.mode + " · 1" || mode("updates").getAttribute("aria-pressed") !== "true") throw new Error("The shortcut reads " + mode("updates").textContent);
     if (rows().length !== 2 || !rows()[1].textContent.includes(w.installing) || !rows()[1].textContent.includes(w.auto) || rows()[0].textContent.includes("Demo camera firmware")) {
       throw new Error("The updates to install read " + rows().map(row => row.textContent));
     }
@@ -1992,6 +2268,14 @@ if (cardViews[view]) {
     const open = async id => { deep(`[data-live-node="${id}"]`).click(); await settle(400); };
     if (asked() !== "client1:30" || cards() !== "days,places,signal,lines") throw new Error("The period was read as " + asked() + " and shows " + cards());
     if (figure("outages") !== "1" || !/^99[.,]9/.test(figure("online"))) throw new Error("The figures read " + figure("online") + " and " + figure("outages"));
+    // The tab names what it tells, without a period: the period is chosen on one line of the tab, in a small group at its end.
+    const lifeTab = deep('.record-tabs [data-tab="life"]'), periodLine = life().querySelector(".life-period"), periodGroup = periodLine.querySelector("[role=radiogroup]");
+    const lineBox = periodLine.getBoundingClientRect(), groupBox = periodGroup.getBoundingClientRect(), nameBox = periodLine.firstElementChild.getBoundingClientRect();
+    if (lifeTab.textContent !== panel.messages.record_tabs.life || /\d/.test(lifeTab.textContent) || [...periodGroup.children].some(radio => radio.textContent === lifeTab.textContent))
+      throw new Error("The tab is named " + lifeTab.textContent);
+    if (periodLine.firstElementChild.textContent !== words.period || periodGroup.getAttribute("aria-label") !== words.period || groupBox.height > 40 || groupBox.width > lineBox.width * 0.7
+        || Math.abs(groupBox.right - lineBox.right) > 1 || Math.abs((groupBox.top + groupBox.bottom) - (nameBox.top + nameBox.bottom)) > 12)
+      throw new Error("The period is not chosen on one line: " + [Math.round(groupBox.width), Math.round(groupBox.height), Math.round(lineBox.width)].join());
     const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
     if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
       throw new Error("The days read " + states.join());
@@ -2006,6 +2290,11 @@ if (cardViews[view]) {
     publishDelta({}, {client1: {link_quality: {signal_dbm: -78, signal_level: "weak", signal_source: "router"}}});
     await settle(200);
     if (asked() !== "client1:30,client1:7" || !now()?.textContent.includes("78") || life().getRootNode().activeElement !== choice(7)) throw new Error("A weak signal now is not told, or the focus was lost: " + asked());
+    // Neither does a change of the configuration made elsewhere, which leaves the tab, what it shows and the focus.
+    publish({configuration_revision: (snapshot.configuration_revision ?? 0) + 1});
+    await settle(300);
+    if (asked() !== "client1:30,client1:7" || lifeTab.getAttribute("aria-selected") !== "true" || cards() !== "days,places,signal,lines" || life().getRootNode().activeElement !== choice(7))
+      throw new Error("A change of the configuration did not leave the tab as it was: " + asked() + " " + cards());
     if (root.querySelector('nav [aria-pressed="true"]').dataset.view !== "wifi") throw new Error("The tab was left");
     // A device that follows somebody tells its Wi-Fi alone: no figure, no day.
     if (innerWidth > 1000) {
@@ -2131,30 +2420,24 @@ if (cardViews[view]) {
       if (tried < 4) throw new Error(place + ": only " + tried + " controls could be tried");
     };
     if (view === "administration") {
-      for (const tab of ["todo", "equipment", "maintenance", "attachments"]) {
+      for (const tab of ["todo", "equipment"]) {
         root.querySelector("#nc-workshop-tab-" + tab).click();
         await settle(250);
         await probe("Administration, " + tab);
       }
-      // A section that says the same after a revision is not drawn again: the list of devices is the same element.
-      root.querySelector("#nc-workshop-tab-maintenance").click();
+      root.querySelector("#nc-workshop-tab-todo").click();
       await settle(250);
-      const list = () => root.querySelector('.nc-workshop-panel[data-tab="maintenance"] select');
-      const before = list();
-      if (!before) throw new Error("Maintenance offers no list of devices");
-      revisions[0]();
-      await settle(150);
-      if (list() !== before) throw new Error("A revision that changes nothing shown drew the Maintenance section again: an open list would close");
       // Two drawings can say the same about other devices: one phone is placed while a client starts
       // waiting. The command that stayed in sight acts on the network as it is, not as it was drawn.
-      root.querySelector("#nc-workshop-tab-attachments").click();
-      await settle(250);
-      const place = () => root.querySelector('.nc-workshop-panel[data-tab="attachments"] .nc-button[data-kind="primary"]');
-      const said = place()?.textContent;
-      if (!said) throw new Error("Attachments offers no device to place");
+      const words = panel.messages.waiting_placement;
+      const placeCard = () => [...root.querySelectorAll('.nc-workshop-panel[data-tab="todo"] .nc-todo-card')]
+        .find(card => card.querySelector("h4").textContent.startsWith(words.todo_title.replace("{count}", "")));
+      const place = () => [...placeCard().querySelectorAll(".nc-button")].find(button => button.textContent === words.todo_place);
+      const said = placeCard()?.textContent;
+      if (!said) throw new Error("To do offers no device to place");
       publishDelta({}, {phone1: {parent_id: "ap"}, client8: {parent_id: null, observed_wifi_parent_id: null, network_router_id: "router"}});
       await settle(200);
-      if (place().textContent !== said) throw new Error("The attachments no longer say the same: this check proves nothing (“" + place().textContent + "”)");
+      if (placeCard().textContent !== said) throw new Error("The card no longer says the same: this check proves nothing (“" + placeCard().textContent + "”)");
       place().click();
       await settle(400);
       const asked = root.querySelector("dialog[open]")?.textContent ?? "";
@@ -2195,42 +2478,42 @@ if (cardViews[view]) {
     }
   }
   if (params.get("check") === "onelist") {
-    // The inventory on a computer: what stands above the list stays there, the list alone scrolls,
-    // its scrollbar runs along the list only, and it keeps its place when a record closes.
-    const page = root.querySelector(".inventory-page");
-    for (let i = 1; i <= 24; i++) inventory.rows.push({key: "known" + i, name: "Client " + i, policy: "observe", node: "client" + ((i - 1) % 9 + 1), device: null,
-      sources: ["topology", "arp"], ips: ["198.51.100." + i], macs: ["02:00:5e:10:01:" + i.toString(16).padStart(2, "0")], trackers: [], conflict: false, publish: []});
-    page.querySelector(".inventory-toolbar button").click();
-    await settle(300);
-    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    // The list of devices on a computer: what stands above the list stays there, the list alone
+    // scrolls, its scrollbar runs along the list only, and it keeps its place when a record closes
+    // and when the reader changes nothing but the network does.
+    const page = devicesPanel(), whole = root.querySelector(".administration");
+    devicesList("known").click();
     await settle(300);
     const list = () => page.querySelector(".inventory-results"), top = () => page.querySelector(".inventory-top").getBoundingClientRect();
     const scrolls = zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY);
-    if (!scrolls(list()) || scrolls(page)) throw new Error("The list alone should scroll: list " + scrolls(list()) + ", page " + scrolls(page));
+    if (!scrolls(list()) || scrolls(whole)) throw new Error("The list alone should scroll: list " + scrolls(list()) + ", page " + scrolls(whole));
     if (list().getBoundingClientRect().top < top().bottom) throw new Error("The scrollbar runs along more than the list");
     const stood = top().top;
     list().scrollTop = 30;
     await settle(100);
     if (top().top !== stood) throw new Error("What stands above the list moved with it");
-    [...list().querySelectorAll("[data-item]")].at(-1).click();
-    await settle(300);
-    root.querySelector("dialog.inventory-record .nc-dialog-close").click();
+    // The record of an equipment, from who sees it: on its tracking; closed, the list is where it was and the focus is back.
+    const seen = () => [...list().querySelectorAll(".nc-seen-by")].at(-1);
+    seen().focus({preventScroll: true});
+    seen().click();
+    const opened = () => root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+    for (let attempt = 0; attempt < 40 && !opened()?.querySelector("dialog.detail-dialog[open] .record-tracking"); attempt++) await settle(50);
+    if (!opened()?.querySelector("dialog.detail-dialog[open] .record-tracking")) throw new Error("Who sees an equipment should open its record on its tracking");
+    opened().querySelector(".inspector-close").click();
     await settle(300);
     if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place once the record closed: " + list().scrollTop);
-    // The comparison of two days takes the place of the list, and a category brings it back.
-    [...page.querySelectorAll(".inventory-groups button")].at(-1).click();
-    await settle(400);
-    if (list() || !page.querySelector(".inventory-report")?.open || page.querySelectorAll('.inventory-groups [aria-pressed="true"]').length !== 1) throw new Error("The comparison does not take the place of the list");
-    // A comparison longer than the page.
-    const long = document.createElement("div");
-    long.style.height = "900px";
-    page.querySelector(".inventory-report").append(long);
+    if (root.activeElement !== seen()) throw new Error("Closing the record should give the focus back to who sees the equipment");
+    publish({});
     await settle(200);
-    const instead = page.querySelector(".inventory-instead");
-    if (!scrolls(instead) || scrolls(page) || instead.getBoundingClientRect().top < top().bottom) throw new Error("The comparison alone should scroll, under what stands above it");
-    [...page.querySelectorAll(".inventory-groups button")][2].click();
+    if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place when the network changed: " + list().scrollTop);
+    // One list, three states and three shortcuts: nothing else stands there, and the states say the same columns.
+    const states = [".inventory-groups", ".inventory-shortcuts"].map(group => [...page.querySelectorAll(group + " [data-list]")].map(button => button.dataset.list).join()).join(" / ");
+    if (states !== "sort,known,ignored / paused,updates,place" || page.querySelector(".inventory-report,.inventory-instead")) throw new Error("The list should offer its three states and its shortcuts: " + states);
+    const titles = () => [...list().querySelectorAll('[role="columnheader"]')].map(cell => cell.textContent).filter(Boolean).join("|");
+    const configured = titles();
+    devicesList("sort").click();
     await settle(300);
-    if (!list() || page.querySelector(".inventory-report")) throw new Error("The list did not come back from the comparison");
+    if (!configured || titles() !== configured) throw new Error("The states of the list should share their columns: " + configured + " / " + titles());
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

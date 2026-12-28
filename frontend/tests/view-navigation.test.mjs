@@ -68,6 +68,27 @@ test("an address naming a view the panel has opens it; an unknown one is said on
   assert.ok(warnings.some(line => line.includes("Unknown panel view")));
 });
 
+test("an address that names the list of devices by its former view opens Administration, and says so once", () => {
+  const {address, steps, go} = page("https://ha.example/p?view=inventory&equipment=mac%3A02%3A00%3A00%3A00%3A00%3A30");
+  const navigation = new ViewNavigation("overview", views, address);
+  assert.equal(navigation.fromAddress(), "administration");
+  navigation.go("administration");
+  assert.equal(navigation.takeDevices(), true, "the panel is told to open the list of devices");
+  assert.equal(navigation.takeDevices(), false, "once");
+  navigation.writeAddress();
+  assert.equal(viewOf(steps[0][1]), "administration", "the address takes the view shown");
+  assert.equal(new URL(steps[0][1]).searchParams.get("equipment"), "mac:02:00:00:00:00:30", "and keeps the device it names");
+  assert.equal(navigation.takeNotice(), false, "the former view is no unknown view");
+  assert.equal(navigation.takeDevices(), false, "writing the address reads nothing again");
+  // The link of a notification followed while the panel is open, then an address of another view.
+  go("https://ha.example/p?view=inventory&category=new_devices");
+  assert.equal(navigation.followAddress(), undefined, "Administration is already shown");
+  assert.equal(navigation.takeDevices(), true);
+  go("https://ha.example/p?view=administration");
+  navigation.fromAddress();
+  assert.equal(navigation.takeDevices(), false, "Administration by its own name opens the section it was left on");
+});
+
 test("Back and Forward open the view the restored address names, without a new step", () => {
   const {address, steps, go} = page("https://ha.example/p?view=overview");
   const navigation = new ViewNavigation("overview", views, address);

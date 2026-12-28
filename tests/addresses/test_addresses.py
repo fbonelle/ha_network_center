@@ -570,7 +570,8 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         monitor = AddressMonitor(self.hass, self.entry)
         board = row(self.node, [], macs=[MAC])
         self.rows[:] = [board]
-        start = addresses.dt_util.utcnow()
+        # The share is a day's: the readings of the first day stay on one day whatever the hour the test runs at.
+        start = addresses.dt_util.utcnow().replace(hour=8, minute=0, second=0, microsecond=0)
 
         async def read(minutes, model):
             board["identity"] = [{"field": "manufacturer", "value": "Example Works", "source": "registry"},

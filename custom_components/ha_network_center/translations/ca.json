@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Canvien sovint d’estat: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Ràdios que canvien de canal contínuament: {names}"
+    },
     "week_weak": {
       "message": "Senyal Wi-Fi feble: {names}"
     },

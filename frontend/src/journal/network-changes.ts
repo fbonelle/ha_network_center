@@ -79,10 +79,14 @@ class NetworkChanges {
   private midnight?:number;
   private result?:JournalDay;
   private messages?: TopologyMessages;
-  // The day, or the week that ends now; the choice holds while the panel is open.
-  private mode: "day" | "week" = "day";
+  // The day, the week that ends now, or what changed between two days; the choice holds while the panel is open.
+  private mode: JournalMode = "day";
   private modes = document.createElement("div");
   private week: WeekSummaryView;
+  // The comparison of two days keeps the days chosen while it is in view.
+  private compared = document.createElement("div");
+  private comparedStatus = document.createElement("p");
+  private comparison?: HTMLDetailsElement;
   constructor(private hass: () => TopologyHass | undefined, private entity: () => string | null | undefined,
               private inTopology: (id?:string|null) => boolean,
               private open: (subject:JournalSubject) => Promise<boolean>,
@@ -90,7 +94,7 @@ class NetworkChanges {
     this.week = new WeekSummaryView({hass:this.hass,zone:()=>this.zone,alerts,save,link:(subject,label)=>this.subjectLink(subject,label)});
     this.modes.className = "view-switch";
     this.modes.setAttribute("role","group");
-    for (const mode of ["day","week"] as const) {
+    for (const mode of ["day","week","compare"] as const) {
       const choice=inventoryButton("",()=>this.show(mode));
       choice.dataset.journalMode=mode;
       this.modes.append(choice);
@@ -126,18 +130,27 @@ class NetworkChanges {
     this.routine.className = "journal-routine";
     this.filtered.setAttribute("role","status");
     this.element.append(this.header,this.pending,this.notices,this.summary,this.filters,this.active,this.context,this.quiet,
-      this.status,this.list,this.filtered,this.routine,this.week.element);
+      this.status,this.list,this.filtered,this.routine,this.week.element,this.compared);
+    this.compared.className = "journal-comparison";
+    this.compared.hidden = true;
+    this.comparedStatus.setAttribute("role","status");
   }
 
   private currentDay() {
     return new Intl.DateTimeFormat("sv-SE",{timeZone:this.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   }
-  /** The day or the week, without leaving the tab: the choice just made keeps the focus. */
-  private show(mode:"day"|"week") {
+  /** The day, the week or the comparison, without leaving the tab: the choice just made keeps the focus. */
+  private show(mode:JournalMode) {
     if (this.mode===mode) return;
+    // A comparison that leaves the view forgets its days: it opens on yesterday and today again.
+    if (this.mode==="compare") this.dropComparison();
     this.mode=mode;
     console.debug("[ha_network_center] Journal view changed: mode=%s",mode);
     void this.load();
+  }
+  private dropComparison() {
+    this.comparison=undefined;
+    this.compared.replaceChildren();
   }
   private move(offset:number) {
     const next = shiftJournalDay(this.displayed,offset);
@@ -163,6 +176,8 @@ class NetworkChanges {
     if (!changed && this.visible===visible) return;
     this.visible=visible;
     this.zone=zone;
+    // In another language the comparison is drawn again, from its first days.
+    if (this.messages!==messages) this.dropComparison();
     this.messages=messages;
     clearTimeout(this.midnight);
     if (!visible) {this.request++;this.week.cancel();return;}
@@ -180,7 +195,8 @@ class NetworkChanges {
     this.summary.setAttribute("aria-label",messages.journal.summary);
     this.modes.setAttribute("aria-label",messages.plan.mode_label);
     for (const choice of Array.from(this.modes.children) as HTMLButtonElement[])
-      choice.textContent=choice.dataset.journalMode==="week" ? messages.week.mode : messages.week.mode_day;
+      choice.textContent=choice.dataset.journalMode==="week" ? messages.week.mode
+        : choice.dataset.journalMode==="compare" ? messages.workflow.comparison : messages.week.mode_day;
     this.observe();
     void this.load();
   }
@@ -195,6 +211,8 @@ class NetworkChanges {
     this.visible=false;
     this.request++;
     this.week.cancel();
+    // The comparison was read through the connection that is gone: it is drawn again on the next one.
+    this.dropComparison();
     clearTimeout(this.midnight);
     this.day=this.lastEvent=this.result=undefined;
     this.watchingEvents=false;
@@ -350,6 +368,7 @@ class NetworkChanges {
     this.week.element.hidden=this.mode!=="week";
     for (const choice of Array.from(this.modes.children) as HTMLButtonElement[])
       choice.setAttribute("aria-pressed",String(choice.dataset.journalMode===this.mode));
+    this.compared.hidden=this.mode!=="compare";
     if (this.mode==="week") {
       clearTimeout(this.midnight);
       this.pending.hidden=true;
@@ -358,6 +377,23 @@ class NetworkChanges {
       return;
     }
     this.week.cancel();
+    if (this.mode==="compare") {
+      // What changed between two days, yesterday and today at first: read by its own command, with its own days.
+      clearTimeout(this.midnight);
+      this.pending.hidden=true;
+      this.title.textContent=m.insights.report;
+      if (!this.comparison) {
+        this.comparedStatus.textContent="";
+        // A device opens over the Journal like the subject of a line: the record of a configured
+        // equipment, whose key is its identifier, else its inventory record.
+        this.comparison=inventoryReport(hass,m,key=>void this.open({key,node_id:key,name:""}).then(found=>{
+          if (!found) this.comparedStatus.textContent=m.panel_tasks.removed;
+        }));
+        this.compared.replaceChildren(this.comparison,this.comparedStatus);
+        this.comparison.open=true;
+      }
+      return;
+    }
     this.displayed=this.day ?? this.currentDay();
     const [start]=journalDayBounds(this.displayed,this.zone);
     this.scheduleMidnight();

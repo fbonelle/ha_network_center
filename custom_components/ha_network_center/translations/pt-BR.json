@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Mudam de estado com frequência: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Rádios que mudam de canal o tempo todo: {names}"
+    },
     "week_weak": {
       "message": "Sinal Wi-Fi fraco: {names}"
     },

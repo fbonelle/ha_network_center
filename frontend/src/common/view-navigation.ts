@@ -29,6 +29,8 @@ class ViewNavigation {
   private written?: string;
   // The address named a view the panel does not have, until that is said.
   private unknownNamed = false;
+  // The address last read named the list of devices by the view it once had, until the panel has opened that section.
+  private devicesNamed = false;
 
   constructor(
     first: ShownView,
@@ -60,10 +62,28 @@ class ViewNavigation {
     return group ? this.lastInGroup[group] : view;
   }
 
+  /**
+   * The view a name of the address stands for, when the panel has it. The list of devices had
+   * a view of its own (`inventory`), which the addresses of notifications and bookmarks still
+   * name: it is a section of Administration.
+   */
+  private viewNamed(named: string | null): ShownView | undefined {
+    if (named === "inventory") return "administration";
+    return isPanelPage(named) || (named !== null && this.views.includes(named)) ? named as ShownView : undefined;
+  }
+
   /** The view the page address names, when the panel has it. */
   fromAddress(): ShownView | undefined {
     const named = new URL(this.address.href()).searchParams.get("view");
-    return isPanelPage(named) || (named !== null && this.views.includes(named)) ? named as ShownView : undefined;
+    this.devicesNamed = named === "inventory";
+    return this.viewNamed(named);
+  }
+
+  /** Whether the address last read named the list of devices, said once: the panel then opens that section. */
+  takeDevices(): boolean {
+    const named = this.devicesNamed;
+    this.devicesNamed = false;
+    return named;
   }
 
   /**
@@ -78,7 +98,7 @@ class ViewNavigation {
     if (this.shown === this.written) return;
     const url = new URL(this.address.href());
     const named = url.searchParams.get("view");
-    if (this.written === undefined && named && named !== this.shown && !this.fromAddress()) {
+    if (this.written === undefined && named && named !== this.shown && !this.viewNamed(named)) {
       console.warn("[ha_network_center] Unknown panel view in the address: default view opened");
       this.unknownNamed = true;
     }

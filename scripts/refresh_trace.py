@@ -82,8 +82,12 @@ async def trace(size: int) -> list[dict[str, Any]]:
     recorder.known = {str(record["node_id"]) for record in records}
     steps: list[dict[str, Any]] = []
     async with running_core() as hass:
-        # Home Assistant starts on the real clock; the scenario runs on its own.
-        entry = await add_entry(hass)
+        # Home Assistant starts on the real clock; the scenario runs on its own. The address
+        # readings start as soon as Home Assistant has started, which it has: the first one is
+        # not asked for, since it would end before or after the scenario began as the machine goes,
+        # and the address plan would be published in one trace and not in the next.
+        with patch("custom_components.ha_network_center.addresses.monitor.async_at_started", return_value=lambda: None):
+            entry = await add_entry(hass)
         with patch.object(dt_util, "utcnow", clock.utcnow), patch.object(dt_util, "now", clock.local), \
                 patch("custom_components.ha_network_center.runtime.coordinator.async_track_time_interval",
                       return_value=lambda: None):

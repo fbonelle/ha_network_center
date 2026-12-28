@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.20";
+  static readonly integrationVersion = "2026.12.3.21";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -44,25 +44,20 @@ class LanTopologyView extends HTMLElement {
   // The tabs of the record, between its header and its body.
   recordTabs = document.createElement("div");
   // The record of an equipment shown as a window over a page of the panel that has no details
-  // column: this view draws no list, and its record is a dialog. `recordFromTracking` says the
-  // record takes the place of the tracking window, in the same window: it offers the way back
-  // to it, and `recordClosed` says how it was left (back to the tracking, or closed).
+  // column: this view draws no list, and its record is a dialog. `recordClosed` runs once when
+  // that window closes: the command that opened it takes the focus back, wherever the page
+  // behind was drawn again meanwhile.
   recordWindow = false;
-  recordFromTracking = false;
-  recordClosed?: (back: boolean) => void;
-  recordGoingBack = false;
-  // The way back to the tracking window, above the record's header.
-  detailBack = document.createElement("button");
+  recordClosed?: () => void;
   // In the panel, the view that shows a record as a window, created when first asked.
   recordHost?: LanTopologyView;
-  /**
-   * Set by the panel on its embedded views: the window of the tracking and the reports of a
-   * configured equipment. `facts` says what the inventory holds for it, once it was read;
-   * `open` resolves false when the inventory cannot be read.
-   */
   /** Opens what decides the alert of an equipment: its own form, the alert settings, or a new rule for it alone. */
   alertWindow?: (nodeId: string, reason: "own" | "settings" | "rule") => void;
-  trackingWindow?: {facts(nodeId: string): {entities: number; reports: number} | undefined; open(nodeId: string): Promise<boolean>};
+  /**
+   * Set by the panel on its embedded views: the tracking and the reports of a configured
+   * equipment, a tab of its record. `facts` says what the inventory holds for it, once it was read.
+   */
+  tracking?: {tab: TrackingTab; show(nodeId: string): void; facts(nodeId: string): {entities: number; reports: number} | undefined};
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
@@ -114,8 +109,6 @@ class LanTopologyView extends HTMLElement {
   wifiSort: "name" | "signal" = "name";
   wifiWeakOnly = false;
   topologyButton = document.createElement("button");
-  conflictSection = document.createElement("details");
-  conflictSummary = document.createElement("summary");
   incidentsButton = document.createElement("button");
   incidentControls = document.createElement("div");
   activeIncidents = document.createElement("button");
@@ -143,7 +136,6 @@ class LanTopologyView extends HTMLElement {
     {view:"network_graph", type:"network-center-map-card"},
     {view:"wifi", type:"network-center-wifi-card"},
     {view:"incidents", type:"network-center-incidents-card"},
-    {view:"conflicts", type:"network-center-conflicts-card"},
   ] as const;
   readonly navigationButtons = new Map<TopologyView, HTMLButtonElement>();
   readonly viewSwitch = document.createElement("div");
@@ -214,22 +206,8 @@ class LanTopologyView extends HTMLElement {
   discoveryWindowSettings?: DiscoverySettings;
   // The settings window in view, if any: its controls follow the published settings.
   settingsWindow?: DialogShell;
-  networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(), () => ({
-    count: inconsistencyCount(this.snapshot),
-    // The inconsistencies category shows their review in place of the inventory list.
-    element: this.conflictSection,
-    show: visible => {
-      this.conflictSection.hidden = !visible;
-      this.conflictSection.open = visible;
-      // Out of the list's place, the review waits on the page, hidden.
-      if (!visible) this.inventoryPage.append(this.conflictSection);
-    },
-  }), nodeId => {
-    // A configured device's record, asked from its tracking window, takes its place in the
-    // same window: the tracking window steps aside, unseen, and comes back with the way back.
-    this.networkInventory.stepAside();
-    if (!this.showRecord(nodeId, true)) this.networkInventory.stepBack(false);
-  }, nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
+  networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(),
+    (nodeId, tab) => this.showRecord(nodeId, tab), nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
   request => this.removeEquipment(request), (text, follow) => this.showToast(text, follow));
   wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
@@ -254,9 +232,7 @@ class LanTopologyView extends HTMLElement {
   journalButton = document.createElement("button");
   // Panel tabs of the network quality report and of the device inventory.
   qualityButton = document.createElement("button");
-  inventoryTab = document.createElement("button");
   qualityPage = document.createElement("div");
-  inventoryPage = document.createElement("div");
   configButton = document.createElement("button");
   // The switches of Configuration › Supervision; those of Discovery stand in its own component.
   networkControls = new Map<NetworkControlKey, {input: HTMLInputElement; caption: HTMLSpanElement; hint: HTMLElement}>();
@@ -345,6 +321,8 @@ class LanTopologyView extends HTMLElement {
   diagramFocusKey = "";
   diagramKey = "";
   busy = false;
+  // The window of the inconsistencies, while it is open: drawn again when the network says something else of them.
+  inconsistencyList?: () => void;
   // The finding about the protection of a network just reviewed: its button keeps the focus through the redraw.
   findingFocus?: string;
   supervisionSettings = new SupervisionSettings({
@@ -376,7 +354,9 @@ class LanTopologyView extends HTMLElement {
     timeZone: () => profileTimeZone(this.current),
     plural: (forms, count) => this.plural(forms, count),
     openOptions: (target, title, saved, first) => { if (this.current) void this.panelOptions.open(this.current, target, title, this.messages, first, saved); },
-    openNode: nodeId => { this.showRecord(nodeId); },
+    // From its line in the list of devices: the record, or its tracking and its reports; the line takes the focus back.
+    openNode: (nodeId, tab) => { this.showRecord(nodeId, tab, tab !== undefined || this.adminWorkshop.listsDevice(nodeId)
+      ? () => this.adminWorkshop.focusDevice(nodeId, tab === "tracking") : undefined); },
     quickMaintenance: ids => this.quickMaintenance(ids),
     setSwitchedOff: async (nodeId, enabled) => { await this.setSwitchedOff(nodeId, enabled); return !this.switchedOffError; },
     showToast: (text, follow) => this.showToast(text, follow),
@@ -388,15 +368,8 @@ class LanTopologyView extends HTMLElement {
     openAssignment: ids => this.declareReserved(ids),
     removeEquipment: request => this.removeEquipment(request),
     openPlacement: () => this.openPlacement(),
-    // What Administration asks of the inventory opens over Administration.
-    openInventory: category => {
-      this.networkInventory.localize(this.messages);
-      void this.networkInventory.openQueue(category, () => this.adminWorkshop.update()).then(opened => {
-        if (!opened) this.showToast(this.messages.panel_tasks.none_pending);
-      });
-    },
+    devices: () => this.networkInventory,
     openInconsistencies: () => this.showInconsistenciesWindow(),
-    inventoryCounts: () => this.networkInventory.counts(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
     openSources: () => this.showSourcesWindow(),
@@ -681,7 +654,6 @@ class LanTopologyView extends HTMLElement {
     console.debug("[ha_network_center] Followed the panel address", view);
     if (view === "administration") this.openAdministration();
     else if (view === "quality") this.openQuality();
-    else if (view === "inventory") this.openInventory();
     else if (view === "journal") this.openJournal();
     else if (view === "configuration") this.openConfiguration();
     else this.openPanelView?.(view);
@@ -689,13 +661,16 @@ class LanTopologyView extends HTMLElement {
 
   // Home Assistant went to an address of the panel while the panel is open (the link of a
   // notification): the view it names, then the record it names. An address of another page
-  // says nothing here. Before the first revision, that revision reads the address. An
-  // inventory window with unsaved changes stays and warns: the link opened again goes on.
+  // says nothing here. Before the first revision, that revision reads the address. A
+  // record with unsaved changes stays and warns: the link opened again goes on.
   panelPath = "";
   readonly followPanelNavigation = () => {
     if (location.pathname !== this.panelPath) return;
     const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
     if (!names || !this.networkInventory.leaveRecord()) return;
+    // The record in view gives way to the one the address names, and stays when it warns.
+    if (this.recordHost?.selection) this.recordHost.detailClose.click();
+    if (this.recordHost?.selection) return;
     this.followPanelAddress();
     if (this.snapshot) this.openAddressedEquipment(this.snapshot);
   };

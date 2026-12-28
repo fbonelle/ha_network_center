@@ -88,7 +88,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 - **Cinq vues du réseau.** Une liste, un explorateur, un schéma, une constellation et une carte qui se dispose toute seule. Les dessins prennent toute la largeur ou tout l’écran ; sur un téléphone, deux doigts les agrandissent et un doigt les déplace. [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues)
 - **Un panneau latéral et douze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
-- **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
+- **Administration → À faire** réunit ce qui vous attend, une carte par problème, dont la fenêtre le règle : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 
 <a id="card-catalogue"></a>
@@ -116,7 +116,7 @@ Les onze cartes du réseau nécessitent un compte administrateur. Par défaut, l
 
 Le panneau est activé par défaut. Pour le retirer de la barre latérale, ouvrez **Paramètres → Appareils et services → Centre réseau → Configurer → Affichage** et désactivez **Afficher Centre réseau dans la barre latérale**. Le réglage prend effet sans redémarrage. Les cartes Lovelace et la supervision restent actives, et la carte de l’intégration dans **Paramètres → Appareils et services** ouvre toujours le panneau.
 
-Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix onglets. Un clic dans un onglet ne fait jamais quitter cet onglet : un équipement ouvre sa fiche à côté de la vue ou dans une fenêtre par-dessus. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
+Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte neuf onglets. Un clic dans un onglet ne fait jamais quitter cet onglet : un équipement ouvre sa fiche à côté de la vue ou dans une fenêtre par-dessus. [Guide du panneau latéral](user-guide.md#utiliser-le-panneau-latéral)
 
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
@@ -126,9 +126,8 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte dix o
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
-| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, et la semaine en une page. |
-| **Inventaire** | La revue des appareils (à revoir, nouveaux, configurés, ignorés), les incohérences réseau, la découverte et la comparaison de deux jours. |
-| **Administration** | **À faire**, **Équipements** avec leurs mises à jour, **Maintenance et arrêts**, **Rattachements** et **Import et sauvegarde**. |
+| **Journal** | Ce qui s’est passé sur le réseau, jour par jour, la semaine en une page, et ce qui a changé entre deux jours. |
+| **Administration** | **À faire**, **Appareils** (une seule liste de tous les appareils : à trier, un par un ou plusieurs à la fois, configurés, ignorés, avec la découverte, ce qui est en pause, les mises à jour et les appareils à placer) et **Import et sauvegarde**. |
 | **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis
@@ -159,7 +158,7 @@ La mise à jour des fichiers d’une intégration déjà chargée prend effet ap
 
 | Pour… | Ouvrez |
 | --- | --- |
-| Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Équipements**. **Ajouter** propose les appareils trouvés par l’inventaire, ou une fiche vierge. |
+| Ajouter, modifier, rattacher ou supprimer un équipement, et choisir son suivi | Le panneau, **Administration → Appareils**. Les appareils trouvés par la découverte attendent sous **À trier** ; **Ajouter une fiche…** ouvre une fiche vierge. |
 | Choisir l’observateur | Le panneau, **Configuration → Supervision** |
 | Choisir les sources Internet (WAN), activer ou désactiver une source | Le panneau, **Configuration → Sources réseau** |
 | Régler les délais, les règles d’alerte, les seuils, la découverte et les sondes facultatives | Le panneau, **Configuration** |
@@ -169,10 +168,10 @@ L’**observateur** est la fiche qui représente Home Assistant : les états son
 
 ### Votre premier arbre du réseau
 
-1. Dans **Administration → Équipements**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
+1. Dans **Administration → Appareils**, ajoutez votre routeur comme racine, puis une borne reliée au routeur en filaire. Ajoutez un client Wi-Fi sous cette borne si vous savez qu’elle le sert.
 2. Ajoutez l’appareil qui héberge Home Assistant à sa place réelle et choisissez-le comme observateur dans **Configuration → Supervision**. Pour le client Wi-Fi, choisissez comme source de présence une entité de connectivité Ping ou un capteur d’état Uptime Kuma existant.
 3. Ouvrez l’onglet **Réseau**, ou ajoutez la carte **Centre réseau · Schéma du réseau** à un tableau de bord, et sélectionnez le client. Vérifiez son chemin, son état et la source nommée dans sa fiche.
-4. Ouvrez **Inventaire** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
+4. Ouvrez **Administration → Appareils → À trier** pour passer en revue les appareils que Home Assistant connaît déjà, puis **Administration → À faire** pour ce qui reste.
 
 ## Intégrations prises en charge
 
@@ -264,7 +263,7 @@ Chaque équipement configuré est un appareil Home Assistant, relié aux apparei
 | **État** (capteur) | Chaque équipement | Son état effectif : en ligne, hors ligne, injoignable, en veille, en maintenance, éteint ou inconnu. |
 | **Branche** (capteur) | Un équipement qui a des enfants, tant que sa branche supervise quelque chose | La santé de tout ce qui est dessous. |
 | **Maintenance** (interrupteur) | Chaque équipement supervisé | Suspend sa supervision. |
-| **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans sa fenêtre **Suivi et signalements** | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
+| **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans l’onglet **Suivi et signalements** de sa fiche | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
 | **Réseau local**, **Incidents actifs**, **Accès Internet** (capteurs) | Le réseau | La santé du réseau local avec ses compteurs, les incidents ouverts et l’accès Internet. |
 | **Maintenance**, **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS**, **Identification SNMP** (interrupteurs) | Le réseau | La maintenance de tout le réseau et les neuf commandes de **Configuration** (la supervision, la découverte et les questions rangées parmi les sources réseau). |
 | **Changements du réseau** (événement) | Le réseau | Chaque changement du Journal : un nouvel appareil, une adresse, une borne, une intervention. |

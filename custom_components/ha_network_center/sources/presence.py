@@ -54,6 +54,77 @@ def max_age(node: Node, default: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> float:
     return node.connectivity_max_age if node.connectivity_max_age is not None else default
 
 
+def _scope(provider: Source, service: bool, observer_id: UUID | None, same_tree: bool) -> str | None:
+    """What a reading speaks for: a ping, the path from its observer; a monitor, a host or a service; anything else, nothing more."""
+    if provider == Source.PING_ENTITY:
+        return "missing_observer" if observer_id is None else "declared_path" if same_tree else "no_declared_path"
+    if provider == Source.KUMA:
+        return "service" if service else "reachability"
+    return None
+
+
+def _read_connectivity_entity(entry: Any, state: State | None, states: SourceStates, provider: Source, now: float, age: float,
+                              reported_at: float) -> tuple[str, bool | None, float]:
+    """Read a connectivity entity, published on a schedule or on change: the quality, whether the equipment answers, and the moment it holds for.
+
+    An integration that publishes on change writes "on" once, when the device connects:
+    while the entity is available its state, whatever its age, is the current one.
+    A local one turns the entity unavailable when it loses the device: a current
+    absence, except just after a Home Assistant start, while devices reconnect. A cloud
+    one also loses its entities with its service or the Internet access: unavailable
+    then says nothing about the device.
+    """
+    push = push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
+    reachable: bool | None
+    if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
+        quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
+    else:
+        status, quality = connectivity(state, now, float("inf") if push else age)
+        reachable = status == "online" if quality == "observed" else None
+    return quality, reachable, now if push and reachable is not None else reported_at
+
+
+def _read_presence(entity_id: str, entry: Any, state: State | None, states: SourceStates, provider: Source, native_monitor: bool,
+                   now: float, age: float) -> tuple[str, bool | None, float]:
+    """What the presence entity says now, by the kind of its source: the quality, whether the equipment answers, and the moment it holds for.
+
+    That moment is the last report of the entity, or now for a reading that holds now: the
+    last will of an MQTT device, and what an integration that publishes on change keeps.
+    """
+    reported_at = state.last_reported.timestamp() if state is not None else now
+    if entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ())):
+        return "disabled", None, reported_at
+    if provider == Source.MQTT and not _is_connectivity(state):
+        quality, reachable = mqtt_presence(state, now, age, _broker_connected(states), getattr(states, "started_at", 0.0))
+        # The broker holds the device's last will: while Home Assistant's client stays
+        # connected, "unavailable" is a current fact, not an old reading.
+        return quality, reachable, now if reachable is False else reported_at
+    if entity_id.startswith("sensor."):
+        if native_monitor and provider == Source.KUMA:
+            return (*_monitor_connectivity(entry, state, now, age), reported_at)
+        return "incompatible_source", None, reported_at
+    return _read_connectivity_entity(entry, state, states, provider, now, age, reported_at)
+
+
+def _last_checkin(node: Node, entry: Any, state: State | None, provider: Source, native_monitor: bool, service: bool,
+                  quality: str, reachable: bool | None, observed_at: float) -> float | None:
+    """When an intermittent equipment last checked in, as its source dates it; None when the reading tells no check-in.
+
+    The moment its source last proved it there. A reading that holds now (an integration that
+    publishes on change keeps "on" for as long as the device is connected) is a check-in of
+    now. An MQTT device checks in with each message of the entity bound as its presence,
+    whatever that entity is.
+    """
+    if not (node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None):
+        return None
+    if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
+            or native_monitor and not service and _monitor_answers(entry, state)):
+        return observed_at if reachable else state.last_reported.timestamp()
+    if provider == Source.MQTT and not _is_connectivity(state) and reachable is not False:
+        return state.last_reported.timestamp()
+    return None
+
+
 def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_id: UUID | None, same_tree: bool, now: float,
                       default_max_age: float = DEFAULT_CONNECTIVITY_MAX_AGE) -> tuple[Observation | None, dict[str, Any]]:
     """Return usable evidence and a stable diagnostic for the selected entity."""
@@ -69,52 +140,13 @@ def read_connectivity(node: Node, states: SourceStates, entities: Any, observer_
     native_monitor = is_monitor_status(entry)
     service = provider == Source.KUMA and (node.kuma_mode or ("service" if native_monitor else "reachability")) == "service"
     diagnostic: dict[str, Any] = {"provider": provider.value, "max_age": age}
-    if provider == Source.PING_ENTITY:
-        diagnostic["scope"] = (
-            "missing_observer" if observer_id is None else "declared_path" if same_tree else "no_declared_path"
-        )
-    elif provider == Source.KUMA:
-        diagnostic["scope"] = "service" if service else "reachability"
+    if (scope := _scope(provider, service, observer_id, same_tree)) is not None:
+        diagnostic["scope"] = scope
 
     state = states.get(entity_id)
-    observed_at = state.last_reported.timestamp() if state is not None else now
-    if entry and (entry.disabled_by or entry.platform in getattr(states, "disabled", ())):
-        quality, reachable = "disabled", None
-    elif provider == Source.MQTT and not _is_connectivity(state):
-        quality, reachable = mqtt_presence(state, now, age, _broker_connected(states), getattr(states, "started_at", 0.0))
-        if reachable is False:
-            # The broker holds the device's last will: while Home Assistant's client stays
-            # connected, "unavailable" is a current fact, not an old reading.
-            observed_at = now
-    elif entity_id.startswith("sensor."):
-        quality, reachable = _monitor_connectivity(entry, state, now, age) if (
-            native_monitor and provider == Source.KUMA
-        ) else ("incompatible_source", None)
-    else:
-        # An integration that publishes on change writes "on" once, when the device connects:
-        # while the entity is available its state, whatever its age, is the current one.
-        # A local one turns the entity unavailable when it loses the device: a current
-        # absence, except just after a Home Assistant start, while devices reconnect. A cloud
-        # one also loses its entities with its service or the Internet access: unavailable
-        # then says nothing about the device.
-        push = push_class(states, entry.platform) if provider == Source.CONNECTIVITY_ENTITY and entry is not None else None
-        if push == "local" and _is_connectivity(state) and state is not None and state.state == "unavailable":
-            quality, reachable = _pushed_absence(state, now, age, getattr(states, "started_at", 0.0))
-        else:
-            status, quality = connectivity(state, now, float("inf") if push else age)
-            reachable = status == "online" if quality == "observed" else None
-        if push and reachable is not None:
-            observed_at = now
-    if node.sleepy and node.expected_checkin_interval and quality in ("observed", "stale") and state is not None:
-        # When the equipment last checked in: the moment its source last proved it there. A
-        # reading that holds now (an integration that publishes on change keeps "on" for as
-        # long as the device is connected) is a check-in of now. An MQTT device checks in
-        # with each message of the entity bound as its presence, whatever that entity is.
-        if (state.state == "on" and state.attributes.get(ATTR_DEVICE_CLASS) == "connectivity"
-                or native_monitor and not service and _monitor_answers(entry, state)):
-            diagnostic["last_checkin"] = observed_at if reachable else state.last_reported.timestamp()
-        elif provider == Source.MQTT and not _is_connectivity(state) and reachable is not False:
-            diagnostic["last_checkin"] = state.last_reported.timestamp()
+    quality, reachable, observed_at = _read_presence(entity_id, entry, state, states, provider, native_monitor, now, age)
+    if (checked_in := _last_checkin(node, entry, state, provider, native_monitor, service, quality, reachable, observed_at)) is not None:
+        diagnostic["last_checkin"] = checked_in
     diagnostic["quality"] = "service_down" if service and reachable is False else quality
     if quality == "stale" and state is not None:
         # Since when the source says nothing: it no longer moves until the next report.

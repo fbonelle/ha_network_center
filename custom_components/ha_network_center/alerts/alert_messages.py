@@ -53,6 +53,11 @@ class Item:
     behind: int = 0
 
 
+def band_text(band: str, language: str) -> str:
+    """A Wi-Fi band as the language of Home Assistant writes its decimals: "2.4 GHz", "2,4 GHz"."""
+    return f"{band if language.startswith('en') else band.replace('.', ',')}\u00a0GHz"
+
+
 def plain(name: str) -> str:
     """A name as one printable line."""
     text = "".join(char if char.isprintable() else " " for char in name)

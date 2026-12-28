@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Byter ofta status: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Radior som ständigt byter kanal: {names}"
+    },
     "week_weak": {
       "message": "Svag Wi-Fi-signal: {names}"
     },

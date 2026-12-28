@@ -47,15 +47,10 @@ function lanTopologyRender(this: LanTopologyView) {
   this.list.classList.toggle("overview-list", this.view === "overview");
   // The backbone table keeps its record beside it, like the overview.
   this.list.classList.toggle("infrastructure-list", this.view === "infrastructure");
-  if (this.manage && (this.view === "inventory" || this.view === "conflicts")) {
-    const next = this.conflictSection.open ? "conflicts" : "inventory";
-    if (next !== this.view) this.clearDetails();
-    this.navigation.go(next);
-  }
-  // Switching views slides the new content in; conflicts and the inventory share one page.
-  const page = this.view === "conflicts" && this.manage ? "inventory" : this.view;
+  // Switching views slides the new content in.
+  const page = this.view;
   if (this.renderedView !== undefined && this.renderedView !== page) {
-    for (const element of [this.workspace, this.administration, this.configuration, this.inventoryPage, this.qualityPage]) {
+    for (const element of [this.workspace, this.administration, this.configuration, this.qualityPage]) {
       element.classList.remove("view-enter");
       void element.offsetWidth;
       element.classList.add("view-enter");

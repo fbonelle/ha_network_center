@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Často mění stav: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Rádia, která neustále mění kanál: {names}"
+    },
     "week_weak": {
       "message": "Slabý signál Wi-Fi: {names}"
     },

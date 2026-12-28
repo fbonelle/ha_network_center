@@ -510,43 +510,6 @@ function controlKey(control: Element): string {
   return [control.tagName, control.getAttribute("type") ?? "", control.getAttribute("role") ?? "", name.trim().replace(/\s+/g, " ").slice(0, 80)].join("|");
 }
 
-/** What a form control holds, which no attribute says: a page drawn with other values does not show the same. */
-function controlState(control: Element): string {
-  if (control instanceof HTMLInputElement) return control.value + "|" + control.checked + "|" + control.indeterminate;
-  if (control instanceof HTMLSelectElement) return String(control.selectedIndex);
-  return control instanceof HTMLTextAreaElement ? control.value : "";
-}
-
-/** Whether two drawings show the same: the same elements, texts and attributes, and the same values in their fields. */
-function sameShown(shown: readonly Node[], drawn: readonly Node[]): boolean {
-  if (shown.length !== drawn.length || !shown.every((node, index) => node === drawn[index] || node.isEqualNode(drawn[index]))) return false;
-  const fields = (nodes: readonly Node[]) => nodes.flatMap(node => node instanceof Element
-    ? [...(node.matches("input, select, textarea") ? [node] : []), ...node.querySelectorAll("input, select, textarea")] : []);
-  const before = fields(shown), after = fields(drawn);
-  return before.length === after.length && before.every((field, index) => controlState(field) === controlState(after[index]));
-}
-
-/** The fields a drawing that says the same keeps in place: taken out of the page, an open list would close. */
-const keptFields = "input, select, textarea";
-
-/**
- * Gives a drawing that says the same as the new one the commands of the new one.
- *
- * A command holds what it was drawn with, the devices a button acts on for instance: two drawings
- * can say the same about different devices, and a command left in place would act on the network
- * as it was. Every element is therefore taken from the new drawing, but the fields and what holds
- * them. A field keeps its own handler: it may act on the field itself and on the state of the
- * view, never on what a revision of the network changes.
- */
-function adoptCommands(shown: readonly Node[], drawn: readonly Node[]) {
-  shown.forEach((node, index) => {
-    const fresh = drawn[index];
-    if (node === fresh) return;
-    if (!(node instanceof Element) || !(node.matches(keptFields) || node.querySelector(keptFields))) (node as ChildNode).replaceWith(fresh);
-    else if (!node.matches(keptFields)) adoptCommands([...node.childNodes], [...fresh.childNodes]);
-  });
-}
-
 /**
  * Shows a new drawing of what `host` holds without taking the control in use from under the reader.
  *
@@ -555,15 +518,8 @@ function adoptCommands(shown: readonly Node[], drawn: readonly Node[]) {
  * and name, at the same place among those like it. When that control left with what it acted on (a
  * card that is done), the focus goes to the control that now stands at its place, so that the
  * keyboard never starts again from the top of the page.
- *
- * With `keepSame`, a drawing that says the same as the one shown keeps its fields and what holds
- * them, so that a list that is open stays open, and takes everything else from the new drawing (see
- * `adoptCommands`). Only for a drawing nothing else holds: a view that keeps its own elements to
- * fill them later would fill the ones left aside. Returns whether the whole drawing was replaced.
  */
-function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = false): boolean {
-  const shown = [...host.childNodes];
-  const same = keepSame && sameShown(shown, drawn);
+function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
   const root = host.getRootNode();
   const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
   let key: string | undefined, place = 0, position = 0;
@@ -573,15 +529,13 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[], keepSame = fals
     place = controls.filter(control => controlKey(control) === key).indexOf(active);
     position = controls.indexOf(active);
   }
-  if (same) adoptCommands(shown, drawn);
-  else host.replaceChildren(...drawn);
-  // A field that stayed in place still has the focus: only a control that left is stood in for.
+  host.replaceChildren(...drawn);
+  // A control the new drawing holds too (a search field) is its own view's to focus again: only one that left is stood in for.
   if (key !== undefined && !(active && host.contains(active))) {
     const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
     const alike = controls.filter(control => controlKey(control) === key);
     (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
   }
-  return !same;
 }
 
 /** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
@@ -654,8 +608,8 @@ function heardRoaming(heard: HeardRadio[] | undefined): string[] | undefined {
 }
 
 /**
- * What the Inconsistencies of the inventory count: what the declarations contradict, on each
- * equipment, and the findings about the protection of the networks that nobody marked as seen.
+ * The inconsistencies to review, as Administration counts them: what the declarations contradict,
+ * on each equipment, and the findings about the protection of the networks that nobody marked as seen.
  */
 function inconsistencyCount(snapshot: {nodes?: {wifi_issues?: string[]}[]; wifi_security?: SecurityFinding[]} | undefined): number {
   return (snapshot?.nodes ?? []).reduce((count, node) => count + (node.wifi_issues?.length ?? 0), 0)
@@ -665,6 +619,11 @@ function inconsistencyCount(snapshot: {nodes?: {wifi_issues?: string[]}[]; wifi_
 /** Several things read as a list in the reader's language: "Hall, Cellar and Attic". */
 function listText(language: string, items: string[]): string {
   return new Intl.ListFormat(language, {style: "long", type: "conjunction"}).format(items);
+}
+
+/** The names of several devices on one line: four at most, else the first three and how many others. */
+function firstNames(names: string[], language: string): string {
+  return listText(language, names.length > 4 ? [...names.slice(0, 3), "+" + (names.length - 3).toLocaleString(language)] : names);
 }
 
 /** A share out of a hundred as the reader's language writes it: "41 %", "41%". */
@@ -892,9 +851,9 @@ const supervisionRanges: Record<SupervisionSetting, [number, number]> = {
 
 // Pages of the panel that are not views of the network: quality, journal, inventory,
 // actions, then settings.
-type PanelPage = "quality" | "journal" | "inventory" | "administration" | "configuration";
+type PanelPage = "quality" | "journal" | "administration" | "configuration";
 function isPanelPage(view: string | null | undefined): view is PanelPage {
-  return view === "quality" || view === "journal" || view === "inventory" || view === "administration" || view === "configuration";
+  return view === "quality" || view === "journal" || view === "administration" || view === "configuration";
 }
 
 function panelViewGroup(view: TopologyView | PanelPage): PanelViewGroup | undefined {
@@ -985,15 +944,13 @@ interface RecordState {
   renderKey: string;
   // The tab of the record in view.
   tab: RecordTab;
-  // The tracking window could not open because the inventory cannot be read.
-  trackingUnreadable?: boolean;
   // The recorded response time of the equipment in view, once read: its sensor and its 24 hours.
   linkHistory?: LinkHistory;
   linkHistoryKey?: string;
   // Reads the time of a fresh signal again while the record stays open.
   ageTimer?: number;
 }
-type RecordTab = "overview" | "impact" | "diagnostic" | "history" | "life";
+type RecordTab = "overview" | "tracking" | "impact" | "diagnostic" | "history" | "life";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

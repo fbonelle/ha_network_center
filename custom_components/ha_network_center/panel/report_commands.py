@@ -100,13 +100,21 @@ async def journal_day(hass: HomeAssistant, connection: ActiveConnection, msg: di
         connection.send_error(msg["id"], "invalid_format", "Unknown date")
 
 
-@websocket_api.websocket_command({vol.Required("type"): "ha_network_center/week_summary"})
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/week_summary",
+    # The browser has words for a radio that does not settle on a channel; one that runs an earlier
+    # bundle does not say so, and is not given what it would read as something else.
+    vol.Optional("radios", default=False): bool,
+})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def week_summary(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The last seven days in a page: what happened, what to look at and what changed."""
     if entry := _entry(hass, connection, msg):
-        await _answered(connection, msg, read_week(hass, entry))
+        async def week() -> dict[str, Any]:
+            found = await read_week(hass, entry)
+            return found if msg["radios"] else {**found, "look": [point for point in found["look"] if point["kind"] != "radio_unstable"]}
+        await _answered(connection, msg, week())
 
 
 @websocket_api.websocket_command({

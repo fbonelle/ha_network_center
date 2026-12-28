@@ -1,11 +1,13 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Six rules, each named in its report:
+// otherwise. Seven rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map, a
 //   file whose lines are kept whole);
 // - no word is cut in the middle to fit its line;
 // - every control offers a target of at least 24 × 24 px;
+// - in a group, the chosen control is told by its colours: written in the weight of the others, it
+//   keeps its width and choosing never moves them;
 // - a window that says why its action waits (the note of its footer) shows that sentence;
 // - text reads at a contrast of 4.5:1 against what stands behind it (3:1 for large text),
 //   disabled controls excepted, as WCAG 1.4.3 asks;
@@ -115,6 +117,16 @@ export function nestedScrollers(scope = deepAll(document).filter(shown)) {
   });
 }
 
+/** The chosen controls of a group written in another weight than the ones beside them. */
+function heavierChoices(scope) {
+  return ["aria-pressed", "aria-selected", "aria-checked"].flatMap(state => scope.filter(element => element.getAttribute(state) === "true").flatMap(chosen => {
+    const other = [...(chosen.parentElement?.children ?? [])].find(beside => beside.getAttribute(state) === "false" && beside.tagName === chosen.tagName
+      && beside.className === chosen.className && shown(beside));
+    const weights = other && [chosen, other].map(element => getComputedStyle(element).fontWeight);
+    return weights && weights[0] !== weights[1] ? [named(chosen) + " “" + chosen.textContent.trim().slice(0, 24) + "” (" + weights.join(" beside ") + ")"] : [];
+  }));
+}
+
 /** Bring to its end what plays once, a view that comes in for instance: a busy machine may still be at its first image. */
 function finishEntrances(all) {
   for (const root of [document, ...all.map(element => element.shadowRoot).filter(Boolean)]) {
@@ -162,6 +174,7 @@ export function layoutProblems({contrastOnly = false} = {}) {
       }
     }
   }
+  if (!contrastOnly) for (const choice of heavierChoices(scope)) problems.add("chosen in another weight: " + choice);
   if (!contrastOnly) for (const nested of nestedScrollers(scope)) problems.add("scrolls inside a scrolling zone: " + nested);
   // The note of a window's footer says why a button stays greyed: it must be read, at any width.
   if (dialog) {

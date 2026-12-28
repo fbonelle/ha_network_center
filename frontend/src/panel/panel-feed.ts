@@ -46,11 +46,13 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
   const configurationChanged = snapshot.configuration_revision !== previous?.configuration_revision;
   if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
   this.applyMotion();
+  this.inconsistencyList?.();
   if (!previous && this.manage) this.openAddressedEquipment(snapshot);
   const adopted = this.selectionState.takePending();
   const selected = this.selection ?? adopted;
   if (selected && (configurationChanged || adopted) && (selected === "wan" || snapshot.nodes.some((node) => node.node_id === selected))) {
-    void this.selectNode(selected, false, !!adopted);
+    if (adopted) void this.selectNode(selected, false, true);
+    else this.followConfiguration(selected);
   } else if (delta && previous) {
     this.renderUpdate(previous, delta);
   } else {
@@ -64,14 +66,16 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
 // inventory no longer holds is told.
 function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snapshot) {
   const named = new URLSearchParams(location.search), key = named.get("equipment");
-  if (!key) {
-    if (this.view === "inventory" && named.get("category") === "new_devices") this.networkInventory.showCategory("new_devices");
-    return;
+  // An address that names the list of devices opens that section of Administration, on the devices to sort when it says so.
+  if (this.navigation.takeDevices() && this.view === "administration") {
+    this.adminWorkshop.show("equipment");
+    if (named.get("category") === "new_devices") this.networkInventory.showList("sort");
   }
+  if (!key) return;
   const configured = snapshot.nodes.some(n => n.node_id === key);
   if (this.view === "administration" || !configured) {
     this.networkInventory.localize(this.messages);
-    void this.networkInventory.openEquipment(key, false, nodeId => this.showRecord(nodeId)).then(found => {
+    void this.networkInventory.openEquipment(key).then(found => {
       if (found === false) this.showToast(this.messages.panel_tasks.device_gone);
     });
   }
@@ -124,7 +128,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   if ("lan" in delta.changes || "wan" in delta.changes) this.renderOverview();
   if (this.manage) this.renderNotices();
   if (this.selection === "wan" && "wan" in delta.changes) this.renderInternetDetails();
-  if (isPanelPage(this.view) || (this.manage && this.view === "conflicts")) this.renderMaintenance();
+  if (isPanelPage(this.view)) this.renderMaintenance();
   if (this.manage) return;
   const statuses: Record<string, string> = this.messages.statuses;
   if (this.selection && (Object.hasOwn(delta.node_changes, this.selection) || "incidents" in delta.changes ||

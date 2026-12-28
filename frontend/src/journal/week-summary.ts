@@ -17,6 +17,7 @@ type WeekPoint =
   | {kind: "sources"; names: string[]}
   | {kind: "recurring"; what: "latency" | "wan" | "lan" | "degraded"; hour: number; dates: string[]; median?: number; baseline?: number}
   | {kind: "unstable"; node_id: string; name: string; count: number}
+  | {kind: "radio_unstable"; node_id: string; name: string; count: number; band_ghz?: number | null; index?: number; channels: number[]; dates: string[]}
   | {kind: "weak"; clients: string[]; names: string[]; signal_dbm: number}
   | {kind: "wifi" | "waiting"; count: number};
 
@@ -91,6 +92,8 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   if (point.kind === "unstable")
     return {parts: [{node: point.node_id, name: point.name}, " · " + w.unstable],
       detail: fillText(pluralText(pluralForms(w, "times"), language, point.count), {count: number(point.count)})};
+  if (point.kind === "radio_unstable")
+    return {parts: [{node: point.node_id, name: point.name}, " · " + unsettledRadioText(m, language, point)], detail: weekDates(language, point.dates)};
   if (point.kind === "weak") {
     const [before, after] = w.weak.split("{names}");
     return {parts: [before, ...point.clients.flatMap((node, place) => [...(place ? [", "] : []), {node, name: point.names[place] ?? ""}]), after],
@@ -98,7 +101,7 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   }
   // The tab that answers is named, never opened: a click inside the Journal stays in it.
   return point.kind === "wifi" ? {parts: [fillText(w.wifi, {count: number(point.count)})], detail: m.wifi + " › " + m.wifi_advice.mode}
-    : {parts: [fillText(w.waiting, {count: number(point.count)})], detail: m.workshop.inventory_title};
+    : {parts: [fillText(w.waiting, {count: number(point.count)})], detail: m.administration + " › " + m.workshop.tabs.equipment};
 }
 
 /** The words of what changed. */
@@ -191,7 +194,7 @@ class WeekSummaryView {
     this.drawSend();
     this.status.textContent = this.body.childElementCount ? "" : messages.loading;
     try {
-      const week = await hass.callWS<WeekSummary>({type: "ha_network_center/week_summary"});
+      const week = await hass.callWS<WeekSummary>({type: "ha_network_center/week_summary", radios: true});
       if (generation !== this.request) return;
       console.debug("[ha_network_center] Week summary read: to_look_at=%d, changes=%d", week.look.length, week.changes.length);
       this.status.textContent = "";
@@ -322,9 +325,15 @@ const weekStyles = `
   /* The week has no day to choose, no filter and no line of its own: the header keeps its title and its switch. */
   .network-changes[data-mode=week] > :not(header,.week-summary) {display:none!important}
   .network-changes[data-mode=week] > header > .change-controls {display:none}
+  /* The comparison of two days has its own days and its own reading: the header keeps its title and its switch. */
+  .network-changes[data-mode=compare] > :not(header,.journal-comparison) {display:none!important}
+  .network-changes[data-mode=compare] > header > :is(.change-controls,button) {display:none}
+  .journal-comparison > * {margin-block:0}
+  .journal-comparison > .inventory-report > summary {display:none}
+  .journal-comparison > [role=status]:empty {display:none}
   @container (max-width:599px) {
     .network-changes > header > .view-switch {order:0;grid-column:1/-1;margin-block:6px 0}
-    .network-changes[data-mode=week] > header > .view-switch {grid-column:1}
+    .network-changes:is([data-mode=week],[data-mode=compare]) > header > .view-switch {grid-column:1}
     .network-changes[data-mode=week] > header > button {order:0;margin-block:0}
     .network-changes > .week-summary {order:1;margin-block:8px}
     .week-figures {grid-template-columns:repeat(2,minmax(0,1fr))}

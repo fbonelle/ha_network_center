@@ -1,7 +1,7 @@
 // What saving a setting would do to an equipment, said before it is saved.
 //
 // A setting that changes how the presence of an equipment is read applies at once: the state
-// may change, an incident may open or end. The equipment form and the tracking window ask the
+// may change, an incident may open or end. The equipment form and the tracking of a record ask the
 // integration what the record would become (the `setting_preview` command, the same evaluation
 // as a refresh, on a record that is not saved) and show the answer in the notice of the dialog,
 // just above its buttons. Nothing is blocked: saving stays one gesture.
@@ -24,7 +24,7 @@ interface SettingEffectContext {
   name: string;
   /** Whether the presence source itself was replaced, rather than how it is read. */
   sourceChanged?: boolean;
-  /** The tracking chosen in the tracking window. */
+  /** The tracking chosen in the tracking tab of a record. */
   tracking?: string;
 }
 
@@ -128,7 +128,7 @@ class SettingEffect {
   private serial = 0;
   private asked = "";
 
-  constructor(private readonly shell: DialogShell) {}
+  constructor(private readonly shell: ShellSurface) {}
 
   /** Nothing waits behind Save any more, or the window shows something else. */
   clear() {
@@ -138,7 +138,7 @@ class SettingEffect {
     this.shell.setEffect([]);
   }
 
-  /** One equipment: the fields of its form, or the tracking chosen in its tracking window. */
+  /** One equipment: the fields of its form, or the tracking chosen in the tab of its record. */
   ask(hass: TopologyHass, m: TopologyMessages, nodeId: string, changes: Record<string, unknown>, context: SettingEffectContext) {
     this.show(JSON.stringify([nodeId, changes, context]), async () => {
       const preview = await hass.callWS<SettingPreview>({type: "ha_network_center/setting_preview", node_id: nodeId, changes});

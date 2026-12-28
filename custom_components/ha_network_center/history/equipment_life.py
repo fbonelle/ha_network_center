@@ -167,8 +167,17 @@ def _serving(row: Mapping[str, Any], names: Mapping[str, str]) -> str | None:
     return names.get(str(row.get("observed_wifi_parent_id") or "")) if row.get("link") != "wired" else None
 
 
+def period_start(now: datetime, days: int) -> datetime:
+    """The midnight a period of calendar days starts at: today and the days before it, in the time zone of Home Assistant.
+
+    Seven days are seven days on the calendar, as the summary of the week counts them: the last
+    168 hours would reach an eighth one, and show it as a day of the period.
+    """
+    return dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(now).date() - timedelta(days=days - 1)))
+
+
 async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days: int) -> dict[str, Any]:
-    """The last days of one equipment; ``HistoryUnavailable`` when Recorder cannot be read."""
+    """The last days of one equipment, today included; ``HistoryUnavailable`` when Recorder cannot be read."""
     from homeassistant.components.recorder import get_instance
 
     if "recorder" not in hass.config.components:
@@ -176,19 +185,21 @@ async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days:
     runtime, recorder = entry.runtime_data, get_instance(hass)
     node, now = runtime.topology.nodes[UUID(node_id)], dt_util.utcnow()
     retention = now - timedelta(days=recorder.keep_days)
-    start = max(now - timedelta(days=days), retention)
+    first = period_start(now, days)
+    start = max(first, retention)
     found = journal_entities(er.async_get(hass), entry.entry_id, [node.node_id])
     entities = JournalEntities(found.status, {}, None, found.changes)
     sensors = link_sources(node, er.async_get(hass), dr.async_get(hass)).signal_sensors or ()
     try:
         history = await recorder.async_add_executor_job(_read_states, hass, entities, start, now)
         # Two signal sensors may be reading other devices: none is taken, as for the signal of now.
-        signal = await recorder.async_add_executor_job(_read_signal, hass, sensors[0], now - timedelta(days=days), now) if len(sensors) == 1 else []
+        signal = await recorder.async_add_executor_job(_read_signal, hass, sensors[0], first, now) if len(sensors) == 1 else []
     except Exception as err:
         _LOGGER.warning("Equipment history could not be read: days=%d, error=%s", days, type(err).__name__)
         raise HistoryUnavailable("Recorder read failed") from None
     presence = _presence(hass, node, runtime.attached_trackers(node))
-    report = await quality_report(hass, entry, days, node_id, alone=True) if presence == "told" else None
+    # The same days as the cells of the record, from the midnight the first one starts at.
+    report = await quality_report(hass, entry, days, node_id, alone=True, since=first) if presence == "told" else None
     # Each change is told: a period this long would otherwise read as one that keeps changing.
     inputs = replace(journal_inputs(runtime, start.timestamp(), now.timestamp(), history, entities, node_id, now.timestamp()), flapping=1_000_000)
     snapshot = runtime.get_snapshot()

@@ -21,10 +21,6 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     // Administration acts on the network; Configuration holds the lasting settings.
     this.changesArea.className = "view-content changes-area";
     this.changesArea.append(this.networkChanges.element);
-    // Inventory holds the device review and the network inconsistencies; Administration the actions.
-    this.inventoryPage.className = "administration inventory-page";
-    this.inventoryPage.hidden = true;
-    this.inventoryPage.append(this.networkInventory.element, this.conflictSection);
     this.qualityPage.className = "administration quality-page";
     this.qualityPage.hidden = true;
     this.qualityPage.append(this.networkQuality.element);
@@ -63,6 +59,6 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
       thresholds: [this.thresholdSettings.element],
       display: [this.displaySection],
     });
-    root.append(this.administration, this.configuration, this.changesArea, this.qualityPage, this.inventoryPage);
+    root.append(this.administration, this.configuration, this.changesArea, this.qualityPage);
   }
 }
