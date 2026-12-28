@@ -74,7 +74,7 @@ function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snap
   const configured = snapshot.nodes.some(n => n.node_id === key);
   if (this.view === "administration" || !configured) {
     this.networkInventory.localize(this.messages);
-    void this.networkInventory.openEquipment(key, false, nodeId => this.showRecord(nodeId)).then(found => {
+    void this.networkInventory.openEquipment(key).then(found => {
       if (found === false) this.showToast(this.messages.panel_tasks.device_gone);
     });
   }

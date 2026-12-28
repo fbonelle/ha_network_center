@@ -360,18 +360,18 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
     if (selectsEquipment(card.selection)) this.quickMaintenance(card.selection);
   };
   card.attachSelection = nodeId => this.adminWorkshop.attach([nodeId]);
-  // The tracking and the reports of an equipment open in the window the inventory uses,
-  // over this view; closing it gives the focus back to the record's button.
-  card.trackingWindow = {
+  // The tracking and the reports of an equipment are a tab of its record, drawn from the inventory.
+  const tab = this.networkInventory.trackingTab();
+  card.tracking = {
+    tab,
+    show: nodeId => {
+      // The tab speaks the reader's language even when the list of devices was never shown.
+      this.networkInventory.localize(this.messages);
+      tab.show(nodeId);
+    },
     facts: nodeId => {
       const row = this.networkInventory.rowOf(nodeId);
       return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
-    },
-    open: nodeId => {
-      // The window speaks the reader's language even when the list of devices was never shown.
-      this.networkInventory.localize(this.messages);
-      return this.networkInventory.openTracking(nodeId, () =>
-        card.shadowRoot?.querySelector<HTMLElement>(".record-tracking-open")?.focus({preventScroll: true}));
     },
   };
   // What decides the alert of an equipment opens over this view: its own form when it has its own
@@ -392,12 +392,12 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
 }
 
 /**
- * Shows the record of an equipment as a window over the page in view: the Quality, Journal,
- * Inventory and Administration tabs have no details column, and a click never leaves a tab.
- * The window is the record of the other views, with its tabs and its actions. `fromTracking`
- * says it was asked from the tracking window, which stays open under it.
+ * Shows the record of an equipment as a window over the page in view: the Quality, Journal
+ * and Administration tabs have no details column, and a click never leaves a tab. The window
+ * is the record of the other views, with its tabs and its actions. `tab` opens it on that tab,
+ * and `closed` runs once it closes, for the command that opened it to take the focus back.
  */
-function lanTopologyShowRecord(this: LanTopologyView, nodeId: string, fromTracking = false) {
+function lanTopologyShowRecord(this: LanTopologyView, nodeId: string, tab?: RecordTab, closed?: () => void) {
   if (!this.current || !this.snapshot?.nodes.some(node => node.node_id === nodeId)) return false;
   let host = this.recordHost;
   if (!host) {
@@ -410,17 +410,14 @@ function lanTopologyShowRecord(this: LanTopologyView, nodeId: string, fromTracki
     this.shadowRoot!.append(host);
     this.recordHost = host;
   }
-  host.recordFromTracking = fromTracking;
-  host.recordGoingBack = false;
-  // From the tracking window: back to it, or closed with it, as one window.
-  host.recordClosed = fromTracking ? back => this.networkInventory.stepBack(!back) : undefined;
-  const arrow = document.createElement("span");
-  arrow.setAttribute("aria-hidden", "true");
-  arrow.textContent = "← ";
-  host.detailBack.replaceChildren(arrow, this.messages.record_tabs.tracking);
-  host.detailBack.hidden = !fromTracking;
-  console.debug("[ha_network_center] Record shown as a window over a page");
+  host.recordClosed = closed;
+  console.debug("[ha_network_center] Record shown as a window over a page: tab=%s", tab ?? "overview");
   host.adoptSelection(nodeId);
+  // A record opens on its overview, unless it was asked for one of its tabs.
+  if (tab && host.record.tab !== tab) {
+    host.record.tab = tab;
+    host.render();
+  }
   return true;
 }
 

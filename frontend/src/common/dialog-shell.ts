@@ -43,9 +43,136 @@ function saveModeLabel(mode: "now" | "staged" | "rule", text: string) {
   return label;
 }
 
-class DialogShell {
-  readonly dialog = document.createElement("dialog");
+/**
+ * Where settings are shown and saved: a body, a banner above it, and under it a short result,
+ * what saving will do and the actions. A window is one, with a header and a way to close; a tab
+ * of a record is one too, drawn in the place the record gives it.
+ */
+class ShellSurface {
   readonly body = document.createElement("div");
+  protected readonly banner = document.createElement("div");
+  protected readonly result = document.createElement("div");
+  protected readonly effect = document.createElement("div");
+  protected readonly footer = document.createElement("footer");
+  protected readonly note = document.createElement("span");
+  protected readonly actions = document.createElement("div");
+  private resultTimer?: number;
+
+  /** `frame` holds the parts and says, while a save is under way, that the surface is busy. */
+  constructor(readonly frame: HTMLElement) {
+    this.body.className = "nc-dialog-body";
+    this.banner.className = "nc-dialog-banner";
+    this.banner.hidden = true;
+    this.result.className = "nc-dialog-result";
+    this.result.setAttribute("role", "status");
+    this.result.hidden = true;
+    this.effect.className = "nc-dialog-effect";
+    this.effect.setAttribute("role", "status");
+    this.effect.hidden = true;
+    this.note.className = "nc-dialog-note";
+    this.actions.className = "nc-dialog-actions";
+    this.footer.className = "nc-dialog-footer";
+    this.footer.append(this.note, this.actions);
+  }
+
+  /** The parts in the order they are read: the banner, the body, the result, the effect, the actions. */
+  get parts() { return [this.banner, this.body, this.result, this.effect, this.footer]; }
+
+  /** The actions of the footer, the primary one last. `note` is a short line before them. */
+  setActions(actions: ShellAction[], note = "") {
+    this.note.textContent = note;
+    this.note.hidden = !note;
+    // The actions are drawn again: one that had the focus hands it to its successor of the same
+    // kind, or to the first that still answers, so a save never leaves the focus on nothing.
+    const focused = (this.frame.getRootNode() as Document | ShadowRoot).activeElement;
+    const kind = focused instanceof HTMLElement && this.actions.contains(focused) ? focused.dataset.kind ?? "" : null;
+    this.actions.replaceChildren(...actions.map(action => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = action.kind ?? "secondary";
+      button.textContent = action.label;
+      if (action.trailingIcon) button.append(shellIcon(action.trailingIcon));
+      button.disabled = !!action.disabled;
+      // While a save is under way the actions are drawn as busy and answer nothing, so a second
+      // press never sends the same answers twice.
+      button.onclick = () => {
+        if (this.frame.hasAttribute("aria-busy")) return;
+        action.onClick();
+      };
+      return button;
+    }));
+    if (kind !== null) {
+      const buttons = [...this.actions.querySelectorAll<HTMLButtonElement>("button")].filter(button => !button.disabled);
+      (buttons.find(button => (button.dataset.kind ?? "") === kind) ?? buttons[0])?.focus({preventScroll: true});
+    }
+  }
+
+  /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
+  showResult(text: string, follow?: {label: string; onClick: () => void}) {
+    window.clearTimeout(this.resultTimer);
+    const message = document.createElement("span");
+    message.textContent = text;
+    this.result.replaceChildren(shellIcon("mdi:check"), message);
+    if (follow) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = follow.label;
+      button.onclick = () => { this.result.hidden = true; follow.onClick(); };
+      this.result.append(button);
+    }
+    this.result.hidden = false;
+    this.resultTimer = window.setTimeout(() => { this.result.hidden = true; }, 10000);
+  }
+
+  /** The result is told no more: the surface closed, or shows something else. */
+  clearResult() {
+    window.clearTimeout(this.resultTimer);
+    this.result.hidden = true;
+  }
+
+  /** A banner at the top of the body: nothing applied, a refused write, a failure. */
+  showBanner(tone: ShellTone, title: string, text: string, action?: {label: string; onClick: () => void}) {
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const detail = document.createElement("span");
+    detail.textContent = text;
+    this.banner.replaceChildren(heading, ...(text ? [detail] : []));
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nc-button";
+      button.dataset.kind = "quiet";
+      button.textContent = action.label;
+      button.onclick = action.onClick;
+      this.banner.append(button);
+    }
+    this.banner.dataset.tone = tone;
+    this.banner.setAttribute("role", tone === "critical" || tone === "warning" ? "alert" : "status");
+    this.banner.hidden = false;
+  }
+
+  clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
+
+  /** What saving will do, just above the actions; no block, nothing shown. */
+  setEffect(blocks: HTMLElement[]) {
+    this.effect.replaceChildren(...blocks);
+    this.effect.hidden = !blocks.length;
+  }
+
+  setBusy(busy: boolean) {
+    this.frame.toggleAttribute("aria-busy", busy);
+    this.body.inert = busy;
+    for (const button of this.actions.querySelectorAll("button")) {
+      button.toggleAttribute("data-busy", busy);
+      if (busy) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
+    }
+  }
+}
+
+class DialogShell extends ShellSurface {
+  readonly dialog: HTMLDialogElement;
   private readonly header = document.createElement("header");
   private readonly icon = document.createElement("span");
   private readonly eyebrow = document.createElement("span");
@@ -55,14 +182,7 @@ class DialogShell {
   // How the window saves what is changed in it, under its title; empty for a window that saves nothing.
   private readonly saveModeSlot = document.createElement("span");
   private readonly close = document.createElement("button");
-  private readonly banner = document.createElement("div");
-  private readonly result = document.createElement("div");
-  private readonly effect = document.createElement("div");
-  private readonly footer = document.createElement("footer");
   private readonly navigation = document.createElement("div");
-  private readonly note = document.createElement("span");
-  private readonly actions = document.createElement("div");
-  private resultTimer?: number;
   // The command the window was opened from, with what names it: the browser gives it the focus back
   // once the window closes, unless the page behind was drawn again meanwhile.
   private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number};
@@ -72,6 +192,8 @@ class DialogShell {
   beforeClose?: () => boolean;
 
   constructor(className: string, closeLabel: string) {
+    super(document.createElement("dialog"));
+    this.dialog = this.frame as HTMLDialogElement;
     this.dialog.className = "nc-dialog " + className;
     const handle = document.createElement("span");
     handle.className = "nc-dialog-handle";
@@ -102,29 +224,16 @@ class DialogShell {
     this.close.onclick = () => this.requestClose();
     this.header.className = "nc-dialog-header";
     this.header.append(this.icon, heading, this.close);
-    this.body.className = "nc-dialog-body";
-    this.banner.className = "nc-dialog-banner";
-    this.banner.hidden = true;
-    this.result.className = "nc-dialog-result";
-    this.result.setAttribute("role", "status");
-    this.result.hidden = true;
-    this.effect.className = "nc-dialog-effect";
-    this.effect.setAttribute("role", "status");
-    this.effect.hidden = true;
     this.navigation.className = "nc-dialog-nav";
-    this.note.className = "nc-dialog-note";
-    this.actions.className = "nc-dialog-actions";
-    this.footer.className = "nc-dialog-footer";
-    this.footer.append(this.navigation, this.note, this.actions);
-    this.dialog.append(handle, this.header, this.banner, this.body, this.result, this.effect, this.footer);
+    this.footer.prepend(this.navigation);
+    this.dialog.append(handle, this.header, ...this.parts);
     // Escape asks the same question as the close button.
     this.dialog.addEventListener("cancel", event => {
       event.preventDefault();
       this.requestClose();
     });
     this.dialog.addEventListener("close", () => {
-      window.clearTimeout(this.resultTimer);
-      this.result.hidden = true;
+      this.clearResult();
       const opener = this.opener;
       this.opener = undefined;
       this.onClosed?.();
@@ -193,92 +302,6 @@ class DialogShell {
     }
     this.navigation.append(step(navigation.previousLabel, "mdi:chevron-left", navigation.onPrevious), position,
       step(navigation.nextLabel, "mdi:chevron-right", navigation.onNext));
-  }
-
-  /** The actions of the footer, the primary one last. `note` is a short line before them. */
-  setActions(actions: ShellAction[], note = "") {
-    this.note.textContent = note;
-    this.note.hidden = !note;
-    // The actions are drawn again: one that had the focus hands it to its successor of the same
-    // kind, or to the first that still answers, so a save never leaves the focus on nothing.
-    const focused = (this.dialog.getRootNode() as Document | ShadowRoot).activeElement;
-    const kind = focused instanceof HTMLElement && this.actions.contains(focused) ? focused.dataset.kind ?? "" : null;
-    this.actions.replaceChildren(...actions.map(action => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "nc-button";
-      button.dataset.kind = action.kind ?? "secondary";
-      button.textContent = action.label;
-      if (action.trailingIcon) button.append(shellIcon(action.trailingIcon));
-      button.disabled = !!action.disabled;
-      // While a save is under way the actions are drawn as busy and answer nothing, so a second
-      // press never sends the same answers twice.
-      button.onclick = () => {
-        if (this.dialog.hasAttribute("aria-busy")) return;
-        action.onClick();
-      };
-      return button;
-    }));
-    if (kind !== null) {
-      const buttons = [...this.actions.querySelectorAll<HTMLButtonElement>("button")].filter(button => !button.disabled);
-      (buttons.find(button => (button.dataset.kind ?? "") === kind) ?? buttons[0])?.focus({preventScroll: true});
-    }
-  }
-
-  /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
-  showResult(text: string, follow?: {label: string; onClick: () => void}) {
-    window.clearTimeout(this.resultTimer);
-    const message = document.createElement("span");
-    message.textContent = text;
-    this.result.replaceChildren(shellIcon("mdi:check"), message);
-    if (follow) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = follow.label;
-      button.onclick = () => { this.result.hidden = true; follow.onClick(); };
-      this.result.append(button);
-    }
-    this.result.hidden = false;
-    this.resultTimer = window.setTimeout(() => { this.result.hidden = true; }, 10000);
-  }
-
-  /** A banner at the top of the body: nothing applied, a refused write, a failure. */
-  showBanner(tone: ShellTone, title: string, text: string, action?: {label: string; onClick: () => void}) {
-    const heading = document.createElement("strong");
-    heading.textContent = title;
-    const detail = document.createElement("span");
-    detail.textContent = text;
-    this.banner.replaceChildren(heading, ...(text ? [detail] : []));
-    if (action) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "nc-button";
-      button.dataset.kind = "quiet";
-      button.textContent = action.label;
-      button.onclick = action.onClick;
-      this.banner.append(button);
-    }
-    this.banner.dataset.tone = tone;
-    this.banner.setAttribute("role", tone === "critical" || tone === "warning" ? "alert" : "status");
-    this.banner.hidden = false;
-  }
-
-  clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
-
-  /** What saving will do, just above the actions; no block, nothing shown. */
-  setEffect(blocks: HTMLElement[]) {
-    this.effect.replaceChildren(...blocks);
-    this.effect.hidden = !blocks.length;
-  }
-
-  setBusy(busy: boolean) {
-    this.dialog.toggleAttribute("aria-busy", busy);
-    this.body.inert = busy;
-    for (const button of this.actions.querySelectorAll("button")) {
-      button.toggleAttribute("data-busy", busy);
-      if (busy) button.setAttribute("aria-disabled", "true");
-      else button.removeAttribute("aria-disabled");
-    }
   }
 
   show(parent: Node) {
@@ -411,29 +434,6 @@ function shellSegmented(label: string, options: {value: string; label: string; e
   return group;
 }
 
-/** A grid of facts: a small label, a value and an optional line under it. */
-function shellFacts(facts: {label: string; value: string; detail?: string; tone?: ShellTone}[]) {
-  const grid = document.createElement("dl");
-  grid.className = "nc-facts";
-  for (const fact of facts) {
-    const item = document.createElement("div");
-    const label = document.createElement("dt");
-    label.textContent = fact.label;
-    const value = document.createElement("dd");
-    value.textContent = fact.value;
-    item.append(label, value);
-    if (fact.detail) {
-      const detail = document.createElement("dd");
-      detail.className = "nc-fact-detail";
-      detail.dataset.tone = fact.tone ?? "neutral";
-      detail.textContent = fact.detail;
-      item.append(detail);
-    }
-    grid.append(item);
-  }
-  return grid;
-}
-
 /** A fold that opens over the page closes as a menu does: with a press elsewhere, or with Escape. */
 function bindFoldAsMenu(fold: HTMLDetailsElement, asMenu: () => boolean) {
   const elsewhere = (event: Event) => { if (!event.composedPath().includes(fold)) fold.open = false; };
@@ -451,6 +451,10 @@ function bindFoldAsMenu(fold: HTMLDetailsElement, asMenu: () => boolean) {
 
 const dialogShellStyles = `
   .nc-record-links {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .nc-record-links .nc-link {min-height:24px;padding:0;border:0;background:transparent;font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;
+    color:var(--lt-accent-ink,var(--topology-accent));text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+  .nc-record-links .nc-link:hover {text-decoration-style:solid}
+  .nc-record-links .nc-link:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px;border-radius:4px}
   .nc-dialog {box-sizing:border-box;width:min(45rem,calc(100vw - 2rem));max-height:min(92dvh,56rem);padding:0;display:none;
     flex-direction:column;overflow:hidden;color:var(--primary-text-color);background:var(--card-background-color,Canvas);
     border:1px solid var(--divider-color);border-radius:24px;box-shadow:0 24px 64px rgba(0,0,0,.35)}
@@ -458,9 +462,6 @@ const dialogShellStyles = `
   /* A band, note or help line without content stays out of the layout, whatever its own display. */
   .nc-dialog [hidden] {display:none!important}
   .nc-dialog::backdrop {background:rgba(0,0,0,.5)}
-  /* A window that stepped aside for the record in its place: still open, neither seen nor reached. */
-  .nc-dialog.nc-stepped-aside {visibility:hidden}
-  .nc-dialog.nc-stepped-aside::backdrop {background:transparent}
   .nc-dialog-handle {display:none}
   .nc-dialog-header {display:flex;align-items:flex-start;gap:16px;padding:24px 16px 16px 24px}
   .nc-dialog-icon {flex:none;width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;
@@ -471,6 +472,14 @@ const dialogShellStyles = `
   .nc-dialog-title-line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .nc-dialog-eyebrow {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-dialog-title {margin:0;font-size:var(--nc-font-xl);font-weight:500;line-height:28px;overflow-wrap:anywhere;outline:none}
+  /* The record of a device to sort, or of an ignored one, reads like the record of an equipment: its name, then its state, its address and who sees it. */
+  .inventory-record .nc-dialog-header {margin-bottom:20px;padding-bottom:16px;background:color-mix(in srgb,var(--primary-color) 6%,transparent)}
+  .inventory-record .nc-dialog-icon {width:40px;height:40px;border-radius:12px}
+  .inventory-record .nc-dialog-chips {flex-basis:100%}
+  .inventory-record .nc-chip {overflow-wrap:anywhere}
+  .inventory-record .nc-chip:not([data-tone=info],[data-tone=warning]) {background:none;box-shadow:inset 0 0 0 1px var(--divider-color)}
+  .nc-seen-sources {display:grid;gap:4px}
+  .nc-seen-sources p {margin:0;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
   .nc-dialog-subtitle {margin:0;font-size:var(--nc-font-m);line-height:20px;color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-dialog-chips {display:inline-flex;gap:6px;flex-wrap:wrap}
   .nc-dialog-save-mode {display:flex;margin-top:6px}
@@ -620,13 +629,6 @@ const dialogShellStyles = `
   .nc-button:disabled,.nc-button[data-busy] {opacity:.5;cursor:default}
   .nc-button:focus-visible,.nc-icon-button:focus-visible,.nc-dialog-close:focus-visible,.nc-switch:focus-visible,
     .nc-segmented button:focus-visible,.nc-choice:focus-within {outline:2px solid var(--topology-accent);outline-offset:2px}
-  .nc-facts {margin:0;padding:16px;border-radius:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 20px;
-    background:color-mix(in srgb,var(--primary-text-color) 5%,var(--card-background-color,Canvas))}
-  .nc-facts div {display:flex;flex-direction:column;gap:2px;min-width:0}
-  .nc-facts dt {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
-  .nc-facts dd {margin:0;font-size:var(--nc-font-m);line-height:20px;overflow-wrap:anywhere}
-  .nc-facts .nc-fact-detail {font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
-  .nc-facts .nc-fact-detail[data-tone=warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-field {display:flex;flex-direction:column;gap:6px}
   .nc-field > label {font-size:var(--nc-font-m);font-weight:500;line-height:20px}
   .nc-field :is(select,input,textarea) {box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--divider-color);

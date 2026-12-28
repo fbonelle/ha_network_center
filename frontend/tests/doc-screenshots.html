@@ -47,6 +47,22 @@ document.body.dataset.shot = language + ":" + view;
 document.body.dataset.page = params.get("page") ?? "";
 const fr = language === "fr";
 const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
+/** The tracking and the reports of an equipment in its record, once the inventory was read for them. */
+const trackingOf = async card => {
+  const tab = () => card.shadowRoot.querySelector('.record-tabs [data-tab="tracking"]');
+  for (let attempt = 0; attempt < 40 && !tab()?.getClientRects().length; attempt++) await settle(50);
+  if (!tab()) throw new Error("The record does not offer its tracking");
+  if (tab().getAttribute("aria-selected") !== "true") tab().click();
+  const part = () => card.shadowRoot.querySelector(".record-tracking");
+  for (let attempt = 0; attempt < 40 && !part()?.querySelector(".nc-segmented"); attempt++) await settle(50);
+  if (!part()?.querySelector(".nc-segmented")) throw new Error("The record does not show the tracking of its equipment: " + part()?.textContent);
+  return part();
+};
+/** Clips the picture to a record shown as a window. */
+const clipRecord = card => {
+  const box = card.shadowRoot.querySelector("dialog.detail-dialog").getBoundingClientRect();
+  document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+};
 const ids = ["gateway", "router", "office", "hall", "ap", "cellar-ap"];
 const names = fr ? ["Passerelle", "Routeur", "Switch bureau", "Switch du hall", "Borne du hall", "Borne de la cave"]
                  : ["Gateway", "Router", "Office switch", "Hall switch", "Hall access point", "Cellar access point"];
@@ -210,7 +226,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   pasted: "administration", comparison: "journal",
   diagram: "topology", explorer: "topology", pathrate: "topology", placement: "wifi", radios: "infrastructure", announcements: "infrastructure", ports: "infrastructure", portswindow: "infrastructure",
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
-  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "topology", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
+  wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "inventory", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory",
   sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
@@ -1170,21 +1186,35 @@ if (cardViews[view]) {
       "A reading that fails must keep the rules read before and say that it failed");
   }
   if (view === "explorer" && params.get("check") === "tracking") {
-    // The record of an equipment opens the tracking window over the Network view, in the
-    // reader's language, although the list of devices was never shown.
-    const card = [...root.querySelectorAll("*")].find(element => element.shadowRoot?.querySelector(".record-tracking-open"));
-    if (!card) throw new Error("The record does not offer its tracking window");
+    // The tracking and the reports of an equipment are a tab of its record, in the reader's
+    // language although the list of devices was never shown: no other window opens for them.
+    const card = root.querySelector("network-center-explorer-card");
     await card.selectNode("nas");
     await settle(300);
-    card.shadowRoot.querySelector(".record-tracking-open").click();
-    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
-    const dialog = root.querySelector("dialog.inventory-record[open]");
-    if (!dialog) throw new Error("The tracking window did not open from the record");
-    const expected = fr ? ["Suivi et signalements", "Enregistrer"] : ["Tracking and reports", "Save"];
-    const shown = [dialog.querySelector(".nc-dialog-eyebrow").textContent, [...dialog.querySelectorAll(".nc-dialog-actions button")].at(-1).textContent];
-    if (shown.join() !== expected.join()) throw new Error("The tracking window is not in the reader's language: " + shown.join());
-    if (devicesPanel().getClientRects().length || card.selection !== "nas") throw new Error("The window must open over the Network view");
-    if (!/1 (signalement rattaché|report attached)/.test(card.shadowRoot.querySelector(".record-tracking-summary").textContent))
+    const part = await trackingOf(card), record = card.shadowRoot;
+    const tab = record.querySelector('.record-tabs [aria-selected="true"]');
+    if (tab.textContent !== (fr ? "Suivi et signalements" : "Tracking and reports")) throw new Error("The tab is not in the reader's language: " + tab.textContent);
+    if (devicesPanel().getClientRects().length || card.selection !== "nas" || root.querySelector("dialog[open]")) throw new Error("The tracking must stay in the record");
+    // Nothing waits, so nothing to save; a change brings Save, and giving it up takes it away.
+    const actions = () => [...part.querySelectorAll(".nc-dialog-actions button")].map(button => button.textContent).join();
+    if (actions()) throw new Error("Nothing waits to be saved yet: " + actions());
+    part.querySelector('.nc-segmented [data-value="observe"]').click();
+    if (actions() !== (fr ? "Abandonner,Enregistrer" : "Discard,Save")) throw new Error("A change must bring Discard and Save: " + actions());
+    // Closing the record keeps it once, on this tab, with a word about the change.
+    record.querySelector('.record-tabs [data-tab="overview"]').click();
+    await settle();
+    const close = record.querySelector(".inspector-close");
+    close.click();
+    await settle();
+    const banner = record.querySelector(".record-tracking .nc-dialog-banner");
+    if (card.selection !== "nas" || record.querySelector('.record-tabs [aria-selected="true"]').dataset.tab !== "tracking" || banner.hidden)
+      throw new Error("A record with unsaved changes must stay once, and say so");
+    part.querySelector(".nc-dialog-actions button").click();
+    await settle();
+    if (actions() || !banner.hidden) throw new Error("Giving a change up must take the actions and the warning away");
+    record.querySelector('.record-tabs [data-tab="overview"]').click();
+    await settle();
+    if (!/1 (signalement rattaché|report attached)/.test(record.querySelector(".inspector-facts").textContent))
       throw new Error("The record does not name what the inventory holds");
   }
   if (view === "administration" && params.get("check") === "alerting") {
@@ -1421,28 +1451,28 @@ if (cardViews[view]) {
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "apart") {
-    // The tracking window of the equipment says what it gathers; taking the device apart says first what that changes.
+    // The tracking of the equipment says what it gathers; taking the device apart says first what that changes.
     await settle(400);
     const must = (truth, text) => { if (!truth) throw new Error(text); };
     const press = async button => { button.focus(); button.click(); await settle(300); };
     await press(devicesList("known"));
     // Who sees a configured equipment opens its tracking and its reports.
     await press(devicesPanel().querySelector('.nc-row[data-node="phone1"] .nc-seen-by'));
-    const dialog = root.querySelector("dialog.inventory-record[open]"), body = dialog.querySelector(".nc-dialog-body");
-    const apart = () => dialog.querySelectorAll("[data-separate]"), group = () => dialog.querySelector(".nc-separation");
-    const result = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
+    const record = root.querySelector("network-center-tree-card[data-record-window]"), part = await trackingOf(record);
+    const apart = () => part.querySelectorAll("[data-separate]"), group = () => part.querySelector(".nc-separation");
+    const result = () => part.querySelector(".nc-dialog-result:not([hidden])");
     must(apart().length === 1, "One device, whatever the number of its reports: " + apart().length);
-    must(body.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
+    must(part.querySelectorAll(".nc-report-row").length === 2, "The reports of the equipment itself stay under their own title");
     if (params.get("check") === "undo") {
       await press(apart()[0]);
-      must(group() && !apart().length && root.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
+      must(group() && !apart().length && record.shadowRoot.activeElement === group().querySelector("button"), "The question must take the place of the line, and the focus");
       must(group().textContent.includes("02:00:5E:10:00:72"), "The question must name the address given back");
       await press(group().querySelector("button"));
-      must(!group() && root.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
+      must(!group() && record.shadowRoot.activeElement === apart()[0] && !window.sent, "Keeping it writes nothing and gives the focus back");
       window.refuseAnswer = "inventory_changed";
       await press(apart()[0]);
       await press(group().querySelectorAll("button")[1]);
-      must(!dialog.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
+      must(!part.querySelector(".nc-dialog-banner").hidden && group(), "A refusal is told, and the question stays");
       window.refuseAnswer = undefined;
       await press(group().querySelectorAll("button")[1]);
       const asked = window.sent.at(-1);
@@ -1450,12 +1480,13 @@ if (cardViews[view]) {
       must(!group() && !apart().length && result()?.textContent.includes("phone-demo"), "The device leaves, and it is told");
       window.refuseAnswer = "settings_changed";
       await press(result().querySelector("button"));
-      must(!dialog.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
+      must(!part.querySelector(".nc-dialog-banner").hidden && !apart().length, "An undo refused is told");
       window.refuseAnswer = undefined;
-      await press(root.querySelector("dialog.inventory-record[open] .nc-dialog-close"));
+      await press(record.shadowRoot.querySelector(".inspector-close"));
       // A new device associated, then given back: the way back is offered beside the outcome.
       await press(devicesList("sort"));
       await press([...root.querySelectorAll(".inventory-results button")].find(button => button.textContent.includes(fr ? "Station météo" : "Weather station")));
+      const dialog = root.querySelector("dialog.inventory-record[open]"), told = () => dialog.querySelector(".nc-dialog-result:not([hidden])");
       dialog.querySelectorAll('input[name^="fate-"]')[1].click();
       await settle(100);
       const select = dialog.querySelector(".nc-choice select");
@@ -1463,15 +1494,14 @@ if (cardViews[view]) {
       select.dispatchEvent(new Event("change"));
       await settle(100);
       await press(dialog.querySelector('.nc-dialog-footer [data-kind="primary"]'));
-      must(window.sent.at(-1).decision.target === "phone1" && result()?.querySelector("button"), "An association must offer its way back");
-      await press(result().querySelector("button"));
+      must(window.sent.at(-1).decision.target === "phone1" && told()?.querySelector("button"), "An association must offer its way back");
+      await press(told().querySelector("button"));
       must(window.sent.at(-1).type.endsWith("undo_inventory_answer") && window.sent.at(-1).token === "a".repeat(32), JSON.stringify(window.sent.at(-1)));
-      must(result().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
+      must(told().textContent.includes(fr ? "Annulé" : "Undone") && dialog.querySelector('input[name^="fate-"]'), "The question is asked again");
     } else {
       await press(apart()[0]);
       group().scrollIntoView({block: "end"});
-      const box = dialog.getBoundingClientRect();
-      document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+      clipRecord(record);
     }
   }
   if (view === "uses") {
@@ -1554,26 +1584,20 @@ if (cardViews[view]) {
     document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
   }
   if (view === "effect") {
-    // The tracking window says what the tracking chosen will do, just above its buttons.
+    // The tracking of an equipment says what the tracking chosen will do, just above its buttons.
     inventory.rows.push({key: "printer", name: fr ? "Imprimante" : "Printer", policy: "supervise", node: "printer", device: null,
       sources: ["topology", "arp"], ips: ["192.0.2.21"], macs: ["02:00:00:00:00:21"], trackers: [], conflict: false, publish: []});
-    root.querySelector('.view-switch [data-view-mode="explorer"]').click();
+    devicesList("known").click();
     await settle(400);
-    const card = root.querySelector("network-center-explorer-card");
-    await card.selectNode("printer");
+    devicesPanel().querySelector('.nc-row[data-node="printer"] .nc-link').click();
     await settle(300);
-    if (!card.shadowRoot.querySelector(".record-tracking-open")) throw new Error("The record does not offer its tracking window");
-    card.shadowRoot.querySelector(".record-tracking-open").click();
-    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
-    const dialog = root.querySelector("dialog.inventory-record[open]");
-    if (!dialog) throw new Error("The tracking window did not open from the record");
-    dialog.querySelector('.nc-segmented [data-value="observe"]').click();
-    const effect = dialog.querySelector(".nc-dialog-effect");
+    const card = root.querySelector("network-center-tree-card[data-record-window]"), part = await trackingOf(card);
+    part.querySelector('.nc-segmented [data-value="observe"]').click();
+    const effect = part.querySelector(".nc-dialog-effect");
     for (let attempt = 0; attempt < 40 && effect.hidden; attempt++) await settle(50);
     if (!/(sera clos comme « suite à un réglage »|will be closed as “following a setting”)/.test(effect.textContent))
-      throw new Error("The tracking window does not announce what the tracking will do: " + effect.textContent);
-    const box = dialog.getBoundingClientRect();
-    document.body.dataset.clip = JSON.stringify({x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height)});
+      throw new Error("The record does not announce what the tracking will do: " + effect.textContent);
+    clipRecord(card);
   }
   if (view === "quality") {
     root.querySelector('.quality-page .quality-period [data-value="7"]').click();
@@ -2269,15 +2293,17 @@ if (cardViews[view]) {
     list().scrollTop = 30;
     await settle(100);
     if (top().top !== stood) throw new Error("What stands above the list moved with it");
-    // The tracking window of an equipment, from who sees it: closed, the list is where it was and the focus is back.
+    // The record of an equipment, from who sees it: on its tracking; closed, the list is where it was and the focus is back.
     const seen = () => [...list().querySelectorAll(".nc-seen-by")].at(-1);
     seen().focus({preventScroll: true});
     seen().click();
-    for (let attempt = 0; attempt < 40 && !root.querySelector("dialog.inventory-record[open]"); attempt++) await settle(50);
-    root.querySelector("dialog.inventory-record[open] .nc-dialog-close").click();
+    const opened = () => root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot;
+    for (let attempt = 0; attempt < 40 && !opened()?.querySelector("dialog.detail-dialog[open] .record-tracking"); attempt++) await settle(50);
+    if (!opened()?.querySelector("dialog.detail-dialog[open] .record-tracking")) throw new Error("Who sees an equipment should open its record on its tracking");
+    opened().querySelector(".inspector-close").click();
     await settle(300);
     if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place once the record closed: " + list().scrollTop);
-    if (root.activeElement !== seen()) throw new Error("Closing the tracking window should give the focus back to who sees the equipment");
+    if (root.activeElement !== seen()) throw new Error("Closing the record should give the focus back to who sees the equipment");
     publish({});
     await settle(200);
     if (Math.abs(list().scrollTop - 30) > 1) throw new Error("The list lost its place when the network changed: " + list().scrollTop);

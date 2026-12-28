@@ -16,8 +16,8 @@ interface AdminWorkshopHost {
   /** Opens a native options form in the panel: an equipment UUID or a panel step. */
   /** Opens a native step; `first` answers its first form, as a choice already made here. */
   openOptions(target: string, title: string, saved?: () => void, first?: Record<string, unknown>): void;
-  /** Opens one equipment in the Network tab. */
-  openNode(nodeId: string): void;
+  /** Opens the record of one equipment over the page, on one of its tabs when `tab` names it. */
+  openNode(nodeId: string, tab?: RecordTab): void;
   quickMaintenance(nodeIds: string[]): void;
   setSwitchedOff(nodeId: string, enabled: boolean): Promise<boolean>;
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
@@ -36,8 +36,6 @@ interface AdminWorkshopHost {
   openPlacement(): void;
   /** The list of devices, which the Devices section shows: its states, its tools and its records. */
   devices(): NetworkInventory;
-  /** Opens the tracking and the reports of a configured equipment over the list. */
-  openTracking(nodeId: string): void;
   openInconsistencies(): void;
   inventoryCounts(): Promise<{review: number; fresh: number} | undefined>;
   sourcesSummary(): string;
@@ -301,10 +299,20 @@ class AdminWorkshop {
     return {text: [names.get(node.parent_id), [node.link === "wired" ? link.toLocaleLowerCase(language) : link, speed].filter(Boolean).join(" ")].join(" · "), warning: false};
   }
 
-  /** Gives the focus back to the cell that says who sees an equipment, once its tracking window closes. */
-  focusSeenBy(nodeId: string) {
+  /** Whether the list of the configured devices shows the line of this equipment now. */
+  listsDevice(nodeId: string) {
+    return !!this.panels.get("equipment")!.querySelector('.nc-row[data-node="' + CSS.escape(nodeId) + '"]')?.getClientRects().length;
+  }
+
+  /**
+   * Gives the focus back to the line of an equipment once its record closes: its name, or the
+   * cell that says who sees it when that cell opened the record (`seen`).
+   */
+  focusDevice(nodeId: string, seen: boolean) {
     this.update();
-    this.panels.get("equipment")!.querySelector<HTMLElement>('.nc-row[data-node="' + CSS.escape(nodeId) + '"] .nc-seen-by')?.focus({preventScroll: true});
+    const row = this.panels.get("equipment")!.querySelector<HTMLElement>('.nc-row[data-node="' + CSS.escape(nodeId) + '"]');
+    (row?.querySelector<HTMLElement>(seen ? ".nc-seen-by" : ".nc-cell-name .nc-link") ?? row?.querySelector<HTMLElement>(".nc-cell-name .nc-link"))
+      ?.focus({preventScroll: true});
   }
 
   /** Shows the devices to sort, from the card that counts them. */
@@ -425,7 +433,12 @@ class AdminWorkshop {
       name.type = "button";
       name.className = "nc-link";
       name.textContent = node.name;
-      name.onclick = () => this.host.openOptions(node.node_id, node.name);
+      // The name opens the record, and so does a press anywhere else on the line: the record edits the equipment.
+      name.onclick = () => this.host.openNode(node.node_id);
+      row.onclick = event => {
+        if (event.target instanceof Element && event.target.closest("button,input,label")) return;
+        this.host.openNode(node.node_id);
+      };
       const kind = document.createElement("small");
       // Role and room: the addresses have their own column.
       kind.textContent = [nativeValue(language, node.node_type ?? "device"), node.organization?.area].filter(Boolean).join(" · ");
@@ -459,7 +472,7 @@ class AdminWorkshop {
         open.textContent = told || w.none;
         // What the cell opens, then whom it concerns and what it says.
         open.setAttribute("aria-label", [m.record_tabs.tracking, node.name, told].filter(Boolean).join(" · "));
-        open.onclick = () => this.host.openTracking(node.node_id);
+        open.onclick = () => this.host.openNode(node.node_id, "tracking");
         seenCell.append(open);
       } else seenCell.textContent = w.none;
       row.append(cell(check), device, addresses, parentCell, tracking, seenCell);

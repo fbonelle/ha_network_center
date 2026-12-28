@@ -19,7 +19,7 @@ const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","wea
 
 /** The languages with the longest words, on the screens where words have the least room. */
 const LONG_WORDS = [["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
+  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**
  * The pages to check, the longest first: a long page started last would be waited for alone.

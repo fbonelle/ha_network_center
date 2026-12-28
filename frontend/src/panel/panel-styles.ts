@@ -440,9 +440,6 @@ const panelStyleSheet = `
       .inspector {box-sizing:border-box;min-width:0}
       .inspector-body {max-block-size:48dvh;overflow:auto;overscroll-behavior:contain}
       .inspector {padding:0;border-radius:var(--ha-card-border-radius,14px);background:var(--card-background-color)}
-      .record-back {align-self:flex-start;margin:12px 14px 0;padding:4px 8px;min-height:32px;border:0;border-radius:8px;
-        background:none;color:var(--lt-accent-ink,var(--primary-color));font:inherit;font-weight:500;cursor:pointer}
-      .record-back:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px}
       .inspector-heading {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:14px;
         background:color-mix(in srgb,var(--primary-color) 6%,transparent);border-radius:inherit;border-end-start-radius:0;border-end-end-radius:0}
       .inspector-heading h3 {margin:0;line-height:1.25;font-size:var(--nc-font-m);overflow-wrap:anywhere}
@@ -467,8 +464,8 @@ const panelStyleSheet = `
       .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
       /* The body shows the parts of the tab in view: the diagnostics hold both their own tab
          and the last 24 hours, each without the other's parts. */
-      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic,.record-impact,.equipment-life) {display:none}
-      .inspector-body:is([data-tab=overview],[data-tab=impact],[data-tab=life]) > .equipment-diagnostic {display:none}
+      .inspector-body[data-tab]:not([data-tab=overview]) > :not(.equipment-diagnostic,.record-impact,.equipment-life,.record-tracking) {display:none}
+      .inspector-body:is([data-tab=overview],[data-tab=tracking],[data-tab=impact],[data-tab=life]) > .equipment-diagnostic {display:none}
       .inspector-body:not([data-tab=impact]) > .record-impact {display:none}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic {border:0;padding:0;background:transparent}
       .inspector-body:is([data-tab=diagnostic],[data-tab=history]) > .equipment-diagnostic > summary {display:none}
@@ -497,12 +494,18 @@ const panelStyleSheet = `
       .source-row + .nc-finding, .nc-finding + .source-row, .nc-finding + .nc-finding {margin-top:8px}
       .nc-issue-row strong {font-weight:500}
       .nc-issue-row small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-      /* The record names its tracking and opens the window that changes it. */
-      .record-tracking-summary {display:grid;justify-items:start;gap:8px;margin-block:12px;padding:12px 14px;border-radius:var(--lt-radius);background:var(--lt-raised)}
-      .record-tracking-name {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-      .record-tracking-summary p {margin:0;font-size:var(--nc-font-m);line-height:1.4}
-      .record-tracking-summary strong {font-weight:500}
-      .record-tracking-unreadable {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      /* The tracking of an equipment in its record: the parts of a window in the place of the tab. What
+         waits to be saved stays in sight at the foot of the tab, whatever its length. */
+      .record-tracking {display:flex;flex-direction:column;gap:14px;margin:0;padding:14px 0 0;border:0;border-radius:0}
+      .record-tracking [hidden] {display:none!important}
+      .record-tracking > .nc-dialog-body {flex:none;overflow:visible;padding:0;gap:20px}
+      .record-tracking :is(.nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect) {margin:0}
+      .record-tracking .nc-dialog-effect {max-height:none;overflow:visible}
+      .record-tracking-foot {position:sticky;bottom:-14px;z-index:1;display:grid;gap:10px;margin:0 -14px -14px;padding-inline:14px;background:var(--card-background-color)}
+      .record-tracking-foot:has(> :not([hidden]):not(.nc-dialog-footer),button) {padding-block:10px;border-top:1px solid var(--divider-color)}
+      .record-tracking-foot > .nc-dialog-footer {padding:0;border:0;background:none}
+      /* One way to commit at a time: while a change waits, its Save takes the place of the commands of the record. */
+      .inspector:has(.record-tracking-foot button[data-kind=primary]) > .inspector-actions {display:none}
       /* The facts read in groups: a title, then rows of one height, a line between two rows. */
       :is(.inspector-facts dl,dl.inspector-facts) {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);margin:0;gap:0}
       .inspector-facts:empty {display:none}
@@ -606,6 +609,8 @@ const panelStyleSheet = `
         .detail-dialog {margin:auto 0 0;width:100vw;max-width:100vw;max-height:88dvh;border-radius:24px 24px 0 0;border-bottom:0}
         .detail-dialog .inspector-actions > button {height:44px;min-height:44px}
       }
+      /* Shown as a window over a page of the panel, the record has the room its tabs take on one line. */
+      @media (min-width:601px) {:host([data-record-window]) .detail-dialog {width:min(45rem,calc(100vw - 2rem))}}
       .detail-dialog[open] {display:flex;flex-direction:column}
       .detail-dialog .inspector {margin:0;border:0;min-height:0;display:flex;flex-direction:column}
       .detail-dialog .inspector-body {flex:0 1 auto;min-height:5rem;max-block-size:none}

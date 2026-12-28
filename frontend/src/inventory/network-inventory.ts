@@ -116,10 +116,14 @@ class NetworkInventory {
   // A record opened from a review list opens in a dialog above that list, a bottom
   // sheet on a phone, so the list keeps its filter, its position and its focus.
   private record: InventoryRecordDialog;
+  // What a record asks of the inventory, the same for the window and for the tabs of the records.
+  private recordHost: InventoryRecordHost;
+  // The tracking tabs given to the records of the panel: each follows the inventory as it is read again.
+  private tabs: TrackingTab[] = [];
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
-              private openNode: (nodeId: string) => void = () => {},
+              private openNode: (nodeId: string, tab?: RecordTab) => boolean = () => false,
               private node: (nodeId: string) => TopologyNode | undefined = () => undefined,
               private carried: (nodeId: string) => number = () => 0,
               private removal: (request: RemovalRequest) => void = () => {},
@@ -130,9 +134,9 @@ class NetworkInventory {
     this.status.setAttribute("role","status");
     this.search.type = "search";
     this.search.oninput = () => { this.query = this.search.value; this.draw(); };
-    this.record = new InventoryRecordDialog({
+    this.recordHost = {
       rows: () => this.data?.rows ?? [],
-      openNode: nodeId => this.openNode(nodeId),
+      read: async () => !!await this.load(),
       node: nodeId => this.node(nodeId),
       carried: nodeId => this.carried(nodeId),
       messages: () => this.messages,
@@ -150,10 +154,6 @@ class NetworkInventory {
       told: (text, follow) => this.told(text, follow),
       closed: key => {
         console.debug("[ha_network_center] Closed an inventory record dialog");
-        // Opened from the record of an equipment, the window gives the focus back to that record.
-        const returned = this.recordReturn;
-        this.recordReturn = undefined;
-        if (returned) { returned(); return; }
         this.selected = key;
         this.draw();
         // The line of a record that left with its answer is gone: the focus goes to the category in view.
@@ -161,7 +161,8 @@ class NetworkInventory {
         (this.body.querySelector<HTMLElement>(lines + '[data-line="' + CSS.escape(this.line) + '"]') ?? this.body.querySelector<HTMLElement>(lines)
           ?? this.body.querySelector<HTMLElement>('[aria-pressed="true"]'))?.focus({preventScroll:true});
       },
-    }, () => this.dialogHost());
+    };
+    this.record = new InventoryRecordDialog(this.recordHost, () => this.dialogHost());
     this.element.append(this.body, this.status);
   }
   /** Whether the inventory is in view: it is read each time it comes back into it. */
@@ -177,10 +178,11 @@ class NetworkInventory {
   /**
    * Opens the record a key names; false when the inventory holds it no more, undefined when it
    * cannot be read. A device known by its MAC address changes key once it is added: the row
-   * that carries that address then stands for it. `added` opens the record of its equipment; an
-   * equipment without one in view (an ignored one) opens in the inventory.
+   * that carries that address then stands for it. An equipment the network holds a record of
+   * opens that record, on its tracking and its reports when the key is that of a report; one
+   * without a record in view (an ignored one, a device to sort) opens in the inventory.
    */
-  async openEquipment(key:string, compare=false, added?: (nodeId: string) => boolean): Promise<boolean|undefined> {
+  async openEquipment(key:string): Promise<boolean|undefined> {
     const mac = key.startsWith("mac:") ? key.slice(4) : "";
     const find = (data?:NetworkInventoryResult) => {
       const canonical = data?.aliases?.[key] ?? key;
@@ -199,9 +201,6 @@ class NetworkInventory {
     }
     if (!row) return false;
     this.closeDialog();
-    // A report of the equipment keeps its own window, where its question is asked.
-    if (added && row.node && row.key !== key && !row.reports?.some(item=>[item.key,item.device].includes(key))
-        && added(row.node)) return true;
     // A record opened from elsewhere (the Journal, an address) opens alone, in the state it
     // belongs to. Over another tab the list of devices keeps its state and its selection: the
     // reader finds it as it was left.
@@ -213,8 +212,9 @@ class NetworkInventory {
       this.draw();
       this.element.scrollIntoView({block:"nearest"});
     }
+    const reported = row.reports?.some(item=>[item.key,item.device].includes(key));
+    if (category === "known" && row.node && this.openNode(row.node, reported ? "tracking" : undefined)) return true;
     this.record.open([row.key], row.key, category);
-    if (compare) this.compare(row);
     return true;
   }
   // Windows stand on the page, not in the list of devices, which is hidden while another tab
@@ -223,28 +223,15 @@ class NetworkInventory {
     const root = this.element.getRootNode();
     return root instanceof ShadowRoot ? root : root instanceof Document ? root.body : this.element;
   }
-  private recordReturn?: () => void;
   /**
-   * Opens the tracking and reports of a configured equipment over the view in use. From the
-   * record of that equipment the inventory is read again first, so the window shows what a
-   * decision would be checked against; from its line in the list of devices (`listed`) the
-   * window opens on the inventory the list shows, and offers the way to the record. False when
-   * the equipment's row cannot be read. `returned` runs when the window closes.
+   * The tracking and the reports of an equipment as a tab of its record: one tab per record of
+   * the panel, each drawn from the inventory read last and following it as it is read again.
    */
-  async openTracking(nodeId: string, returned: () => void, listed = false) {
-    // A read that fails leaves the previous one in place: the window does not open on it.
-    if (!(listed && this.data) && !await this.load()) return false;
-    const row = this.rowOf(nodeId);
-    if (!row) return false;
-    console.debug("[ha_network_center] Opened the tracking window: from=%s", listed ? "list" : "record");
-    this.recordReturn = returned;
-    this.record.open([row.key], row.key, "known", false, !listed);
-    return true;
+  trackingTab() {
+    const tab = new TrackingTab(this.recordHost);
+    this.tabs.push(tab);
+    return tab;
   }
-  /** The tracking window steps aside while the record of its equipment stands in its place. */
-  stepAside() { this.record.stepAside(); }
-  /** The tracking window comes back where the record stood, or closes with it (`close`). */
-  stepBack(close: boolean) { this.record.stepBack(close); }
   /** The inventory row of a configured equipment, once the inventory was read. */
   rowOf(nodeId: string) {
     return this.data?.rows.find(row => row.node === nodeId);
@@ -396,7 +383,10 @@ class NetworkInventory {
     const hass = this.hass();
     if (!hass) return;
     const generation = ++this.generation;
-    this.body.inert = true;
+    // The list waits for an answer, a discovery or its first reading. While it is only read again,
+    // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
+    // changed since is refused, and the list read again.
+    if (decision || scan || !this.data) this.body.inert = true;
     try {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
       if (generation === this.generation) await learnIntegrationNames(hass, this.messages!,
@@ -560,7 +550,7 @@ class NetworkInventory {
       this.selected = entry.item.key;
       this.line = inventoryLineKey(entry);
       // The devices to sort are one queue: a report to compare, then a new device, each with its own question.
-      this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, false, this.line);
+      this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, this.line);
     };
     if (this.list === "known" || this.list === "updates") {
       if (configured) list.append(this.list === "known" ? configured.table(term) : configured.updates().view());
@@ -607,5 +597,6 @@ class NetworkInventory {
     if (place !== undefined) this.scroller(list).scrollTop = place;
     if (typing) this.search.focus({preventScroll:true});
     this.record.refresh();
+    for (const tab of this.tabs) tab.refresh();
   }
 }

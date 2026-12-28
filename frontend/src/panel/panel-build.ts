@@ -223,6 +223,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
   this.detailClose.addEventListener("click", () => {
+    if (!this.mayCloseRecord()) return;
     const selected = this.selection;
     this.clearDetails();
     if (this.config.remember_navigation === false) {
@@ -253,12 +254,11 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     target.focus({preventScroll:true});
     if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
     else if (this.view === "explorer") this.explorer.restorePosition(this.list);
-    // A record that stood in the place of the tracking window gives it back, or closes it too.
+    // The command that opened the record as a window takes the focus back.
     if (this.recordWindow) {
-      const closed = this.recordClosed, back = this.recordGoingBack;
+      const closed = this.recordClosed;
       this.recordClosed = undefined;
-      this.recordGoingBack = false;
-      closed?.(back);
+      closed?.();
     }
   });
   const header = document.createElement("header");
@@ -298,16 +298,8 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.diagnosticFold.append(this.diagnosticLabel, this.diagnosticRows);
   this.recordTabs.className = "record-tabs";
   this.recordTabs.setAttribute("role", "tablist");
-  // Asked from the tracking window, the record stands in its place: the way back to it comes first.
-  this.detailBack.type = "button";
-  this.detailBack.className = "record-back";
-  this.detailBack.hidden = true;
-  this.detailBack.addEventListener("click", () => {
-    this.recordGoingBack = true;
-    this.detailClose.click();
-  });
   this.recordPath.className = "record-path";
-  this.detailRegion.append(this.detailBack, header, this.recordPath, this.recordTabs, this.detailContent, this.detailActions);
+  this.detailRegion.append(header, this.recordPath, this.recordTabs, this.detailContent, this.detailActions);
 }
 
 function lanTopologyBuildHeader(this: LanTopologyView, root: ShadowRoot, style: HTMLStyleElement, heading: HTMLHeadingElement, nav: HTMLElement) : void {

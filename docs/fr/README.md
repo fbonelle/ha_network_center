@@ -263,7 +263,7 @@ Chaque équipement configuré est un appareil Home Assistant, relié aux apparei
 | **État** (capteur) | Chaque équipement | Son état effectif : en ligne, hors ligne, injoignable, en veille, en maintenance, éteint ou inconnu. |
 | **Branche** (capteur) | Un équipement qui a des enfants, tant que sa branche supervise quelque chose | La santé de tout ce qui est dessous. |
 | **Maintenance** (interrupteur) | Chaque équipement supervisé | Suspend sa supervision. |
-| **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans sa fenêtre **Suivi et signalements** | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
+| **Présence réseau** (traceur d’appareil), **Bande Wi-Fi**, **Borne observée** (capteurs) | Facultatives, choisies par équipement dans l’onglet **Suivi et signalements** de sa fiche | La présence sur le réseau et, pour un client Wi-Fi, sa bande et sa borne. |
 | **Réseau local**, **Incidents actifs**, **Accès Internet** (capteurs) | Le réseau | La santé du réseau local avec ses compteurs, les incidents ouverts et l’accès Internet. |
 | **Maintenance**, **Supervision du réseau**, **Découverte automatique**, **Événements de découverte**, **Notifications de nouveaux équipements**, **Balayage des adresses**, **Noms par DNS inverse**, **Noms mDNS**, **Noms NetBIOS**, **Identification SNMP** (interrupteurs) | Le réseau | La maintenance de tout le réseau et les neuf commandes de **Configuration** (la supervision, la découverte et les questions rangées parmi les sources réseau). |
 | **Changements du réseau** (événement) | Le réseau | Chaque changement du Journal : un nouvel appareil, une adresse, une borne, une intervention. |

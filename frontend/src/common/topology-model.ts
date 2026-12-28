@@ -985,15 +985,13 @@ interface RecordState {
   renderKey: string;
   // The tab of the record in view.
   tab: RecordTab;
-  // The tracking window could not open because the inventory cannot be read.
-  trackingUnreadable?: boolean;
   // The recorded response time of the equipment in view, once read: its sensor and its 24 hours.
   linkHistory?: LinkHistory;
   linkHistoryKey?: string;
   // Reads the time of a fresh signal again while the record stays open.
   ageTimer?: number;
 }
-type RecordTab = "overview" | "impact" | "diagnostic" | "history" | "life";
+type RecordTab = "overview" | "tracking" | "impact" | "diagnostic" | "history" | "life";
 
 // The incidents view: active or resolved incidents, and the page of resolved history held.
 interface IncidentPaging {

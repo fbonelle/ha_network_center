@@ -5,12 +5,14 @@ interface LanTopologyView {
   syncRecordFooter: typeof lanTopologySyncRecordFooter;
   openRecordMenu: typeof lanTopologyOpenRecordMenu;
   renderRecordTabs: typeof lanTopologyRenderRecordTabs;
+  mayCloseRecord: typeof lanTopologyMayCloseRecord;
 }
 
 LanTopologyView.prototype.recordCommands = lanTopologyRecordCommands;
 LanTopologyView.prototype.syncRecordFooter = lanTopologySyncRecordFooter;
 LanTopologyView.prototype.openRecordMenu = lanTopologyOpenRecordMenu;
 LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
+LanTopologyView.prototype.mayCloseRecord = lanTopologyMayCloseRecord;
 
 // The commands the record keeps behind More, in the order the menu lists them: those of the
 // hidden holder that are offered, then what the state of the equipment allows.
@@ -104,10 +106,25 @@ function lanTopologyOpenRecordMenu(this: LanTopologyView) {
   menu.show(this.shadowRoot!);
 }
 
-// The record reads in tabs: its overview, its diagnostics, its last 24 hours and its last 30 days. The tab list
-// stands between the header and the body, which shows the parts of the tab in view.
+/**
+ * Whether the record in view may close: changes of its tracking that wait behind Save keep it
+ * once, on the tab that holds them.
+ */
+function lanTopologyMayCloseRecord(this: LanTopologyView) {
+  if (!this.tracking || this.tracking.tab.mayClose()) return true;
+  if (this.record.tab !== "tracking") {
+    this.record.tab = "tracking";
+    this.render();
+  }
+  return false;
+}
+
+// The record reads in tabs: its overview, its tracking and its reports (in the panel), what stops with it,
+// its diagnostics, its last 24 hours and its last days. The tab list stands between the header and the
+// body, which shows the parts of the tab in view.
 function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode | undefined) {
   if (!node) {
+    this.tracking?.tab.leave();
     this.recordTabs.hidden = true;
     delete this.detailContent.dataset.tab;
     // Without tabs the body is no tab panel.
@@ -118,9 +135,10 @@ function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode |
   const labels = this.messages.record_tabs;
   // What stops with an equipment is told of one that others depend on.
   const carries = this.snapshot?.nodes.some(item => item.node_id !== node.node_id && displayNode(item).parent_id === node.node_id);
-  const tabs: RecordTab[] = ["overview", ...(carries ? ["impact" as const] : []), "diagnostic", "history", "life"];
+  const tabs: RecordTab[] = ["overview", ...(this.tracking ? ["tracking" as const] : []), ...(carries ? ["impact" as const] : []), "diagnostic", "history", "life"];
   if (!tabs.includes(this.record.tab)) this.record.tab = "overview";
   const tab = this.record.tab;
+  if (tab !== "tracking") this.tracking?.tab.leave();
   const signature = this.locale.language + "|" + tabs.join();
   if (this.recordTabs.dataset.signature !== signature) {
     this.recordTabs.dataset.signature = signature;

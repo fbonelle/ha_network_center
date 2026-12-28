@@ -34,6 +34,7 @@
     "src/wifi/wifi-inventory.ts",
     "src/inventory/inventory-report.ts",
     "src/inventory/inventory-merge.ts",
+    "src/inventory/tracking-view.ts",
     "src/inventory/inventory-record.ts",
     "src/inventory/inventory-table.ts",
     "src/inventory/network-inventory.ts",

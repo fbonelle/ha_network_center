@@ -263,7 +263,7 @@ Each configured equipment is a Home Assistant device, linked to the devices your
 | **Status** (sensor) | Each equipment | Its effective status: online, offline, unreachable, sleeping, maintenance, powered off or unknown. |
 | **Branch** (sensor) | An equipment with children, while its branch supervises something | The health of everything below it. |
 | **Maintenance** (switch) | Each supervised equipment | Pauses its supervision. |
-| **Network presence** (device tracker), **Wi-Fi band**, **Observed access point** (sensors) | Optional, chosen per equipment in its **Tracking and reports** window | Presence on the network, and for a Wi-Fi client its band and its access point. |
+| **Network presence** (device tracker), **Wi-Fi band**, **Observed access point** (sensors) | Optional, chosen per equipment in the **Tracking and reports** tab of its record | Presence on the network, and for a Wi-Fi client its band and its access point. |
 | **Local network**, **Active incidents**, **Internet access** (sensors) | The network | The health of the local network with its counts, the open incidents and the Internet access. |
 | **Maintenance**, **Network supervision**, **Automatic discovery**, **Discovery events**, **New device notifications**, **Address sweep**, **Names by reverse DNS**, **Names by mDNS**, **Names by NetBIOS**, **Identification by SNMP** (switches) | The network | Maintenance of the whole network and the nine controls of **Configuration** (supervision, discovery and the questions among the network sources). |
 | **Network changes** (event) | The network | Each change of the Journal: a new device, an address, an access point, an intervention. |

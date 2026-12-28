@@ -67,7 +67,6 @@ function lanTopologyClearDetails(this: LanTopologyView) {
   this.record.error = false;
   // A record opens on its overview.
   this.record.tab = "overview";
-  this.record.trackingUnreadable = false;
   this.record.linkHistory = this.record.linkHistoryKey = undefined;
   this.impact.record = {};
   this.impact.expanded = undefined;
@@ -288,15 +287,8 @@ function lanTopologyPositionInspector(this: LanTopologyView) {
   } else if (this.detailDialog.open || this.detailRegion.parentElement === this.detailDialog) {
     this.detailDialog.close();
     this.workspace.append(this.detailRegion);
-    // A record that stood in the place of the tracking window and closes by itself, its
-    // equipment removed meanwhile, closes that window too, which would stay hidden otherwise.
-    // Closed by the reader, the selection is already cleared and the close button unwinds it.
-    if (this.recordWindow && this.recordClosed && this.selection) {
-      const closed = this.recordClosed;
-      this.recordClosed = undefined;
-      this.recordGoingBack = false;
-      closed(false);
-    }
+    // A record that closes by itself, its equipment removed meanwhile, has no command to give the focus back to.
+    if (this.recordWindow && this.selection) this.recordClosed = undefined;
   }
 }
 
