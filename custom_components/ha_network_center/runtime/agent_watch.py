@@ -27,6 +27,7 @@ from ..agents.settings import AgentSettings, read_settings
 from ..inventory.listener_forget import withdraw_listener
 from ..model.probe_schedule import interval_hours
 from ..sources.direct_listeners import DirectListener
+from ..sources.listeners import AWAY_SECONDS
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
 
 if TYPE_CHECKING:
@@ -38,6 +39,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 # How long what the agents found is read once for all, when nothing changed: only its age moves on, and is counted in minutes.
 FINDINGS_SECONDS = 30.0
+# The setting of an agent that says how long a Wi-Fi client is not heard before it is away.
+AWAY_SETTING = "wifi_away_after"
 # Where the networks lie when no agent stands on any.
 _NOWHERE: dict[tuple[str, AgentNetwork], Place] = {}
 
@@ -342,6 +345,11 @@ class AgentWatch:
         """The Wi-Fi listeners that do not listen because of what their agent says of itself: it is away, or its listening is off or impossible."""
         return frozenset(agent.info.listener for agent in self.hub.agents.values()
                          if agent.info is not None and agent.info.listener and not agent.works(WIFI))
+
+    def wifi_away_delay(self) -> float:
+        """How long a Wi-Fi listener may not hear a client before it says it away: the longest of theirs, in seconds."""
+        said = [{**agent.info.settings, **self.values(agent)}.get(AWAY_SETTING) for agent in self.hub.agents.values() if agent.info is not None]
+        return max([AWAY_SECONDS, *(float(value) for value in said if isinstance(value, int))])
 
     def ping(self, node: Node) -> list[dict[str, Any]]:
         """What the agents chosen to follow an equipment say of its last ping, one entry each; empty for one that nobody follows."""

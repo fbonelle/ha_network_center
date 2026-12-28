@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 import socket
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -68,6 +69,9 @@ async def running_core() -> AsyncIterator[HomeAssistant]:
     """A started Home Assistant core in a temporary configuration directory, stopped on exit."""
     with TemporaryDirectory() as config:
         Path(config, "custom_components").symlink_to(Path.cwd() / "custom_components", target_is_directory=True)
+        # Home Assistant finds the custom integrations through this package, which names the folder of
+        # the first core of the process: a second one has to look in its own.
+        sys.modules.pop("custom_components", None)
         hass = HomeAssistant(config)
         loader.async_setup(hass)
         # A free port of its own: two runs on one machine (a soak and a bench) never collide.

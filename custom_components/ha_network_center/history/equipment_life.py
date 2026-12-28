@@ -25,6 +25,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..model.attachment import named_or_heard
 from ..model.thresholds import SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, signal_level
 from ..sources.link_quality import link_sources
 from ..sources.registry import follows_position
@@ -168,7 +169,7 @@ def _online(rows: Iterable[tuple[Any, ...]], start: float, end: float) -> list[S
 
 def _serving(row: Mapping[str, Any], names: Mapping[str, str]) -> str | None:
     """The access point a source names for the equipment now."""
-    return names.get(str(row.get("observed_wifi_parent_id") or "")) if row.get("link") != "wired" else None
+    return names.get(named_or_heard(row) or "") if row.get("link") != "wired" else None
 
 
 async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days: int) -> dict[str, Any]:

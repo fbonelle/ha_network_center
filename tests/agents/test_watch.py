@@ -293,6 +293,18 @@ class Commands(WatchCase):
             self.assertEqual(await self.ask(agent_commands.set_agent_settings, agent_id=agent_id, values=values), ["not_found"])
         await self.settle()
 
+    async def test_a_client_is_away_after_the_longest_delay_a_listener_is_given(self):
+        self.assertEqual(self.watch.wifi_away_delay(), 900.0, "a listener that runs in no agent says none: the usual one")
+        introduce(self.watch.hub, self.link, on=("wifi",), settings={"log_level": "INFO", "wifi_away_after": 1_800})
+        self.assertEqual(self.watch.wifi_away_delay(), 1_800.0, "its own")
+        await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, values={"wifi_away_after": 3_600})
+        await self.watch.apply(self.entry.options)
+        self.assertEqual(self.watch.wifi_away_delay(), 3_600.0, "the one decided here")
+        await self.ask(agent_commands.set_agent_settings, agent_id=OFFICE, values={"wifi_away_after": 60})
+        await self.watch.apply(self.entry.options)
+        self.assertEqual(self.watch.wifi_away_delay(), 900.0, "never under the usual one, which another listener may have")
+        await self.settle()
+
     async def test_what_is_no_key_calls_nobody_and_is_written_nowhere(self):
         """Home Assistant logs the value a schema refuses: the schema takes whatever is sent as a key, and the command refuses it."""
         schema = agent_commands.connect_agent._ws_schema

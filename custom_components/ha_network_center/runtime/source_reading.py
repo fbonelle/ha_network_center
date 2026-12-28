@@ -9,29 +9,44 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.helpers import device_registry as dr
+from homeassistant.loader import async_get_issue_tracker
 
 from ..const import (
     CONNECTIVITY_DEFAULT_AGE,
 )
 from ..model.attachment import serving_router
+from ..model.declared_radios import RADIO_NODES
+from ..model.declared_radios import bssid as parse_mac
+from ..model.freshness import observation_issue
 from ..model.models import Node, Observation
 from ..model.refresh_readings import RefreshReadings
-from ..model.thresholds import LAST_RADIO_DAYS
+from ..model.thresholds import BURST_MIN_CLIENTS, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from ..sources.link_quality import link_sources, read_link_from
-from ..sources.listeners import LISTENER_SOURCE, Heard, ListenerCache, client_capabilities, heard_clients, heard_radios, last_heard
+from ..sources.listeners import (
+    LISTENER_SOURCE,
+    Heard,
+    ListenerCache,
+    any_listening,
+    client_capabilities,
+    heard_clients,
+    heard_radios,
+    last_heard,
+)
 from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
 from ..sources.presence import read_agent_ping, read_connectivity, read_trackers, tracker_silence
 from ..sources.wifi import wifi_report
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
+from .named_access_points import HeardAt, Named, NamedAccessPoints, Placed
 from .setting_preview import power_switch_quality, switch_says_off
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import HomeAssistant, State
 
     from ..model.topology import Topology
     from ..sources.link_quality import LinkSources
@@ -52,16 +67,26 @@ def _never_placed(topology: Topology, node: Node) -> bool:
 
 
 def _heard_band(node: Node, readings: RefreshReadings, latest: Heard) -> None:
-    """The band of the frame a listener heard the client with, when no source measures one."""
-    if latest.band_ghz is not None and not readings.wifi_bands.get(node.node_id, (None, None))[0]:
+    """The band of the frame a listener heard the client with, when no source measures one.
+
+    A router that names the wrong access point says nothing certain of the radio either: the
+    frame then gives the band whatever the router says.
+    """
+    if latest.band_ghz is not None and (
+            node.node_id in readings.overruled or not readings.wifi_bands.get(node.node_id, (None, None))[0]):
         readings.wifi_bands[node.node_id] = (latest.band_ghz, "listener")
 
 
 class SourceReading:
     """The reading steps of a supervision refresh. Mixed into the runtime class."""
 
-    _link_sources: dict[UUID, LinkSources]
+    _link_sources: dict[tuple[UUID, str | None], LinkSources]
     agent_watch: AgentWatch
+    # Who is believed when a router and a Wi-Fi listener place one client differently.
+    named_access_points: NamedAccessPoints
+    # The access points a router names for clients that are not there, as they are published.
+    access_point_doubts: list[dict[str, Any]]
+    last_radio: dict[UUID, tuple[str, float]]
     # The listeners' entities, read again from the entity registry every few seconds.
     listener_cache: ListenerCache
     # The topology the owners of declared trackers were listed for, and those owners.
@@ -71,6 +96,9 @@ class SourceReading:
     last_answer: dict[UUID, float]
     last_seen: dict[UUID, float]
     _in_sight: set[UUID]
+    # How many doubted access points, and clients read through another tracker, the log last told.
+    _doubts_told: int
+    _followed_told: int
     network_sources: NetworkSources
     observation_summary: tuple[Any, ...] | None
     observer_id: UUID | None
@@ -96,10 +124,12 @@ class SourceReading:
 
     def _read_sources(self, entities: Any, now: float, trace: bool) -> RefreshReadings:
         """Read the WAN, Wi-Fi and every equipment's sources for one refresh."""
+        followed = self._follow_present_trackers(entities, now)
         readings = RefreshReadings(
+            followed=followed,
             network_routers={key: str(value) for key, value in self.topology.network_routers.items()},
             estimated_wifi={key: str(value) for key, value in self.topology.estimated_wifi_parents.items()},
-            wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities),
+            wifi=wifi_report(self.topology, self.source_states, now, self.ssid_history, registry=entities, followed=followed),
             sources=Counter() if trace else None,
             devices=dr.async_get(self.hass),
             estimated_networks=set(self.topology.network_routers),
@@ -121,8 +151,9 @@ class SourceReading:
         heard: dict[str, Heard] = {}
         left: dict[str, Heard] = {}
         said: dict[str, dict[str, Any]] = {}
-        if LISTENER_SOURCE not in self.source_states.disabled:
-            index = self.listener_cache.get(entities)
+        listening: bool | None = None
+        if LISTENER_SOURCE not in self.source_states.disabled and (index := self.listener_cache.get(entities)).listeners:
+            listening = any_listening(index, self.source_states)
             radios = self.topology.declared_radios.radios
             heard = heard_clients(index, self.source_states, radios)
             # Older than the last access point is kept for, what was heard says nothing any more.
@@ -132,12 +163,16 @@ class SourceReading:
             said = client_capabilities(index, self.source_states)
             readings.heard_radios = heard_radios(index, self.source_states, radios)
         for node in self.topology.nodes.values():
-            self._place_node(node, readings, entities, now)
+            self._place_node(followed.get(node.node_id, node), readings, entities, now)
             # What the device said it can do, from the address it joined with: the latest, were it heard with two.
             if said and (told := [said[mac] for mac in node.mac_addresses if mac in said]):
                 readings.wifi_capabilities[node.node_id] = max(told, key=lambda item: item["at"])
             if heard or left:
                 self._read_heard(node, readings, heard, left, now)
+        self._weigh_named_access_points(readings, entities, heard, now, listening)
+        for node in self.topology.nodes.values():
+            if (latest := readings.heard_frames.get(node.node_id)) is not None:
+                self._place_heard(node, readings, latest)
             self._read_node(node, readings, entities, now, observer_root)
         # Before anything reads the medium a router reports: a Wi-Fi interface on a cable is
         # seen through a bridge.
@@ -198,16 +233,108 @@ class SourceReading:
         if frames:
             latest = max(frames.values(), key=lambda item: item.at)
             readings.heard_bssids[node.node_id] = latest.bssid
-            self._place_heard(node, readings, latest)
+            readings.heard_frames[node.node_id] = latest
         elif gone and not (node.parent_id or _never_placed(self.topology, node)):
             latest = max(gone.values(), key=lambda item: item.at)
             readings.left_radios[node.node_id] = (self.topology.declared_radios.radios[latest.bssid], latest.at, latest.band_ghz)
+
+    def _weigh_named_access_points(self, readings: RefreshReadings, entities: Any, frames: Mapping[str, Heard],
+                                   now: float, listening: bool | None) -> None:
+        """Set aside the access points a router names for clients a listener proves elsewhere.
+
+        ``listening`` says whether a listener hears now, None when there is none: a home without
+        a listener is read as its router says, and nothing is followed. A client whose own BSSID
+        sensor names its radio is never in question, nor one the listener hears on the network of
+        another router, and only the address the router lists is compared: another one may be
+        another interface of the equipment. ``named_access_points`` decides; a client it takes from its router is
+        placed by ``_place_heard``, and one no listener hears now keeps the last access point it
+        was known under. An equipment heard elsewhere than under its declared access point stays
+        where it is declared: its row says so.
+        """
+        weighed, self.access_point_doubts = self.named_access_points, []
+        if listening is None:
+            weighed.claims.clear()
+            return
+        weighed.resume(now)
+        topology, limits = self.topology, self.thresholds
+        radios = topology.declared_radios.radios
+        named: dict[UUID, Named] = {}
+        heard: dict[UUID, HeardAt] = {}
+        compared: dict[UUID, Heard] = {}
+        for node_id, access_point in readings.observed_wifi.items():
+            node = readings.followed.get(node_id, topology.nodes[node_id])
+            state = self.source_states.get(node.router_tracker) if node.router_tracker else None
+            own = readings.wifi[node_id]["wifi_evidence"].get("bssid", {}).get("entity")
+            if state is None or _never_placed(topology, node) or (own is not None and own == node.bssid_entity):
+                continue
+            router = str(serving_router(topology, UUID(access_point)))
+            named[node_id] = Named(access_point, router, state.last_reported.timestamp(), self.last_radio.get(node_id))
+            listed = parse_mac(written) if isinstance(written := state.attributes.get("mac"), str) else None
+            frame = frames.get(listed) if listed else readings.heard_frames.get(node_id) if len(node.mac_addresses) == 1 else None
+            if (frame is not None and (instead := radios.get(frame.bssid))
+                    and router == str(serving_router(topology, UUID(instead))) == readings.network_routers.get(node_id, router)):
+                compared[node_id] = frame
+                heard[node_id] = HeardAt(instead, frame.bssid, frame.frame_at, frame.listening_since)
+        apart: dict[UUID, HeardAt] = {}
+        for node_id, latest in readings.heard_frames.items():
+            node, access_point = topology.nodes[node_id], radios[latest.bssid]
+            if (node.parent_id is not None and topology.nodes[node.parent_id].node_type in RADIO_NODES
+                    and str(node.parent_id) != access_point and not _never_placed(topology, node)):
+                apart[node_id] = HeardAt(access_point, latest.bssid, latest.frame_at, latest.listening_since)
+        left = {node_id: (radio, at) for node_id, (radio, at, _band) in readings.left_radios.items()}
+        away, agreed = self.agent_watch.wifi_away_delay(), len(weighed.agreed)
+        placed = weighed.settle(named, heard, left, now, listening=listening, enough=int(limits[BURST_MIN_CLIENTS]),
+                                window=limits[BURST_WINDOW_MINUTES] * 60, away=away)
+        if len(weighed.agreed) != agreed:
+            self.save_kept(300)
+        for node_id in (*placed.heard, *placed.kept):
+            readings.named_wifi[node_id] = readings.wifi[node_id]["named_wifi_parent_id"] = readings.observed_wifi.pop(node_id)
+            readings.named_bands[node_id] = readings.wifi_bands.get(node_id, (None, None))
+            # Nor does the BSSID its router gives tell its radio.
+            readings.wifi[node_id]["radio_ap"] = None
+        for node_id in placed.heard:
+            # Placed with the frame of the address its router lists.
+            readings.heard_frames[node_id], readings.heard_bssids[node_id] = compared[node_id], compared[node_id].bssid
+        for node_id, known in placed.kept.items():
+            if self.last_radio.get(node_id, ("", 0.0))[0] != known[0]:
+                # What its router said before it was doubted was no observation.
+                self.last_radio[node_id] = known
+        readings.overruled, readings.kept_wifi = placed.heard, frozenset(placed.kept)
+        for node_id, access_point in weighed.declared_elsewhere(apart, now, away).items():
+            info = readings.wifi[node_id]
+            info["heard_wifi_parent_id"] = access_point
+            if "ap_conflict" not in info["wifi_issues"]:
+                info["wifi_issues"] = [*info["wifi_issues"], "ap_conflict"]
+        self._tell_doubts(placed, named, readings, entities)
+
+    def _tell_doubts(self, placed: Placed, named: Mapping[UUID, Named], readings: RefreshReadings, entities: Any) -> None:
+        """What a router keeps naming wrongly, with the integration to reload, for the snapshot; each doubt and its end in the log."""
+        for doubt in placed.doubts:
+            if not doubt.lasting or not doubt.clients:
+                continue
+            platforms = {entry.platform for node_id, said in named.items() if (said.router, said.access_point) == (doubt.router, doubt.access_point)
+                         and (entry := entities.async_get(readings.followed.get(node_id, self.topology.nodes[node_id]).router_tracker))}
+            told: dict[str, Any] = {"router_id": doubt.router, "access_point_id": doubt.access_point, "clients": doubt.clients}
+            if len(platforms) == 1:
+                told["domain"] = domain = platforms.pop()
+                # Where Home Assistant says that the faults of this integration are reported, whoever wrote it.
+                issues = async_get_issue_tracker(self.hass, integration_domain=domain)
+                if issues and issues.startswith("https://"):
+                    told["issues_url"] = issues
+            self.access_point_doubts.append(told)
+        counts = len(placed.doubts), len(placed.heard), len(placed.kept)
+        if counts[0] != self._doubts_told:
+            (_LOGGER.warning if counts[0] > self._doubts_told else _LOGGER.info)(
+                "Access points named by a router and contradicted by the Wi-Fi listeners: access_points=%d, "
+                "clients_placed_as_heard=%d, clients_left_as_last_known=%d", *counts)
+            self._doubts_told = counts[0]
 
     def _place_heard(self, node: Node, readings: RefreshReadings, latest: Heard) -> None:
         """Place a client a Wi-Fi listener hears with a declared BSSID under that access point.
 
         An estimate (``estimated_wifi_source: listener``): it gives way to a declared parent,
-        to an access point a source names (the router or the client's own BSSID), and to a
+        to an access point a source names (the router or the client's own BSSID; one the frames
+        prove wrong was set aside before, see ``_weigh_named_access_points``), and to a
         router that places the client on another network (a network the record declares, a
         router that reports the client, the network name it is seen on); it wins over the
         subnet, for the access point as for the network (a client whose last known address
@@ -245,14 +372,50 @@ class SourceReading:
             readings.estimated_networks.discard(node.node_id)
         _heard_band(node, readings, latest)
 
+    def _follow_present_trackers(self, entities: Any, now: float) -> dict[UUID, Node]:
+        """The equipment to read through another tracker of its router than the declared one, as records.
+
+        A phone that changes its MAC address has one tracker per address in its router's
+        integration, and is connected with one of them. While the declared tracker does not
+        see it, the tracker of the same integration entry, among those of its attached reports,
+        that sees it now says where it is: its access point, its band, its link. The declared
+        one is read as soon as it sees the client again, and the record itself does not change.
+        """
+        found: dict[UUID, Node] = {}
+        for node in self.topology.nodes.values():
+            if not node.router_tracker or self._seen_by(node, node.router_tracker, now) is not None:
+                continue
+            declared = entities.async_get(node.router_tracker)
+            source = getattr(declared, "config_entry_id", None)
+            if source is None or not (reported := self._reported_trackers(node)):
+                continue
+            seen = [(state.last_changed, tracker) for tracker in reported if tracker != node.router_tracker
+                    and (entry := entities.async_get(tracker)) is not None and entry.config_entry_id == source
+                    and not entry.disabled_by and (state := self._seen_by(node, tracker, now)) is not None]
+            if seen:
+                # Two of them at once: the address the client came with last.
+                found[node.node_id] = replace(node, router_tracker=max(seen)[1])
+        if len(found) != self._followed_told:
+            self._followed_told = len(found)
+            _LOGGER.debug("Clients read through the tracker of another of their addresses: clients=%d", len(found))
+        return found
+
+    def _seen_by(self, node: Node, tracker: str, now: float) -> State | None:
+        """What a tracker says of a client it sees now, or None when it does not."""
+        state = self.source_states.get(tracker)
+        return state if state is not None and state.state == "home" and not observation_issue(state, now, node.network_max_age) else None
+
     def attached_trackers(self, node: Node) -> tuple[str, ...]:
+        """The trackers that say the presence of a record beside its own: a record with a presence entity reads none."""
+        return () if node.state_entity else self._reported_trackers(node)
+
+    def _reported_trackers(self, node: Node) -> tuple[str, ...]:
         """The trackers of the record's attached reports, as the last address reading found them.
 
-        A record with a presence entity of its own reads none of them; a tracker another
-        record declares as its own is that record's.
+        A tracker another record declares as its own is that record's.
         """
         monitor = getattr(self, "address_monitor", None)
-        if node.state_entity or monitor is None:
+        if monitor is None:
             return ()
         found = monitor.nodes.get(str(node.node_id), {}).get("trackers", ())
         if self._tracker_owners[0] is not self.topology:
@@ -299,7 +462,8 @@ class SourceReading:
                 if band := client_band(state, now, node.network_max_age, tracker_connector(entities, tracker_observation.entity_id)):
                     readings.wifi_bands[node.node_id] = (band, "tracker")
         if node.inventory_entities:
-            ap_id = readings.observed_wifi.get(node.node_id) or readings.wifi[node.node_id]["radio_ap"]
+            ap_id = readings.observed_wifi.get(node.node_id) or (
+                readings.estimated_wifi.get(node.node_id) if node.node_id in readings.overruled else readings.wifi[node.node_id]["radio_ap"])
             ap = self.topology.nodes.get(UUID(ap_id)) if ap_id else None
             present = bool(ap or (tracker_observation and tracker_observation.reachable) or (
                 observation and observation.reachable and not observation.service
@@ -366,14 +530,15 @@ class SourceReading:
                     readings.node_traffic[node.node_id] = rate
             if sources is not None:
                 sources[f"traffic_{diagnostics['traffic']}"] += 1
-        self._read_link(node, readings, entities, now)
+        self._read_link(readings.followed.get(node.node_id, node), readings, entities, now)
 
     def _read_link(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
         """Read what Home Assistant holds about the equipment's link: signal, negotiated rates, response time."""
         if not (node.router_tracker or node.device_id or node.state_entity):
             return
-        if (sources := self._link_sources.get(node.node_id)) is None:
-            sources = self._link_sources[node.node_id] = link_sources(node, entities, readings.devices)
+        key = node.node_id, node.router_tracker
+        if (sources := self._link_sources.get(key)) is None:
+            sources = self._link_sources[key] = link_sources(node, entities, readings.devices)
         if not (node.router_tracker or sources.signal_sensors or sources.response_entity):
             # Nothing can hold a reading of this link: most wired equipment stop here.
             return

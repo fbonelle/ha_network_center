@@ -425,6 +425,7 @@ const topologyMessagesNb = {
     "source": "Kilde: Wi-Fi-lytter.",
     "failed": "Avgjørelsen kunne ikke lagres."
   },
+  "router_ap": {"title_one": "{router} oppgir feil tilgangspunkt for {count} enhet", "title_other": "{router} oppgir feil tilgangspunkt for {count} enheter", "text": "Integrasjonen oppgir «{access_point}», men Wi-Fi-lytteren beviser det motsatte. Nettverkssenter viser tilgangspunktet som høres. Last inn integrasjonen på nytt; hvis ingenting endrer seg, start ruteren på nytt.", "again": "Kommer feilen tilbake, meld fra til utvikleren av integrasjonen.", "report": "Rapporter problemet", "says": "Ruteren oppgir «{access_point}»", "declared": "Wi-Fi-lytteren hører den under «{access_point}». Hvis den er flyttet, endre den overordnede. Hvis den flytter seg rundt, la den overordnede stå tom. Kontroller ellers BSSID-ene som er angitt for begge tilgangspunktene."},
   "radios": {
     "device_wifi": "Enhetens Wi-Fi",
     "only_band": "bare {band}",

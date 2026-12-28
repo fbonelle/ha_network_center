@@ -27,7 +27,7 @@ REMOTE = Node(UUID(int=7), "Remote AP", node_type="access_point", parent_id=OTHE
 
 def runtime(*nodes):
     fake = SimpleNamespace(topology=Topology(nodes or (ROUTER, LIVING, CELLAR, UPSTAIRS, SCREEN, OTHER, REMOTE)),
-                           last_radio={}, _radio_heard=set(), _last_radio_saved={}, _candidate_memo={}, _wired_without_candidate=0,
+                           last_radio={}, _radio_heard=set(), _last_radio_saved={}, _candidate_memo={}, _wired_without_candidate=0, _kept_wifi=frozenset(),
                            maintenance_store=MagicMock(), thresholds=dict(DEFAULTS))
     fake.save_kept = lambda delay: fake.maintenance_store.async_delay_save(dict, delay)
     return fake
@@ -191,6 +191,12 @@ class CandidateTests(TestCase):
         first["access_point_candidates"].clear()
         again = Runtime._candidate_payload(coordinator, SCREEN, {}, {}, str(ROUTER.node_id), {"observed_ssid": "Home_2G"})
         self.assertEqual(len(again["access_point_candidates"]), 3, "each client gets its own copy")
+
+    def test_a_client_whose_router_is_doubted_is_not_asked_about(self):
+        coordinator = runtime()
+        coordinator._kept_wifi = frozenset({SCREEN.node_id})
+        self.assertEqual(Runtime._candidate_payload(coordinator, SCREEN, {}, {}, str(ROUTER.node_id), {}), {},
+                         "its integration names the wrong access point: nobody has to say where it is")
 
     def test_a_client_the_router_sees_on_a_cable_gets_no_access_point(self):
         undeclared = Node(SCREEN.node_id, "Screen", router_tracker="device_tracker.screen", tracker_router_id=ROUTER.node_id)

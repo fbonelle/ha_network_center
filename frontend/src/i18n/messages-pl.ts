@@ -453,6 +453,7 @@ const topologyMessagesPl = {
     "source": "Źródło: nasłuch Wi-Fi.",
     "failed": "Nie udało się zapisać decyzji."
   },
+  "router_ap": {"title_one": "{router} podaje zły punkt dostępowy dla {count} urządzenia", "title_few": "{router} podaje zły punkt dostępowy dla {count} urządzeń", "title_other": "{router} podaje zły punkt dostępowy dla {count} urządzeń", "text": "Jego integracja podaje „{access_point}”, ale nasłuch Wi-Fi dowodzi czegoś innego. Centrum sieci pokazuje usłyszany punkt dostępowy. Przeładuj integrację; jeśli nic się nie zmieni, uruchom router ponownie.", "again": "Jeśli błąd wróci, zgłoś go twórcy integracji.", "report": "Zgłoś problem", "says": "Router podaje „{access_point}”", "declared": "Nasłuch Wi-Fi słyszy je pod „{access_point}”. Jeśli zmieniło miejsce, zmień jego element nadrzędny. Jeśli się przemieszcza, pozostaw element nadrzędny pusty. W innym razie sprawdź BSSID zadeklarowane dla obu punktów dostępowych."},
   "radios": {
     "device_wifi": "Wi-Fi urządzenia",
     "only_band": "tylko {band}",

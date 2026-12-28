@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime
+from functools import partial
 from ipaddress import ip_network
 from types import SimpleNamespace
 from unittest import TestCase
@@ -50,6 +51,7 @@ from custom_components.ha_network_center.sources.listeners import (
 from custom_components.ha_network_center.sources.link_quality import tracker_reading
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.sources.network_sources import NetworkSources
+from custom_components.ha_network_center.runtime.named_access_points import NamedAccessPoints
 from custom_components.ha_network_center.runtime.node_rows import NodeRows
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
 from custom_components.ha_network_center.model.refresh_readings import RefreshReadings
@@ -236,7 +238,8 @@ class HeardTests(TestCase):
             "device_tracker.phone_other": client_state("device_tracker.phone_other", PHONE, UP_24, band="2.4", seen=200),
             "device_tracker.laptop": client_state("device_tracker.laptop", LAPTOP, "5e:e9:31:7a:40:99")})
         heard = heard_clients(self.index, states, self.radios)
-        self.assertEqual(heard, {PHONE: Heard("device_tracker.phone_other", UP_24, 2.4, 200.0)},
+        since = self.listening["sensor.second_status"].last_changed.timestamp()
+        self.assertEqual(heard, {PHONE: Heard("device_tracker.phone_other", UP_24, 2.4, 200.0, 200.0, since)},
                          "the most recent frame wins and an undeclared BSSID places nothing")
         states["device_tracker.phone_other"] = client_state("device_tracker.phone_other", PHONE, UP_24, state="not_home")
         self.assertEqual(heard_clients(self.index, states, self.radios)[PHONE].bssid, UP_5, "an absent tracker says nothing")
@@ -1091,7 +1094,7 @@ class PresenceTests(TestCase):
 class RefreshWiringTests(TestCase):
     """One refresh reads the listeners, or nothing: without a listener, and with their source off."""
 
-    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False, agents=None):
+    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False, agents=None, now=1000.0, **held):
         topology = topology or house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
         steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks", "_name_access_points",
                  "_read_ports", "_remember_radios", "_detect_links")
@@ -1099,17 +1102,20 @@ class RefreshWiringTests(TestCase):
             topology=topology, network_sources=NetworkSources(topology), ssid_history={},
             source_states=SimpleNamespace(get=states.get, disabled=set(disabled)),
             hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, thresholds=dict(THRESHOLD_DEFAULTS),
-            agent_watch=agents or SimpleNamespace(routers_elsewhere=dict, elsewhere=lambda macs: None),
-            **{step: MagicMock() for step in steps})
-        target._read_heard = lambda *values: SourceReading._read_heard(target, *values)
-        target._place_heard = lambda node, readings, latest: SourceReading._place_heard(target, node, readings, latest)
+            agent_watch=agents or SimpleNamespace(routers_elsewhere=dict, elsewhere=lambda macs: None, wifi_away_delay=lambda: 900.0),
+            **{"named_access_points": NamedAccessPoints(), "last_radio": {}, "_tracker_owners": (None, {}), "_doubts_told": 0, "_followed_told": 0,
+               "address_monitor": None, **held}, **{step: MagicMock() for step in steps})
+        for step in ("_read_heard", "_place_heard", "_weigh_named_access_points", "_tell_doubts", "_follow_present_trackers", "_seen_by",
+                     "_reported_trackers"):
+            setattr(target, step, partial(getattr(SourceReading, step), target))
+        self.target = target
         if placing:
             # The real placement of each equipment, with what its router tracker reports.
             target._place_node = lambda node, readings, entities, now: SourceReading._place_node(target, node, readings, entities, now)
         report = wifi if wifi is not None else defaultdict(dict)
         with patch("custom_components.ha_network_center.runtime.source_reading.wifi_report", return_value=report), \
                 patch("custom_components.ha_network_center.runtime.source_reading.dr"):
-            return SourceReading._read_sources(target, found, 1000.0, False)
+            return SourceReading._read_sources(target, found, now, False)
 
     def two_networks(self, **client):
         """Two routers that each declare a LAN, an access point under the first, and a client whose address lies in the second's."""
@@ -1143,7 +1149,8 @@ class RefreshWiringTests(TestCase):
 
     def test_only_what_an_agent_saw_is_on_a_network_home_assistant_is_not_on(self):
         client = UUID(CLIENT)
-        away = SimpleNamespace(routers_elsewhere=lambda: {OTHER: ip_network("198.51.100.0/24")}, elsewhere=lambda macs: None)
+        away = SimpleNamespace(routers_elsewhere=lambda: {OTHER: ip_network("198.51.100.0/24")}, elsewhere=lambda macs: None,
+                               wifi_away_delay=lambda: 900.0)
         here = self.read(registry(), {}, topology=self.two_networks(), placing=True, agents=away)
         self.assertEqual((here.network_routers, here.estimated_networks, here.estimated_wifi), ({}, set(), {}),
                          "an address alone does not place a device on a network of the same addresses that an agent stands on")
@@ -1216,6 +1223,218 @@ class RefreshWiringTests(TestCase):
                          {"wifi_capabilities": {"standard": "wifi4", "bands": [2.4], "at": 500.0}})
         rows._wifi_capabilities = {}
         self.assertEqual(NodeRows._radio_payload(rows, topology.nodes[UUID(CLIENT)], {}), {})
+
+
+class ContradictedRouterTests(TestCase):
+    """A refresh when a router names one access point for a client and a Wi-Fi listener hears another."""
+
+    PHONES = [f"02:00:00:00:01:{n:02x}" for n in range(1, 6)]
+    KEYS = [str(UUID(int=n)) for n in range(101, 106)]
+    START = 1_800_000_000.0
+
+    def setUp(self):
+        self.wiring = RefreshWiringTests()
+        self.held = {"named_access_points": NamedAccessPoints(), "last_radio": {}, "save_kept": MagicMock()}
+        # The router and the listener have agreed on each of these BSSIDs before.
+        self.held["named_access_points"].agreed = {UP_5: UPSTAIRS, CELLAR_24: CELLAR, "5e:e9:31:7a:30:05": ROUTER}
+        self.now = self.START
+        # What the router names for each client, and where the listener heard its last frame.
+        self.named = dict.fromkeys(self.KEYS, "Router")
+        self.frames = {}
+        self.listener = "listening"
+        self.changes = {}
+        self.reported = {}
+        self.entries = []
+
+    def topology(self):
+        base = {ROUTER: {"name": "Router", "node_type": "router", "is_root": True, "reported_ap_name": "Router",
+                         "wifi_radios": [{"band_ghz": 2.4, "networks": [{"ssid": "home", "bssid": "5e:e9:31:7a:30:05"}]}]},
+                UPSTAIRS: {"name": "Upstairs", "node_type": "access_point", "parent_id": ROUTER, "link": "wired", "reported_ap_name": "Up",
+                           "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "home", "bssid": UP_5}]}]},
+                CELLAR: {"name": "Cellar", "node_type": "access_point", "parent_id": ROUTER, "link": "wired", "reported_ap_name": "Low",
+                         "wifi_radios": [{"band_ghz": 2.4, "networks": [{"ssid": "home", "bssid": CELLAR_24}]}]}}
+        for n, (key, mac) in enumerate(zip(self.KEYS, self.PHONES, strict=True)):
+            base[key] = {"name": f"Phone {n}", "link": "wifi", "mac_addresses": [mac], "router_tracker": f"device_tracker.router_{n}",
+                         "tracker_router_id": ROUTER, **self.changes.get(key, {})}
+        return parse_nodes([NODE({"node_id": key, **{field: item for field, item in value.items() if item is not None}})
+                            for key, value in base.items()])
+
+    def read(self, **wiring):
+        """One refresh, each source having just been read."""
+        moment = datetime.fromtimestamp(self.now, UTC)
+        def state(entity, value, attributes, changed=moment):
+            return State(entity, value, attributes, last_changed=changed, last_reported=moment, last_updated=moment)
+        found, states = [entry("sensor.listener_status", "status"), *self.entries], dict(self.reported)
+        states["sensor.listener_status"] = state("sensor.listener_status", self.listener, {}, datetime.fromtimestamp(self.START - 5_000, UTC))
+        for n, (key, mac) in enumerate(zip(self.KEYS, self.PHONES, strict=True)):
+            tracker, heard = f"device_tracker.router_{n}", f"device_tracker.heard_{n}"
+            found.append(SimpleNamespace(entity_id=tracker, unique_id=mac, platform="tplink_router", disabled_by=None, device_id=None,
+                                         config_entry_id="router-entry"))
+            found.append(entry(heard, f"client_{mac.replace(':', '')}"))
+            states.setdefault(tracker, state(tracker, "home" if key in self.named else "not_home", {
+                "connection": "wifi", "band": "2.4G", **({"ap_name": self.named[key]} if key in self.named else {})}))
+            if key in self.frames:
+                bssid, frame = self.frames[key]
+                states[heard] = state(heard, "home", {"mac": mac, "bssid": bssid, "band": "5" if bssid == UP_5 else "2.4", "last_seen_ts": frame})
+        self.wifi = defaultdict(lambda: {"radio_ap": None, "wifi_evidence": {}, "wifi_issues": []})
+        readings = self.wiring.read(registry(*found), states, topology=self.topology(), wifi=self.wifi, placing=True, now=self.now,
+                                    **{**self.held, **wiring})
+        self.target = self.wiring.target
+        return readings
+
+    def after(self, seconds, **wiring):
+        end = self.now + seconds
+        while self.now + 5 <= end:
+            self.now += 5
+            last = self.read(**wiring)
+        return last
+
+    def fault(self):
+        """The router's integration starts and names the router for everybody, then each client is heard where it is."""
+        self.held["last_radio"].update({UUID(self.KEYS[4]): (CELLAR, self.START - 60)})
+        self.read()
+        self.frames = {key: (UP_5 if n % 2 else CELLAR_24, self.now + 20) for n, key in enumerate(self.KEYS[:4])}
+
+    def test_a_router_that_names_itself_for_everybody_is_overruled_by_the_frames(self):
+        self.fault()
+        before = self.after(60)
+        self.assertEqual(set(before.observed_wifi.values()), {ROUTER}, "the router is believed until the contradiction has held")
+        self.assertEqual((before.overruled, self.target.access_point_doubts), (frozenset(), []))
+        with self.assertLogs("custom_components.ha_network_center.runtime.source_reading", "WARNING") as logged:
+            readings = self.after(60)
+        self.assertNotIn("Phone", logged.output[0])
+        for n, key in enumerate(self.KEYS[:4]):
+            with self.subTest(client=n):
+                self.assertEqual(readings.estimated_wifi[UUID(key)], UPSTAIRS if n % 2 else CELLAR)
+                self.assertEqual(readings.wifi_bands[UUID(key)], (5.0 if n % 2 else 2.4, "listener"), "the frame gives the band too")
+                self.assertEqual(readings.network_routers[UUID(key)], ROUTER)
+                self.assertEqual(readings.inventory_values.get(UUID(key)), None)
+                self.assertEqual(self.wifi[UUID(key)]["named_wifi_parent_id"], ROUTER, "the row says what the router names")
+                self.assertEqual((readings.named_wifi[UUID(key)], readings.named_bands[UUID(key)]), (ROUTER, (2.4, "tracker")), "for the Journal")
+        silent = UUID(self.KEYS[4])
+        self.assertNotIn(silent, readings.observed_wifi)
+        self.assertEqual((readings.kept_wifi, self.held["last_radio"][silent]), (frozenset({silent}), (CELLAR, self.START - 60)))
+        self.assertEqual(self.target.access_point_doubts, [], "a router that starts may still correct itself")
+        doubt = {"router_id": ROUTER, "access_point_id": ROUTER, "clients": 5, "domain": "tplink_router"}
+        for number, (page, given) in enumerate({"https://example.com/router/issues": {"issues_url": "https://example.com/router/issues"},
+                                                None: {}, "javascript:alert(1)": {}, "http://example.com/issues": {}}.items()):
+            with self.subTest(page=page), patch(
+                    "custom_components.ha_network_center.runtime.source_reading.async_get_issue_tracker", return_value=page) as tracker:
+                self.after(60 if number else 600)
+                self.assertEqual(self.target.access_point_doubts, [{**doubt, **given}])
+                self.assertEqual(tracker.call_args.kwargs, {"integration_domain": "tplink_router"})
+
+    def test_the_router_is_believed_again_once_it_names_the_access_points(self):
+        self.fault()
+        self.after(150)
+        self.named = {key: "Up" if n % 2 else "Low" for n, key in enumerate(self.KEYS)}
+        readings = self.after(5)
+        self.assertEqual([readings.observed_wifi[UUID(key)] for key in self.KEYS], [CELLAR, UPSTAIRS, CELLAR, UPSTAIRS, CELLAR])
+        self.assertEqual((readings.overruled, readings.kept_wifi, self.target.access_point_doubts), (frozenset(), frozenset(), []))
+
+    def test_without_a_listener_or_with_one_that_does_not_listen_nothing_changes(self):
+        for listener in ("idle", "error", "unavailable"):
+            with self.subTest(listener=listener):
+                self.setUp()
+                self.listener = listener
+                self.fault()
+                readings = self.after(1_500)
+                self.assertEqual(set(readings.observed_wifi.values()), {ROUTER})
+                self.assertEqual((readings.overruled, readings.kept_wifi, self.target.access_point_doubts), (frozenset(), frozenset(), []))
+        self.setUp()
+        self.fault()
+        self.assertEqual(set(self.after(300, disabled={LISTENER_SOURCE}).observed_wifi.values()), {ROUTER})
+        self.assertEqual(self.held["named_access_points"].claims, {}, "nothing is followed for a source turned off")
+
+    def test_one_client_gives_way_to_its_router_until_the_away_delay_has_passed(self):
+        self.named = dict.fromkeys(self.KEYS, "Up")
+        self.frames = {self.KEYS[0]: (CELLAR_24, self.now - 60)}
+        client = UUID(self.KEYS[0])
+        self.assertEqual(self.after(1_000).observed_wifi[client], UPSTAIRS)
+        readings = self.after(60)
+        self.assertEqual((readings.estimated_wifi[client], client in readings.observed_wifi), (CELLAR, False))
+        self.assertEqual(self.target.access_point_doubts, [], "one client says nothing of its router")
+        slow = SimpleNamespace(routers_elsewhere=dict, elsewhere=lambda macs: None, wifi_away_delay=lambda: 3_600.0)
+        self.assertEqual(self.after(60, agents=slow).observed_wifi[client], UPSTAIRS, "the delay is the one its listener is given")
+
+    def test_a_client_that_names_its_own_radio_or_another_network_is_never_in_question(self):
+        self.changes = {self.KEYS[0]: {"bssid_entity": "sensor.phone_bssid"}}
+        self.fault()
+        self.held["last_radio"].clear()
+        entity = {"bssid": {"entity": "sensor.phone_bssid"}}
+        with patch.object(NetworkSources, "attachment", return_value=(ROUTER, ROUTER)):
+            self.wiring.read_wifi = None
+            original = self.wiring.read
+            def own(*values, wifi, **others):
+                wifi[UUID(self.KEYS[0])] = {"radio_ap": None, "wifi_evidence": entity, "wifi_issues": []}
+                return original(*values, wifi=wifi, **others)
+            self.wiring.read = own
+            readings = self.after(150)
+        self.assertEqual(readings.observed_wifi[UUID(self.KEYS[0])], ROUTER)
+        self.assertEqual(len(readings.overruled), 3)
+
+    def test_only_the_address_its_router_lists_is_compared(self):
+        """A computer with two Wi-Fi cards: the listener hears the other one, on another access point."""
+        client, other = UUID(self.KEYS[0]), "02:00:00:00:02:01"
+        self.named = dict.fromkeys(self.KEYS, "Up")
+        self.changes = {self.KEYS[0]: {"mac_addresses": [self.PHONES[0], other]}}
+        tracker = "device_tracker.router_0"
+        for listed, place in ((other, CELLAR), (self.PHONES[0], UPSTAIRS), (None, UPSTAIRS)):
+            with self.subTest(listed=listed):
+                self.held["named_access_points"].claims.clear()
+                self.frames = {}
+                for _ in range(230):
+                    self.now += 5
+                    moment = datetime.fromtimestamp(self.now, UTC)
+                    self.reported = {tracker: State(tracker, "home", {"connection": "wifi", "ap_name": "Up", **({"mac": listed} if listed else {})},
+                                                    last_changed=moment, last_reported=moment, last_updated=moment),
+                                     "device_tracker.heard_other": State("device_tracker.heard_other", "home", {
+                                         "mac": other, "bssid": CELLAR_24, "band": "2.4", "last_seen_ts": self.now - 60},
+                                         last_changed=moment, last_reported=moment, last_updated=moment)}
+                    self.entries = [entry("device_tracker.heard_other", f"client_{other.replace(':', '')}")]
+                    readings = self.read()
+                self.assertEqual(readings.observed_wifi.get(client) or readings.estimated_wifi.get(client), place)
+
+    def test_an_equipment_heard_elsewhere_than_declared_stays_there_and_says_so(self):
+        client = UUID(self.KEYS[0])
+        self.changes = {self.KEYS[0]: {"parent_id": UPSTAIRS, "router_tracker": None, "tracker_router_id": None}}
+        self.frames = {self.KEYS[0]: (CELLAR_24, self.now)}
+        self.after(1_000)
+        self.assertEqual(self.wifi[client]["wifi_issues"], [])
+        readings = self.after(60)
+        self.assertEqual((self.wifi[client]["wifi_issues"], self.wifi[client]["heard_wifi_parent_id"]), (["ap_conflict"], CELLAR))
+        self.assertNotIn(client, readings.estimated_wifi, "the declaration stands")
+        # Declared under equipment without a radio: where it is heard contradicts nothing.
+        self.changes[self.KEYS[0]]["parent_id"] = self.KEYS[1]
+        self.after(5)
+        self.assertEqual(self.wifi[client]["wifi_issues"], [])
+
+    def test_a_phone_with_several_addresses_is_read_through_the_one_it_is_connected_with(self):
+        client = UUID(self.KEYS[0])
+        self.named = {key: "Up" for key in self.KEYS[1:]}
+        moment = datetime.fromtimestamp(self.START + 5, UTC)
+        for name, place, source in (("private", "Low", "router-entry"), ("older", "Up", "router-entry"), ("elsewhere", "Up", "another-entry")):
+            tracker = f"device_tracker.{name}"
+            self.entries.append(SimpleNamespace(entity_id=tracker, unique_id=name, platform="tplink_router", disabled_by=None, device_id=None,
+                                                config_entry_id=source))
+            changed = datetime.fromtimestamp(self.START - (60 if name == "private" else 600), UTC)
+            self.reported[tracker] = State(tracker, "home", {"connection": "wifi", "band": "5G", "ap_name": place},
+                                           last_changed=changed, last_reported=moment, last_updated=moment)
+        monitor = SimpleNamespace(nodes={self.KEYS[0]: {"trackers": ["device_tracker.elsewhere", "device_tracker.older", "device_tracker.private"]}})
+        readings = self.after(5, address_monitor=monitor)
+        self.assertEqual(readings.followed[client].router_tracker, "device_tracker.private", "the address it came with last")
+        self.assertEqual(readings.observed_wifi[client], CELLAR)
+        self.assertEqual(readings.wifi_bands[client], (5.0, "tracker"))
+        self.assertEqual(self.topology().nodes[client].router_tracker, "device_tracker.router_0", "the record does not change")
+        # The declared one sees it again.
+        self.named[self.KEYS[0]] = "Up"
+        readings = self.after(5, address_monitor=monitor)
+        self.assertEqual((readings.followed, readings.observed_wifi[client]), ({}, UPSTAIRS))
+        # A tracker that is off, or that another record declares, is not read for this one.
+        del self.named[self.KEYS[0]]
+        self.changes = {self.KEYS[1]: {"router_tracker": "device_tracker.private"}}
+        self.entries[1].disabled_by = "user"
+        self.assertEqual(self.after(5, address_monitor=monitor).followed, {})
 
 
 class BoundedReadingTests(TestCase):

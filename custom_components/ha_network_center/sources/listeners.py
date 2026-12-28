@@ -82,6 +82,8 @@ FOLLOW_SILENT_SECONDS = 120.0
 # How far ahead of Home Assistant's own clock a time written by a listener may lie and still
 # be read: the two clocks need not agree to the second, but a later time is no time at all.
 CLOCK_TOLERANCE_SECONDS = 86_400.0
+# How long a listener may not hear a client before it says it away, unless it says another delay.
+AWAY_SECONDS = 900.0
 
 # The bands a listener that does not say which it supports is read as hearing. One that
 # hears 6 GHz says so, and is then given the 6 GHz radios too.
@@ -291,6 +293,9 @@ class Heard:
     bssid: str
     band_ghz: float | None
     at: float
+    # The time of its last frame, when the listener gives it, and since when that listener listens.
+    frame_at: float | None = None
+    listening_since: float = 0.0
 
 
 def listener_time(value: Any, latest: float) -> float | None:
@@ -324,15 +329,19 @@ def heard_clients(index: ListenerIndex, states: Any, radios: Mapping[str | None,
     for listener in index.listeners.values():
         if not _listening(listener, states):
             continue
+        since = states.get(listener.status).last_changed.timestamp()
         for entity_id in listener.clients:
             state = states.get(entity_id)
             if state is None or state.state != "home" or (client := _declared_client(state, radios)) is None:
                 continue
             mac, address = client
             reported = state.last_reported.timestamp()
-            at = listener_time(state.attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS) or reported
+            seen = listener_time(state.attributes.get("last_seen_ts"), reported + CLOCK_TOLERANCE_SECONDS)
+            at = seen or reported
             if (previous := heard.get(mac)) is None or at > previous.at:
-                heard[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), at)
+                # A frame is never later than the message that tells it, whatever the listener's clock says.
+                heard[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), at,
+                                   min(seen, reported) if seen else None, since)
     return heard
 
 
@@ -361,6 +370,12 @@ def last_heard(index: ListenerIndex, states: Any, radios: Mapping[str | None, st
             if (previous := found.get(mac)) is None or at > previous.at:
                 found[mac] = Heard(entity_id, address, BANDS.get(str(state.attributes.get("band"))), min(at, now))
     return found
+
+
+def any_listening(index: ListenerIndex, states: Any) -> bool:
+    """Whether a listener hears now, whatever it hears."""
+    states = index.over(states)
+    return any(_listening(listener, states) for listener in index.listeners.values())
 
 
 def _listening(listener: Listener, states: Any) -> bool:

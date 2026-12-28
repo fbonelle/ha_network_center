@@ -651,6 +651,7 @@ async def verify_addresses(request, entry, client):
     await verify_associations(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
     await verify_connected_through(hass, entry)
+    await verify_contradicted_router(hass, entry)
     await verify_device_pages(hass, entry)
     await hass.async_block_till_done()
     assert not runtime.alert_address_change(node_id, "Synthetic", "192.0.2.3", "192.0.2.57", 0)
@@ -1283,6 +1284,77 @@ async def verify_heard_last(hass, runtime, entry, other, row, nodes, tracker):
         entities.async_remove(entity_id)
         hass.states.async_remove(entity_id)
     runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
+
+
+async def verify_contradicted_router(hass, entry):
+    """A router that names itself for every client, a listener that hears them elsewhere, and the integration once it reads again."""
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    from custom_components.ha_network_center.runtime.named_access_points import DOUBT_SECONDS, REPORTED_SECONDS
+    runtime, entities = entry.runtime_data, er.async_get(hass)
+    before, options = [dict(record) for record in entry.data["nodes"]], dict(entry.options)
+    router, hall, *phones = (f"00000000-0000-4000-8000-0000000000e{number}" for number in range(1, 6))
+    bssid, prefix = "02:00:00:00:05:22", "hnc_listener_02005e000002_"
+    trackers = [entities.async_get_or_create("device_tracker", "tplink_router", f"synthetic_{key}", suggested_object_id=f"synthetic_routed_{number}").entity_id
+                for number, key in enumerate(phones)]
+    macs = [f"02:00:00:00:05:0{number}" for number in range(len(phones))]
+    status = entities.async_get_or_create("sensor", "mqtt", prefix + "status", suggested_object_id="synthetic_second_status").entity_id
+    heard = [entities.async_get_or_create("device_tracker", "mqtt", f"{prefix}client_{mac.replace(':', '')}",
+                                          suggested_object_id=f"synthetic_heard_{number}").entity_id for number, mac in enumerate(macs)]
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": router, "name": "Synthetic mesh", "node_type": "router", "is_root": True, "reported_ap_name": "Mesh"},
+        {"node_id": hall, "name": "Synthetic mesh hall", "node_type": "access_point", "parent_id": router, "link": "wired", "reported_ap_name": "Hall",
+         "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Synthetic-Mesh", "bssid": bssid}]}]},
+        *({"node_id": key, "name": f"Synthetic phone {number}", "link": "wifi", "mac_addresses": [macs[number]], "router_tracker": trackers[number],
+           "tracker_router_id": router} for number, key in enumerate(phones))]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
+    hass.states.async_set(status, "listening", {"supported_bands": ["2.4", "5"]})
+    weighed = runtime.named_access_points
+    # The router and the listener have agreed on that BSSID before.
+    weighed.agreed = {bssid: hall}
+
+    def rows(named, lived=0.0):
+        """The clients once the router was read, ``lived`` seconds after what was followed until now."""
+        for claim in weighed.claims.values():
+            claim.since -= lived
+            claim.elsewhere_since -= lived
+        weighed._suspected.update({key: since - lived for key, since in weighed._suspected.items()})
+        for number, tracker in enumerate(trackers):
+            hass.states.async_set(heard[number], "home", {"source_type": "router", "mac": macs[number], "bssid": bssid, "band": "5",
+                                                          "last_seen_ts": time() - 1}, force_update=True)
+            hass.states.async_set(tracker, "home", {"source_type": "router", "connection": "wifi", "band": "2.4G", "ap_name": named}, force_update=True)
+        runtime.refresh()
+        return [next(node for node in runtime.snapshot["nodes"] if node["node_id"] == key) for key in phones]
+    assert {row["observed_wifi_parent_id"] for row in rows("Mesh")} == {router}
+    # The listener began to listen before what its frames prove.
+    began = hass.states.get(status)
+    hass.states._states[status] = type(began)(status, began.state, began.attributes, last_changed=dt_util.utcnow() - timedelta(hours=1))
+    assert {row["observed_wifi_parent_id"] for row in rows("Mesh", 60)} == {router} and runtime.snapshot["access_point_doubts"] == []
+    found = rows("Mesh", DOUBT_SECONDS)
+    assert {(row["observed_wifi_parent_id"], row["estimated_wifi_parent_id"], row["estimated_wifi_source"], row["wifi_band_ghz"]) for row in found} == {
+        (None, hall, "listener", 5.0)}, found
+    # The network is told to look at it once it has lasted.
+    assert runtime.snapshot["access_point_doubts"] == [] and weighed.doubted.keys() == {(router, router)}
+    weighed._began[router, router] -= REPORTED_SECONDS
+    rows("Mesh")
+    (doubt,) = runtime.snapshot["access_point_doubts"]
+    # The page of the issues is the one Home Assistant gives: its own for an integration that says nothing of one.
+    issues = doubt.pop("issues_url")
+    assert doubt == {"router_id": router, "access_point_id": router, "clients": 3, "domain": "tplink_router"}
+    assert issues.startswith("https://github.com/home-assistant/core/issues") and issues.endswith("tplink_router%22")
+    # Its integration was reloaded: it is believed at once.
+    found = rows("Hall")
+    assert {(row["observed_wifi_parent_id"], row["estimated_wifi_parent_id"]) for row in found} == {(hall, None)}, found
+    assert runtime.snapshot["access_point_doubts"] == []
+    for entity_id in (status, *heard, *trackers):
+        entities.async_remove(entity_id)
+        hass.states.async_remove(entity_id)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before}, options=options)
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    runtime.listener_cache = type(runtime.listener_cache)(runtime.agent_watch.direct_listeners)
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    print("A router that names itself for every client is overruled by a listener, and believed once its integration reads again")
 
 
 async def verify_device_pages(hass, entry):

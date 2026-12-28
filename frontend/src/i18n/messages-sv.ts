@@ -425,6 +425,7 @@ const topologyMessagesSv = {
     "source": "Källa: Wi-Fi-lyssnare.",
     "failed": "Beslutet kunde inte sparas."
   },
+  "router_ap": {"title_one": "{router} anger fel åtkomstpunkt för {count} enhet", "title_other": "{router} anger fel åtkomstpunkt för {count} enheter", "text": "Dess integration uppger ”{access_point}”, men Wi-Fi-lyssnaren bevisar motsatsen. Nätverkscenter visar den åtkomstpunkt som hörs. Ladda om integrationen; om inget ändras, starta om routern.", "again": "Kommer felet tillbaka, rapportera det till integrationens utvecklare.", "report": "Rapportera problemet", "says": "Routern uppger ”{access_point}”", "declared": "Wi-Fi-lyssnaren hör den under ”{access_point}”. Om den har flyttats, ändra dess överordnade. Om den rör sig, lämna överordnad tom. Kontrollera annars de BSSID som angetts för båda åtkomstpunkterna."},
   "radios": {
     "device_wifi": "Enhetens Wi-Fi",
     "only_band": "endast {band}",

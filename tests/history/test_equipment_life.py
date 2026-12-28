@@ -63,6 +63,11 @@ class AccessPointTests(unittest.TestCase):
         self.assertEqual(access_points([], [(START, END)], "Hall", START, END), {"moves": 0, "shares": [{"name": "Hall", "share": 1.0}]})
         self.assertIsNone(access_points([], [(START, END)], None, START, END), "an equipment no source places has none")
         self.assertEqual(access_points([], [], "Hall", START, END), {"moves": 0, "shares": []}, "never online, nothing is shared")
+        names = {"hall": "Hall", "router": "Router"}
+        for row, name in (({"observed_wifi_parent_id": "router"}, "Router"), ({"named_wifi_parent_id": "router", "estimated_wifi_parent_id": "hall"}, "Hall"),
+                          ({"estimated_wifi_parent_id": "hall"}, None), ({"observed_wifi_parent_id": "hall", "link": "wired"}, None)):
+            with self.subTest(row=row):
+                self.assertEqual(equipment_life._serving(row, names), name)
         self.assertEqual(shares(access_points([moved(DAY, None, 5)], [(START, END)], None, START, END)), [], "a name that is no text names nothing")
 
 

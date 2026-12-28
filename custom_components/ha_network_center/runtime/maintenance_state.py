@@ -21,6 +21,7 @@ from ..model.thresholds import LAST_RADIO_DAYS
 from ..model.topology import Topology
 from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
+from .named_access_points import NamedAccessPoints
 from .radio_changes import RadioChangeTracker
 from .source_watch import restore_failures
 from ..model.spans import span
@@ -46,6 +47,7 @@ class MaintenanceState:
     last_export: float | None
     last_link: dict[UUID, tuple[str, float, float | None]]
     last_radio: dict[UUID, tuple[str, float]]
+    named_access_points: NamedAccessPoints
     radio_seen: dict[UUID, tuple[str, float]]
     link_unknown_since: dict[UUID, float]
     maintenance: dict[UUID, float | None]
@@ -143,6 +145,7 @@ class MaintenanceState:
             else:
                 rejected += 1
         rejected += self._restore_links(data)
+        rejected += self.named_access_points.restore(data.get("agreed_bssids"))
         exported = data.get("last_export")
         valid_export = exported is None or is_finite(exported)
         self.last_export = exported if valid_export else None
@@ -234,6 +237,7 @@ class MaintenanceState:
             "last_link": {str(node_id): [link, at, band] for node_id, (link, at, band) in self.last_link.items()},
             "radio_seen": {str(node_id): [tracker, at] for node_id, (tracker, at) in self.radio_seen.items()},
             "link_unknown_since": {str(node_id): at for node_id, at in self.link_unknown_since.items()},
+            "agreed_bssids": self.named_access_points.export(self.topology.declared_radios.radios),
             "last_export": self.last_export,
             "attachments": self.attachments.export(),
             "radio_changes": self.radio_changes.export(),

@@ -46,6 +46,7 @@ class SnapshotInputs:
     address_plans: list[dict[str, Any]] | None
     address_findings: dict[str, list[dict[str, Any]]]
     access_point_detail_missing: Any
+    access_point_doubts: list[dict[str, Any]]
     unknown_access_points: list[dict[str, Any]]
     listener_attention: Any
     agents: list[dict[str, Any]]
@@ -106,6 +107,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "address_plans": inputs.address_plans,
         "address_findings": inputs.address_findings,
         "access_point_detail_missing": inputs.access_point_detail_missing,
+        # The access points a router names for clients the Wi-Fi listeners prove elsewhere.
+        "access_point_doubts": inputs.access_point_doubts,
         # The access points a router names for its clients and that no record answers to.
         "unknown_access_points": inputs.unknown_access_points,
         "listener_attention": inputs.listener_attention,

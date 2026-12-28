@@ -117,6 +117,20 @@ class SwitchedOffTests(unittest.TestCase):
             target.restore_maintenance({"nodes": {}, "last_export": "yesterday"})
         self.assertIsNone(target.last_export)
 
+    def test_the_bssids_agreed_on_are_kept_across_a_restart(self):
+        target = runtime()
+        hall = Node(UUID(int=77), "Hall", node_type="access_point", radio_bssids="02:00:00:00:00:09@5")
+        target.topology = Topology([hall])
+        target.named_access_points.agreed = {"02:00:00:00:00:09": str(hall.node_id), "02:00:00:00:00:08": str(hall.node_id)}
+        kept = target.maintenance_payload()
+        self.assertEqual(kept["agreed_bssids"], {"02:00:00:00:00:09": str(hall.node_id)}, "one the topology no longer declares is dropped")
+        target.named_access_points.agreed = {}
+        target.restore_maintenance({**kept, "nodes": {}})
+        self.assertEqual(target.named_access_points.agreed, kept["agreed_bssids"])
+        with self.assertLogs(maintenance_state._LOGGER, "WARNING"):
+            target.restore_maintenance({"nodes": {}, "agreed_bssids": {"02:00:00:00:00:09": 3}})
+        self.assertEqual(target.named_access_points.agreed, {})
+
     def test_withdrawal_and_restore(self):
         target = runtime()
         target.refresh = MagicMock()

@@ -96,6 +96,35 @@ class AttachmentBurstTests(TestCase):
             self.assertEqual(record.call_args.args[2], "ap_named_changed")
             self.assertEqual((record.call_args.kwargs["before"], record.call_args.kwargs["after"]), (UPSTAIRS.name, ROUTER.name))
 
+    def test_what_a_listener_corrects_changes_nothing_of_what_the_router_says(self):
+        """The Journal tells the sources: the event of the router lasts as long as the router says so, and no band nobody reported is told."""
+        def corrected(where, set_aside):
+            current = readings(where)
+            for node in (*CLIENTS, LONE):
+                current.wifi_bands[node.node_id] = (2.4, "tracker")
+            for node in set_aside:
+                current.named_wifi[node.node_id] = current.observed_wifi.pop(node.node_id)
+                current.named_bands[node.node_id] = current.wifi_bands[node.node_id]
+                current.estimated_wifi[node.node_id] = str(UPSTAIRS.node_id)
+                current.wifi_bands[node.node_id] = (5.0, "listener")
+            return current
+        upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
+        on_router = {**{node: ROUTER for node in CLIENTS}, LONE: UPSTAIRS}
+        told = []
+        for set_aside in ((), CLIENTS):
+            coordinator = runtime()
+            with patch("custom_components.ha_network_center.runtime.wifi_refresh.record_change") as record:
+                Runtime._track_attachments(coordinator, corrected(upstairs, ()), 0)
+                Runtime._track_attachments(coordinator, corrected(on_router, ()), 100)
+                for step in range(1, 5):
+                    Runtime._track_attachments(coordinator, corrected(on_router, set_aside), 100 + step * STABLE_SECONDS)
+                self.assertEqual(coordinator.attachments.journal()[0]["remaining"], len(CLIENTS), "still in progress")
+                for step in range(5, 9):
+                    Runtime._track_attachments(coordinator, corrected(upstairs, ()), 100 + step * STABLE_SECONDS)
+            told.append([(call.args[2], call.kwargs["count"], call.kwargs["field"], call.kwargs.get("occurred_at")) for call in record.call_args_list])
+        self.assertEqual(told[0], told[1])
+        self.assertEqual([kind for kind, *_ in told[1]], ["clients_reassigned", "clients_reassigned_ended"])
+
     def test_a_client_out_of_a_burst_on_another_access_point_names_the_one_it_was_on(self):
         coordinator = runtime()
         upstairs = {node: UPSTAIRS for node in (*CLIENTS, LONE)}
