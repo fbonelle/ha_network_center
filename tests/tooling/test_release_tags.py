@@ -1,27 +1,40 @@
-"""Which release moves the ``latest`` tag of the agent's image.
+"""How the agent's image is published: which release moves ``latest``, and what the image says of itself.
 
 Publication pushes the qualified image under its version, and under ``latest`` only when
-that version is the highest one released. The comparison is one shell function of the
-release workflow; it is run here as the workflow writes it.
+that version is the highest one released. What the labels of the image say is said of the
+list of its processors too, the only place where GitHub reads the description of an image
+made for several. Both are one shell function of the release workflow; they are run here
+as the workflow writes them.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
 from unittest import TestCase
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "release.yml"
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+
+
+def run(function: str, given: str) -> str:
+    """What a shell function of the release workflow answers."""
+    found = re.search(rf"^\s*({function}\(\) \{{.*\}})\s*$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
+    assert found is not None, f"the release workflow no longer defines {function}"
+    # As GitHub runs a step: any failing command of a pipeline fails it.
+    return subprocess.run(["bash", "-eo", "pipefail", "-c", f"{found[1]}; {function}"], input=given,
+                          capture_output=True, text=True, check=True).stdout.strip()
 
 
 def highest(tags: list[str]) -> str:
-    found = re.search(r"^\s*(highest_released\(\) \{.*\})\s*$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
-    assert found is not None, "the release workflow no longer defines highest_released"
-    # As GitHub runs a step: any failing command of a pipeline fails it.
-    done = subprocess.run(["bash", "-eo", "pipefail", "-c", f"{found[1]}; highest_released"], input="\n".join(tags) + "\n",
-                          capture_output=True, text=True, check=True)
-    return done.stdout.strip()
+    return run("highest_released", "\n".join(tags) + "\n")
+
+
+def labels() -> dict[str, str]:
+    """What the image says of itself, as its Dockerfile writes it."""
+    return dict(re.findall(r'(org\.opencontainers\.image\.\w+)="([^"]*)"', (ROOT / "agent" / "Dockerfile").read_text(encoding="utf-8")))
 
 
 class LatestTagTests(TestCase):
@@ -41,3 +54,22 @@ class LatestTagTests(TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertRegex(text, r'if \[ "\$highest" = "\$VERSION" \]; then\n\s+docker buildx imagetools create --tag "\$IMAGE:latest" "\$IMAGE@\$digest"')
         self.assertLess(text.index('--tag "$IMAGE:$VERSION"'), text.index('--tag "$IMAGE:latest"'), "the version first")
+
+
+class DescribedImageTests(TestCase):
+    def test_what_the_labels_say_is_said_of_the_list_of_processors(self):
+        said = run("index_annotations", json.dumps({**labels(), "maintainer": "somebody"})).splitlines()
+        self.assertEqual(said[::2], ["--annotation"] * len(labels()), "one option each, and nothing of a label that is not a standard one")
+        self.assertEqual({one.removeprefix("index:").partition("=")[::2] for one in said[1::2]}, set(labels().items()))
+
+    def test_the_image_has_a_description_github_can_show(self):
+        description = labels()["org.opencontainers.image.description"]
+        self.assertIn("Home Assistant", description)
+        self.assertLessEqual(len(description), 512, "GitHub shows no longer one")
+
+    def test_an_image_that_takes_no_description_is_refused_when_it_is_built(self):
+        agent = (ROOT / ".github" / "workflows" / "agent.yml").read_text(encoding="utf-8")
+        self.assertIn("--output type=image,oci-mediatypes=true", agent)
+        self.assertLess(agent.index("== application/vnd.oci.image.manifest.v1+json ]]"), agent.index("actions/upload-artifact"), "before it is kept for a release")
+        for workflow in (agent, WORKFLOW.read_text(encoding="utf-8")):
+            self.assertIn("run: scripts/containerd_image_store.sh", workflow, "built and pushed from the same kind of store")
