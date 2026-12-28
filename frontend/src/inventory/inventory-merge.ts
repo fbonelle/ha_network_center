@@ -136,7 +136,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
       sides.append(side(g.kept,kept,true),side(g.reported,candidate,false));
       const evidence=document.createElement("p");
       evidence.className="nc-field-help";
-      evidence.textContent=[...(candidate.providers ?? []),...candidate.macs].join(", ");
+      evidence.textContent=[...(candidate.providers ?? []),...candidate.macs.map(macLabel)].join(", ");
       shell.body.replaceChildren(sides,evidence);
       shell.setActions([back,{label:m.workflow.same+" "+kept.name,kind:"primary",onClick:async()=>{
         shell.setBusy(true);

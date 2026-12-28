@@ -11,7 +11,7 @@ export const WINDOWS = 3;
 
 /** Every screen of the panel and every card a phone shows. */
 const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","comparison","life","inventory","administration","configuration",
-  "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
+  "supervision","alerts","thresholds","display","transfer","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
   "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","sorting","paused","todo","todowindow","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
   // constellation for its contrast, its stage and targets having their own check below).

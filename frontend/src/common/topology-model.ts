@@ -453,6 +453,8 @@ interface TopologyHass {
   localize?(key: string): string;
   language: string;
   states?: Record<string, {state: string; last_updated?:string; attributes?: Record<string, unknown>}>;
+  /** What Home Assistant shows of each registered entity: the integration that publishes it. */
+  entities?: Record<string, {platform?: string}>;
   formatEntityState?(entity: {state: string; attributes?: Record<string, unknown>}): string;
   connection: {
     subscribeMessage<T>(receive: (snapshot: T) => void, message: object): Promise<() => void>;
@@ -465,14 +467,24 @@ function topologyViewLabel(view: TopologyView, messages: TopologyMessages): stri
   return messages[view === "topology" ? "list" : view];
 }
 
-/** The MAC addresses of an equipment as they are written on a label: upper case, comma separated. */
 /** Whether a name is only a MAC address: an equipment added before any source named it. */
 function namedByMac(name: string): boolean {
   return /^([0-9a-f]{2}[-:]){5}[0-9a-f]{2}$/i.test(name.trim());
 }
 
+/** A MAC address as it is written everywhere in the panel: upper case, with colons. */
+function macLabel(mac: string): string {
+  return mac.replaceAll("-", ":").toUpperCase();
+}
+
+/** The MAC addresses of an equipment as they are written on a label: comma separated. */
 function macText(node: {mac_addresses?: string[]}): string {
-  return (node.mac_addresses ?? []).map(mac => mac.toUpperCase()).join(", ");
+  return (node.mac_addresses ?? []).map(macLabel).join(", ");
+}
+
+/** The name of a device as it is listed: one that is only a MAC address is written like any other. */
+function listedName(name: string): string {
+  return namedByMac(name) ? macLabel(name.trim()) : name;
 }
 
 /** The IP address of an equipment, else its MAC address, else "no address" for one declared without an address. */

@@ -1710,7 +1710,7 @@
           "Records of one device under several private addresses must share one line: " + folded?.textContent + " " + foldedLines());
         folded.click();
         assert(folded.getAttribute("aria-expanded") === "true" && foldedLines() === "false,false" &&
-          /02:00:00:00:00:a1 · privée/.test(networkInventory.querySelector(".inventory-line[data-grouped] .inventory-mac").textContent), "The shared line must unfold them");
+          /02:00:00:00:00:A1 · privée/.test(networkInventory.querySelector(".inventory-line[data-grouped] .inventory-mac").textContent), "The shared line must unfold them");
         // A revision of the network draws the configured equipment again and leaves the devices to sort
         // as they are: the group stays unfolded, its lines are the same elements, and the count of the configured follows.
         const unfolded = networkInventory.querySelector(".inventory-line[data-grouped]");

@@ -40,13 +40,23 @@ class HistoryUnavailable(Exception):
     """Recorder is not there, or could not be read."""
 
 
+def period_start(now: datetime, days: int) -> datetime:
+    """The midnight a period of calendar days starts at: today and the days before it, in the time zone of Home Assistant.
+
+    Seven days are seven days on the calendar, as the summary of the week counts them: the last
+    168 hours would reach an eighth one, and show it as a day of the period.
+    """
+    return dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(now).date() - timedelta(days=days - 1)))
+
+
 async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, node_id: str | None = None, *, alone: bool = False,
                          since: datetime | None = None) -> dict[str, Any]:
     """The network quality over the last days, beside one equipment when it is named.
 
     ``alone`` reads that equipment without the Internet access nor the measurements: the status
     of the local network stays, which dates the last moments of a run Home Assistant did not close.
-    ``since`` starts the period at that moment, for one counted in calendar days.
+    One day is the last 24 hours; several are days of the calendar, today included. ``since``
+    starts the period at another moment.
     """
     from homeassistant.components.recorder import get_instance
 
@@ -70,6 +80,8 @@ async def quality_report(hass: HomeAssistant, entry: ConfigEntry, days: int, nod
             sources[role] = entity
             units[role] = current.attributes.get("unit_of_measurement")
     end = dt_util.utcnow()
+    if since is None and days > 1:
+        since = period_start(end, days)
     key = (days, since.timestamp() if since else None, tuple(sorted(sources.items())))
     # A report read in the last few minutes is answered again: the past it describes is
     # fixed, and the period still running moves by minutes only.

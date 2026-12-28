@@ -175,7 +175,7 @@ def summarize_week(days: Sequence[Mapping[str, Any]], report: Mapping[str, Any],
         "faults": {"count": len(faults), "items": faults[-MOST_LINES:]},
         "absences": _absences(lines),
         "discovered": sum(int(line["detail"].get("count") or 1) for _, line in lines if line["kind"] in ("device_discovered", "devices_discovered")),
-        "latency": round(latency["median"]) if latency.get("median") is not None else None,
+        "latency": round(latency["median"], 1) if latency.get("median") is not None else None,
         "look": look, "changes": changes,
     }
 

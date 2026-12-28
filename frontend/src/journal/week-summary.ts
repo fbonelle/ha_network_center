@@ -60,7 +60,7 @@ function weekFigures(m: TopologyMessages, language: string, week: WeekSummary): 
     figure("absences", absences.count, pluralForms(w, "absences"), "", lasted(absences.seconds),
       absences.items.length && absences.devices <= 2 ? listText(language, absences.items.map(item => item.name)) : ""),
     figure("discovered", week.discovered, pluralForms(w, "discovered")),
-    ...(week.latency === null ? [] : [{key: "latency", value: week.latency.toLocaleString(language) + " " + m.thresholds.units.ms, text: w.latency, tone: latency ? "warn" : ""}]),
+    ...(week.latency === null ? [] : [{key: "latency", value: measureText(language, week.latency, m.thresholds.units.ms), text: w.latency, tone: latency ? "warn" : ""}]),
   ];
 }
 

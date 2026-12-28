@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.3.21";
+  static readonly integrationVersion = "2026.12.3.22";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -209,7 +209,8 @@ class LanTopologyView extends HTMLElement {
   networkInventory = new NetworkInventory(() => this.current, () => this.showDiscoveryWindow(),
     (nodeId, tab) => this.showRecord(nodeId, tab), nodeId => this.snapshot?.nodes.find(node => node.node_id === nodeId),
   nodeId => (this.snapshot?.nodes ?? []).filter(node => node.parent_id === nodeId).length,
-  request => this.removeEquipment(request), (text, follow) => this.showToast(text, follow));
+  request => this.removeEquipment(request), (text, follow) => this.showToast(text, follow),
+  id => this.snapshot?.agents?.find(agent => agent.id === id)?.name);
   wifiInventory = new WifiInventory(() => this.current, (forms, count) => this.plural(forms, count));
   administration = document.createElement("div");
   // Configuration tab of the panel: the settings, apart from the actions of Administration.

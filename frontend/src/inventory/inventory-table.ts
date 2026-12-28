@@ -136,7 +136,7 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
       note.textContent = text;
       return note;
     };
-    const button = inventoryButton(shown.name, () => actions.open(entry));
+    const button = inventoryButton(listedName(shown.name), () => actions.open(entry));
     button.className = "inventory-name";
     button.dataset.item = item.key;
     button.dataset.line = inventoryLineKey(entry);
@@ -162,7 +162,7 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
     ip.className = "inventory-ip";
     ip.append(shown.ips[0] ?? "—", ...more(shown.ips));
     mac.className = "inventory-mac";
-    mac.append(shown.macs[0] ?? "—", ...more(shown.macs), ...(hidden ? [quiet(" · " + words.private)] : []));
+    mac.append(shown.macs[0] ? macLabel(shown.macs[0]) : "—", ...more(shown.macs), ...(hidden ? [quiet(" · " + words.private)] : []));
     cell("addresses", ip, mac);
     // A device without a record hangs from nothing yet.
     cell("parent", "—");

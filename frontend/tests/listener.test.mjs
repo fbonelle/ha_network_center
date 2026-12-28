@@ -8,10 +8,10 @@ import { bundle, languages } from "./bundle-source.mjs";
 const {estimatedLabel, listenerFacts, listenerHint, listenerNeedsAttention, AgentSettings, lanTopologyMissingAccessPoints, lanTopologyAgentsNeedAttention, lanTopologySourcesSummary,
   lanTopologySourcesNeedAttention, formatTopologyMessage, followableRadios, followHint, radioName, topologyMessagesEn,
   listenerReception, listenerWeakHint, listenerFrames, topologyLocale, originLabel, inventorySourceLabel, learnIntegrationNames,
-  journalOrigins, listenersOff, listenerVersionText, listenerVersionLine, listenerUpdateGuide} = runInNewContext(
+  journalOrigins, evidenceLabel, listenersOff, listenerVersionText, listenerVersionLine, listenerUpdateGuide} = runInNewContext(
   bundle + "\n({estimatedLabel,listenerFacts,listenerHint,listenerNeedsAttention,AgentSettings,lanTopologyMissingAccessPoints,lanTopologyAgentsNeedAttention,lanTopologySourcesSummary,"
     + "lanTopologySourcesNeedAttention,formatTopologyMessage,followableRadios,followHint,radioName,topologyMessagesEn,"
-    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins,"
+    + "listenerReception,listenerWeakHint,listenerFrames,topologyLocale,originLabel,inventorySourceLabel,learnIntegrationNames,journalOrigins,evidenceLabel,"
     + "listenersOff,listenerVersionText,listenerVersionLine,listenerUpdateGuide})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console: {debug() {}}});
 
@@ -204,7 +204,22 @@ test("an integration without a title in Home Assistant is named by its manifest,
 test("the Journal names the integrations its lines and its settings cite", () => {
   const entries = [{detail: {sources: ["demo_box", "device_tracker.phone"]}}, {detail: {}},
     {detail: {settings: [{key: "disabled_network_sources", before: [], after: ["demo_mesh"]}, {key: "alert_targets", after: ["notify.phone"]}]}}];
-  assert.deepEqual([...journalOrigins(entries)], ["demo_box", "device_tracker.phone", "demo_mesh"]);
+  assert.deepEqual([...journalOrigins({}, entries)], ["demo_box", "device_tracker.phone", "demo_mesh"], "a tracker nobody registered keeps its name");
+  assert.deepEqual([...journalOrigins({entities: {"device_tracker.phone": {platform: "demo_box"}}}, entries)], ["demo_box", "demo_box", "demo_mesh"]);
+});
+
+test("a tracker reads as the integration that publishes it, any other entity by its name", () => {
+  const m = topologyMessagesEn, hass = {localize: key => key === "component.demo_box.title" ? "Demo Box" : "",
+    entities: {"device_tracker.phone": {platform: "demo_box"}},
+    states: {"device_tracker.phone": {attributes: {friendly_name: "Phone of the hall"}}, "sensor.phone_bssid": {attributes: {friendly_name: "Phone BSSID"}},
+      "device_tracker.gone": {attributes: {friendly_name: "Gone"}}}};
+  assert.equal(evidenceLabel(m, hass, "device_tracker.phone"), "Demo Box", "its own name is that of the device it follows");
+  assert.equal(evidenceLabel(m, hass, "device_tracker.hnc_listener_02005e00aa01_client_02005e100001"), m.listeners.name);
+  assert.equal(evidenceLabel(m, hass, "sensor.phone_bssid"), "Phone BSSID");
+  assert.equal(evidenceLabel(m, hass, "device_tracker.gone"), "Gone", "a tracker nobody registered keeps its name");
+  assert.equal(evidenceLabel(m, hass, "sensor.removed"), "sensor.removed");
+  assert.equal(evidenceLabel(m, hass, "arp"), "ARP");
+  assert.equal(evidenceLabel(m, hass, "manual"), originLabel(m, hass, "manual"));
 });
 
 test("the listeners on another version are told by version, and the network sources show each one's", () => {

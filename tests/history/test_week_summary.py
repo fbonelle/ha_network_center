@@ -46,7 +46,7 @@ class SummaryTests(unittest.TestCase):
     def test_a_quiet_week_has_nothing_to_say(self):
         found = week(report=quality(metrics={"latency": {"median": 21.4}}))
         self.assertEqual((found["look"], found["changes"], found["faults"]["count"], found["discovered"]), ([], [], 0, 0))
-        self.assertEqual((found["internet"], found["latency"], found["unmeasured"]), ({"outages": 0, "seconds": 0, "measured": True}, 21, 60))
+        self.assertEqual((found["internet"], found["latency"], found["unmeasured"]), ({"outages": 0, "seconds": 0, "measured": True}, 21.4, 60))
         self.assertEqual((found["first"], found["last"], found["partial"]), ("2026-12-19", "2026-12-25", False))
         self.assertTrue(week(partial=True)["partial"])
 
@@ -323,7 +323,7 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["look"], [{"kind": "waiting", "count": 2}])
         self.assertEqual(quality_read.await_args.kwargs, {"since": datetime(2026, 12, 19, tzinfo=PARIS)}, "measured over the days the summary names, not over seven times 24 hours")
 
-    async def test_the_quality_is_read_from_the_moment_asked_and_kept_apart_from_the_rolling_days(self):
+    async def test_the_quality_is_read_from_the_moment_asked_and_kept_apart_from_the_usual_days(self):
         since = datetime(2026, 12, 19, tzinfo=PARIS)
         read, runtime = [], SimpleNamespace(wan_settings={}, quality_cache={}, quality_reads={}, assembled_generation=0, thresholds={}, source_states={})
 
@@ -333,10 +333,16 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
             found.set_result({"read": len(read)})
             return found
         hass, entry = SimpleNamespace(config=SimpleNamespace(components={"recorder"})), SimpleNamespace(entry_id="demo", runtime_data=runtime)
-        with patch("homeassistant.components.recorder.get_instance", return_value=SimpleNamespace(async_add_executor_job=executor)), patch.object(readings.er, "async_get"):
-            answers = [await readings.quality_report(hass, entry, 7, since=since), await readings.quality_report(hass, entry, 7), await readings.quality_report(hass, entry, 7, since=since)]
-        self.assertEqual(answers, [{"read": 1}, {"read": 2}, {"read": 1}])
-        self.assertEqual((read[0][0], read[1][1] - read[1][0]), (since, timedelta(days=7)))
+        now, zone = datetime(2026, 12, 28, 11, 30, tzinfo=PARIS), readings.dt_util.get_default_time_zone()
+        self.addCleanup(readings.dt_util.set_default_time_zone, zone)
+        readings.dt_util.set_default_time_zone(PARIS)
+        with patch("homeassistant.components.recorder.get_instance", return_value=SimpleNamespace(async_add_executor_job=executor)), patch.object(readings.er, "async_get"), \
+                patch.object(readings.dt_util, "utcnow", return_value=now):
+            answers = [await readings.quality_report(hass, entry, 7, since=since), await readings.quality_report(hass, entry, 7), await readings.quality_report(hass, entry, 7, since=since),
+                       await readings.quality_report(hass, entry, 30), await readings.quality_report(hass, entry, 1), await readings.quality_report(hass, entry, 7)]
+        self.assertEqual(answers, [{"read": 1}, {"read": 2}, {"read": 1}, {"read": 3}, {"read": 4}, {"read": 2}])
+        # Several days are those of the calendar, today included, as in the summary of the week and the record of an equipment; one day is the last 24 hours.
+        self.assertEqual(read, [(since, now), (datetime(2026, 12, 22, tzinfo=PARIS), now), (datetime(2026, 11, 29, tzinfo=PARIS), now), (now - timedelta(days=1), now)])
 
     async def test_the_command_answers_with_the_week_or_says_that_history_cannot_be_read(self):
         entry, hass = SimpleNamespace(runtime_data=SimpleNamespace()), SimpleNamespace()

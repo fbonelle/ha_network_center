@@ -323,12 +323,15 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
                                               "ip": "192.0.2.20"}])
         self.runtime.snapshot = {"nodes": [{"ip_source": "demo_router", "identity": {"manufacturer_source": "oui"}}, {"ip_source": None}]}
         self.read()
+        # Two of its sensors measure the Internet access; one nobody registered counts for no source.
+        self.hass.config_entries.async_update_entry(self.entry, options={
+            **self.entry.options, "wan_latency_entity": self.entity(monitor, "latency"), "wan_line_entities": [self.entity(monitor, "line"), "sensor.typed_by_hand"]})
         heard = {"mdns": {"192.0.2.20", "192.0.2.99"}, "ssdp": {"192.0.2.98"}}
         with patch.object(source_watch, "announcing_addresses", AsyncMock(return_value=heard)):
             brought = await self.watch.contributions()
         self.assertEqual(brought, {
             "demo_router": {"present": 1, "address": 1, "described": 1}, "oui": {"maker": 1},
-            "demo_monitor": {"tested": 1, "services": 1, "measured": 1}, "mdns": {"announced": 1}},
+            "demo_monitor": {"tested": 1, "services": 1, "measured": 1, "internet": 2}, "mdns": {"announced": 1}},
             "a device that announces itself counts once it is an equipment")
 
     async def test_the_watch_follows_the_registries_and_the_integrations_and_ends_with_the_entry(self):

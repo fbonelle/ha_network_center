@@ -100,12 +100,15 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
   };
   label.append(sourceMark(item.state), name, input);
   row.append(label);
+  // What it says of itself, with the way to its integration at the end of the line.
+  const said = document.createElement("div");
+  said.className = "source-said";
   const say = (text: string, trouble = false) => {
     if (!text) return;
     const line = document.createElement("small");
     line.textContent = text;
     line.toggleAttribute("data-trouble", trouble);
-    row.append(line);
+    said.append(line);
   };
   // The hint of a question that is off says enough beside its switch.
   if (!item.control || item.said) say(sourceTrouble(m, language, item), item.state !== "off" && item.state !== "active");
@@ -116,17 +119,22 @@ function lanTopologySourceDetailRow(this: LanTopologyView, item: SourceItem, vic
   // Network Center asks says what it obtained once it is on, and what it would do otherwise.
   if (item.control) { if (!item.said) say(this.askedText(item.control) || m.network_control_hints[item.control]); }
   else if (item.state === "active" || item.state === "silent" && !item.row?.reason) say(sourceBrings(m, language, item, this.sources.brings));
-  row.append(...this.sourceVictimList(item, victims));
-  // Home Assistant alone can start an integration again, sign in or turn its trackers on.
-  if (item.row && !item.row.native && item.key !== "wifi_listener" && item.state !== "off" && (item.state !== "active" || unnamed)) {
+  // Every integration opens from its line, whatever its state: its settings are in Home Assistant
+  // alone, which also starts it again, signs in or turns its trackers on. What Network Center reads
+  // by itself has no page there, and the listeners have their own section.
+  if (item.row && !item.row.native && item.key !== "wifi_listener") {
     const link = document.createElement("a");
     link.href = "/config/integrations/integration/" + encodeURIComponent(item.key);
     link.dataset.external = "";
     link.title = m.opens_in_home_assistant;
     link.textContent = words.integration;
+    // The same words stand on every line: read alone, the link names its integration.
+    link.setAttribute("aria-label", words.integration + " · " + item.name);
     link.dataset.source = item.key + ":integration";
-    row.append(link);
+    said.append(link);
   }
+  if (said.children.length) row.append(said);
+  row.append(...this.sourceVictimList(item, victims));
   return row;
 }
 

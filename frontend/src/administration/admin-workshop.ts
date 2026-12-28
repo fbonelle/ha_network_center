@@ -421,8 +421,10 @@ class AdminWorkshop {
       // The first address of each kind, as the other states of the list write them.
       const macs = node.mac_addresses ?? [];
       const ip = document.createElement("span"), mac = document.createElement("small");
-      ip.textContent = node.ip ?? w.none;
-      mac.textContent = macs.length ? macs[0] + (macs.length > 1 ? " +" + (macs.length - 1).toLocaleString(language) : "") : w.none;
+      // An equipment declared without a network address says so, once: it lacks none.
+      const bare = node.unmanaged && !node.ip && !macs.length;
+      ip.textContent = node.ip ?? (bare ? m.addresses.no_address : w.none);
+      mac.textContent = bare ? "" : macs.length ? macLabel(macs[0]) + (macs.length > 1 ? " +" + (macs.length - 1).toLocaleString(language) : "") : w.none;
       const addresses = cell(ip, "cell", "nc-cell-addresses");
       addresses.append(mac);
       // The tracking as a state, then how the presence is read and the settings of its own. What pauses
@@ -640,8 +642,8 @@ class AdminWorkshop {
     // The file chooser sits inside the YAML section it feeds, under its title. That section
     // is kept from one rendering to the next: the row of the previous rendering leaves first.
     for (const earlier of yaml.querySelectorAll(".nc-import-file")) earlier.remove();
-    const summary = yaml.querySelector("summary");
-    if (summary) { summary.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
+    const incoming = yaml.querySelector(".yaml-import");
+    if (incoming) { incoming.after(fileRow); transfer.append(yaml); } else transfer.append(yaml, fileRow);
     panel.replaceChildren(transfer, settings, this.printBox());
   }
 

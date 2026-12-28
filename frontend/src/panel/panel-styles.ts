@@ -147,6 +147,8 @@ const panelStyleSheet = `
       .setting-rows > :first-child {border-block-start:0}
       .setting-rows > .display-switch {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-height:44px;padding:10px 0}
       .setting-rows > [role=status]:not([hidden]) {padding-block:4px 8px}
+      .setting-rows > [role=alert] {margin:0 0 8px}
+      .setting-rows > [role=alert]:empty {display:none}
       .recipient-editor {display:grid;gap:8px;padding:0 0 12px}
       .recipient-editor[hidden] {display:none}
       .discovery-settings,.source-settings,.agent-settings {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
@@ -190,9 +192,8 @@ const panelStyleSheet = `
       .source-rows > li strong {grid-column:2;grid-row:1;font-weight:400;font-size:var(--nc-font-m);cursor:pointer}
       .source-rows > li .source-mark {grid-column:1;grid-row:1}
       .source-rows > li input[role=switch] {grid-column:3;grid-row:1 / span 2}
-      .source-rows > li > :is(small,div,a) {grid-column:2;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
-      .source-rows > li > a {justify-self:start;min-height:24px;line-height:24px;color:var(--lt-accent-ink)}
-      .source-rows > li > small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
+      .source-rows > li > :is(small,div) {grid-column:2;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+      .source-rows > li small[data-trouble] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
       .source-block-settings > :first-child {margin-top:6px}
       .source-block-settings > :not([hidden]) {border-block-start:1px solid var(--divider-color)}
       .source-block-settings > .wifi-inventory > summary {padding:12px 0;cursor:pointer}

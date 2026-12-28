@@ -70,8 +70,8 @@ function localDates(text: string, language: string) {
 }
 
 /** What the lines of a day name as a source: the integrations among them are named before the lines are written. */
-function journalOrigins(entries: JournalEntry[]): string[] {
-  const texts = (value: unknown) => Array.isArray(value) ? value.map(String) : [];
+function journalOrigins(hass: TopologyHass, entries: JournalEntry[]): string[] {
+  const texts = (value: unknown) => Array.isArray(value) ? value.map(raw => evidenceKey(hass, String(raw))) : [];
   return entries.flatMap(({detail}) => [...texts(detail.sources),
     ...(Array.isArray(detail.settings) ? detail.settings as {key?: string; before?: unknown; after?: unknown}[] : [])
       .filter(setting => setting.key === "disabled_network_sources").flatMap(setting => [...texts(setting.before), ...texts(setting.after)])]);
@@ -435,10 +435,8 @@ class JournalWording {
       parts.push(this.format(d.between, {first: when(detail.first), last: when(detail.last)}));
     }
     if (Array.isArray(detail.sources) && detail.sources.length && !["settings_changed", "source_failed", "source_recovered"].includes(entry.kind)) {
-      const names = detail.sources.map(source => String(source)).map(source =>
-        (this.m.source_labels as Record<string, string>)[source] ?? (this.hass.states?.[source]?.attributes?.friendly_name as string | undefined)
-        ?? originLabel(this.m, this.hass, source));
-      parts.push(this.format(d.by, {sources: names.join(", ")}));
+      const names = new Set(detail.sources.map(source => evidenceLabel(this.m, this.hass, String(source))));
+      parts.push(this.format(d.by, {sources: [...names].join(", ")}));
     }
     return parts.join(" · ");
   }

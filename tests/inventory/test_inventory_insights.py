@@ -5,6 +5,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.ha_network_center.inventory.inventory_insights import (
+    RETENTION,
     attachment,
     attachment_finding,
     capture,
@@ -14,7 +15,7 @@ from custom_components.ha_network_center.inventory.inventory_insights import (
     retain,
     unique_address,
 )
-from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor
+from custom_components.ha_network_center.runtime.inventory_monitor import InventoryMonitor, carry_over
 
 
 def row(key, **overrides):
@@ -48,6 +49,16 @@ class InsightTests(IsolatedAsyncioTestCase):
         self.assertEqual(attachment({"parent_id":"ap","link":"wifi"}, nodes), ("router","ap"))
         self.nodes[1].update(observed_bssid="02:00:00:00:00:01")
         self.assertFalse(self.sample()["findings"])
+
+    def test_a_lost_source_is_told_as_long_as_the_days_are_kept_and_no_longer(self):
+        before, after = self.sample(), self.sample()
+        seen = datetime.fromisoformat(self.at).timestamp()
+        before["coverage"]["router"]["sources"] = {"dhcp": None, "router_tracker": 120, "arp": None, "demo_box": seen - 86400,
+                                                   "old_box": seen - RETENTION * 86400 - 1, "ha_network_center": seen - 3600}
+        carry_over(before, after, [])
+        found = after["coverage"]["router"]
+        self.assertEqual(found["missing"], ["demo_box"], "neither one lost for longer, nor the integration itself, which is no source")
+        self.assertEqual(found["sources"], {"dhcp": None, "router_tracker": 120, "demo_box": seen - 86400})
 
     def test_since_yesterday_distinguishes_changes_from_missing_evidence(self):
         before = self.sample()

@@ -29,7 +29,7 @@ from ..model.thresholds import SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, signal_level
 from ..sources.link_quality import link_sources
 from .journal_day import assemble_day, read_history
 from .journal_sources import JournalEntities, journal_entities, journal_inputs
-from .readings import HistoryUnavailable, quality_report
+from .readings import HistoryUnavailable, period_start, quality_report
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -165,15 +165,6 @@ def _online(rows: Iterable[tuple[Any, ...]], start: float, end: float) -> list[S
 def _serving(row: Mapping[str, Any], names: Mapping[str, str]) -> str | None:
     """The access point a source names for the equipment now."""
     return names.get(str(row.get("observed_wifi_parent_id") or "")) if row.get("link") != "wired" else None
-
-
-def period_start(now: datetime, days: int) -> datetime:
-    """The midnight a period of calendar days starts at: today and the days before it, in the time zone of Home Assistant.
-
-    Seven days are seven days on the calendar, as the summary of the week counts them: the last
-    168 hours would reach an eighth one, and show it as a day of the period.
-    """
-    return dt_util.as_utc(dt_util.start_of_local_day(dt_util.as_local(now).date() - timedelta(days=days - 1)))
 
 
 async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days: int) -> dict[str, Any]:

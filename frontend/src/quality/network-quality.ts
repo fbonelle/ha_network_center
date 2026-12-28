@@ -304,7 +304,8 @@ class NetworkQuality {
       const first=blank.indexOf(true), last=blank.lastIndexOf(true);
       const range=new Intl.DateTimeFormat(language,timeOptions(days===1 ? {hour:"2-digit",minute:"2-digit",timeZone:zone}
         : {day:"numeric",month:"short",timeZone:zone})).formatRange(buckets[first].start*1000,buckets[last].end*1000-1000);
-      coverage.append(" ",formatTopologyMessage(q.unmeasured_span,language,{range}));
+      // A month written short ends with its own full stop in some languages: the sentence takes no second one.
+      coverage.append(" ",formatTopologyMessage(q.unmeasured_span,language,{range}).replace(/\.\.$/,"."));
     }
     if (roles.some(role=>report.networks[role].unknown>0)) coverage.append(" ",q.unmeasured_reason);
     coverage.append(" ",q.observed_basis);

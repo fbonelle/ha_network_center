@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 from ..alerts.discovery_notice import Words, compose, decode_facts, device_facts
 from ..alerts.notifications import send_notice
 from ..const import AUTO_DISCOVERY, DISCOVERY_EVENTS, DISCOVERY_NOTIFICATIONS, DISCOVERY_NOTIFY_TARGETS, DOMAIN
-from ..inventory.inventory_insights import attachment_finding, capture, compare, restore_days, retain
+from ..inventory.inventory_insights import RETENTION, attachment_finding, capture, compare, restore_days, retain
 from ..inventory.known_devices import annotate_known
 from ..inventory.listener_forget import forget_clients
 from ..inventory.network_inventory import neighbor_reader, presentation, preview
@@ -161,9 +161,11 @@ def carry_over(previous: Mapping[str, Any], sample: dict[str, Any], nodes: Itera
     are kept so that a recognized one stays recognized.
     """
     changes: list[tuple[Any, ...]] = []
+    oldest = datetime.fromisoformat(sample["at"]).timestamp() - RETENTION * 86400
     for key, network in sample["coverage"].items():
         prior = previous["coverage"].get(key, {}).get("sources", {})
-        lost = {k: v for k, v in prior.items() if k not in network["sources"] and v is not None}
+        # The integration itself is no source, and one silent for as long as the days are kept is no longer a loss.
+        lost = {k: v for k, v in prior.items() if k not in network["sources"] and k != DOMAIN and v is not None and v > oldest}
         network["missing"] = sorted(lost)
         network["sources"].update(lost)
     for change in compare(previous, sample):
