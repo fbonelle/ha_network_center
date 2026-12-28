@@ -118,8 +118,10 @@ export async function checkPages({command,origin,pages,windows = WINDOWS,pause =
   /** Draw one page in a window of its own and give its answer, "passed" when all is well. */
   const draw = async ({language,width,height = 780,scheme = language === "en" ? "light" : "dark",motion = "no-preference",shot,check,text,hours,limit = 60_000,index}) => {
     // A tab behind another one is not drawn, and one that goes from page to page keeps what the
-    // earlier ones left: hundreds of them filled the memory of a runner.
-    const {targetId} = await command("Target.createTarget",{url:"about:blank",newWindow:true},null);
+    // earlier ones left. Closing its window alone leaves processes of the page behind, and hundreds
+    // of pages filled the memory of a runner: a browsing context of its own ends with all of them.
+    const {browserContextId} = await command("Target.createBrowserContext",{},null);
+    const {targetId} = await command("Target.createTarget",{url:"about:blank",newWindow:true,browserContextId},null);
     const {sessionId} = await command("Target.attachToTarget",{targetId,flatten:true},null);
     const evaluate = async expression => (await command("Runtime.evaluate",{expression,returnByValue:true},sessionId)).result.value;
     // The page is told that it has the focus, as the one a reader looks at.
@@ -139,7 +141,7 @@ export async function checkPages({command,origin,pages,windows = WINDOWS,pause =
     // A page that never answers says where it stands: its address, its readiness and its scripts.
     answer ||= "no answer in " + limit / 1000 + " s: " + await evaluate(`JSON.stringify({href:location.href,ready:document.readyState,shot:document.body?.dataset.shot ?? null,
       scripts:performance.getEntriesByType("resource").filter(entry => /\\.js(\\?|$)/.test(entry.name)).map(entry => entry.name.split("/").pop() + ":" + (entry.responseStatus ?? "?"))})`);
-    await command("Target.closeTarget",{targetId},null);
+    await command("Target.disposeBrowserContext",{browserContextId},null);
     return answer;
   };
   const drawAll = async () => {
