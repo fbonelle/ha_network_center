@@ -177,6 +177,9 @@ test("what a setting did is told as a setting, and a scan's devices as one line"
   assert.equal(wording.subject(removed).label,"Removed equipment");
   assert.equal(wording.subject(removed).link,undefined);
   assert.equal(wording.action(removed),"Alert rule removed with its record");
+  // A device named by its MAC address is written as everywhere else, in the lines and in what a scan found.
+  assert.equal(wording.subject(line("equipment_removed",{},"02:00:5e:00:00:4d")).label,"02:00:5E:00:00:4D");
+  assert.equal(wording.context({kind:"fault",node_id:"n",name:"02:00:5e:00:00:4d",since:0}).subject,"02:00:5E:00:00:4D");
   assert.equal(wording.action(line("alert_rule_removed",{scope:"network"})),"Network alert rule removed: no longer a router");
   assert.equal(wording.action(line("entities_withdrawn",{entities:["band","access_point"]})),
     "Entities withdrawn: nothing to measure · "+topologyMessagesEn.inventory.band+", "+topologyMessagesEn.inventory.access_point);

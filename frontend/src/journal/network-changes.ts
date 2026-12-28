@@ -286,7 +286,7 @@ class NetworkChanges {
   /** The equipment the day names, by name; a choice the new day no longer names returns to all. */
   private drawEquipment(m:TopologyMessages, result:JournalDay, language:string) {
     const chosen=this.equipment.value, names=new Map<string,string>();
-    for (const entry of result.entries) if (entry.node_id) names.set(entry.node_id, entry.name);
+    for (const entry of result.entries) if (entry.node_id) names.set(entry.node_id, listedName(entry.name));
     const options=[...names].sort((a,b)=>a[1].localeCompare(b[1],language,{numeric:true}));
     this.equipment.replaceChildren(new Option(m.journal.equipment_all,""), ...options.map(([id,name])=>new Option(name,id)));
     this.equipment.value=names.has(chosen) ? chosen : "";
@@ -336,13 +336,13 @@ class NetworkChanges {
     this.context.append(heading,list);
   }
 
-  /** A subject opens its record; a record gone since keeps its recorded name. */
-  private subjectLink(subject:JournalSubject, label:string, historical?:Set<string>) {
+  /** A subject opens its record; a record gone since keeps its recorded name, with a mark unless the line itself tells its removal. */
+  private subjectLink(subject:JournalSubject, label:string, historical?:Set<string>, removal=false) {
     const m=this.messages!;
     const topology=this.inTopology(subject.node_id);
     if (!topology && historical && !(subject.key && historical.has(subject.key))) {
       const strong=document.createElement("strong");
-      strong.textContent=label+" · "+m.panel_tasks.retired;
+      strong.textContent=removal ? label : label+" · "+m.panel_tasks.retired;
       return strong;
     }
     const link=document.createElement("a");
@@ -454,7 +454,7 @@ class NetworkChanges {
       this.drawEquipment(m,result,hass.language);
       this.drawContext(m,result,wording);
       for (const entry of result.entries)
-        this.list.append(journalLine(entry,wording,result.end,(subject,label)=>this.subjectLink(subject,label,historical)));
+        this.list.append(journalLine(entry,wording,result.end,(subject,label)=>this.subjectLink(subject,label,historical,entry.kind==="equipment_removed")));
       if (result.quiet) {
         this.quiet.textContent=formatTopologyMessage(m.journal.quiet,hass.language,{online:result.quiet.online_all_day,
           supervised:result.quiet.supervised})+" "+m.journal.quiet_internet[result.quiet.internet];

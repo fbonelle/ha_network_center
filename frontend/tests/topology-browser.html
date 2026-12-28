@@ -153,7 +153,8 @@
               line(600,"availability","offline",message.node_id,devices[2],{until:base+900,duration:300})]);
           }
           const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"],flags:["backbone","alerted"]});
-          if (window.journalFixture==="removed") return day([{...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
+          if (window.journalFixture==="removed") return day([line(3700,"interventions","equipment_removed","former","02:00:5e:00:00:4d",{key:"former",sources:["panel"]}),
+            {...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
           if (window.journalFixture==="error") throw Error("synthetic journal failure");
           if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,internet:"available"}});
           if (window.journalFixture==="partial") return day([change],{malformed:1,partial:true});
@@ -197,9 +198,11 @@
           days:["2026-03-28","2026-03-29"],start:message.start||"2026-03-28",end:message.end||"2026-03-29",current:true,
           live_host:{gateway:"192.0.2.1",dhcp_server:"192.0.2.2"},from_at:"2026-03-28T15:00:00Z",to_at:"2026-03-29T15:00:00Z",
           inventory:{sample:{name:"Camera 4",ips:[],identity:[],sources:["dhcp"]}},
-          changes:[{kind:"ip",key:"sample",name:"Camera 4",before:"192.0.2.1",after:"192.0.2.2",sources:["dhcp"]}],
+          changes:[{kind:"ip",key:"sample",name:"Camera 4",before:"192.0.2.1",after:"192.0.2.2",sources:["topology","dhcp","agent"]},
+            {kind:"visibility",key:"sample",name:"02:00:5e:00:00:4d",before:"",after:"",sources:["topology"],gone:["ap","status"]},
+            {kind:"visibility",key:"sample",name:"Camera 4",before:"dhcp, wifi_listener",after:"",sources:["arp"]}],
           coverage:{router:{name:"Archer",subnets:"192.0.2.0/24",sources:{dhcp:null}}},
-          findings:[{id:"synthetic-finding",kind:"unknown_radio",key:"sample",value:"02:00:00:00:00:11",sources:["sensor.example"],recognized:false}]};
+          findings:message.start==="2026-03-29" ? [] : [{id:"synthetic-finding",kind:"unknown_radio",key:"sample",value:"02:00:00:00:00:11",sources:["sensor.example"],recognized:false}]};
         if (type === "ha_network_center/network_quality") {
           window.qualityDays = message.days;
           window.qualityRequests = (window.qualityRequests ?? 0) + 1;
@@ -308,7 +311,7 @@
             .flatMap(node => [{...item(node), depth}, ...below([node.node_id], depth + 1)]);
           const branch = below(chosen, 1), gone = [...chosen, ...branch.map(node => node.node_id)];
           return {devices:[...chosen.map(id => item(records.find(node => node.node_id===id) ?? {node_id:id, name:id, effective_status:"offline"})),
-              ...message.keys.map(key => ({key, name:"Prise connectée", seen:window.removalSeen ?? [], returns:!!window.removalSeen}))],
+              ...message.keys.map(key => ({key, name:window.removalName ?? "Prise connectée", seen:window.removalSeen ?? [], returns:!!window.removalSeen}))],
             branch, parents:branch.length ? records.filter(node => !gone.includes(node.node_id)).map(node => node.node_id) : [],
             parent:records.find(node => node.node_id===chosen[0])?.parent_id ?? null, token:"removal-" + window.removalReads};
         }
@@ -483,8 +486,8 @@
         }
         if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
         if (type === "ha_network_center/wifi_sources") return {
-          rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"Demo",updated:null},
-                {entity:"sensor.demo_bssid",name:"Zulu",kind:"bssid",source:"test",mapped:[],disabled:enable ? null : "integration",value:null,updated:null}],
+          rows:[{entity:"sensor.demo_ssid",name:"Alpha",kind:"ssid",source:"test",mapped:[],disabled:null,value:"02:00:5e:00:00:4d",updated:null},
+                {entity:"sensor.demo_bssid",name:"Zulu",kind:"bssid",source:"test",mapped:[],disabled:enable ? null : "integration",value:enable ? "02:00:5e:00:00:4c" : null,updated:null}],
           enabled:enable ?? [], skipped:[]};
         if (type === "ha_network_center/get_topology") return {...snapshot, revision:13};
         if (type === "ha_network_center/get_node") return { node: {
@@ -547,8 +550,13 @@
       const cells = [...quality.querySelectorAll(".quality-strip")].map(strip=>[...strip.children].map(cell=>cell.dataset.state).join());
       assert(cells[0]==="unknown,down,available" && cells[1]==="available,available,degraded","Quality strips must show each period's state, a degradation shorter than five minutes as available");
       assert(getComputedStyle(quality.querySelector('.quality-strip button[data-state="unknown"]')).backgroundImage.includes("gradient")
-        && quality.querySelectorAll(".quality-legend span").length===4 && quality.querySelectorAll(".quality-axis span").length===3,
+        && quality.querySelectorAll(".quality-legend span").length===5 && quality.querySelectorAll(".quality-axis span").length===3,
         "Unmeasured time must be hatched and the strips must have a legend and a time axis");
+      // A degradation shorter than the threshold keeps the colour of the period, with a mark at its foot, its duration in words and its legend.
+      const briefly = [...quality.querySelectorAll(".quality-strip button[data-brief]")];
+      assert(briefly.length===1 && briefly[0].dataset.index==="1" && /(Degraded|Dégradé) 2\smin/.test(briefly[0].getAttribute("aria-label"))
+        && getComputedStyle(briefly[0]).backgroundImage.includes("gradient") && /(Degraded for less than|Dégradé moins de) 5\smin/.test(quality.querySelector(".quality-legend").textContent),
+        "A short degradation must be found on its period: "+briefly.map(cell=>cell.getAttribute("aria-label")).join(" | ")+" / "+quality.querySelector(".quality-legend").textContent);
       assert(quality.querySelector(".quality-line")?.getAttribute("d")?.startsWith("M"),"The latency line is missing");
       // The report opens on the most recent period with an outage, pressed on each strip.
       const pressed = () => [...quality.querySelectorAll('.quality-strip button[aria-pressed="true"]')].map(cell=>cell.dataset.index).join();
@@ -675,6 +683,10 @@
       await visitDevices();
       const inv = page.querySelector('.nc-workshop-panel[data-tab="equipment"] .wifi-inventory');
       await settle();
+      // The head of a column keeps its words whole, on one line, whatever its column holds.
+      const headLines=[...inv.querySelectorAll(".inventory-table thead :is(th,td)")].filter(cell=>cell.textContent.trim() && cell.getClientRects().length).map(cell=>{
+        const range=document.createRange();range.selectNodeContents(cell);return [cell.textContent.trim(),new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size];});
+      assert(headLines.every(([,lines])=>lines===1),"The head of the list must not be cut: "+JSON.stringify(headLines));
       assert([...inv.querySelectorAll(".inventory-groups [data-list]")].map(b=>b.dataset.list).join()==="sort,known,ignored" &&
         [...inv.querySelectorAll(".inventory-shortcuts [data-list]")].map(b=>b.dataset.list).join()==="paused,updates,place" && !page.querySelector('nav [data-view="inventory"]'),
         "The Devices section must open the list, which has no tab of its own");
@@ -698,6 +710,17 @@
         comparison.textContent.includes("Exporter les différences") && comparison.querySelectorAll("select").length===2,"Missing inventory comparison");
       assert(comparison.textContent.includes("Serveur DHCP · 192.0.2.2"),"Missing DHCP identity");
       assert(comparison.scrollWidth<=comparison.clientWidth+1,"Comparison overflows on mobile");
+      // Each line says what happened: a loss of visibility its sources, else what is no longer known; the record itself is no source.
+      const compareLines=[...comparison.querySelectorAll("li")].map(item=>[...item.children].map(part=>part.textContent.replace(/\s/g," ")).join(" | "));
+      assert(compareLines.includes("Camera 4 | 192.0.2.1 → 192.0.2.2 | DHCP, Agents") && compareLines.includes("02:00:5E:00:00:4D | Sa borne Wi-Fi n’est plus connue · Sans nouvelles") &&
+        compareLines.includes("Camera 4 | N’est plus vu par : DHCP, Écouteurs Wi-Fi"),"A change must say what was lost and who says it: "+compareLines.join(" ; "));
+      assert(comparison.textContent.includes("Changements à examiner"),"What is left to review must be listed");
+      const firstDay=comparison.querySelector("select");
+      firstDay.value="2026-03-29";
+      firstDay.dispatchEvent(new Event("change"));
+      await settle();
+      assert(!comparison.textContent.includes("Changements à examiner") && !comparison.textContent.includes("Aucune différence observée"),
+        "Without anything to review, nothing must deny the changes listed above");
       // The day comes back with its navigation, and the comparison forgets its days.
       journalView.querySelector('[data-journal-mode="day"]').click();
       await settle();
@@ -925,6 +948,9 @@
       refresh.click();
       await settle();
       assert(journal.textContent.includes("Équipement retiré") && !journal.querySelector("li a"),"Removed equipment retained an active link");
+      const removalLine=told("equipment_removed").textContent;
+      assert(removalLine.includes("02:00:5E:00:00:4D") && removalLine.includes("Retiré du réseau") && !removalLine.includes("Équipement retiré") &&
+        told("ip_changed").textContent.includes("Équipement retiré"),"The line of a removal says it once: "+removalLine);
       window.journalFixture="long";
       refresh.click();
       await settle();
@@ -1614,6 +1640,16 @@
           seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").textContent==="Ignorer", "A connected device can only be ignored: "+seenWindow.textContent);
         seenWindow.querySelector(".nc-dialog-close").click();
         window.removalSeen = undefined;
+        // A device known by its address alone is named here as in the list it comes from.
+        window.removalName = "02:00:5e:00:00:4d";
+        await settle();
+        removalInventory.remove(strayRow);
+        await settle();
+        const addressWindow = panelRoot.querySelector("dialog.nc-removal-window");
+        assert(addressWindow.textContent.includes("02:00:5E:00:00:4D") && !addressWindow.textContent.includes(window.removalName),
+          "An address used as a name is written in upper case: "+addressWindow.textContent);
+        addressWindow.querySelector(".nc-dialog-close").click();
+        window.removalName = undefined;
         await settle();
         // A new device several integrations report is one record: it says how many reports it gathers,
         // and offers every equipment of the tree with the address that tells it from its namesakes.
@@ -3803,18 +3839,18 @@
         settingsTab("sources").click();
         await settle();
         // The sources stand in the groups of the first page, one folded block each, which says how many are
-        // active and who they are, what fails first; the one that holds a source to check is open. The listeners are not among them.
+        // active and who they are, what fails first; the one that holds a source to check is open. The same sources are counted as on the first page.
         const sourcesPage = settingsPanel("sources"), block = key => sourcesPage.querySelector('.source-block[data-group="'+key+'"]');
         const shownBlocks = () => [...sourcesPage.querySelectorAll(".source-block")].filter(item=>!item.hidden).map(item=>item.dataset.group).join();
         const chip = choice => sourcesPage.querySelector('[data-choice="'+choice+'"]');
         const sourceLine = key => sourcesPage.querySelector('[data-key="'+key+'"]');
         assert(shownBlocks()==="presence,addresses,names,internet" && block("presence").open && !block("addresses").open &&
-          block("presence").querySelector(".source-block-share").textContent==="0 sur 1" &&
-          block("presence").querySelector(".source-block-names").textContent==="1 ne répond plus · Demo tracker" && "attention" in block("presence").querySelector(".source-block-names").dataset &&
+          block("presence").querySelector(".source-block-share").textContent==="0 sur 2" &&
+          block("presence").querySelector(".source-block-names").textContent==="2 ne répondent plus · Demo tracker, Écouteurs Wi-Fi" && "attention" in block("presence").querySelector(".source-block-names").dataset &&
           /^ARP, Balayage des adresses · relues toutes les 5\smin$/.test(block("addresses").querySelector(".source-block-names").textContent) &&
-          !sourcesPage.textContent.includes("Écouteurs Wi-Fi") && configPage.querySelector(".nc-settings-heading .nc-save-mode")?.textContent.includes("S’applique tout de suite"),
+          configPage.querySelector(".nc-settings-heading .nc-save-mode")?.textContent.includes("S’applique tout de suite"),
           "The sources must stand in their groups: "+shownBlocks()+" / "+[...sourcesPage.querySelectorAll("summary")].map(item=>item.textContent).join(" | "));
-        assert(["all","check","off"].map(choice=>chip(choice).textContent).join()==="Toutes 7,À vérifier 1,Coupées 5" && chip("all").getAttribute("aria-pressed")==="true" &&
+        assert(["all","check","off"].map(choice=>chip(choice).textContent).join()==="Toutes 8,À vérifier 2,Coupées 5" && chip("all").getAttribute("aria-pressed")==="true" &&
           settingsTab("sources").querySelector("small").textContent.startsWith("Demo tracker · 1 connexion sur 2 ne répond plus depuis"),
           "The choices must count the sources: "+["all","check","off"].map(choice=>chip(choice).textContent).join()+" / "+settingsTab("sources").textContent);
         assert(sourceLine("demo_tracker").querySelector("small[data-trouble]")?.textContent.replace(/\s/g," ")==="1 connexion sur 2 ne répond plus depuis 2 heures." &&
@@ -3851,6 +3887,36 @@
           internetLine({status:"not_configured", quality:{}, metrics:{}})==="Aucun capteur choisi",
           "The Internet line must name the kinds of sensors read: "+internetRow.textContent);
         panel.renderSourceSettings();
+        // An agent is counted here as on the first page; its line has no switch and leads to its section, without a window.
+        const sourcesRevision = panel.snapshot.revision;
+        publishAll({...panel.snapshot, revision:sourcesRevision + 1, agents:[{id:"02005e00aa02", name:"Garage agent", mode:"direct", online:true, encrypted:true, version:"2026.12.3.1",
+          devices:12, networks:[], functions:{}, settings:{}, followed:[], same_addresses:[]}]});
+        await settle();
+        const agentLine = sourceLine("agent:02005e00aa02");
+        assert(chip("all").textContent==="Toutes 9" && !agentLine.querySelector("input") && /^Garage agentEn ligne · 12 appareilsOuvrir les agents…$/.test(agentLine.textContent.replace(/\s+/g," ").trim()),
+          "An agent must stand among the sources: "+chip("all").textContent+" / "+agentLine?.textContent);
+        agentLine.querySelector("button").click();
+        assert(settingsTab("agents").getAttribute("aria-selected")==="true" && panelRoot.activeElement===settingsTab("agents") && !panelRoot.querySelector("dialog.settings-window[open]"),
+          "The line of an agent must open the section of the agents");
+        settingsTab("sources").click();
+        // Shown over another tab, the sources give way to the window of the agents, and both sections then find their place again.
+        const sectionOrder = () => [...configPage.querySelectorAll(".source-settings,.agent-settings")].map(item=>item.className).join();
+        const inPlace = sectionOrder();
+        panel.showSourcesWindow();
+        await settle();
+        panel.sourceSettings.element.querySelector('[data-key="agent:02005e00aa02"] button').click();
+        await settle();
+        const openWindows = [...panelRoot.querySelectorAll("dialog.settings-window[open]")];
+        assert(openWindows.length===1 && openWindows[0].contains(panel.agentSettings.element) && configPage.contains(panel.sourceSettings.element),
+          "The agents must take the place of the window of the sources: "+openWindows.length);
+        openWindows[0].querySelector(".nc-dialog-close").click();
+        await settle();
+        assert(inPlace && sectionOrder()===inPlace && settingsPanel("sources").contains(panel.sourceSettings.element) && settingsPanel("agents").contains(panel.agentSettings.element),
+          "Each section must go back to its place: "+inPlace+" / "+sectionOrder());
+        assert(!sourceLine("wifi_listener").querySelector("input") && sourceLine("wifi_listener").querySelector("button").textContent==="Ouvrir les agents…" &&
+          sourceLine("wifi_listener").querySelector("[data-trouble]"), "The listeners have one switch, in the section of the agents: "+sourceLine("wifi_listener").textContent);
+        publishAll({...panel.snapshot, revision:sourcesRevision, agents:undefined});
+        await settle();
         // A switch applies at once and keeps the focus, saved or refused; a refusal is told above and the state in force comes back.
         const arpSwitch = () => sourceLine("arp").querySelector("input");
         block("addresses").open = true;
@@ -4788,6 +4854,8 @@
         [...inventory.querySelectorAll("button")].find(el=>el.textContent.includes("Activer")).click();
         await settle();
         assert(!inventory.querySelector(".source-row input"), "Enabled source still offered for activation");
+        assert(inventory.textContent.includes("SSID02:00:5e:00:00:4d") && inventory.textContent.includes("BSSID02:00:5E:00:00:4C"),
+          "A BSSID is written like every address, a network name as it is, even when it looks like one: "+inventory.textContent);
         assert(yaml.placeholder.startsWith("Collez"), "Panel import help is not in French");
         panel.hass = { ...hass, language: "en-GB" };
         assert(yaml.placeholder.startsWith("Paste"), "Panel import help did not switch to English");

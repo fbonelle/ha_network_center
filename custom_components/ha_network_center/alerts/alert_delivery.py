@@ -28,7 +28,7 @@ from ..model.spans import span
 from ..model.topology import Topology
 from ..sources.listener_versions import ListenerVersion
 from ..sources.organization import organization
-from ..storage.journal import journal_committed, record_change
+from ..storage.journal import has_started, journal_committed, record_change
 from ..storage.stored_records import Notice
 from .absence_alerts import Absence, checkpoint, due_alerts
 from .alert_messages import Item, Writer, escaped
@@ -381,7 +381,8 @@ class AlertQueue:
         return self._told_to(outage, self.topology.nodes.get(UUID(outage.node)) if outage.node else None)
 
     def schedule_delivery(self, now: float | None = None) -> None:
-        if self.delivery_closing or self.delivery_task is not None and not self.delivery_task.done():
+        """Deliver what is due, one delivery at a time; what a start finds waits for Home Assistant to have started."""
+        if self.delivery_closing or not has_started(self.hass) or self.delivery_task is not None and not self.delivery_task.done():
             return
         if self._work(now if now is not None else dt_util.utcnow().timestamp()):
             self.delivery_task = self.hass.async_create_task(self.flush_alerts())

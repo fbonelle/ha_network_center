@@ -11,6 +11,7 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
@@ -421,6 +422,19 @@ class ReachTests(Bench):
         self.assertEqual(len(self.runtime.outages[0].told & {MOBILE, TABLET}), 1)
         self.runtime.schedule_delivery()
         self.assertEqual(self.jobs, [], "nothing new is started once the unload began")
+
+    async def test_nothing_is_delivered_before_home_assistant_has_started(self):
+        """A line waits for Recorder, which waits for the start: written during it, it would hold the whole start."""
+        for state in (CoreState.not_running, CoreState.starting):
+            self.runtime.hass.state = state
+            await self.through(340, down={NAS})
+            self.assertEqual((self.lines, self.sent, self.shown), ([], [], {}), state)
+        self.assertEqual(len(self.runtime.outages), 1, "what a start finds is kept")
+        self.runtime.hass.state = CoreState.running
+        self.runtime.schedule_delivery()
+        await self.deliver()
+        self.assertEqual(self.lines, [("absence_alert", NAMES[NAS])])
+        self.assertEqual({target for target, _, _ in self.sent}, {MOBILE, TABLET}, "and told once Home Assistant has started")
 
 
 class HistoryTests(Bench):

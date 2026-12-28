@@ -9,6 +9,8 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from homeassistant.core import CoreState
+
 from custom_components.ha_network_center.addresses.address_readings import followed_addresses, released_addresses
 from custom_components.ha_network_center.addresses.address_sweep import unknown_devices
 from custom_components.ha_network_center.addresses.probe_runner import ProbeRunner, probe_key
@@ -206,6 +208,14 @@ class Soon(IsolatedAsyncioTestCase):
             entry.options = {}
             monitor.look_soon()
             self.assertEqual(later.call_count, 2, "a discovery that is not automatic waits to be asked")
+            entry.options = {"automatic_discovery": True}
+            for state in (CoreState.not_running, CoreState.starting):
+                monitor.hass.state = state
+                monitor.look_soon()
+            self.assertEqual(later.call_count, 2, "the scan of the start comes once every integration gave its entities back")
+            monitor.hass.state = CoreState.running
+            monitor.look_soon()
+            self.assertEqual(later.call_count, 3)
             with patch.object(inventory_monitor, "forget_clients", AsyncMock(return_value=True)) as listeners:
                 self.assertFalse(await monitor.forget_heard({PRINTER}), "one agent is still to be told")
             listeners.assert_awaited_once()

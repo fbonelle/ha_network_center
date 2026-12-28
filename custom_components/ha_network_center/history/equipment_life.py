@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 
 from ..model.thresholds import SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, signal_level
 from ..sources.link_quality import link_sources
+from ..sources.registry import follows_position
 from .journal_day import assemble_day, read_history
 from .journal_sources import JournalEntities, journal_entities, journal_inputs
 from .readings import HistoryUnavailable, period_start, quality_report
@@ -51,6 +52,8 @@ _ROAMING = _MOVES | {"band_changed"}
 # is kept: whatever a source reports (a new address, a name, an answer after a switch-off) says that it was there.
 _KEPT = frozenset({"faults", "availability", "interventions", "wifi", "discovery"})
 _DATING = frozenset({"switched_off_ended", "setting_applied"})
+# What the radios of an access point were heard doing: of equipment that is only observed, it says nothing of anybody.
+_RADIOS = frozenset({"radio_channel_changed", "radio_channel_unstable", "network_security_changed"})
 
 type Span = tuple[float, float]
 
@@ -95,7 +98,8 @@ def summarize_life(start: float, end: float, lines: Sequence[Mapping[str, Any]],
     told = presence == "told"
     roams = sum(1 for line in lines if line["kind"] in _MOVES) > MOST_MOVES
     kept = [line for line in lines if line["family"] in _KEPT and not line["routine"] and not (roams and line["kind"] in _ROAMING)
-            and (told or (line["family"] == "interventions" and line["kind"] not in _DATING))]
+            and (told or (line["family"] == "interventions" and line["kind"] not in _DATING)
+                 or (presence == "observed" and line["kind"] in _RADIOS))]
     found: dict[str, Any] = {"start": start, "end": end, "presence": presence, "lines": kept[:MOST_LINES], "more": max(0, len(kept) - MOST_LINES)}
     if told and report is not None and (device := report.get("device")):
         # What Home Assistant no longer keeps is no day without a measurement: the period starts after it.
@@ -140,7 +144,7 @@ def _presence(hass: HomeAssistant, node: Node, trackers: Iterable[str]) -> str:
     if node.device_id:
         mine |= {entry.entity_id for entry in er.async_entries_for_device(entities, node.device_id) if entry.domain == "device_tracker"}
     followed = {str(entity) for person in hass.states.async_all("person") for entity in person.attributes.get("device_trackers") or ()}
-    position = any((state := hass.states.get(entity)) is not None and state.attributes.get("source_type") == "gps" for entity in mine)
+    position = any(follows_position(entities.async_get(entity), hass.states.get(entity)) for entity in mine)
     if position or mine & followed:
         return "personal"
     return "observed" if node.importance == "ignored" or node.inventory_hidden else "told"

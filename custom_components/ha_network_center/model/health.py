@@ -194,6 +194,10 @@ def _last_evidence(seen_now: list[Observation], known: float | None) -> float | 
     return max([*seen, *([known] if known is not None else [])], default=None)
 
 
+# The equipment whose children prove that it answers, when it has no evidence of its own.
+ANSWERS_THROUGH_CHILDREN = frozenset({"switch", "access_point"})
+
+
 def _answer_through_children(topology: Topology, states: dict[UUID, Health]) -> None:
     """A switch or an access point without evidence of its own answers when a child does, from the bottom of the tree up.
 
@@ -205,7 +209,7 @@ def _answer_through_children(topology: Topology, states: dict[UUID, Health]) -> 
         if (
             state.own == Status.UNKNOWN
             and (not node.strict or node.state_source == Source.CHILDREN)
-            and node.node_type in {"switch", "access_point"}
+            and node.node_type in ANSWERS_THROUGH_CHILDREN
             and any(states[child].own == Status.ONLINE for child in topology.children[node_id])
         ):
             states[node_id] = replace(

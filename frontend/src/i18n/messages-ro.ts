@@ -1457,7 +1457,7 @@ const topologyMessagesRo = {
     "compared_one": "{count} întrerupere · online {online} · offline {offline}",
     "compared_few": "{count} întreruperi · online {online} · offline {offline}",
     "compared_other": "{count} de întreruperi · online {online} · offline {offline}",
-    "degraded_available": "socotit disponibil",
+    "degraded_available": "socotit disponibil", "degraded_brief": "Degradat mai puțin de {duration}",
     "coverage": "Observat {observed} din {period}",
     "sample_one": "{count} eșantion",
     "sample_few": "{count} eșantioane",
@@ -1772,7 +1772,7 @@ const topologyMessagesRo = {
     "discovery_notifications": "Notificări despre dispozitive noi"
   },
   "insights": {
-    "lost_to": "Nu mai este văzut de: {sources}",
+    "lost_to": "Nu mai este văzut de: {sources}", "gone": {"inventory": "Nu mai este în inventar", "ap": "Punctul său de acces nu mai este cunoscut", "router": "Rețeaua sa nu mai este cunoscută"},
     "gateway_mac": "MAC-ul gateway-ului s-a schimbat (ARP)",
     "report": "Compararea inventarului",
     "from": "De la",

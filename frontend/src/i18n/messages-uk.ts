@@ -1457,7 +1457,7 @@ const topologyMessagesUk = {
     "compared_one": "{count} збій · у мережі {online} · не в мережі {offline}",
     "compared_few": "{count} збої · у мережі {online} · не в мережі {offline}",
     "compared_other": "{count} збоїв · у мережі {online} · не в мережі {offline}",
-    "degraded_available": "вважається доступним",
+    "degraded_available": "вважається доступним", "degraded_brief": "Погіршено менше ніж {duration}",
     "coverage": "Спостережено {observed} з {period}",
     "sample_one": "{count} зразок",
     "sample_few": "{count} зразки",
@@ -1772,7 +1772,7 @@ const topologyMessagesUk = {
     "discovery_notifications": "Сповіщення про нові пристрої"
   },
   "insights": {
-    "lost_to": "Більше не видно для: {sources}",
+    "lost_to": "Більше не видно для: {sources}", "gone": {"inventory": "Більше немає в інвентарі", "ap": "Його точка доступу більше не відома", "router": "Його мережа більше не відома"},
     "gateway_mac": "MAC шлюзу змінилася (ARP)",
     "report": "Порівняння інвентарю",
     "from": "Від",

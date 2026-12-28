@@ -88,6 +88,13 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual((found["access_points"]["moves"], shares(found["access_points"])), (1, [("Cellar", .9), ("Hall", .1)]))
         self.assertEqual({key: found["signal"][key] for key in ("mean", "low", "level", "days")}, {"mean": -65, "low": -80, "level": "fair", "days": []})
 
+    def test_the_radios_of_an_observed_access_point_are_told(self):
+        """What its radios were heard doing says nothing of anybody: the Journal of the day and this tab agree."""
+        radios = [line(kind, "wifi", place) for place, kind in enumerate(("radio_channel_changed", "radio_channel_unstable", "network_security_changed"))]
+        others = [line("ip_changed", "wifi", 5), line("offline", "availability", 6), line("identity_updated", "wifi", 7)]
+        self.assertEqual({item["kind"] for item in life(*radios, *others, presence="observed")["lines"]}, {item["kind"] for item in radios})
+        self.assertEqual(life(*radios, *others, presence="personal")["lines"], [], "a phone that shares its connection still follows somebody")
+
     def test_the_signal_of_each_day_has_its_level(self):
         found = life(signal=[(START, -55.4, -60.2), (START + DAY, -75.0, -90.0)])["signal"]
         self.assertEqual([(day["mean"], day["low"], day["level"]) for day in found["days"]], [(-55, -60, "good"), (-75, -90, "weak")])
@@ -104,11 +111,12 @@ class SummaryTests(unittest.TestCase):
 
 
 class PresenceTests(unittest.TestCase):
-    def presence(self, trackers=(), people=(), states=None, siblings=(), **fields):
+    def presence(self, trackers=(), people=(), states=None, siblings=(), registry=None, **fields):
         node = Node(UUID(NODE), "Sensor", **fields)
         states = states or {}
         hass = SimpleNamespace(states=SimpleNamespace(get=states.get, async_all=lambda domain: [SimpleNamespace(attributes=item) for item in people]))
-        with patch.object(equipment_life.er, "async_get"), patch.object(equipment_life.er, "async_entries_for_device", return_value=siblings):
+        entities = SimpleNamespace(async_get=(registry or {}).get)
+        with patch.object(equipment_life.er, "async_get", return_value=entities), patch.object(equipment_life.er, "async_entries_for_device", return_value=siblings):
             return equipment_life._presence(hass, node, trackers)
 
     def test_the_hours_of_a_device_that_follows_somebody_are_never_told(self):
@@ -119,6 +127,19 @@ class PresenceTests(unittest.TestCase):
         self.assertEqual(self.presence(device_id="phone", siblings=[sibling], people=followed), "personal", "another tracker of its device follows somebody")
         gps = {"device_tracker.car": SimpleNamespace(attributes={"source_type": "gps"})}
         self.assertEqual(self.presence(["device_tracker.car"], states=gps), "personal", "a position is somebody's")
+        kept = {"device_tracker.car": SimpleNamespace(capabilities={"tracking_type": "position"})}
+        silent = {"device_tracker.car": SimpleNamespace(attributes={"restored": True})}
+        self.assertEqual(self.presence(["device_tracker.car"], states=silent, registry=kept), "personal", "also while its integration has not started")
+
+    def test_a_device_whose_agent_is_away_keeps_its_hours(self):
+        """MQTT writes every tracker as a position in the registry: a silent client of a Wi-Fi listener follows nobody for all that."""
+        written = {"device_tracker.client": SimpleNamespace(platform="mqtt", capabilities={"tracking_type": "position"})}
+        for state in ({}, {"device_tracker.client": SimpleNamespace(attributes={"restored": True})},
+                      {"device_tracker.client": SimpleNamespace(attributes={"source_type": "router"})}):
+            with self.subTest(state=state):
+                self.assertEqual(self.presence(["device_tracker.client"], states=state, registry=written), "told")
+        gps = {"device_tracker.client": SimpleNamespace(attributes={"source_type": "gps"})}
+        self.assertEqual(self.presence(["device_tracker.client"], states=gps, registry=written), "personal", "one that says a position follows somebody")
 
     def test_the_others_are_told_unless_they_are_only_observed(self):
         self.assertEqual(self.presence(["device_tracker.sensor"], [{"device_trackers": ["device_tracker.phone"]}]), "told")

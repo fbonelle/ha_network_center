@@ -1112,6 +1112,8 @@ const designStyles = `
   .quality-strip button:focus-visible {outline:2px solid var(--topology-accent,var(--primary-color));outline-offset:2px}
   .quality-strip button[aria-pressed=true] {outline:2px solid var(--primary-text-color,CanvasText);outline-offset:1px}
   :is(.quality-strip button,.quality-legend i)[data-state=available] {background:var(--success-color,#43a047)}
+  :is(.quality-strip button,.quality-legend i)[data-state=available][data-brief] {
+    background:linear-gradient(to top,var(--warning-color,#ffa600) 25%,var(--success-color,#43a047) 25%)}
   :is(.quality-strip button,.quality-legend i)[data-state=degraded] {background:var(--warning-color,#ffa600)}
   :is(.quality-strip button,.quality-legend i)[data-state=down] {background:var(--error-color,#db4437)}
   /* Time without a measurement is hatched: it is neither available nor down. */
@@ -1658,7 +1660,7 @@ const designStyles = `
   .inventory-note {margin:.5rem 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* The list: a table whose head stays in view while its lines scroll. */
   .inventory-table {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
-  .inventory-table thead :is(th,td) {position:sticky;top:0;z-index:1;padding:6px 16px 8px 0;text-align:start;font-size:var(--nc-font-s);font-weight:400;
+  .inventory-table thead :is(th,td) {position:sticky;top:0;z-index:1;padding:6px 16px 8px 0;text-align:start;overflow-wrap:normal;font-size:var(--nc-font-s);font-weight:400;
     color:var(--secondary-text-color);background:var(--lt-raised);box-shadow:inset 0 -1px var(--divider-color)}
   .inventory-table tbody td {padding:4px 16px 4px 0;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent);overflow-wrap:break-word}
   .inventory-table :is(th,td):last-child {padding-inline-end:0}
@@ -1695,6 +1697,8 @@ const designStyles = `
   .inventory-private-group button::before {content:"";flex:none;width:7px;height:7px;margin-inline-end:4px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(-45deg)}
   .inventory-private-group button[aria-expanded=true]::before {transform:rotate(45deg)}
   .inventory-line[data-grouped] > .inventory-device {padding-inline-start:20px}
+  /* The head of a column is never cut in a word, whatever the column holds; with the room for it, it keeps one line. */
+  @container (min-width:48rem) {.inventory-table thead :is(th,td) {white-space:nowrap}}
   /* Without the room for its columns, a line stacks: the name, its address, then what is known of the device. */
   @container (max-width:43rem) {
     .inventory-toolbar :is(.inventory-tool,.inventory-add) {display:none}

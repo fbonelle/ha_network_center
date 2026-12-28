@@ -1345,7 +1345,7 @@ const topologyMessagesNb = {
     "nothing_to_compare": "ingenting å sammenligne over {period}",
     "compared_one": "{count} brudd · tilkoblet {online} · frakoblet {offline}",
     "compared_other": "{count} brudd · tilkoblet {online} · frakoblet {offline}",
-    "degraded_available": "regnes som tilgjengelig",
+    "degraded_available": "regnes som tilgjengelig", "degraded_brief": "Forringet i mindre enn {duration}",
     "coverage": "Observert {observed} av {period}",
     "sample_one": "{count} prøve",
     "sample_other": "{count} prøver",
@@ -1643,7 +1643,7 @@ const topologyMessagesNb = {
     "discovery_notifications": "Varsler om nye enheter"
   },
   "insights": {
-    "lost_to": "Ses ikke lenger av: {sources}",
+    "lost_to": "Ses ikke lenger av: {sources}", "gone": {"inventory": "Finnes ikke lenger i oversikten", "ap": "Tilgangspunktet er ikke lenger kjent", "router": "Nettverket er ikke lenger kjent"},
     "gateway_mac": "Gatewayens MAC er endret (ARP)",
     "report": "Sammenligning av oversikten",
     "from": "Fra",

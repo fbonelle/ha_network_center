@@ -1345,7 +1345,7 @@ const topologyMessagesSv = {
     "nothing_to_compare": "inget att jämföra under {period}",
     "compared_one": "{count} avbrott · online {online} · offline {offline}",
     "compared_other": "{count} avbrott · online {online} · offline {offline}",
-    "degraded_available": "räknas som tillgänglig",
+    "degraded_available": "räknas som tillgänglig", "degraded_brief": "Försämrad kortare än {duration}",
     "coverage": "Observerat {observed} av {period}",
     "sample_one": "{count} prov",
     "sample_other": "{count} prov",
@@ -1643,7 +1643,7 @@ const topologyMessagesSv = {
     "discovery_notifications": "Aviseringar om nya enheter"
   },
   "insights": {
-    "lost_to": "Syns inte längre av: {sources}",
+    "lost_to": "Syns inte längre av: {sources}", "gone": {"inventory": "Finns inte längre i inventariet", "ap": "Dess åtkomstpunkt är inte längre känd", "router": "Dess nätverk är inte längre känt"},
     "gateway_mac": "Gatewayens MAC ändrades (ARP)",
     "report": "Jämförelse av inventarier",
     "from": "Från",

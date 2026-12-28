@@ -20,15 +20,35 @@ if TYPE_CHECKING:
 
 
 def follows_connection(entry: Any, state: Any) -> bool:
-    """Whether a tracker lists the clients of a network, rather than following a position or a Bluetooth beacon.
+    """Whether a tracker lists the clients of a network, rather than following a position or a Bluetooth beacon."""
+    return _tracks(entry, state, "router", "connection")
 
-    Its state says what it reads. While it says nothing (the entity is unavailable, or not
-    loaded yet), Home Assistant's registry keeps that the tracker follows a connection.
+
+def follows_position(entry: Any, state: Any) -> bool:
+    """Whether a tracker follows a position (a phone's GPS), which says nothing of the network.
+
+    MQTT writes each of its trackers as a position in the registry, a client of a router or
+    of a Wi-Fi listener included: a silent one is not told to follow anything.
     """
-    source_type = state.attributes.get("source_type") if state is not None else None
-    if source_type is not None:
-        return bool(source_type == "router")
-    return (getattr(entry, "capabilities", None) or {}).get("tracking_type") == "connection"
+    silent = state is None or state.attributes.get("source_type") is None
+    return may_follow_position(entry, state) and not (silent and getattr(entry, "platform", None) == "mqtt")
+
+
+def may_follow_position(entry: Any, state: Any) -> bool:
+    """Whether nothing says that a tracker follows anything but a position, a silent MQTT one included."""
+    return _tracks(entry, state, "gps", "position")
+
+
+def _tracks(entry: Any, state: Any, source_type: str, tracking_type: str) -> bool:
+    """What a tracker follows, by its state, else by Home Assistant's registry.
+
+    Its state says what it reads. While it says nothing (the entity is unavailable, or its
+    integration has not started yet), the registry keeps whether it follows a connection or a position.
+    """
+    said = state.attributes.get("source_type") if state is not None else None
+    if said is not None:
+        return bool(said == source_type)
+    return (getattr(entry, "capabilities", None) or {}).get("tracking_type") == tracking_type
 
 
 def names_its_tool(hass: HomeAssistant, device: Any) -> bool:

@@ -1457,7 +1457,7 @@ const topologyMessagesPl = {
     "compared_one": "{count} przerwa · online {online} · offline {offline}",
     "compared_few": "{count} przerwy · online {online} · offline {offline}",
     "compared_other": "{count} przerw · online {online} · offline {offline}",
-    "degraded_available": "liczone jako dostępne",
+    "degraded_available": "liczone jako dostępne", "degraded_brief": "Pogorszony krócej niż {duration}",
     "coverage": "Zaobserwowano {observed} z {period}",
     "sample_one": "{count} próbka",
     "sample_few": "{count} próbki",
@@ -1772,7 +1772,7 @@ const topologyMessagesPl = {
     "discovery_notifications": "Powiadomienia o nowych urządzeniach"
   },
   "insights": {
-    "lost_to": "Już niewidoczne dla: {sources}",
+    "lost_to": "Już niewidoczne dla: {sources}", "gone": {"inventory": "Nie ma go już w inwentarzu", "ap": "Jego punkt dostępowy nie jest już znany", "router": "Jego sieć nie jest już znana"},
     "gateway_mac": "Zmienił się MAC bramy (ARP)",
     "report": "Porównanie inwentarza",
     "from": "Od",

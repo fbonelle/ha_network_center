@@ -75,7 +75,7 @@ secrets:
 celui des conteneurs.
 
 `latest` suit la plus haute version publiée. Pour rester sur une version choisie, mettez son numéro
-à la place (`2026.12.3.22`), celui de l'intégration.
+à la place (`2026.12.3.23`), celui de l'intégration.
 
 ### Sans serveur MQTT : la connexion directe
 
@@ -246,7 +246,7 @@ est en anglais. Aucune ligne ne porte d'adresse, de nom ni de sujet MQTT, à auc
 | `DEBUG` | Ses décisions : chaque balayage et chaque question avec ses chiffres, chaque passage sur les canaux Wi-Fi. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.3.22 starting: language=fr wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.3.23 starting: language=fr wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on

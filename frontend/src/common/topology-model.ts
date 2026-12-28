@@ -484,7 +484,7 @@ function macText(node: {mac_addresses?: string[]}): string {
 
 /** The name of a device as it is listed: one that is only a MAC address is written like any other. */
 function listedName(name: string): string {
-  return namedByMac(name) ? macLabel(name.trim()) : name;
+  return name && namedByMac(name) ? macLabel(name.trim()) : name;
 }
 
 /** The IP address of an equipment, else its MAC address, else "no address" for one declared without an address. */
