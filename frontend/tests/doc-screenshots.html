@@ -337,6 +337,7 @@ const demoWeek = {start: now - 7 * 86400, end: now, first: weekDay(6), last: wee
   look: [{kind: "fault_open", node_id: "printer", name: nodes.find(node => node.node_id === "printer").name, since: now - 5400},
     {kind: "recurring", what: "latency", hour: 12, dates: [weekDay(6), weekDay(3), weekDay(1)], median: 147, baseline: 33},
     {kind: "unstable", node_id: "client4", name: nodes.find(node => node.node_id === "client4").name, count: 9},
+    {kind: "radio_unstable", node_id: "ap", name: nodes.find(node => node.node_id === "ap").name, count: 37, band_ghz: 5, channels: [100, 116, 132], dates: [weekDay(5), weekDay(1)]},
     {kind: "weak", clients: ["client9", "client6"], names: ["client9", "client6"].map(id => nodes.find(node => node.node_id === id).name), signal_dbm: -91},
     {kind: "wifi", count: 1}, {kind: "waiting", count: 3}],
   changes: [{kind: "equipment", added: 3, removed: 12},
@@ -634,7 +635,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       }
       case "ha_network_center/equipment_life": (window.lifeAsked ??= []).push([message.node_id, message.days]);
         if (window.refuseLife) throw {code: "unavailable"}; return demoLife(message.node_id, message.days);
-      case "ha_network_center/week_summary": (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
+      case "ha_network_center/week_summary": if (message.radios !== true) throw Error("The page must say that it knows the radios that do not settle"); (window.weekAsked ??= []).push(1); if (window.refuseWeek) throw {code: "unavailable"}; return structuredClone(demoWeek);
       // The detail of the sources on the first page: what each one brings, and the switch just turned.
       case "ha_network_center/network_sources":
         if (message.change) {
@@ -1756,9 +1757,10 @@ if (cardViews[view]) {
     const figures = () => [...week().querySelectorAll(".week-figure")].map(item => item.dataset.figure + ":" + item.querySelector("strong").textContent.replace(/[\u00a0\u202f]/g, " ") + ":" + (item.dataset.tone ?? "")).join();
     // The unit of the latency is the one of the reader's language.
     if (figures() !== "internet:0:good,faults:1:warn,absences:2:,discovered:18:,latency:33 " + panel.messages.thresholds.units.ms + ":warn") throw new Error("The figures read " + figures());
-    if (lines("look").length !== 6 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
+    if (lines("look").length !== 7 || lines("changes").length !== 6 || lines("faults").length !== 1) throw new Error("The lists hold " + ["look", "changes", "faults"].map(name => lines(name).length));
     if (!lines("changes")[1].textContent.includes("1 → 11 → 6")) throw new Error("The channels read " + lines("changes")[1].textContent);
     if ([...host.querySelectorAll(".change-controls,.journal-filters,.journal-summary,.network-changes > ol")].some(shown)) throw new Error("The day stays beside the week");
+    if (!/37[\s\S]*100[\s\S]*116[\s\S]*132/.test(lines("look")[3].textContent) || !lines("look")[3].querySelector("a")) throw new Error("The radio that keeps changing channel reads " + lines("look")[3].textContent);
     lines("look")[2].querySelector("a").click();
     await settle(400);
     const record = root.querySelector("network-center-tree-card[data-record-window]")?.shadowRoot, dialog = record?.querySelector("dialog.detail-dialog");

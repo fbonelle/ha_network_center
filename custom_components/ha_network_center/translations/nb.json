@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Bytter ofte tilstand: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Radioer som stadig bytter kanal: {names}"
+    },
     "week_weak": {
       "message": "Svakt Wi-Fi-signal: {names}"
     },

@@ -68,7 +68,7 @@ const panelStyleSheet = `
         border:1px solid var(--divider-color); background:transparent; font-size:var(--nc-font-s); cursor:pointer}
       .filter-chip small {color:var(--secondary-text-color); font-variant-numeric:tabular-nums}
       .filter-chip:hover {background:var(--lt-raised)}
-      .filter-chip[aria-pressed="true"] {border-color:transparent; font-weight:500;
+      .filter-chip[aria-pressed="true"] {border-color:transparent;
         color:color-mix(in srgb,#000 80%,var(--topology-accent)); background:var(--topology-accent)}
       .filter-chip[aria-pressed="true"] small {color:inherit}
       .filter-chip:focus-visible {outline:2px solid var(--primary-color); outline-offset:1px}
@@ -379,7 +379,8 @@ const panelStyleSheet = `
       textarea {display:block; box-sizing:border-box; width:100%; min-height:8em; margin:8px 0;
         color:inherit; background:var(--secondary-background-color); border:1px solid var(--divider-color)}
       select {font:inherit; margin-inline-end:8px}
-      button[aria-pressed="true"], .search-match {border-color:var(--primary-color); font-weight:bold}
+      button[aria-pressed="true"], .search-match {border-color:var(--primary-color)}
+      .search-match {font-weight:bold}
       .filter-context {color:var(--secondary-text-color)}
       ${statusStyles}
       /* The panel and its embedded views follow the theme's card variables on their own element. */
@@ -460,7 +461,7 @@ const panelStyleSheet = `
       .record-tabs[hidden] {display:none}
       .record-tabs button {flex:none;min-height:40px;padding:0 6px;border:0;border-bottom:2px solid transparent;border-radius:0;
         background:transparent;color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-m);cursor:pointer}
-      .record-tabs button[aria-selected=true] {color:var(--primary-text-color);border-bottom-color:var(--topology-accent);font-weight:500}
+      .record-tabs button[aria-selected=true] {color:var(--primary-text-color);border-bottom-color:var(--topology-accent)}
       .record-tabs button:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
       /* The body shows the parts of the tab in view: the diagnostics hold both their own tab
          and the last 24 hours, each without the other's parts. */

@@ -1022,7 +1022,7 @@ In **Journal**, use the date controls to browse a day, return to **Today**, or r
 In **Journal**, the **Week** button sums up the last seven days, today included:
 
 - **One sentence and five figures**: Internet outages, failures, short absences, devices discovered, median latency.
-- **To look at**: only what still holds. An equipment that does not answer, a source that fails, a latency that rises at the same hours, an equipment that often changes state, a weak signal, advice or new devices that wait for you. What is over is not there.
+- **To look at**: only what still holds. An equipment that does not answer, a source that fails, a latency that rises at the same hours, an equipment that often changes state, a Wi-Fi radio that keeps changing channel (with how many times, on which channels and which days), a weak signal, advice or new devices that wait for you. What is over is not there.
 - **What changed**: equipment added or removed, a radio that changed channel (with every channel it went through), a network protected in another way, a backbone address, settings saved.
 - **Failures of the week**, when there were some, with how long each one lasted.
 

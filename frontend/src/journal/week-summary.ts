@@ -17,6 +17,7 @@ type WeekPoint =
   | {kind: "sources"; names: string[]}
   | {kind: "recurring"; what: "latency" | "wan" | "lan" | "degraded"; hour: number; dates: string[]; median?: number; baseline?: number}
   | {kind: "unstable"; node_id: string; name: string; count: number}
+  | {kind: "radio_unstable"; node_id: string; name: string; count: number; band_ghz?: number | null; index?: number; channels: number[]; dates: string[]}
   | {kind: "weak"; clients: string[]; names: string[]; signal_dbm: number}
   | {kind: "wifi" | "waiting"; count: number};
 
@@ -91,6 +92,8 @@ function weekPointLine(m: TopologyMessages, language: string, zone: string, poin
   if (point.kind === "unstable")
     return {parts: [{node: point.node_id, name: point.name}, " · " + w.unstable],
       detail: fillText(pluralText(pluralForms(w, "times"), language, point.count), {count: number(point.count)})};
+  if (point.kind === "radio_unstable")
+    return {parts: [{node: point.node_id, name: point.name}, " · " + unsettledRadioText(m, language, point)], detail: weekDates(language, point.dates)};
   if (point.kind === "weak") {
     const [before, after] = w.weak.split("{names}");
     return {parts: [before, ...point.clients.flatMap((node, place) => [...(place ? [", "] : []), {node, name: point.names[place] ?? ""}]), after],
@@ -191,7 +194,7 @@ class WeekSummaryView {
     this.drawSend();
     this.status.textContent = this.body.childElementCount ? "" : messages.loading;
     try {
-      const week = await hass.callWS<WeekSummary>({type: "ha_network_center/week_summary"});
+      const week = await hass.callWS<WeekSummary>({type: "ha_network_center/week_summary", radios: true});
       if (generation !== this.request) return;
       console.debug("[ha_network_center] Week summary read: to_look_at=%d, changes=%d", week.look.length, week.changes.length);
       this.status.textContent = "";

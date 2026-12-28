@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Часто змінюють стан: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Радіо, що постійно змінюють канал: {names}"
+    },
     "week_weak": {
       "message": "Слабкий сигнал Wi-Fi: {names}"
     },

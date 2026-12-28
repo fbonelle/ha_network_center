@@ -35,6 +35,7 @@ from ..sources.listeners import LISTENER_SOURCE, ListenerIndex, direct_listeners
 from ..sources.network_sources import client_band, serving_access_point, tracker_connector
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wifi import tracker_medium
+from .alert_messages import band_text
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -213,7 +214,7 @@ class Words:
         return template.format(**values) if template else " ".join(str(value) for value in values.values())
 
     def band(self, band: str) -> str:
-        return f"{band if self.language.startswith('en') else band.replace('.', ',')}\u00a0GHz"
+        return band_text(band, self.language)
 
 
 def _moment(at: float) -> str:

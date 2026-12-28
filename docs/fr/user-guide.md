@@ -1023,7 +1023,7 @@ Dans **Journal**, utilisez les commandes de date pour parcourir les journées, r
 Dans **Journal**, le bouton **Semaine** résume les sept derniers jours, aujourd’hui compris :
 
 - **Une phrase et cinq chiffres** : coupures Internet, pannes, courtes absences, appareils découverts, latence médiane.
-- **À regarder** : seulement ce qui est encore vrai. Un équipement qui ne répond pas, une source en panne, une latence qui monte aux mêmes heures, un équipement qui change souvent d’état, un signal faible, des conseils ou de nouveaux appareils qui vous attendent. Ce qui est terminé n’y figure pas.
+- **À regarder** : seulement ce qui est encore vrai. Un équipement qui ne répond pas, une source en panne, une latence qui monte aux mêmes heures, un équipement qui change souvent d’état, une radio Wi-Fi qui change sans cesse de canal (avec le nombre de fois, les canaux et les jours), un signal faible, des conseils ou de nouveaux appareils qui vous attendent. Ce qui est terminé n’y figure pas.
 - **Ce qui a changé** : équipements ajoutés ou supprimés, une radio qui a changé de canal (avec tous les canaux par où elle est passée), un réseau protégé autrement, une adresse de l’ossature, les réglages enregistrés.
 - **Pannes de la semaine**, quand il y en a eu, avec leur durée.
 

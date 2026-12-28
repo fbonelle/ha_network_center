@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Wechseln oft den Zustand: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Funkmodule, die ständig den Kanal wechseln: {names}"
+    },
     "week_weak": {
       "message": "Schwaches WLAN-Signal: {names}"
     },

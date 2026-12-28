@@ -215,7 +215,7 @@ const designStyles = `
     color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   button:where(:not([class])):hover {background:color-mix(in srgb,var(--topology-accent) 23%,transparent)}
   button:disabled {opacity:.5;cursor:default}
-  button:where(:not([class]))[aria-pressed="true"] {font-weight:500;color:color-mix(in srgb,#000 80%,var(--topology-accent));
+  button:where(:not([class]))[aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));
     background:var(--topology-accent)}
   .search-match {box-shadow:inset 0 0 0 2px var(--topology-accent)}
   [data-incident-state][aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
@@ -734,8 +734,8 @@ const designStyles = `
   @media (max-width:600px) {.view-switch {overflow-x:auto;scrollbar-width:none}
     .view-switch::-webkit-scrollbar {display:none}
     .view-switch button {padding-inline:9px}}
-  /* The chosen view is told by its colours alone: written in the weight of the others, it keeps its width and moves none of them. */
-  .view-switch button[aria-pressed="true"] {font-weight:inherit;color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
+  /* As every choice of a group, the chosen view is told by its colours alone: in the weight of the others, it keeps its width and moves none of them. */
+  .view-switch button[aria-pressed="true"] {color:color-mix(in srgb,#000 80%,var(--topology-accent));background:var(--topology-accent)}
   .view-switch button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   /* Panel sub-view bar: the view switch, then the explorer path, then the action on the selected device. */
   .subview-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:-4px 0 12px;min-width:0}
@@ -1328,7 +1328,7 @@ const designStyles = `
   .view-tools + .wifi-legend {margin-block-end:12px}
   .wifi-dbm {font-variant-numeric:tabular-nums}
   .wifi-weak {border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 70%,transparent);background:none}
-  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent);font-weight:500}
+  .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent)}
   /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
   .wifi-advice {container:advice / inline-size;display:block}
   .wifi-advice-intro {margin:12px 0 0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}

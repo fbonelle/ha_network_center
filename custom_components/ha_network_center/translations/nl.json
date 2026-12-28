@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Veranderen vaak van status: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Radio’s die steeds van kanaal wisselen: {names}"
+    },
     "week_weak": {
       "message": "Zwak wifi-signaal: {names}"
     },

@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Își schimbă des starea: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Radiouri care își schimbă mereu canalul: {names}"
+    },
     "week_weak": {
       "message": "Semnal Wi-Fi slab: {names}"
     },

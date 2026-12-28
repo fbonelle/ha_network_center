@@ -485,6 +485,9 @@
     "week_unstable": {
       "message": "Vaihtavat usein tilaa: {names}"
     },
+    "week_radio_unstable": {
+      "message": "Radiot, jotka vaihtavat jatkuvasti kanavaa: {names}"
+    },
     "week_weak": {
       "message": "Heikko Wi-Fi-signaali: {names}"
     },

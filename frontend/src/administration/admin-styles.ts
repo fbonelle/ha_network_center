@@ -4,7 +4,7 @@ const workshopStyles = `
   .nc-workshop-nav {display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-block:2px}
   .nc-workshop-nav button {flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:0;border-radius:12px;
     font:inherit;font-size:var(--nc-font-m);color:var(--secondary-text-color);background:transparent;cursor:pointer}
-  .nc-workshop-nav button[aria-selected=true] {font-weight:500;color:var(--primary-text-color);
+  .nc-workshop-nav button[aria-selected=true] {color:var(--primary-text-color);
     background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
   .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
   .nc-workshop-count {min-width:20px;padding:0 6px;border-radius:10px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;

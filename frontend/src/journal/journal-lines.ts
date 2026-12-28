@@ -77,6 +77,19 @@ function journalOrigins(entries: JournalEntry[]): string[] {
       .filter(setting => setting.key === "disabled_network_sources").flatMap(setting => [...texts(setting.before), ...texts(setting.after)])]);
 }
 
+/**
+ * A radio that kept changing channel without holding one, in the words of the Journal and of the
+ * week: how many times it changed, and the channels it went through.
+ */
+function unsettledRadioText(m: TopologyMessages, language: string, radio: {count?: unknown; band_ghz?: unknown; index?: unknown; channels?: unknown}) {
+  const lines = m.journal.lines, count = typeof radio.count === "number" ? radio.count : 0;
+  const channels = (Array.isArray(radio.channels) ? radio.channels : []).filter((raw): raw is number => typeof raw === "number")
+    .map(raw => raw.toLocaleString(language));
+  const text = fillText(pluralText(pluralForms(lines, "radio_unsettled"), language, count), {count: count.toLocaleString(language),
+    radio: typeof radio.band_ghz === "number" ? radioBandName(language, radio.band_ghz, typeof radio.index === "number" ? radio.index : undefined) : ""});
+  return channels.length ? text + " (" + fillText(lines.radio_unsettled_channels, {channels: listText(language, channels)}) + ")" : text;
+}
+
 class JournalWording {
   constructor(private m: TopologyMessages, private hass: TopologyHass, private zone: string | undefined) {}
   time(seconds: number) {
@@ -226,15 +239,7 @@ class JournalWording {
     }
     // A radio that kept changing channel without holding one: one line for its day, with how many times
     // it changed and the channels it went through.
-    if (entry.kind === "radio_channel_unstable") {
-      const language = this.hass.language, detail = entry.detail;
-      const band = typeof detail.band_ghz === "number" ? detail.band_ghz : undefined;
-      const channels = (Array.isArray(detail.channels) ? detail.channels : []).filter(raw => typeof raw === "number")
-        .map(raw => (raw as number).toLocaleString(language));
-      const text = this.agreed(pluralForms(this.m.journal.lines, "radio_unsettled"), count, {count,
-        radio: band == null ? "" : radioBandName(language, band, typeof detail.index === "number" ? detail.index : undefined)});
-      return channels.length ? text + " (" + this.format(lines.radio_unsettled_channels, {channels: listText(language, channels)}) + ")" : text;
-    }
+    if (entry.kind === "radio_channel_unstable") return unsettledRadioText(this.m, this.hass.language, entry.detail);
     // A new radio of a known network: the network is its subject, the radio its new value.
     if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
     const label = lines[entry.kind] !== undefined ? this.format(lines[entry.kind], {count})

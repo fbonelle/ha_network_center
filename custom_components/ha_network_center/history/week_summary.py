@@ -22,7 +22,7 @@ from ..const import WIFI_ADVICE_ASIDE
 from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.wifi_advice import wifi_advice
-from ..runtime.radio_changes import seen_tokens_in_order
+from ..runtime.radio_changes import MAX_CHANNELS, seen_tokens_in_order
 from ..sources.home_radios import read_home_networks
 from ..sources.provider_settings import DISABLED_SOURCES
 from .readings import journal_view, quality_report
@@ -110,7 +110,23 @@ def _changes(lines: Iterable[tuple[str, Entry]]) -> list[dict[str, Any]]:
     return found
 
 
-def _to_look_at(lines: Iterable[tuple[str, Entry]], report: Mapping[str, Any], snapshot: Mapping[str, Any], waiting: int,
+def _unsettled_radios(lines: Iterable[tuple[str, Entry]], names: Mapping[str, str]) -> list[dict[str, Any]]:
+    """The radios that kept changing channel without holding one, one line each, the one that changed the most first."""
+    radios: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for date, line in lines:
+        if line["kind"] != "radio_channel_unstable" or line["node_id"] not in names:
+            continue
+        detail = line["detail"]
+        row = radios.setdefault((line["node_id"], detail.get("band_ghz"), detail.get("index")), {
+            "kind": "radio_unstable", "node_id": line["node_id"], "name": line["name"], "band_ghz": detail.get("band_ghz"),
+            **({"index": detail["index"]} if detail.get("index") else {}), "count": 0, "channels": [], "dates": []})
+        row["count"] += int(detail.get("count") or 0)
+        row["channels"] = list(dict.fromkeys([*row["channels"], *detail.get("channels", ())]))[:MAX_CHANNELS]
+        row["dates"].append(date)
+    return sorted(radios.values(), key=lambda row: -row["count"])
+
+
+def _to_look_at(lines: Sequence[tuple[str, Entry]], report: Mapping[str, Any], snapshot: Mapping[str, Any], waiting: int,
                 advice: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """What still holds and asks for a look, the gravest first."""
     names = {row["node_id"]: row.get("name", "") for row in snapshot["nodes"]}
@@ -127,6 +143,7 @@ def _to_look_at(lines: Iterable[tuple[str, Entry]], report: Mapping[str, Any], s
             row = unstable.setdefault(line["node_id"], {"kind": "unstable", "node_id": line["node_id"], "name": line["name"], "count": 0})
             row["count"] += int(line["detail"].get("count") or 0)
     found += sorted(unstable.values(), key=lambda row: -row["count"])
+    found += _unsettled_radios(lines, names)
     kept = [item for item in advice if item["level"] == "act" and not item["aside"]]
     for item in kept:
         if item["kind"] == "weak":

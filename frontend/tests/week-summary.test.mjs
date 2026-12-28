@@ -43,6 +43,9 @@ test("what asks for a look, line by line", () => {
   assert.deepEqual(point({kind: "recurring", what: "degraded", hour: 0, dates: []}), ["Réseau local perturbé de 00:00 à 04:00", ""]);
   assert.deepEqual(point({kind: "sources", names: ["Ping", "Passerelle"]}), ["Ne répondent plus : Ping et Passerelle", ""]);
   assert.deepEqual(point({kind: "unstable", node_id: "a", name: "Hall", count: 9}), ["Hall · change souvent d’état", "9 fois"]);
+  const radio = {kind: "radio_unstable", node_id: "a", name: "Hall", count: 37, band_ghz: 5, channels: [100, 116], dates: ["2026-12-19", "2026-12-22"]};
+  assert.deepEqual(point({...radio, index: 2}), ["Hall · La radio 5 GHz – 2 a changé de canal 37 fois sans se fixer (canaux 100 et 116)", "19 déc., 22 déc."]);
+  assert.equal(point({...radio, channels: []})[0], "Hall · La radio 5 GHz a changé de canal 37 fois sans se fixer");
   assert.deepEqual(point({kind: "weak", clients: ["a", "b"], names: ["Enceinte", "Prise"], signal_dbm: -91}), ["Signal Wi-Fi faible : Enceinte, Prise", "−91 dBm"]);
   assert.deepEqual(point({kind: "wifi", count: 2}), ["Conseils Wi-Fi à lire : 2", "Wi-Fi › Conseils"]);
   assert.deepEqual(point({kind: "waiting", count: 3}), ["Nouveaux appareils à trier : 3", "Administration › Appareils"]);
@@ -64,7 +67,8 @@ test("what changed, line by line", () => {
 test("every language says every line without a hole", () => {
   const points = [{kind: "fault_open", node_id: "a", name: "Hall", since: 1798000000}, {kind: "sources", names: ["Ping"]},
     ...["latency", "wan", "lan", "degraded"].map(what => ({kind: "recurring", what, hour: 12, dates: ["2026-12-19"], median: 147, baseline: 33})),
-    ...[1, 2, 5].map(count => ({kind: "unstable", node_id: "a", name: "Hall", count})), {kind: "weak", clients: ["a"], names: ["Hall"], signal_dbm: -91},
+    ...[1, 2, 5].map(count => ({kind: "unstable", node_id: "a", name: "Hall", count})),
+    ...[1, 2, 5, 21].map(count => ({kind: "radio_unstable", node_id: "a", name: "Hall", count, band_ghz: 2.4, channels: [1, 6, 11], dates: ["2026-12-19"]})), {kind: "weak", clients: ["a"], names: ["Hall"], signal_dbm: -91},
     {kind: "wifi", count: 1}, {kind: "waiting", count: 1}];
   const subject = {node_id: "a", name: "Hall", dates: ["2026-12-23"]};
   const changes = [{kind: "equipment", added: 1, removed: 2, moved: 3, merged: 4}, {kind: "channel", ...subject, band_ghz: 5, path: [36, 100]},
