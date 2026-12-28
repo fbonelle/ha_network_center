@@ -370,7 +370,6 @@ class LanTopologyView extends HTMLElement {
     openPlacement: () => this.openPlacement(),
     devices: () => this.networkInventory,
     openInconsistencies: () => this.showInconsistenciesWindow(),
-    inventoryCounts: () => this.networkInventory.counts(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
     openSources: () => this.showSourcesWindow(),

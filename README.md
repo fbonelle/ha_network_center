@@ -88,7 +88,7 @@ Declare your equipment and its links, then choose the entities that tell whether
 
 - **Five views of the network.** A list, an explorer, a schematic, a constellation and a map laid out by itself. The drawings take the whole width or the whole screen; on a phone, two fingers zoom them and one moves them. [The five views](docs/user-guide.md#network-tab-the-five-views)
 - **A sidebar panel and twelve Lovelace cards**, in seventeen languages, with the Home Assistant theme or the integration's own colours, usable on a phone. [Card catalogue](#card-catalogue)
-- **Administration → To do** gathers what needs you, each finding with its action: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
+- **Administration → To do** gathers what needs you, one card per problem, whose window settles it: equipment silent for days, devices to place, missing addresses, declarations the network contradicts.
 - **Home Assistant entities and events** for your automations and dashboards. [What Network Center adds to Home Assistant](#what-network-center-adds-to-home-assistant)
 
 <a id="card-catalogue"></a>
@@ -127,7 +127,7 @@ Open **Network Center** with an administrator account. The panel has nine tabs. 
 | **Quality** | Availability, outages, latency and traffic over 1, 7 or 30 days. |
 | **Incidents** | Active and resolved faults with their cause, severity and impact. |
 | **Journal** | What happened on the network, day by day, the week in a page, and what changed between two days. |
-| **Administration** | **To do**, **Devices** (one list of every device: to sort, configured, ignored, with discovery and the updates), **Maintenance and switch-offs** and **Import and backup**. |
+| **Administration** | **To do**, **Devices** (one list of every device: to sort, one by one or several at once, configured, ignored, with discovery, what is paused, the updates and the devices to place) and **Import and backup**. |
 | **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Notifications**, **Thresholds** and **Display**. These settings apply to every user. |
 
 ## Prerequisites

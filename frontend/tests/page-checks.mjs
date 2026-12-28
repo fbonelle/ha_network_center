@@ -12,14 +12,14 @@ export const WINDOWS = 3;
 /** Every screen of the panel and every card a phone shows. */
 const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","comparison","life","inventory","administration","configuration",
   "supervision","alerts","thresholds","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
-  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
+  "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","sorting","paused","todo","todowindow","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
   // constellation for its contrast, its stage and targets having their own check below).
   "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
 
 /** The languages with the longest words, on the screens where words have the least room. */
 const LONG_WORDS = [["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
+  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["sorting",["de","fi","hu","uk"]],["paused",["de","fi","hu","uk"]],["todo",["de","fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**
  * The pages to check, the longest first: a long page started last would be waited for alone.
@@ -54,9 +54,10 @@ export function pageChecks() {
     ["en",1050,"accesspoint","answers"],["fr",390,"accesspoint","answers"]]) pages.push({language,width,shot,check});
   // What stops with an equipment: the weak points of the network, then the record of one of them.
   // Then the Wi-Fi advice beside the clients, the channels heard, the file to print, the updates,
-  // the week and the comparison of two days beside the day of the Journal, and the last days of a client.
+  // the week and the comparison of two days beside the day of the Journal, the last days of a client,
+  // then one answer for several devices to sort and what is paused on purpose.
   for (const [shot,check,languages] of [["weakpoints","impact",["en","fr","uk"]],["advice","advice",["en","fr"]],["channels","channels",["en","fr","uk"]],["networkfile","networkfile",["en","fr"]],
-    ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["comparison","compare",["en","fr","uk"]],["life","life",["en","fr","uk"]]]) {
+    ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["comparison","compare",["en","fr","uk"]],["life","life",["en","fr","uk"]],["sorting","sorting",["en","fr","uk"]],["paused","paused",["en","fr","uk"]]]) {
     for (const language of languages) pages.push({language,width:{en:1300,fr:390,uk:360}[language],height:900,shot,check});
   }
   // The information sources on the first page: the drawing, its counts on a phone, their detail,

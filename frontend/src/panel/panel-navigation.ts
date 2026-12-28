@@ -87,12 +87,10 @@ function lanTopologyOpenConfiguration(this: LanTopologyView) {
   console.debug("[ha_network_center] Opened configuration");
 }
 
-function lanTopologyOpenAdministration(this: LanTopologyView, nodeId?: string) {
+function lanTopologyOpenAdministration(this: LanTopologyView) {
   this.navigation.go("administration");
-  // A device given here opens Maintenance and switch-offs with that device chosen.
-  if (nodeId && this.snapshot?.nodes.some(node => node.node_id === nodeId)) this.adminWorkshop.show("maintenance", nodeId);
   this.render();
-  console.debug("[ha_network_center] Opened administration", nodeId ? "device" : "panel");
+  console.debug("[ha_network_center] Opened administration");
 }
 
 function lanTopologyMarkTabOverflow(this: LanTopologyView, nav: HTMLElement) {
@@ -286,6 +284,7 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
   this.deviceMaintenance.disabled = this.busy;
   this.workspace.hidden = (admin || quality || settings || this.view === "journal") && !!this.snapshot;
   this.administration.hidden = !admin || !this.snapshot;
+  if (!admin) this.networkInventory.leave();
   this.qualityPage.hidden = !quality || !this.snapshot;
   if (quality && this.snapshot) {
     // A device chosen in the report opens in the explorer of the Network tab.

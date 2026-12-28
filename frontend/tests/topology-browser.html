@@ -63,10 +63,10 @@
   let todoChecks = 0;
   const checkTodoCount = () => {
     for (const {shadowRoot} of document.querySelectorAll("*")) {
-      const grid = shadowRoot?.querySelector(".nc-todo-grid");
+      const grid = shadowRoot?.querySelector('.nc-workshop-panel[data-tab="todo"]');
       if (!grid?.getClientRects().length) continue;
       const cards = grid.querySelectorAll(".nc-todo-card").length, told = Number(shadowRoot.querySelector(".nc-workshop-count[data-alert]")?.textContent ?? 0);
-      if (cards !== told) throw new Error(`To do counts ${told} and shows ${cards}: ` + [...grid.querySelectorAll("h3")].map(title => title.textContent).join(" | "));
+      if (cards !== told) throw new Error(`To do counts ${told} and shows ${cards}: ` + [...grid.querySelectorAll("h4")].map(title => title.textContent).join(" | "));
       todoChecks++;
     }
   };
@@ -405,6 +405,10 @@
           window.__proposalDecisions = [...(window.__proposalDecisions ?? []), message];
           return {refused: message.refused};
         }
+        if (type === "ha_network_center/set_maintenance") {
+          window.maintenanceCalls?.push(message);
+          return snapshot;
+        }
         if (type === "ha_network_center/set_switched_off") {
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
           return snapshot;
@@ -472,7 +476,10 @@
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
           return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},...(window.interfaceAttached ? [] : [{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}])] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",policy:window.wiredPolicy ?? "supervise",macs:["02:00:00:00:00:30"],publish:["band"]},
-            {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[])]};
+            {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[]),
+            // Records an administrator ignores keep their line, whether a source sees them or not.
+            ...(window.ignoredRecords ?? []).map(([node,name]) => ({...sample,key:node,node,device:null,name,policy:"ignore",sources:["topology"],macs:[],ips:[]})),
+            ...(window.newDevices ?? [])]};
         }
         if (type === "ha_network_center/wifi_sources" && window.sourceFault) throw Error("synthetic sources failure");
         if (type === "ha_network_center/wifi_sources") return {
@@ -668,7 +675,8 @@
       await visitDevices();
       const inv = page.querySelector('.nc-workshop-panel[data-tab="equipment"] .wifi-inventory');
       await settle();
-      assert([...inv.querySelectorAll(".inventory-groups [data-list]")].map(b=>b.dataset.list).join()==="sort,known,ignored,updates" && !page.querySelector('nav [data-view="inventory"]'),
+      assert([...inv.querySelectorAll(".inventory-groups [data-list]")].map(b=>b.dataset.list).join()==="sort,known,ignored" &&
+        [...inv.querySelectorAll(".inventory-shortcuts [data-list]")].map(b=>b.dataset.list).join()==="paused,updates,place" && !page.querySelector('nav [data-view="inventory"]'),
         "The Devices section must open the list, which has no tab of its own");
       // The comparison of two days is a reading of the past: it is a view of the Journal, beside
       // the day and the week, and no longer a category of the inventory.
@@ -1445,7 +1453,7 @@
         assert(networkInventory.querySelectorAll("[data-item]").length === 1 && networkInventory.querySelector("[data-item]").dataset.item === "sample"
           && /^Même appareil que «/.test(networkInventory.querySelector(".inventory-tracking .inventory-question").textContent),"A report must ask its question for the configured equipment");
         assert(!window.didScan,"Opening the inventory triggered discovery");
-        networkInventory.querySelector('.inventory-toolbar button[aria-label="Régler la découverte…"]').click();
+        networkInventory.querySelector('.inventory-toolbar .inventory-tool').click();
         await settle();
         // The discovery settings open as a window over the inventory, with the three discovery switches.
         const discoveryWindow = panelRoot.querySelector("dialog.settings-window");
@@ -1743,8 +1751,8 @@
         window.reportStatus = undefined;
         window.inventoryDecision = undefined;
         // The inventory lists devices only: the inconsistencies are reviewed from Administration → To do.
-        assert([...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent.replace(/ · .*/,"")).join()==="À trier,Configurés,Ignorés,Mises à jour",
-          "The list must offer its three states and the updates, and nothing else: "+[...networkInventory.querySelectorAll(".inventory-groups button")].map(b=>b.textContent).join());
+        assert([...networkInventory.querySelectorAll(".inventory-states button")].map(b=>b.textContent.replace(/ · .*/,"")).join()==="À trier,Configurés,Ignorés,En pause,Mises à jour,À placer",
+          "The list must offer its three states, its shortcuts and nothing else: "+[...networkInventory.querySelectorAll(".inventory-states button")].map(b=>b.textContent).join());
         deviceList("sort").click();
         await settle();
         window.testMultiple=false;
@@ -2140,29 +2148,25 @@
         recordMaintenance.click();
         const maintenanceMenu = panelRoot.querySelector("dialog.maintenance-menu");
         assert(maintenanceMenu?.open && maintenanceMenu.querySelector(".nc-dialog-title").textContent.includes(devices[2]) &&
-          maintenanceMenu.querySelectorAll(".nc-menu-item").length===5,"Maintenance must offer its durations");
-        [...maintenanceMenu.querySelectorAll("button")].find(b=>b.textContent==="Autres réglages dans Administration…").click();
-        assert(!maintenanceMenu.open && !panelRoot.querySelector(".panel-workspace").getClientRects().length, "Device workspace overlaps administration");
-        // Administration opens Maintenance and switch-offs with the device chosen.
+          maintenanceMenu.querySelectorAll(".nc-menu-item").length===5 && maintenanceMenu.querySelectorAll("button").length===7,
+          "Maintenance must offer its durations, and no way out of the tab");
+        maintenanceMenu.querySelector(".nc-dialog-close").click();
+        admin.click();
+        await settle();
         const workshop = adminPage.querySelector(".nc-workshop");
         const workshopTab = name => workshop.querySelector('[role="tab"][data-tab="'+name+'"]');
         const workshopPanel = name => workshop.querySelector('.nc-workshop-panel[data-tab="'+name+'"]');
-        assert(!adminPage.hidden && workshopTab("maintenance").getAttribute("aria-selected")==="true" &&
-          workshopPanel("maintenance").querySelector("select").value === "2", "Device maintenance lost its scope");
-        const maintenancePanel = workshopPanel("maintenance");
-        assert(/^Mettre \d équipements? en maintenance$/.test([...maintenancePanel.querySelectorAll(".nc-button")].at(-1).textContent),
-          "A new maintenance must name what it covers");
         for (const button of [...panelRoot.querySelectorAll("nav button")].filter(b => b !== admin)) {
           button.click();
           assert(adminPage.hidden, "Administration controls visible in a monitoring view");
         }
         admin.click();
         assert(!panelRoot.querySelector('nav [data-view="conflicts"]'), "Conflicts duplicated in primary navigation");
-        // Administration is the workshop: four sections, one open at a time; the inventory holds no review of the inconsistencies.
+        // Administration is the workshop: three sections, one open at a time; the inventory holds no review of the inconsistencies.
         const tabs = [...workshop.querySelectorAll('[role="tab"]')];
-        assert(tabs.map(tab=>tab.dataset.tab).join()==="todo,equipment,maintenance,import" && !inventoryPage.querySelector(".inventory-conflicts") &&
+        assert(tabs.map(tab=>tab.dataset.tab).join()==="todo,equipment,import" && !inventoryPage.querySelector(".inventory-conflicts") &&
           !panelRoot.querySelector("network-center-conflicts-card"),
-          "Expected four Administration sections, and no review of the inconsistencies in the inventory");
+          "Expected three Administration sections, and no review of the inconsistencies in the inventory");
         // Devices, on the configured ones: a table from the root to the clients, a selection with its actions.
         workshopTab("equipment").click();
         await settle();
@@ -2247,6 +2251,74 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        // What is paused on purpose is a state of the list: a shortcut counts it, its line gives the end,
+        // and the selection extends it, ends it or withdraws a switch-off.
+        const shortcut = name => equipmentPanel.querySelector('.inventory-shortcuts [data-list="'+name+'"]');
+        const inTwoHours = Math.round(Date.now()/1000) + 7200;
+        publishAll({...snapshot, revision: 851, nodes: nodes.map(node => node.node_id==="1" ? {...node, maintenance:true, maintenance_until:inTwoHours}
+          : node.node_id==="2" ? {...node, maintenance:true, maintenance_inherited:true} : node.node_id==="3" ? {...node, switched_off:true, switched_off_since:Date.UTC(2026, 10, 2, 12)/1000} : node)});
+        await settle();
+        assert(shortcut("paused").textContent==="En pause · 2", "The shortcut must count what is paused on purpose, not what inherits it: "+shortcut("paused").textContent);
+        shortcut("paused").click();
+        await settle();
+        const pausedRows = () => [...equipmentPanel.querySelectorAll('.nc-row:not(.nc-row-head)')];
+        const pauseOf = id => equipmentPanel.querySelector('.nc-row[data-node="'+id+'"] .nc-cell-tracking').textContent.replace(/\s/g," ");
+        assert(pausedRows().map(row => row.dataset.node).sort().join()==="1,3" && /^MaintenanceJusqu’à \d\d:\d\d, dans 2 h( · et \d équipements? derrière lui)?$/.test(pauseOf("1")) &&
+          /^Éteint exprèsDepuis le 2 nov\.? · redeviendra supervisé dès sa prochaine réponse$/.test(pauseOf("3")) && !equipmentPanel.querySelector(".nc-selection-bar:not([hidden])"),
+          "The paused equipment must say until when, and another state starts without a selection: "+pausedRows().map(row => row.textContent).join(" | "));
+        const network = () => equipmentPanel.querySelector(".nc-network-pause");
+        assert(network().textContent.replace(/\s/g," ").startsWith("Tout le réseau : aucune maintenance en cours.") && !equipmentPanel.querySelector(".nc-table-beyond"), "The maintenance of the network stands under the list: "+network().textContent);
+        const tickPaused = id => equipmentPanel.querySelector('.nc-row[data-node="'+id+'"] input').click();
+        const pauseCommand = text => barActions().find(b => b.textContent===text);
+        window.maintenanceCalls = [];
+        tickPaused("1");
+        assert(pauseCommand("Prolonger d’une heure") && pauseCommand("Terminer maintenant") && !pauseCommand("Maintenance…") && !pauseCommand("Retirer la déclaration"),
+          "A maintenance under way is extended or ended: "+barActions().map(b => b.textContent).join());
+        pauseCommand("Prolonger d’une heure").click();
+        await settle();
+        pauseCommand("Terminer maintenant").click();
+        await settle();
+        const [extended, ended] = window.maintenanceCalls;
+        assert(extended.enabled===true && extended.node_id==="1" && Math.abs(extended.duration_seconds - 10800) < 5 && ended.enabled===false && ended.node_id==="1",
+          "Extending adds an hour to what is left, and the end names its equipment: "+JSON.stringify(window.maintenanceCalls));
+        tickPaused("1");
+        tickPaused("3");
+        assert(pauseCommand("Retirer la déclaration") && !pauseCommand("Terminer maintenant"), "A switch-off is withdrawn from its line: "+barActions().map(b => b.textContent).join());
+        tickPaused("3");
+        // The whole network: started from the same choice of durations as an equipment, then ended from the line.
+        window.maintenanceCalls = [];
+        network().querySelector("button").click();
+        assert(maintenanceMenu.open && maintenanceMenu.querySelector(".nc-dialog-title").textContent==="Mettre tout le réseau en maintenance", "The network is paused from its own choice of durations");
+        maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+        await settle();
+        assert(!maintenanceMenu.open && JSON.stringify(window.maintenanceCalls)===JSON.stringify([{type:"ha_network_center/set_maintenance", enabled:true, duration_seconds:3600}]),
+          "The maintenance of the network names no equipment: "+JSON.stringify(window.maintenanceCalls));
+        publishAll({...snapshot, revision: 852, nodes, global_maintenance:true, global_maintenance_until:inTwoHours});
+        await settle();
+        assert(shortcut("paused").textContent==="En pause · 1" && /^Tout le réseau Maintenance Jusqu’à \d\d:\d\d, dans 2 h/.test(network().textContent.replace(/\s/g," ")) &&
+          equipmentPanel.querySelector(".nc-table-footer").textContent==="Aucune maintenance ni extinction déclarée." && !equipmentPanel.querySelector(".nc-table"),
+          "The maintenance of the network is told where the paused equipment are: "+network().textContent+" / "+shortcut("paused").textContent);
+        [...network().querySelectorAll("button")].find(b => b.textContent==="Terminer maintenant").click();
+        await settle();
+        assert(JSON.stringify(window.maintenanceCalls.at(-1))===JSON.stringify({type:"ha_network_center/set_maintenance", enabled:false}), "Ending it names no equipment either");
+        delete window.maintenanceCalls;
+        // What nothing says where it is attached is a part of the same list, placed from the selection.
+        publishAll({...snapshot, revision: 853, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
+          {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"}]});
+        await settle();
+        assert(shortcut("place").textContent==="À placer · 1", "The shortcut must count the devices to place: "+shortcut("place").textContent);
+        shortcut("place").click();
+        await settle();
+        tickPaused("waiting");
+        pauseCommand("Placer…").click();
+        await settle();
+        const placedFromList = [...panelRoot.querySelectorAll("dialog.waiting-placement")].find(dialog => dialog.open);
+        assert(pausedRows().length===1 && placedFromList?.textContent.includes("Waiting client"), "A device to place is placed from its line");
+        placedFromList.close();
+        deviceList("known").click();
+        publishAll({...snapshot, revision: 854, nodes: nodes.map(node => node.node_id==="3" ? {...node, node_type:"switch", setup:{tracking:"observe"}} : node)});
+        await settle();
+        equipmentRow(2).click();
         // Removal: the window says what goes and what lies below, waits for the answer that says what
         // becomes of it, then sends one request.
         const removalWindow = () => panelRoot.querySelector("dialog.nc-removal-window");
@@ -2359,14 +2431,14 @@
         assert(pasteUnderTable() && pasteUnderTable().getAttribute("aria-haspopup") === "dialog", "The pasted list must be offered under the equipment table");
         // To do: a client known only by its router's network is counted to place, as in the overview,
         // on one card that asks about each device or takes a pasted list.
-        const placingCard = () => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h3").textContent.startsWith("Appareils à placer"));
+        const placingCard = () => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h4").textContent.startsWith("Appareils à placer"));
         const placingButton = label => [...placingCard().querySelectorAll("button")].find(b => b.textContent === label);
         publishAll({...snapshot, revision: 90, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
           {node_id:"waiting", name:"Waiting client", parent_id:null, link:"wifi", network_router_id:"0", effective_status:"online"}]});
         await settle();
         workshopTab("todo").click();
         await settle();
-        assert(placingCard()?.querySelector("h3").textContent === "Appareils à placer · 1" && placingButton("Placer…") && placingButton("Depuis une liste…"),
+        assert(placingCard()?.querySelector("h4").textContent === "Appareils à placer · 1" && placingButton("Placer…") && placingButton("Depuis une liste…"),
           "Administration ignored the client waiting for its access point: "+placingCard()?.textContent);
         // Clients without a known access point: what is known, the candidates, and "stop asking".
         const waitingSnapshot = {...snapshot, revision: 91, last_export: Date.UTC(2026, 0, 2, 12) / 1000, nodes:[{...nodes[0], is_root:true, link:"unknown"}, ...nodes.slice(1),
@@ -2376,7 +2448,7 @@
            access_point_candidates:["0"], access_point_excluded:[]}]};
         publishAll(waitingSnapshot);
         await settle();
-        assert(placingCard().querySelector("h3").textContent === "Appareils à placer · 2", "The card must count both clients: "+placingCard().querySelector("h3").textContent);
+        assert(placingCard().querySelector("h4").textContent === "Appareils à placer · 2", "The card must count both clients: "+placingCard().querySelector("h4").textContent);
         placingButton("Placer…").click();
         const waitingDialog = panelRoot.querySelector("dialog.waiting-placement");
         assert(waitingDialog?.open && waitingDialog.querySelectorAll(".nc-waiting-client").length === 2,
@@ -2513,11 +2585,11 @@
         workshopTab("todo").click();
         await settle();
         const placeCard = [...workshopPanel("todo").querySelectorAll(".nc-todo-card")]
-          .find(card => card.querySelector("h3").textContent.startsWith("Appareils à placer"));
-        assert(placeCard?.querySelector("h3").textContent==="Appareils à placer · 2" &&
+          .find(card => card.querySelector("h4").textContent.startsWith("Appareils à placer"));
+        assert(placeCard?.querySelector("h4").textContent==="Appareils à placer · 2" &&
           /2 dont la liaison est inconnue depuis plus de 3\sjours\./.test(placeCard.querySelector("p").textContent) &&
           /absents ne sont pas demandés\s:\s1\./.test(placeCard.querySelector("p").textContent) &&
-          ![...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].some(h => h.textContent.startsWith("Liaison à préciser")),
+          ![...workshopPanel("todo").querySelectorAll(".nc-todo-card h4")].some(h => h.textContent.startsWith("Liaison à préciser")),
           "One card must count the devices to place, each kind apart, and the absent ones: "+placeCard?.textContent);
         [...placeCard.querySelectorAll("button")].find(b=>b.textContent==="Placer…").click();
         await settle();
@@ -2659,9 +2731,27 @@
         workshopTab("todo").click();
         await settle();
         const staleCard = [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.dataset.tone==="critical");
-        assert(staleCard?.querySelector("h3").textContent==="En panne depuis plus de 3 jours" &&
-          /^2 équipements ne répondent plus, le plus ancien depuis le \d+ \p{L}+\. S’ils/u.test(staleCard.querySelector("p").textContent) &&
-          !staleCard.querySelector("p").textContent.includes(".."), "The lasting faults card must read as one clean sentence: "+staleCard?.querySelector("p").textContent);
+        assert(staleCard?.querySelector("h4").textContent==="En panne depuis plus de 3 jours · 2" && staleCard.querySelector("p").textContent===nodes[1].name+" et "+nodes[2].name,
+          "The lasting faults card must count and name its equipment: "+staleCard?.textContent);
+        [...staleCard.querySelectorAll("button")].find(b=>b.textContent==="Voir…").click();
+        await settle();
+        const staleWindow = panelRoot.querySelector("dialog.todo-window[open]"), staleLines = () => [...staleWindow.querySelectorAll(".nc-todo-list li")];
+        assert(staleLines().length===2 && /^\d+ \p{L}+$/u.test(staleLines()[0].querySelector("small").textContent) && staleWindow.textContent.includes("S’ils sont débranchés exprès, dites-le"),
+          "Its window must list each equipment with its last answer and say what to do: "+staleWindow.textContent);
+        // One declared from its line, then the others at once; what is settled leaves the open window.
+        window.__switchedOff = [];
+        staleLines()[0].querySelector(".nc-button").click();
+        await settle();
+        [...staleWindow.querySelectorAll(".nc-dialog-footer button")].find(b=>b.textContent==="Déclarer 2 équipements éteints").click();
+        await settle();
+        assert(window.__switchedOff.join("|")==="1,true|1,true|2,true" && staleWindow.open, "A fault is declared from its line or with the others: "+window.__switchedOff.join("|"));
+        window.__switchedOff = undefined;
+        publishAll({...snapshot, revision: 9251, nodes});
+        await settle();
+        assert(staleWindow.open && !staleLines().length && staleWindow.textContent.includes("Rien à faire") && staleWindow.querySelectorAll(".nc-dialog-footer button").length===1,
+          "What no longer holds must leave the open window: "+staleWindow.textContent);
+        staleWindow.querySelector(".nc-dialog-close").click();
+        await settle();
         // To do: what the address readings and the declared radios leave to the administrator.
         const findingNodes = [
           {...nodes[0], is_root:true, link:"unknown", node_type:"router", mesh_role:"controller", wifi_radios:[
@@ -2690,18 +2780,44 @@
         await settle();
         workshopTab("todo").click();
         await settle();
-        const todoCard = title => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h3").textContent===title);
+        const todoCard = title => [...workshopPanel("todo").querySelectorAll(".nc-todo-card")].find(card => card.querySelector("h4").textContent.replace(/ · \d+$/,"")===title);
+        // A finding is settled in its own window, which follows the network while it is open.
+        const todoWindow = () => panelRoot.querySelector("dialog.todo-window[open]");
+        const openTodo = async title => {
+          [...todoCard(title).querySelectorAll("button")].find(b => b.textContent==="Voir…").click();
+          await settle();
+          return todoWindow();
+        };
+        const closeTodo = async () => { todoWindow().querySelector(".nc-dialog-close").click(); await settle(); };
+        const todoLines = () => [...todoWindow().querySelectorAll(".nc-todo-list li")];
+        const todoText = () => todoWindow().querySelector(".nc-field-help").textContent.replace(/\s/g," ");
         const addressCard = todoCard("Adresses manquantes");
-        assert(addressCard?.querySelector("p").textContent.endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
-          "The missing addresses card must say why a routed address has no MAC: "+addressCard?.querySelector("p").textContent);
-        assert(/^3 équipements répondent sans adresse MAC ou IP connue\. Le balayage des adresses est actif et n’a pas trouvé cette adresse/.test(addressCard.querySelector("p").textContent),
-          "A sweep already turned on is not advised again, and an address nothing here can read is not asked for: "+addressCard.querySelector("p").textContent);
+        assert(addressCard?.querySelector("p").textContent==="Switch A, Switch B et Box", "The card must name the equipment that lack an address: "+addressCard?.textContent);
+        await openTodo("Adresses manquantes");
+        assert(todoText().endsWith("1 d’entre eux est derrière un routeur : son adresse MAC est à saisir."),
+          "The missing addresses must say why a routed address has no MAC: "+todoText());
+        assert(/^3 équipements répondent sans adresse MAC ou IP connue\. Le balayage des adresses est actif et n’a pas trouvé cette adresse/.test(todoText()),
+          "A sweep already turned on is not advised again, and an address nothing here can read is not asked for: "+todoText());
+        // Each line opens the form of its equipment; the switches without any address are declared together, by their names.
+        assert(todoLines().map(line => line.querySelector(".nc-button").getAttribute("aria-label")).join("|")==="Saisir l’adresse… · Switch A|Saisir l’adresse… · Switch B|Saisir l’adresse… · Box",
+          "Each line must say whom its command concerns: "+todoLines().map(line => line.querySelector(".nc-button")?.getAttribute("aria-label")).join("|"));
+        const declare = [...todoWindow().querySelectorAll(".nc-dialog-footer button")].find(b=>b.textContent==="Déclarer 2 switches sans adresse");
+        assert(declare, "Two switches without any address must be declared in one action");
+        declare.click();
+        const unmanagedDialog = panelRoot.querySelector("dialog.workshop-dialog");
+        assert(unmanagedDialog?.open && unmanagedDialog.querySelector(".nc-dialog-title").textContent==="Switches sans adresse réseau" &&
+          [...unmanagedDialog.querySelectorAll(".nc-merge-carried li")].map(li=>li.textContent).join()==="Switch A,Switch B",
+          "The declaration must name its switches before applying");
+        [...unmanagedDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+        await settle();
+        assert(!unmanagedDialog.open && window.bulkUpdate.unmanaged===true && window.bulkUpdate.node_ids.join()==="sw1,sw2",
+          "The declaration must write both switches in one command: "+JSON.stringify(window.bulkUpdate));
         publishAll({...findingSnapshot, revision: 927, address_sweep:{state:"off", addresses:0},
           nodes:findingNodes.map(node => node.address_missing ? {...node, address_missing:node.node_id==="sw1" ? ["ip"] : undefined} : node)});
         await settle();
-        assert(todoCard("Adresses manquantes").querySelector("p").textContent==="1 équipement répond sans adresse IP connue. "+
-          "Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche.",
-          "The card names the one address that lacks, and the sweep while it is off: "+todoCard("Adresses manquantes").querySelector("p").textContent);
+        assert(todoText()==="1 équipement répond sans adresse IP connue. Activez le balayage des adresses dans Configuration, ou saisissez l’adresse dans la fiche." && todoLines().length===1,
+          "The open window follows the network, names the one address that lacks, and the sweep while it is off: "+todoText());
+        await closeTodo();
         // Listeners on another version than the integration: the image to install, or the integration to update.
         const listenerVersion = (id, name, version, gap) => ({id, name, version, gap});
         const integration = snapshot.version;
@@ -2714,7 +2830,7 @@
           listenerVersion("020000000003", "Écouteur du grenier", "2026.12.3.17", "newer")]});
         await settle();
         const olderCard = todoCard("2 agents à mettre à jour"), newerCard = todoCard("Centre réseau à mettre à jour");
-        assert(olderCard?.dataset.tone==="warning" && versionCounts()===cardsBefore+2 &&
+        assert(olderCard?.dataset.tone==="info" && versionCounts()===cardsBefore+2 &&
           olderCard.querySelector("p").textContent==="Écouteur du bureau et Écouteur du salon sont en 2026.12.3.15, le Centre réseau en "+integration+"." &&
           olderCard.querySelector("code").textContent==="ghcr.io/fbonelle/ha-network-center-agent:"+integration,
           "The listeners to update must be named with their version and the image to install: "+olderCard?.textContent);
@@ -2815,44 +2931,41 @@
           !("missing" in awayFact.dataset) && !awayFact.querySelector("button"), "An address out of reach is explained, not asked for: "+awayFact.textContent);
         awayRecord.querySelector(".inspector-close").click();
         await settle();
-        const declare = [...addressCard.querySelectorAll("button")].find(b=>b.textContent==="Déclarer 2 switches sans adresse");
-        assert(declare, "Two switches without any address must be declared in one action");
-        declare.click();
-        const unmanagedDialog = panelRoot.querySelector("dialog.workshop-dialog");
-        assert(unmanagedDialog?.open && unmanagedDialog.querySelector(".nc-dialog-title").textContent==="Switches sans adresse réseau" &&
-          [...unmanagedDialog.querySelectorAll(".nc-merge-carried li")].map(li=>li.textContent).join()==="Switch A,Switch B",
-          "The declaration must name its switches before applying");
-        [...unmanagedDialog.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
-        await settle();
-        assert(!unmanagedDialog.open && window.bulkUpdate.unmanaged===true && window.bulkUpdate.node_ids.join()==="sw1,sw2",
-          "The declaration must write both switches in one command: "+JSON.stringify(window.bulkUpdate));
-        const gapCard = todoCard("Adresses qu’une source ne donne plus");
-        assert(gapCard?.querySelector("p").textContent.replace(/\s/g," ")==="2 équipements sont listés présents sans leur adresse depuis plus de 24 heures (source : routeur). "+
-          "La même source donnait cette adresse auparavant pour 1 d’entre eux. Vérifiez cette source, ou rechargez son intégration.",
-          "A source that stopped giving an address must be named: "+gapCard?.querySelector("p").textContent);
-        const radioCard = todoCard("Bornes à compléter");
-        assert(radioCard?.querySelector("li small").textContent==="2 réseaux proposés" && radioCard.querySelector("li .nc-link").textContent===findingNodes[0].name,
-          "An equipment whose clients report an undeclared network must be listed: "+radioCard?.textContent);
-        // A radio whose standard or width a Wi-Fi listener hears, while its declaration says neither, is to complete too.
-        assert([...radioCard.querySelectorAll("li")].map(li => li.querySelector(".nc-link").textContent+": "+li.querySelector("small").textContent).join("|")===
+        await openTodo("Adresses qu’une source ne donne plus");
+        assert(todoText()==="2 équipements sont listés présents sans leur adresse depuis plus de 24 heures (source : routeur). "+
+          "La même source donnait cette adresse auparavant pour 1 d’entre eux. Vérifiez cette source, ou rechargez son intégration." && todoLines().length===2,
+          "A source that stopped giving an address must be named: "+todoText());
+        await closeTodo();
+        // A radio whose standard or width a Wi-Fi listener hears, while its declaration says neither, is to
+        // complete too, beside an equipment whose clients report an undeclared network.
+        await openTodo("Bornes à compléter");
+        assert(todoLines().map(line => line.querySelector(".nc-link").textContent+": "+line.querySelector("small").textContent).join("|")===
           findingNodes[0].name+": 2 réseaux proposés|"+findingNodes[1].name+": une radio à compléter avec ce que l’écouteur Wi-Fi entend",
-          "A radio a listener can complete must be listed with that reason: "+radioCard?.textContent);
+          "Each equipment to complete must be listed with its reason: "+todoWindow().textContent);
+        await closeTodo();
         // A record whose Home Assistant device is gone, with no single device to take its place, is listed to review.
-        const deadCard = todoCard("Appareil Home Assistant introuvable");
-        assert(deadCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") &&
-          deadCard.querySelector(".nc-link")?.textContent===findingNodes[3].name,
-          "A record that lost its Home Assistant device must be listed to review: "+deadCard?.textContent);
+        await openTodo("Appareil Home Assistant introuvable");
+        assert(todoText().startsWith("1 fiche est liée à un appareil que Home Assistant n’a plus") && todoLines()[0].querySelector(".nc-link").textContent===findingNodes[3].name &&
+          todoLines()[0].querySelector(".nc-button").textContent==="Modifier", "A record that lost its Home Assistant device must be listed to review: "+todoWindow().textContent);
+        // Its record opens over the window, which is found again once it closes.
+        todoLines()[0].querySelector(".nc-link").click();
+        await settle();
+        assert(recordShown()==="overview" && todoWindow() && workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo", "A name must open its record over the window");
+        await closeRecord();
+        await closeTodo();
         // A record that read an entity Home Assistant deleted is listed with what it lost, until acknowledged.
-        const lostCard = todoCard("Source introuvable dans Home Assistant");
-        assert(lostCard?.querySelector("p").textContent.replace(/\s/g," ").startsWith("1 fiche lisait une entité que Home Assistant n’a plus, et aucune entité ne la remplace avec certitude.") &&
-          lostCard.querySelector(".nc-link")?.textContent===findingNodes[2].name &&
-          lostCard.querySelector("li small")?.textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
-          "A record that lost a source must be listed with what it lost: "+lostCard?.textContent);
-        [...lostCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+        await openTodo("Source introuvable dans Home Assistant");
+        assert(todoText().startsWith("1 fiche lisait une entité que Home Assistant n’a plus, et aucune entité ne la remplace avec certitude.") &&
+          todoLines()[0].querySelector(".nc-link").textContent===findingNodes[2].name && todoLines()[0].querySelector("small").textContent==="Source de connectivité, Entité de suivi du client sur le routeur",
+          "A record that lost a source must be listed with what it lost: "+todoWindow().textContent);
+        [...todoWindow().querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
         await settle();
         assert(JSON.stringify(window.lostAck)===JSON.stringify({type:"ha_network_center/acknowledge_lost_sources", node_ids:["2"]}) &&
           workshop.querySelector('[role="tab"][aria-selected="true"]').dataset.tab==="todo",
           "Acknowledging a lost source must name its record and stay in To do: "+JSON.stringify(window.lostAck));
+        await closeTodo();
+        // The ignored records nobody sees are no problem to settle: the list of the ignored devices says them, with the window that removes them.
+        assert(!workshopPanel("todo").textContent.includes("ignorées"), "Ignored records are not in To do");
         // A sensor chosen for the Internet access that Home Assistant does not hold is told, with the way to its form.
         const wanCard = () => todoCard("Accès Internet (WAN)");
         const keptWan = panelRoot.host.snapshot.wan;
@@ -2886,7 +2999,8 @@
         await settle();
         window.optionsTarget = keptTarget;
         // The radio window: one column per radio, one row per network, the proposal shown until saved.
-        [...radioCard.querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
+        await openTodo("Bornes à compléter");
+        [...todoWindow().querySelectorAll("button")].find(b=>b.textContent==="Compléter…").click();
         await settle();
         const radioDialog = panelRoot.querySelector("dialog.nc-radio-window");
         const radioSave = () => [...radioDialog.querySelectorAll(".nc-dialog-footer button")].at(-1);
@@ -2993,14 +3107,14 @@
           "Saving must send the radios once, with what the window was opened on, the names as typed and only the place it changed: "+
           JSON.stringify(window.radioWrite));
         // A backbone address that changed stays to review until the administrator acknowledges it.
-        const movedCard = todoCard("Ossature dont l’adresse a changé");
-        assert(movedCard?.querySelector("p").textContent.replace(/\s/g," ")==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
+        await openTodo("Ossature dont l’adresse a changé");
+        assert(todoText()==="1 équipement d’ossature a changé d’adresse depuis 7 jours. "+
           "Une adresse qui bouge sur un switch ou une borne casse les sondes qui la visent.",
-          "A backbone address change must be counted for the equipment the tree still holds: "+movedCard?.querySelector("p").textContent);
-        assert(movedCard.querySelector("li .nc-link").textContent==="Switch A" &&
-          movedCard.querySelector("li small").textContent.startsWith("192.0.2.3 → 192.0.2.57 · "),
-          "The card must name the equipment with both addresses: "+movedCard.querySelector("li")?.textContent);
-        [...movedCard.querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
+          "A backbone address change must be counted for the equipment the tree still holds: "+todoText());
+        assert(todoLines().length===1 && todoLines()[0].querySelector(".nc-link").textContent==="Switch A" &&
+          todoLines()[0].querySelector("small").textContent.startsWith("192.0.2.3 → 192.0.2.57 · "),
+          "The window must name the equipment with both addresses: "+todoLines()[0]?.textContent);
+        [...todoWindow().querySelectorAll("button")].find(b=>b.textContent==="J’ai compris").click();
         await settle();
         assert(window.addressAck?.node_ids.join()==="sw1", "The acknowledgement must name the listed equipment: "+JSON.stringify(window.addressAck));
         // Equipment no source names: the mDNS and NetBIOS probes and reverse DNS, off by default, are offered from the names card.
@@ -3008,12 +3122,13 @@
         const controlsBefore = window.controlWrites ?? 0;
         publishAll({...findingSnapshot, revision: 9261, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls, reverse_dns: false}});
         await settle();
-        const namesCard = todoCard("Noms à donner");
-        assert(namesCard?.querySelector("p").textContent==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
-          "mDNS et NetBIOS peuvent demander ce nom aux appareils eux-mêmes ; rien n’est renommé sans vous. "+
-          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
-          "An equipment no source names must offer the name probes: "+namesCard?.querySelector("p").textContent);
-        [...namesCard.querySelectorAll("button")].find(b=>b.textContent==="Activer mDNS et NetBIOS").click();
+        if (todoWindow()) await closeTodo();
+        await openTodo("Noms à donner");
+        assert(todoText()==="1 équipement porte encore son adresse MAC comme nom et aucune source ne donne son nom d’hôte. "+
+          "mDNS et NetBIOS peuvent demander ce nom aux appareils eux-mêmes ; rien n’est renommé sans vous. "+
+          "Le DNS inverse peut demander ce nom au serveur DNS de votre réseau ; rien n’est renommé sans vous.",
+          "An equipment no source names must offer the name probes: "+todoText());
+        [...todoWindow().querySelectorAll("button")].find(b=>b.textContent==="Activer mDNS et NetBIOS").click();
         await settle();
         assert(window.controlWrites===controlsBefore+2 && snapshot.network_controls.probe_mdns===true && snapshot.network_controls.probe_netbios===true
           && snapshot.network_controls.probe_snmp===false, "The names card must turn mDNS and NetBIOS on through their switches, and SNMP not");
@@ -3021,25 +3136,33 @@
         publishAll({...findingSnapshot, revision: 92605, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls,
           reverse_dns: false, probe_mdns: true, probe_netbios: true}});
         await settle();
-        const reverseOnly = todoCard("Noms à donner");
-        assert(!reverseOnly.querySelector("p").textContent.includes("mDNS") && ![...reverseOnly.querySelectorAll("button")].some(b=>b.textContent==="Activer mDNS et NetBIOS"),
-          "Once mDNS and NetBIOS are on, the card offers reverse DNS alone: "+reverseOnly.textContent);
-        [...reverseOnly.querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
+        assert(todoWindow() && !todoText().includes("mDNS") && ![...todoWindow().querySelectorAll("button")].some(b=>b.textContent==="Activer mDNS et NetBIOS"),
+          "Once mDNS and NetBIOS are on, the open window offers reverse DNS alone: "+todoWindow()?.textContent);
+        [...todoWindow().querySelectorAll("button")].find(b=>b.textContent==="Activer le DNS inverse").click();
         await settle();
         assert(window.controlWrites===controlsBefore+3 && snapshot.network_controls.reverse_dns===true, "The names card must turn the probe on through its switch");
         publishAll({...findingSnapshot, revision: 9262, nodes: anonymousNodes, network_controls: {...findingSnapshot.network_controls,
           reverse_dns: true, probe_mdns: true, probe_netbios: true}});
         await settle();
-        assert(!todoCard("Noms à donner"), "Once the probe is on, the card waits for a name to propose");
+        assert(!todoCard("Noms à donner") && todoText()==="Rien à faire : tout est traité." && !todoLines().length &&
+          todoWindow().querySelectorAll(".nc-dialog-footer button").length===1,
+          "Once the probe is on, the card waits for a name to propose, and its window says that nothing is left: "+todoText());
+        await closeTodo();
         // The fixture goes back to the probe's default for the checks of Configuration.
         snapshot.network_controls = {...snapshot.network_controls, reverse_dns: false, probe_mdns: false, probe_netbios: false};
         window.controlWrites = controlsBefore;
         publishAll({...findingSnapshot, revision: 9263});
         await settle();
         // Ignored records no source sees any more: listed, and removed only once confirmed.
-        const staleIgnored = todoCard("Fiches ignorées qui ne sont plus vues");
-        assert(staleIgnored?.querySelector("p").textContent.replace(/\s/g," ")==="2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours.",
-          "The ignored records no longer seen must be counted: "+staleIgnored?.textContent);
+        assert(!todoCard("Fiches ignorées"), "The ignored records no longer seen are told by the list, not by To do");
+        window.ignoredRecords = [["old1","Ancienne tablette"],["old2","Ancien téléphone"]];
+        workshopTab("equipment").click();
+        await settle();
+        workshop.querySelector('.inventory-states [data-list="ignored"]').click();
+        await settle();
+        const staleIgnored = workshop.querySelector(".inventory-unseen");
+        assert(staleIgnored?.textContent.replace(/\s/g," ").startsWith("2 fiches ignorées ne sont plus vues par aucune source depuis 30 jours."),
+          "The ignored records no longer seen must be counted: "+(staleIgnored ?? workshopPanel("equipment")).textContent);
         staleIgnored.querySelector("button").click();
         await settle();
         const staleTicks = () => [...removalWindow().querySelectorAll(".nc-stale-list input")];
@@ -3535,7 +3658,7 @@
         await settle();
         const planTodo = todoCard("Plan d’adressage : 5 points à revoir");
         assert(planTodo?.querySelector("p").textContent.startsWith("Ce que les plages et les attributions déclarées contredisent"),
-          "The findings of the address plan must be counted in To do: "+[...workshopPanel("todo").querySelectorAll(".nc-todo-card h3")].map(title => title.textContent).join("|"));
+          "The findings of the address plan must be counted in To do: "+[...workshopPanel("todo").querySelectorAll(".nc-todo-card h4")].map(title => title.textContent).join("|"));
         planTodo.querySelector(".nc-todo-actions button").click();
         await settle();
         const planWindow = panelRoot.querySelector("dialog.nc-plan-window");
@@ -3549,6 +3672,10 @@
           "An acknowledgement from the window must be sent once and leave Administration in view: "+JSON.stringify(window.addressAck));
         // The selection of the equipment table says how its addresses are assigned, nothing chosen in advance.
         workshopTab("equipment").click();
+        await settle();
+        // The list opens on the state it was left on.
+        assert(workshop.querySelector('.inventory-states [data-list="ignored"]').getAttribute("aria-pressed")==="true", "The list must keep its state from one visit to the next");
+        workshop.querySelector('.inventory-states [data-list="known"]').click();
         await settle();
         // The table is drawn again at each selection: its rows are read again before each click.
         const assignRow = index => workshopPanel("equipment").querySelectorAll('.nc-row:not(.nc-row-head)')[index].querySelector("input");

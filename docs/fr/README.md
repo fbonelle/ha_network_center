@@ -88,7 +88,7 @@ Déclarez vos équipements et leurs liaisons, puis choisissez les entités qui d
 
 - **Cinq vues du réseau.** Une liste, un explorateur, un schéma, une constellation et une carte qui se dispose toute seule. Les dessins prennent toute la largeur ou tout l’écran ; sur un téléphone, deux doigts les agrandissent et un doigt les déplace. [Les cinq vues](user-guide.md#onglet-réseau--les-cinq-vues)
 - **Un panneau latéral et douze cartes Lovelace**, en dix-sept langues, aux couleurs du thème Home Assistant ou de l’intégration, utilisables sur téléphone. [Catalogue des cartes](#card-catalogue)
-- **Administration → À faire** réunit ce qui vous attend, chaque constat avec son action : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
+- **Administration → À faire** réunit ce qui vous attend, une carte par problème, dont la fenêtre le règle : équipements muets depuis des jours, appareils à placer, adresses manquantes, déclarations que le réseau contredit.
 - **Des entités et des événements Home Assistant** pour vos automatisations et vos tableaux de bord. [Ce que le Centre réseau ajoute à Home Assistant](#ce-que-le-centre-réseau-ajoute-à-home-assistant)
 
 <a id="card-catalogue"></a>
@@ -127,7 +127,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte neuf 
 | **Qualité** | Disponibilité, coupures, latence et trafic sur 1, 7 ou 30 jours. |
 | **Incidents** | Les pannes actives et résolues avec leur cause, leur gravité et leur impact. |
 | **Journal** | Ce qui s’est passé sur le réseau, jour par jour, la semaine en une page, et ce qui a changé entre deux jours. |
-| **Administration** | **À faire**, **Appareils** (une seule liste de tous les appareils : à trier, configurés, ignorés, avec la découverte et les mises à jour), **Maintenance et arrêts** et **Import et sauvegarde**. |
+| **Administration** | **À faire**, **Appareils** (une seule liste de tous les appareils : à trier, un par un ou plusieurs à la fois, configurés, ignorés, avec la découverte, ce qui est en pause, les mises à jour et les appareils à placer) et **Import et sauvegarde**. |
 | **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
 ## Prérequis

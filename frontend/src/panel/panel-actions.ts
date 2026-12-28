@@ -105,22 +105,27 @@ function maintenanceChoices(language: string, m: TopologyMessages) {
 }
 
 /** Maintenance for one device or for several selected ones, with a choice of durations. */
-function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | string[]) {
-  const hass = this.current;
-  const ids = (Array.isArray(nodeIds) ? nodeIds : [nodeIds]).filter(id => this.snapshot?.nodes.some(item => item.node_id === id));
+function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | string[]) {
+  const hass = this.current, m = this.messages, a = m.actions;
+  // Without equipment named, the whole network is meant.
+  const network = nodeIds === undefined;
+  const ids = (Array.isArray(nodeIds) ? nodeIds : network ? [] : [nodeIds]).filter(id => this.snapshot?.nodes.some(item => item.node_id === id));
   const node = this.snapshot?.nodes.find(item => item.node_id === ids[0]);
-  if (!hass || !node || this.busy) return;
-  const nodeId = node.node_id;
-  const m = this.messages;
-  const a = m.actions;
+  if (!hass || this.busy || !network && !node) return;
   const below = new Set(ids.flatMap(id => this.descendants(id)).filter(id => !ids.includes(id))).size;
   const menu = this.maintenanceMenu ??= new DialogShell("maintenance-menu", m.record.close);
   menu.setHeader({
     icon: "mdi:wrench-clock",
-    title: ids.length > 1 ? this.plural(pluralForms(a, "maintenance_many"), ids.length)
+    title: !node ? m.workshop.start_network : ids.length > 1 ? this.plural(pluralForms(a, "maintenance_many"), ids.length)
       : fillText(a.maintenance_title, {name: node.name}),
-    subtitle: below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
+    subtitle: network ? m.workshop.whole_hint : below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
+  // One request per equipment, or a single one for the network.
+  const ask = async (change: Record<string, unknown>) => {
+    for (const id of network ? [undefined] : ids) {
+      await hass.callWS({type: "ha_network_center/set_maintenance", ...change, ...(id === undefined ? {} : {node_id: id})});
+    }
+  };
   const list = document.createElement("div");
   list.className = "nc-menu-list";
   for (const choice of maintenanceChoices(this.locale.language, m)) {
@@ -131,21 +136,16 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
     button.onclick = async () => {
       menu.setBusy(true);
       try {
-        for (const id of ids) {
-          await hass.callWS({type: "ha_network_center/set_maintenance", enabled: true, node_id: id,
-            ...(choice.seconds ? {duration_seconds: Math.min(choice.seconds, 604800)} : {})});
-        }
-        console.info("[ha_network_center] Started maintenance from a quick action: duration=%s, selected=%d, covered=%d",
-          choice.seconds || "none", ids.length, below + ids.length);
+        await ask({enabled: true, ...(choice.seconds ? {duration_seconds: Math.min(choice.seconds, 604800)} : {})});
+        console.info("[ha_network_center] Started maintenance from a quick action: scope=%s, duration=%s, selected=%d, covered=%d",
+          network ? "network" : "device", choice.seconds || "none", ids.length, below + ids.length);
         menu.dialog.close();
         const until = choice.seconds
           ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, momentOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
-        const subject = ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
+        const subject = !node ? m.workshop.whole : ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast(fillText(until ? a.maintenance_until : a.maintenance_open, {name: subject, time: until}), {
-          label: m.record.undo, onClick: () => void (async () => {
-            for (const id of ids) await hass.callWS({type: "ha_network_center/set_maintenance", enabled: false, node_id: id});
-          })().catch(() => this.showToast(m.setting_save_failed)),
+          label: m.record.undo, onClick: () => void ask({enabled: false}).catch(() => this.showToast(m.setting_save_failed)),
         });
       } catch (error) {
         console.warn("[ha_network_center] Quick maintenance request failed: code=%s", requestErrorCode(error));
@@ -154,14 +154,8 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds: string | st
     };
     list.append(button);
   }
-  const more = document.createElement("button");
-  more.type = "button";
-  more.className = "nc-button";
-  more.dataset.kind = "quiet";
-  more.textContent = a.maintenance_more;
-  more.onclick = () => { menu.dialog.close(); this.openAdministration(nodeId); };
   menu.clearBanner();
-  menu.body.replaceChildren(list, ...(this.view === "administration" ? [] : [more]));
+  menu.body.replaceChildren(list);
   menu.setActions([{label: m.placement.close, kind: "secondary", onClick: () => menu.dialog.close()}]);
   menu.show(this.shadowRoot!);
 }

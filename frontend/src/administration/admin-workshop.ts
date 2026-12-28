@@ -1,10 +1,10 @@
-// Administration, the network workshop: what to do, the devices, what is paused and what to
-// import, each in its own section of one sub-navigation.
+// Administration, the network workshop: what to do, the devices and what to import, each in its own
+// section of one sub-navigation.
 // The workshop reads the published snapshot; every write goes through the integration's
 // admin commands or its native options flow, never around them.
 
-type WorkshopTab = "todo" | "equipment" | "maintenance" | "import";
-const workshopTabs: WorkshopTab[] = ["todo", "equipment", "maintenance", "import"];
+type WorkshopTab = "todo" | "equipment" | "import";
+const workshopTabs: WorkshopTab[] = ["todo", "equipment", "import"];
 
 interface AdminWorkshopHost {
   hass(): TopologyHass | undefined;
@@ -13,12 +13,12 @@ interface AdminWorkshopHost {
   language(): string;
   timeZone(): string | undefined;
   plural(forms: PluralForms, count: number): string;
-  /** Opens a native options form in the panel: an equipment UUID or a panel step. */
-  /** Opens a native step; `first` answers its first form, as a choice already made here. */
+  /** Opens a native options form in the panel, an equipment by its UUID or a panel step; `first` answers its first form, as a choice already made here. */
   openOptions(target: string, title: string, saved?: () => void, first?: Record<string, unknown>): void;
   /** Opens the record of one equipment over the page, on one of its tabs when `tab` names it. */
   openNode(nodeId: string, tab?: RecordTab): void;
-  quickMaintenance(nodeIds: string[]): void;
+  /** The choice of a duration, then the maintenance of these equipment, or of the whole network when none is named. */
+  quickMaintenance(nodeIds?: string[]): void;
   setSwitchedOff(nodeId: string, enabled: boolean): Promise<boolean>;
   showToast(text: string, follow?: {label: string; onClick: () => void}): void;
   waitingNodeIds(): string[];
@@ -37,7 +37,6 @@ interface AdminWorkshopHost {
   /** The list of devices, which the Devices section shows: its states, its tools and its records. */
   devices(): NetworkInventory;
   openInconsistencies(): void;
-  inventoryCounts(): Promise<{review: number; fresh: number} | undefined>;
   sourcesSummary(): string;
   sourcesNeedAttention(): boolean;
   openSources(): void;
@@ -85,26 +84,22 @@ function treeOrder(nodes: TopologyNode[], language: string) {
   return ordered;
 }
 
-/** A command of the selection, as the bar shows it and as the menu of a phone lists it with what it does. */
-interface SelectionCommand {label: string; hint: string; danger?: boolean; run: () => void}
+/** A part of the configured equipment the list shows alone: what is paused on purpose, or what is to place. */
+type EquipmentPart = "paused" | "place";
 
 class AdminWorkshop {
-  private selectionMenu?: DialogShell;
   readonly element = document.createElement("div");
   private nav = document.createElement("div");
   panels = new Map<WorkshopTab, HTMLElement>();
   private buttons = new Map<WorkshopTab, HTMLButtonElement>();
   private tab: WorkshopTab = "todo";
-  // The To do lists an administrator unfolded: the equipment lacking an address, the names to give.
-  expandedLists = new Set<string>();
   private selected = new Set<string>();
+  // Which of the configured equipment the table lists: all of them, the paused ones or those to place.
+  private listed?: EquipmentPart;
+  private readonly bar: SelectionBar;
   private readonly updates: EquipmentUpdates;
-  expandedStale = false;
-  maintenanceScope: "device" | "network" = "device";
-  maintenanceNode = "";
-  maintenanceSeconds = 3600;
-  inventory?: {review: number; fresh: number};
-  inventoryRead = false;
+  // The finding of To do whose window is open, which follows the network.
+  finding?: {key: TodoKey; shell: DialogShell};
   private dialog?: DialogShell;
   private trackingEffect?: SettingEffect;
   private fileInput = document.createElement("input");
@@ -113,12 +108,15 @@ class AdminWorkshop {
     this.element.className = "nc-workshop";
     this.updates = new EquipmentUpdates(host, () => this.renderEquipment());
     // The list of devices asks the tree of the configured equipment, and their updates, of this workshop.
+    this.bar = new SelectionBar(() => host.messages(), () => host.language(), () => this.element.getRootNode() as Node);
     host.devices().configured = {
-      count: term => this.matching(term).shown.length,
+      count: (term, part) => this.matching(term, part).shown.length + (part === "paused" && !term && host.snapshot()?.global_maintenance ? 1 : 0),
       // Before the first revision there is no equipment to list yet.
-      table: term => this.host.snapshot() ? this.equipmentTable(term) : document.createElement("div"),
+      table: (term, part) => this.host.snapshot() ? this.equipmentTable(term, part) : document.createElement("div"),
       updates: () => ({waiting: this.updates.waiting, view: () => this.updates.draw()}),
       add: () => this.host.openOptions("add_node", this.host.messages().workshop.add_blank),
+      unseen: () => this.unseenIgnored(),
+      changed: () => { if (this.host.snapshot()) this.drawNavigation(this.host.snapshot()!); },
     };
     this.updates.focusDevice = index => this.panels.get("equipment")!
       .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
@@ -165,13 +163,9 @@ class AdminWorkshop {
     this.panels.get("import")!.append(this.host.yaml());
   }
 
-  /** Opens one section; a device given to Maintenance is chosen there. */
-  show(tab: WorkshopTab, nodeId?: string) {
+  /** Opens one section. */
+  show(tab: WorkshopTab) {
     this.tab = tab;
-    if (tab === "maintenance" && nodeId) {
-      this.maintenanceScope = "device";
-      this.maintenanceNode = nodeId;
-    }
     console.debug("[ha_network_center] Opened an Administration section: section=%s", tab);
     this.update();
   }
@@ -179,23 +173,40 @@ class AdminWorkshop {
   /** Redraws the navigation and the open section from the current snapshot. */
   update() {
     const snapshot = this.host.snapshot();
-    const m = this.host.messages();
-    const w = m.workshop;
     this.element.hidden = !snapshot;
     if (!snapshot) return;
+    // The count of the devices to sort comes from the inventory, read once per visit. Their list
+    // reads it each time it comes into view.
+    const devices = this.host.devices();
+    devices.localize(this.host.messages());
+    if (this.tab === "equipment") devices.open = true;
+    else {
+      devices.open = false;
+      devices.readOnce();
+    }
+    this.drawNavigation(snapshot);
+    if (this.tab === "todo") this.renderTodo();
+    else if (this.tab === "equipment") this.renderEquipment();
+    else this.renderImport();
+    this.drawFinding(snapshot);
+  }
+
+  /** The sections, with what each one holds that waits: how much there is to do, how many devices are to sort. */
+  private drawNavigation(snapshot: Snapshot) {
+    const w = this.host.messages().workshop;
     const number = (count: number) => count.toLocaleString(this.host.language());
-    const todo = this.todoCount(snapshot);
-    const active = this.activeMaintenance(snapshot).length + snapshot.nodes.filter(node => node.switched_off).length;
-    const counts: Record<WorkshopTab, number> = {todo, equipment: snapshot.nodes.length, maintenance: active, import: 0};
+    const todo = this.findings(snapshot).length, sorting = this.host.devices().waiting;
+    const badges: Record<WorkshopTab, string> = {todo: todo ? number(todo) : "",
+      equipment: sorting ? fillText(this.host.messages().workflow.to_sort_count, {count: number(sorting)}) : "", import: ""};
     for (const tab of workshopTabs) {
       const button = this.buttons.get(tab)!;
       const label = document.createElement("span");
       label.textContent = w.tabs[tab];
       button.replaceChildren(label);
-      if (counts[tab]) {
+      if (badges[tab]) {
         const count = document.createElement("span");
         count.className = "nc-workshop-count";
-        count.textContent = number(counts[tab]);
+        count.textContent = badges[tab];
         count.toggleAttribute("data-alert", tab === "todo");
         button.append(count);
       }
@@ -204,38 +215,9 @@ class AdminWorkshop {
       button.tabIndex = selected ? 0 : -1;
       this.panels.get(tab)!.hidden = !selected;
     }
-    if (this.tab === "todo") this.renderTodo();
-    else if (this.tab === "equipment") this.renderEquipment();
-    else if (this.tab === "maintenance") this.renderMaintenance();
-    else this.renderImport();
   }
 
   // ── To do ──────────────────────────────────────────────────────────────────────
-
-  card(tone: ShellTone, title: string, text: string, actions: HTMLElement[], extra?: HTMLElement) {
-    const card = document.createElement("article");
-    card.className = "nc-todo-card";
-    card.dataset.tone = tone;
-    const heading = document.createElement("h3");
-    heading.textContent = title;
-    const body = document.createElement("p");
-    body.textContent = text;
-    const row = document.createElement("div");
-    row.className = "nc-todo-actions";
-    row.append(...actions);
-    card.append(heading, body, ...(extra ? [extra] : []), row);
-    return card;
-  }
-
-  button(label: string, kind: ShellAction["kind"], onClick: () => void) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "nc-button";
-    button.dataset.kind = kind ?? "secondary";
-    button.textContent = label;
-    button.onclick = onClick;
-    return button;
-  }
 
   dialogShell() {
     return this.dialog ??= new DialogShell("workshop-dialog", this.host.messages().record.close);
@@ -248,7 +230,7 @@ class AdminWorkshop {
     if (this.tab === "equipment") this.updates.follow();
   }
 
-  /** The records or their updates, with how many wait to be installed. */
+  /** How the presence of an equipment is read, in words. */
   private presenceLabel(node: TopologyNode) {
     const w = this.host.messages().workshop;
     const setup = node.setup;
@@ -315,29 +297,26 @@ class AdminWorkshop {
       ?.focus({preventScroll: true});
   }
 
-  /** Shows the devices to sort, from the card that counts them. */
-  showDevicesToSort() {
-    this.tab = "equipment";
-    this.host.devices().showList("sort");
-    this.update();
-    this.buttons.get("equipment")?.focus({preventScroll: true});
-  }
-
   private renderEquipment() {
     if (!this.host.snapshot() || this.tab !== "equipment") return;
     this.updates.read();
-    // The section is the list of devices: read when it comes into view, and drawn again at each
-    // revision and at each tick of a box, the control in use keeping the focus.
-    const devices = this.host.devices();
-    devices.localize(this.host.messages());
-    devices.open = true;
-    devices.redraw();
+    // The section is the list of devices, drawn again at each revision and at each tick of a box,
+    // the control in use keeping the focus.
+    this.host.devices().redraw();
   }
 
-  /** The configured equipment the words name, from the root to the clients, with all of them for the footer. */
-  private matching(term: string) {
+  /** The equipment nothing says where it is attached, and what waits for the answer to its link. */
+  toPlace(snapshot: Snapshot) {
+    return new Set([...this.host.waitingNodeIds(), ...snapshot.nodes.filter(node => node.link_to_specify).map(node => node.node_id)]);
+  }
+
+  /** The configured equipment the words name, from the root to the clients, with all of them for the footer; `part` keeps the paused ones or those to place. */
+  private matching(term: string, part?: EquipmentPart) {
     const snapshot = this.host.snapshot(), language = this.host.language(), devices = this.host.devices();
-    const ordered = treeOrder(snapshot?.nodes ?? [], language);
+    const waiting = snapshot && part === "place" ? this.toPlace(snapshot) : undefined;
+    const every = treeOrder(snapshot?.nodes ?? [], language);
+    // Apart from what it hangs from, an equipment stands at the edge of the list.
+    const ordered = part ? every.filter(({node}) => part === "paused" ? equipmentPause(node) : waiting?.has(node.node_id)).map(({node}) => ({node, depth: 0})) : every;
     // A search looks where the columns show: the name, the room, the addresses, the role, and who sees the equipment.
     const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type),
       ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
@@ -346,9 +325,11 @@ class AdminWorkshop {
 
   /**
    * The table of the configured equipment, under the columns of the list of devices: one row per
-   * record, selection first, then the bar of what the selected rows can do together.
+   * record, selection first, then the bar of what the selected rows can do together. `part` lists
+   * the paused ones or those to place alone: another part starts without a selection, so that a
+   * command never reaches a line out of sight.
    */
-  private equipmentTable(term: string) {
+  private equipmentTable(term: string, part?: EquipmentPart) {
     const snapshot = this.host.snapshot()!;
     const m = this.host.messages();
     const w = m.workshop;
@@ -356,40 +337,29 @@ class AdminWorkshop {
     const devices = this.host.devices();
     const names = new Map(snapshot.nodes.map(node => [node.node_id, node.name]));
     const parents = new Set(snapshot.nodes.map(node => node.parent_id).filter((id): id is string => !!id));
-    for (const id of [...this.selected]) if (!names.has(id)) this.selected.delete(id);
-    const {ordered, shown} = this.matching(term);
+    if (part !== this.listed) this.selected.clear();
+    this.listed = part;
+    const {ordered, shown} = this.matching(term, part);
+    const listed = new Set(ordered.map(({node}) => node.node_id));
+    for (const id of [...this.selected]) if (!listed.has(id)) this.selected.delete(id);
     // Selection bar: what the selected rows can do together. It follows the table in the page.
-    const bar = document.createElement("div");
-    bar.className = "nc-selection-bar";
-    bar.hidden = !this.selected.size;
-    const count = document.createElement("span");
-    count.textContent = this.host.plural(pluralForms(w, "selected"), this.selected.size);
-    // Maintenance covers the selected records it pauses something for: observed equipment
-    // alone opens no incident, so the action leaves the bar when no other record is selected.
-    const pausable = [...this.selected].filter(id => maintenancePauses(snapshot.nodes, id));
-    const commands: SelectionCommand[] = [
+    const chosen = ordered.map(({node}) => node).filter(node => this.selected.has(node.node_id));
+    // A new maintenance is offered for the selected records it pauses something for: observed equipment
+    // alone opens no incident, and one already in maintenance is extended or ended instead.
+    const pausable = chosen.filter(node => equipmentPause(node) !== "maintenance" && maintenancePauses(snapshot.nodes, node.node_id)).map(node => node.node_id);
+    const toPlace = this.toPlace(snapshot), waiting = chosen.filter(node => toPlace.has(node.node_id)).map(node => node.node_id);
+    const bar = this.bar.draw(chosen.map(node => node.name), [
+      ...this.pauseCommands(chosen),
+      ...(waiting.length ? [{label: m.waiting_placement.todo_place, run: () => this.host.openWaitingPlacement(waiting)}] : []),
       {label: w.move, hint: m.selection.move, run: () => this.openMove()},
       {label: w.tracking, hint: m.selection.tracking, run: () => this.openTracking()},
-      // How the selected equipment get their address: reserved on the router, set on the equipment, or dynamic.
-      {label: m.plan.assign_action, hint: m.selection.address, run: () => this.host.openAssignment([...this.selected])},
-      ...(pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, run: () => this.host.quickMaintenance(pausable)}] : []),
+      // How the selected equipment get their address: reserved on the router, set on the equipment, or
+      // dynamic; and a maintenance. What is paused leaves the room to what ends its pause.
+      ...(part !== "paused" ? [{label: m.plan.assign_action, hint: m.selection.address, run: () => this.host.openAssignment([...this.selected])}] : []),
+      ...(part !== "paused" && pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, run: () => this.host.quickMaintenance(pausable)}] : []),
       {label: m.removal.menu, hint: m.selection.remove, danger: true, run: () => this.host.removeEquipment({nodeIds: [...this.selected]})},
-    ];
-    const clear = () => { this.selected.clear(); this.renderEquipment(); };
-    const wide = document.createElement("span");
-    wide.className = "nc-selection-commands";
-    wide.append(...commands.map(command => this.button(command.label, command.danger ? "danger" : "secondary", command.run)),
-      this.button(w.clear, "quiet", clear));
-    // On a phone the bar keeps one line: a cross that clears the selection, its count, and one
-    // button that lists the same commands.
-    const cross = this.button("✕", "quiet", clear);
-    cross.classList.add("nc-selection-clear");
-    cross.setAttribute("aria-label", w.clear);
-    const actions = this.button(m.selection.actions, "primary", () => this.openSelectionMenu(commands, count.textContent ?? ""));
-    actions.classList.add("nc-selection-actions");
-    actions.setAttribute("aria-haspopup", "dialog");
-    bar.append(cross, count, wide, actions);
-    // The table: one row per record, selection first; the name opens the editor.
+    ], () => { this.selected.clear(); this.renderEquipment(); });
+    // The table: one row per record, selection first; the name opens its record.
     const table = document.createElement("div");
     table.className = "nc-table";
     table.setAttribute("role", "table");
@@ -455,11 +425,14 @@ class AdminWorkshop {
       mac.textContent = macs.length ? macs[0] + (macs.length > 1 ? " +" + (macs.length - 1).toLocaleString(language) : "") : w.none;
       const addresses = cell(ip, "cell", "nc-cell-addresses");
       addresses.append(mac);
-      // The tracking as a state, then how the presence is read and the settings of its own.
-      const tracking = cell(deviceState(node.setup?.tracking === "observe" ? "observe" : node.setup?.tracking === "ignore" ? "ignore" : "supervise", m),
+      // The tracking as a state, then how the presence is read and the settings of its own. What pauses
+      // the equipment on purpose stands in its place, with its end.
+      const pause = equipmentPause(node);
+      const tracking = cell(deviceState(pause ?? (node.setup?.tracking === "observe" ? "observe" : node.setup?.tracking === "ignore" ? "ignore" : "supervise"), m),
         "cell", "nc-cell-tracking");
       const how = document.createElement("small");
-      how.textContent = [fillText(w.presence_line, {source: this.presenceLabel(node)}), ...this.chips(node)].join(" · ");
+      how.textContent = pause ? this.pauseLine(node, snapshot.nodes)
+        : [fillText(w.presence_line, {source: this.presenceLabel(node)}), ...this.chips(node)].join(" · ");
       tracking.append(how);
       // Who sees the equipment, once the inventory was read: the way to its tracking and its reports.
       const seen = devices.seenBy(node.node_id);
@@ -480,61 +453,29 @@ class AdminWorkshop {
     }
     const footer = document.createElement("p");
     footer.className = "nc-table-footer";
-    footer.textContent = shown.length || !term
-      ? fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: ordered.length.toLocaleString(language)})
-      : fillText(w.empty_search, {query: term});
+    footer.textContent = !shown.length && term ? fillText(w.empty_search, {query: term})
+      : part && !ordered.length ? part === "paused" ? w.nothing_paused : m.workflow.none_to_place
+        : fillText(w.table_footer, {shown: shown.length.toLocaleString(language), total: snapshot.nodes.length.toLocaleString(language)});
     // Under the table, what acts on devices named another way than by ticking them: a pasted list of addresses.
     const beyond = document.createElement("div");
     beyond.className = "nc-table-beyond";
-    const pasted = this.button(m.placement.attach_from_list, "quiet", () => this.host.openPlacement());
+    const pasted = actionButton(m.placement.attach_from_list, "quiet", () => this.host.openPlacement());
     pasted.setAttribute("aria-haspopup", "dialog");
     beyond.append(pasted);
     const box = document.createElement("div");
     box.className = "nc-table-box";
-    box.append(table, bar, footer, beyond);
+    // The maintenance of the whole network, which is no device, stands under the paused ones.
+    box.append(...(shown.length ? [table] : []), bar, footer, part === "paused" ? this.networkPause(snapshot) : beyond);
     return box;
   }
 
-  /** One line of a menu: what it opens, with a word on what it does; a choice closes the menu and runs. */
-  private menuEntry(shell: DialogShell, title: string, hint: string, action: () => void) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "nc-menu-item nc-menu-rich";
-    const name = document.createElement("span");
-    name.textContent = title;
-    const line = document.createElement("small");
-    line.textContent = hint;
-    button.append(name, line);
-    button.onclick = () => { shell.dialog.close(); action(); };
-    return button;
-  }
-
-  /** What the selection can do, on a phone: the commands the wide bar shows, the removal last and apart. */
-  private openSelectionMenu(commands: SelectionCommand[], count: string) {
-    const m = this.host.messages(), language = this.host.language();
-    const shell = this.selectionMenu ??= new DialogShell("selection-menu", m.record.close);
-    const names = (this.host.snapshot()?.nodes ?? []).filter(node => this.selected.has(node.node_id)).map(node => node.name);
-    shell.setHeader({icon: "mdi:checkbox-multiple-marked-outline", title: count,
-      subtitle: listText(language, names.length > 4 ? [...names.slice(0, 3), "+" + (names.length - 3)] : names)});
-    const list = document.createElement("div");
-    list.className = "nc-menu-list";
-    for (const command of commands) {
-      const entry = this.menuEntry(shell, command.label, command.hint, command.run);
-      entry.toggleAttribute("data-danger", !!command.danger);
-      list.append(entry);
-    }
-    shell.body.replaceChildren(list);
-    shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}]);
-    shell.show(this.element.getRootNode() as Node);
-  }
-
   /** These records and everything below them: none of these can become their parent. */
-  private blockedParents(snapshot: Snapshot, targets: ReadonlySet<string>) {
+  blockedParents(nodes: TopologyNode[], targets: ReadonlySet<string>) {
     const blocked = new Set(targets);
     let grew = true;
     while (grew) {
       grew = false;
-      for (const node of snapshot.nodes) {
+      for (const node of nodes) {
         if (node.parent_id && blocked.has(node.parent_id) && !blocked.has(node.node_id)) { blocked.add(node.node_id); grew = true; }
       }
     }
@@ -556,7 +497,7 @@ class AdminWorkshop {
     const shell = this.dialogShell();
     const count = targets.size;
     shell.setHeader({icon: "mdi:file-tree-outline", title: this.host.plural(pluralForms(w, "move_title"), count)});
-    const blocked = this.blockedParents(snapshot, targets);
+    const blocked = this.blockedParents(snapshot.nodes, targets);
     const parent = document.createElement("select");
     parent.add(new Option(w.move_root, ""));
     for (const {node, depth} of treeOrder(snapshot.nodes, language)) {
@@ -668,10 +609,6 @@ class AdminWorkshop {
     } finally { shell.setBusy(false); }
   }
 
-  // ── Maintenance and switch-offs ────────────────────────────────────────────────
-
-  // ── Attachments ────────────────────────────────────────────────────────────────
-
   // ── Import and backup ──────────────────────────────────────────────────────────
 
   private renderImport() {
@@ -680,7 +617,7 @@ class AdminWorkshop {
     const w = m.workshop;
     const yaml = this.host.yaml();
     if (yaml instanceof HTMLDetailsElement) yaml.open = true;
-    const file = this.button(w.file, "secondary", () => this.fileInput.click());
+    const file = actionButton(w.file, "secondary", () => this.fileInput.click());
     const fileHint = document.createElement("small");
     fileHint.className = "nc-field-help";
     fileHint.textContent = w.file_hint;
@@ -695,8 +632,8 @@ class AdminWorkshop {
     settingsText.textContent = w.settings_text;
     const actions = document.createElement("div");
     actions.className = "nc-todo-actions";
-    actions.append(this.button(w.settings_download, "secondary", () => void this.downloadSettings()),
-      this.button(w.settings_restore, "quiet", () => this.host.openOptions("restore_settings", w.settings_restore)));
+    actions.append(actionButton(w.settings_download, "secondary", () => void this.downloadSettings()),
+      actionButton(w.settings_restore, "quiet", () => this.host.openOptions("restore_settings", w.settings_restore)));
     settings.append(settingsTitle, settingsText, actions);
     const transfer = document.createElement("section");
     transfer.className = "nc-workshop-box";
@@ -717,10 +654,10 @@ class AdminWorkshop {
     text.textContent = w.box_text;
     actions.className = "nc-todo-actions";
     // The companion app shows the panel in a web view, which cannot print: the PDF is its way.
-    const app = !!this.host.hass()?.auth?.external, pdf = this.button(pdfRoute(app) === "share" ? w.share : w.download, app ? "secondary" : "quiet", () => void this.networkPdf(pdf));
+    const app = !!this.host.hass()?.auth?.external, pdf = actionButton(pdfRoute(app) === "share" ? w.share : w.download, app ? "secondary" : "quiet", () => void this.networkPdf(pdf));
     pdf.dataset.action = "network-pdf";
     if (!app) {
-      const print = this.button(w.print, "secondary", () => {
+      const print = actionButton(w.print, "secondary", () => {
         const html = this.networkFile();
         if (html) printPage(html, w.box_title);
       });

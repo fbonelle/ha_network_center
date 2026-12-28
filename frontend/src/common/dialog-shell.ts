@@ -326,6 +326,17 @@ class DialogShell extends ShellSurface {
   }
 }
 
+/** A command drawn as those of a window are: its look follows its kind. */
+function actionButton(label: string, kind: ShellAction["kind"], onClick: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nc-button";
+  button.dataset.kind = kind ?? "secondary";
+  button.textContent = label;
+  button.onclick = onClick;
+  return button;
+}
+
 /** A Home Assistant icon element; the panel and the cards load them with the frontend. */
 function shellIcon(name: string) {
   const icon = document.createElement("ha-icon");

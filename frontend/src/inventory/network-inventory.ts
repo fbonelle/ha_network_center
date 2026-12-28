@@ -27,19 +27,27 @@ interface GatheredDevice {kind: "own" | "report" | "address"; macs: string[]; ke
 interface NetworkInventoryResult {undo?: string; aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
 type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
-/** What the list of devices shows: the devices to sort, the configured equipment, the ignored ones, or the updates of the equipment. */
-type DeviceList = "sort" | "known" | "ignored" | "updates";
+/**
+ * What the list of devices shows: one of its three states (the devices to sort, the configured
+ * equipment, the ignored ones), or a shortcut to a part of the configured equipment (what is
+ * paused on purpose, what is to place) or to their updates.
+ */
+type DeviceList = "sort" | "known" | "ignored" | "paused" | "place" | "updates";
 
 /** What the list of devices takes from Administration, which draws the tree of the configured equipment. */
 interface ConfiguredDevices {
-  /** How many configured equipment the words name; all of them without words. */
-  count(term: string): number;
-  /** The table of the configured equipment the words name, with its selection bar and what stands under it. */
-  table(term: string): HTMLElement;
+  /** How many configured equipment the words name, all of them without words; `part` counts the paused ones or those to place. */
+  count(term: string, part?: EquipmentPart): number;
+  /** The table of the configured equipment the words name, or of a part of them, with its selection bar and what stands under it. */
+  table(term: string, part?: EquipmentPart): HTMLElement;
   /** How many updates wait to be installed, and the view that lists them. */
   updates(): {waiting: number; view(): HTMLElement};
   /** Opens a blank record. */
   add(): void;
+  /** The ignored records no source has seen for long: what to say of them, and the window that removes them. */
+  unseen(): {text: string; label: string; open(): void} | undefined;
+  /** The inventory was read again: what counts its devices elsewhere follows. */
+  changed(): void;
 }
 
 // A report still waiting for an answer. A report that shares its address with a single
@@ -91,6 +99,11 @@ function privateAddresses(item: {macs: string[]}): boolean {
   return item.macs.length > 0 && item.macs.every(mac => (Number.parseInt(mac.replaceAll("-", ":").slice(0, 2), 16) & 2) === 2);
 }
 
+/** A state of the list with what it counts: "To sort · 8", its name alone while nothing counts it. */
+function countedState(label: string, count: number | undefined, language: string | undefined) {
+  return count === undefined ? label : label + " · " + count.toLocaleString(language);
+}
+
 class NetworkInventory {
   readonly element = document.createElement("div");
   private opened = false;
@@ -120,6 +133,10 @@ class NetworkInventory {
   private recordHost: InventoryRecordHost;
   // The tracking tabs given to the records of the panel: each follows the inventory as it is read again.
   private tabs: TrackingTab[] = [];
+  // The new devices ticked in the devices to sort, by their key, and what they can do together.
+  private ticked = new Set<string>();
+  private bar: SelectionBar;
+  private bulk: BulkSorting;
   private visible: string[] = [];
   private messages?: TopologyMessages;
   constructor(private hass: () => TopologyHass | undefined, private openSettings: () => void,
@@ -163,6 +180,8 @@ class NetworkInventory {
       },
     };
     this.record = new InventoryRecordDialog(this.recordHost, () => this.dialogHost());
+    this.bar = new SelectionBar(() => this.messages!, () => this.hass()?.language ?? "en", () => this.dialogHost());
+    this.bulk = new BulkSorting(this.recordHost, () => this.dialogHost(), key => this.ticked.delete(key));
     this.element.append(this.body, this.status);
   }
   /** Whether the inventory is in view: it is read each time it comes back into it. */
@@ -294,6 +313,11 @@ class NetworkInventory {
     const hass = this.hass();
     if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
   }
+  /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
+  private removeTicked() {
+    const rows = this.tickedRows();
+    this.removal({keys: rows.map(row => row.key), ignore: () => this.bulk.ignore(rows, true)});
+  }
   /** Opens the window that removes the equipment or the device of a row, over the list. */
   private remove(row: InventoryRow) {
     const m = this.messages;
@@ -327,31 +351,46 @@ class NetworkInventory {
    * network, so that a line being read, or a group just unfolded, stays as it is.
    */
   redraw() {
-    const known = this.body.querySelector<HTMLElement>('.inventory-groups [data-list="known"]');
-    if ((this.list === "sort" || this.list === "ignored") && known && this.configured && this.messages) {
-      const language = this.hass()?.language;
-      known.textContent = this.messages.workflow.configured + " · "
-        + this.configured.count(this.query.trim().toLocaleLowerCase(language)).toLocaleString(language);
+    const {configured, messages} = this;
+    const button = (list: DeviceList) => this.body.querySelector<HTMLElement>('.inventory-states [data-list="' + list + '"]');
+    if ((this.list === "sort" || this.list === "ignored") && button("known") && configured && messages) {
+      const language = this.hass()?.language, term = this.query.trim().toLocaleLowerCase(language);
+      const label = (list: DeviceList, name: string, count: number | undefined) => {
+        const element = button(list);
+        if (element) element.textContent = countedState(name, count, language);
+      };
+      label("known", messages.workflow.configured, configured.count(term));
+      label("paused", messages.workflow.paused, configured.count(term, "paused") || undefined);
+      label("place", messages.workflow.to_place, configured.count(term, "place") || undefined);
       return;
     }
     this.draw();
   }
-  /**
-   * What waits in the inventory, for Administration › To do: decisions to take and new
-   * devices. Reads the inventory once when it was not read yet.
-   */
-  async counts(): Promise<{review: number; fresh: number} | undefined> {
-    const data = this.data ?? await this.load();
-    if (!data) return undefined;
-    return {review: data.rows.reduce((count, item) => count + reviewCount(item), 0),
-      fresh: data.rows.filter(newDevice).length};
+  /** How many devices are to sort: the questions that wait and the new devices, once the inventory was read. */
+  get waiting() {
+    const rows = this.data?.rows ?? [];
+    return rows.reduce((count, item) => count + reviewCount(item) + (newDevice(item) ? 1 : 0), 0);
   }
+  /** Reads the inventory once per visit of Administration, for the count of the devices to sort. */
+  readOnce() {
+    if (!this.asked) void this.load();
+  }
+  /** Administration is left: its next visit reads the inventory again. */
+  leave() {
+    this.open = false;
+    this.asked = false;
+  }
+  private asked = false;
+  private unfolded = new Set<string>();
   reset() {
     this.closeDialog();
     this.list = "known";
     this.query = this.search.value = "";
     this.generation++;
     this.data = undefined;
+    this.asked = false;
+    this.ticked.clear();
+    this.unfolded.clear();
     this.selected = "";
     this.open = false;
     this.body.replaceChildren();
@@ -369,6 +408,7 @@ class NetworkInventory {
   private latest?: Promise<NetworkInventoryResult | undefined>;
   private latestGeneration = 0;
   private load(decision?: Record<string,unknown>, scan = false, includeOptional = this.includeOptional) {
+    this.asked = true;
     // read() takes its generation synchronously, before its first await.
     const read = this.read(decision, scan, includeOptional);
     this.latest = read;
@@ -406,7 +446,11 @@ class NetworkInventory {
       // A refused decision is explained inside the open record; the list keeps its status line.
       if (!this.record.isOpen) this.status.textContent = this.lastError === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
     } finally {
-      if (generation === this.generation) { this.body.inert = false; this.draw(); }
+      if (generation === this.generation) {
+        this.body.inert = false;
+        this.draw();
+        this.configured?.changed();
+      }
     }
   }
   // "Last discovery 2 min ago · next in 3 min · no change", in the reader's language.
@@ -434,6 +478,10 @@ class NetworkInventory {
   private scroller(list: HTMLElement) {
     return getComputedStyle(list).overflowY === "auto" ? list : this.element.parentElement ?? list;
   }
+  /** The new devices ticked that still wait for an answer. */
+  private tickedRows() {
+    return (this.data?.rows ?? []).filter(row => this.ticked.has(row.key) && !row.node && row.policy === "review");
+  }
   private draw() {
     const labels = this.messages;
     if (!labels) return;
@@ -457,15 +505,8 @@ class NetworkInventory {
     discovery.setAttribute("aria-label",m.discovery_title);
     const refresh = inventoryButton(m.scan, () => void this.load(undefined, true));
     refresh.className = "secondary-action";
-    // On a phone the button keeps one line with a shorter label, its full name still read aloud.
-    const settings = inventoryButton("", this.openSettings), whole = document.createElement("span"), short = document.createElement("span");
+    const settings = inventoryButton(labels.discovery.configure, this.openSettings);
     settings.className = "inventory-tool";
-    settings.setAttribute("aria-label",labels.discovery.configure);
-    whole.className = "inventory-wide";
-    whole.textContent = labels.discovery.configure;
-    short.className = "inventory-narrow";
-    short.textContent = labels.inventory_list.configure;
-    settings.append(whole,short);
     discovery.append(refresh,settings);
     const scanLine = document.createElement("p");
     scanLine.className = "inventory-scan-status";
@@ -499,7 +540,23 @@ class NetworkInventory {
       add.className = "nc-button inventory-add";
       add.dataset.kind = "primary";
       add.setAttribute("aria-haspopup","dialog");
-      tools.append(add);
+      // On a phone the settings of the discovery and the blank record wait behind one button, so
+      // that the search and the discovery keep the line.
+      const others = document.createElement("details"), othersTitle = document.createElement("summary"), othersBody = document.createElement("div");
+      others.className = "inventory-others fold-menu";
+      othersTitle.textContent = "⋯";
+      othersTitle.setAttribute("aria-label",labels.record.more_title);
+      othersBody.className = "fold-menu-body";
+      const entry = (label: string, run: () => void) => {
+        const button = inventoryButton(label, () => { others.open = false; run(); });
+        button.className = "nc-menu-item";
+        button.setAttribute("aria-haspopup","dialog");
+        return button;
+      };
+      othersBody.append(entry(labels.discovery.configure, this.openSettings), entry(labels.workshop.add, () => configured.add()));
+      others.append(othersTitle,othersBody);
+      bindFoldAsMenu(others,() => true);
+      tools.append(add,others);
     }
     // The devices of each state the words searched name: every device without words. One search
     // looks in every state, and each state says how many it found.
@@ -515,12 +572,13 @@ class NetworkInventory {
     const ignored: InventoryEntry[] = rows.filter(item => item.policy === "ignore").map(item => ({item, shown: item})).filter(named);
     const updates = configured?.updates();
     const number = (count:number) => count.toLocaleString(language);
-    const states = document.createElement("div");
+    const line = document.createElement("div"), states = document.createElement("div");
+    line.className = "inventory-states";
     states.className = "inventory-groups view-switch";
     states.setAttribute("role","group");
     states.setAttribute("aria-label",m.title);
     const state = (list: DeviceList, label: string, count: number | undefined) => {
-      const button = inventoryButton(count === undefined ? label : label + " · " + number(count), () => {
+      const button = inventoryButton(countedState(label, count, language), () => {
         if (this.list === list) return;
         this.closeDialog();
         this.list = list;
@@ -534,13 +592,25 @@ class NetworkInventory {
       states.append(button);
       return button;
     };
+    line.append(states);
     // The inventory counts what waits and what is ignored once it was read; the configured equipment are known at once.
     state("sort", labels.workflow.to_sort, this.data ? sorting.length : undefined);
     state("known", labels.workflow.configured, configured ? configured.count(term) : undefined);
     state("ignored", labels.workflow.ignored, this.data ? ignored.length : undefined);
-    // A shortcut, not a state: the same equipment, by what waits to be installed on them.
-    if (updates) state("updates", labels.updates.mode, updates.waiting || undefined).classList.add("inventory-shortcut");
-    top.append(states,tools,scanLine);
+    // Shortcuts, not states: the configured equipment by what is paused on purpose, by what waits
+    // to be installed on them, and by what nothing says where it is attached. They keep their place
+    // at zero, without a count.
+    const shortcuts = document.createElement("div");
+    shortcuts.className = "inventory-shortcuts";
+    shortcuts.setAttribute("role","group");
+    shortcuts.setAttribute("aria-label",labels.workflow.configured);
+    if (configured && updates) {
+      shortcuts.append(state("paused", labels.workflow.paused, configured.count(term, "paused") || undefined),
+        state("updates", labels.updates.mode, updates.waiting || undefined),
+        state("place", labels.workflow.to_place, configured.count(term, "place") || undefined));
+      line.append(shortcuts);
+    }
+    top.append(line,tools,scanLine);
     main.append(top);
     const list = document.createElement("div");
     list.className = "inventory-results";
@@ -552,14 +622,14 @@ class NetworkInventory {
       // The devices to sort are one queue: a report to compare, then a new device, each with its own question.
       this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, this.line);
     };
-    if (this.list === "known" || this.list === "updates") {
-      if (configured) list.append(this.list === "known" ? configured.table(term) : configured.updates().view());
+    if (this.list !== "sort" && this.list !== "ignored") {
+      if (configured) list.append(this.list === "updates" ? configured.updates().view() : configured.table(term, this.list === "known" ? undefined : this.list));
     } else {
       const entries = this.list === "sort" ? sorting : ignored;
       this.visible = [...new Set(entries.map(entry=>entry.item.key))];
       if (entries.length) {
         list.append(inventoryTable(entries, this.list, labels, number, {
-          open, opened: this.selected, sourceNames: row => this.sourceNames(row), probeName: key => this.providerName(key),
+          open, opened: this.selected, unfolded: this.unfolded, sourceNames: row => this.sourceNames(row), probeName: key => this.providerName(key),
           // An ignored device comes back from its line: the record opens on that question.
           restore: entry => open(entry, true),
           remove: entry => {
@@ -567,7 +637,23 @@ class NetworkInventory {
             this.line = inventoryLineKey(entry);
             this.remove(entry.item);
           },
+          ...(this.list === "sort" ? {ticks: {has: (key: string) => this.ticked.has(key), set: (keys: string[], on: boolean) => {
+            for (const key of keys) if (on) this.ticked.add(key); else this.ticked.delete(key);
+            this.draw();
+          }}} : {}),
         }));
+        if (this.list === "sort") {
+          // One answer for several new devices: a question about a report keeps its own window.
+          const chosen = this.tickedRows();
+          this.ticked = new Set(chosen.map(row => row.key));
+          const r = labels.record;
+          list.append(this.bar.draw(chosen.map(row => row.name), [
+            {label: r.add + "…", hint: labels.selection.add, run: () => this.bulk.add(this.tickedRows())},
+            {label: r.associate + "…", hint: labels.selection.associate, run: () => this.bulk.associate(this.tickedRows())},
+            {label: r.ignore, hint: labels.selection.ignore, run: () => void this.bulk.ignore(this.tickedRows())},
+            {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: () => this.removeTicked()},
+          ], () => { this.ticked.clear(); this.draw(); }));
+        }
       } else if (term) {
         list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
           this.query = this.search.value = "";
@@ -582,6 +668,15 @@ class NetworkInventory {
         note.textContent = [labels.panel_tasks.ignored_note,
           ignored.some(entry => !entry.item.node) ? labels.panel_tasks.excluded_note : ""].filter(Boolean).join(" ");
         top.append(note);
+        // Those no source has seen for long, with the window that removes them.
+        const unseen = configured?.unseen();
+        if (unseen) {
+          const line = document.createElement("p"), clear = inventoryButton(unseen.label, () => unseen.open());
+          line.className = "inventory-note inventory-unseen";
+          clear.setAttribute("aria-haspopup","dialog");
+          line.append(unseen.text, " ", clear);
+          top.append(line);
+        }
       }
     }
     main.append(list);

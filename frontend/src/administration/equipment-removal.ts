@@ -35,7 +35,10 @@ interface RemovalRequest {
   choice?: Map<string, string>;
   /** Runs once the removal is written, or once the device is ignored instead. */
   removed?: () => void;
-  /** Ignores the device instead, when that answer makes sense; resolves with the refusal code. */
+  /**
+   * Ignores the device instead, when that answer makes sense. Resolves with the refusal code, or with
+   * "partial" when some of several were saved and the one that answered has told it.
+   */
   ignore?: () => Promise<string | undefined>;
 }
 type RemovalAnswer = "attach" | "remove";
@@ -426,13 +429,15 @@ class RemovalWindow {
   private async ignore() {
     const shell = this.shell;
     shell.setBusy(true);
-    const code = await this.request.ignore!();
+    const refused = await this.request.ignore!();
     shell.setBusy(false);
-    if (code !== undefined) { shell.showBanner("warning", this.m.record.conflict_title, this.words.failed); return; }
-    const name = this.preview?.devices[0]?.name ?? "";
+    // Those that were not saved wait behind the window, still ticked.
+    if (refused === "partial") { shell.dialog.close(); return; }
+    if (refused !== undefined) { shell.showBanner("warning", this.m.record.conflict_title, this.words.failed); return; }
+    const count = this.size(), name = this.preview?.devices[0]?.name ?? "";
     shell.dialog.close();
     this.request.removed?.();
-    this.done(fillText(this.m.record.ignored_done, {name}));
+    this.done(count > 1 ? this.plural(pluralForms(this.m.record, "ignored_many"), count) : fillText(this.m.record.ignored_done, {name}));
   }
 
   private async apply() {

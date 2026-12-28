@@ -22,6 +22,10 @@ interface InventoryTableActions {
   probeName(key: string): string;
   /** The record opened last: the group that holds it is drawn unfolded. */
   opened: string;
+  /** The names whose private addresses are unfolded: ticking a box draws the list again and folds nothing, and a ticked line is never out of sight. */
+  unfolded: Set<string>;
+  /** The lines ticked for one answer together, when the list has boxes: the new devices alone, by their key. */
+  ticks?: {has(key: string): boolean; set(keys: string[], on: boolean): void};
 }
 
 /** What names a line apart from the others: a waiting report has its own, under the equipment it concerns. */
@@ -52,13 +56,13 @@ function inventoryMaker(row: InventoryRow, m: TopologyMessages) {
     origin: (reported ? origins[reported.source] : row.vendor ? origins.oui : undefined) ?? ""};
 }
 
-/** The state of a device in the list, as a label: to sort, supervised, observed or ignored. */
-function deviceState(state: "sort" | "supervise" | "observe" | "ignore", m: TopologyMessages) {
+/** The state of a device in the list, as a label: to sort, supervised, observed or ignored, or what pauses it on purpose. */
+function deviceState(state: "sort" | "supervise" | "observe" | "ignore" | "maintenance" | "off", m: TopologyMessages) {
   const pill = document.createElement("span");
   pill.className = "device-state";
   pill.dataset.state = state;
-  pill.textContent = state === "sort" ? m.workflow.to_sort : state === "ignore" ? m.workshop.tracking_ignore
-    : state === "observe" ? m.workshop.tracking_observe : m.workshop.tracking_supervise;
+  pill.textContent = {sort: m.workflow.to_sort, supervise: m.workshop.tracking_supervise, observe: m.workshop.tracking_observe,
+    ignore: m.workshop.tracking_ignore, maintenance: m.statuses.maintenance, off: m.workshop.chip_off}[state];
   return pill;
 }
 
@@ -82,6 +86,26 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
   const role = <T extends HTMLElement>(element: T, value: string) => { element.setAttribute("role", value); return element; };
   const titles = [...deviceColumns(m), ...(ignored ? [""] : [])];
   const header = role(role(table.createTHead(), "rowgroup").insertRow(), "row");
+  // A new device can be ticked, for one answer to several; a question about a report cannot.
+  const ticks = actions.ticks, tickable = (entry: InventoryEntry) => !!ticks && !entry.item.node;
+  const box = (label: string, keys: string[], on: boolean) => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = on;
+    input.setAttribute("aria-label", label);
+    input.onchange = () => ticks!.set(keys, input.checked);
+    return input;
+  };
+  if (ticks) {
+    const cell = role(document.createElement("td"), "cell"), keys = [...new Set(entries.filter(tickable).map(entry => entry.item.key))];
+    cell.className = "inventory-tick";
+    if (keys.length) {
+      const all = box(m.workshop.select_all, keys, keys.every(key => ticks.has(key)));
+      all.indeterminate = !all.checked && keys.some(key => ticks.has(key));
+      cell.append(all);
+    }
+    header.append(cell);
+  }
   for (const title of titles) {
     // The commands of a line name themselves: their column has no title to read.
     const cell = title ? role(document.createElement("th"), "columnheader") : role(document.createElement("td"), "cell");
@@ -102,6 +126,10 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
       made.append(...content);
       return made;
     };
+    if (ticks) {
+      cell("tick", ...(tickable(entry) ? [box(fillText(m.workshop.select_row, {name: shown.name}), [item.key], ticks.has(item.key))] : []));
+      row.toggleAttribute("data-selected", tickable(entry) && ticks.has(item.key));
+    }
     const quiet = (text: string, name = "") => {
       const note = document.createElement("span");
       note.className = ("inventory-quiet " + name).trim();
@@ -122,6 +150,7 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
     address.textContent = inventoryAddress(shown);
     folded.append(address, quiet([hidden ? m.panel_tasks.private_address : "",
       sources.length ? fillText(words.seen_by, {names: sources.join(", ")}) : ""].filter(Boolean).join(" · ")));
+    folded.append(deviceState(ignored ? "ignore" : "sort", m));
     if (entry.question) folded.append(quiet(entry.question, "inventory-question"));
     // What no column holds: a name a probe obtained, and where an ignored device without a record comes from.
     const notes = [told, inventoryProbeLine(shown, m.panel_tasks.name_line, actions.probeName),
@@ -142,7 +171,7 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
     if (ignored) cell("actions", inventoryButton(m.record.unignore, () => actions.restore(entry)), inventoryButton(m.removal.menu, () => actions.remove(entry)));
     // The whole line opens the record, as a shortcut of the mouse: its name is the control the keyboard reaches.
     row.onclick = event => {
-      if (event.target instanceof Element && event.target.closest("button")) return;
+      if (event.target instanceof Element && event.target.closest("button,input,.inventory-tick")) return;
       if (getSelection()?.toString()) return;
       actions.open(entry);
     };
@@ -158,19 +187,25 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
     if (name) groups.set(name, [...groups.get(name) ?? [], entry]);
   }
   for (const entry of entries) {
-    const members = groups.get(gathered(entry)) ?? [entry];
+    const name = gathered(entry), members = groups.get(name) ?? [entry];
     if (members.length < 2) { body.append(line(entry)); continue; }
     if (members[0] !== entry) continue;
     const lines = members.map(member => line(member, true));
     const row = role(document.createElement("tr"), "row"), cell = role(row.insertCell(), "cell");
     row.className = "inventory-private-group";
-    cell.colSpan = titles.length;
-    const fold = inventoryButton(entry.item.name + " · " + fillText(m.panel_tasks.private_addresses, {count: number(members.length)}), () => show(fold.getAttribute("aria-expanded") !== "true"));
+    cell.colSpan = titles.length + (ticks ? 1 : 0);
+    const fold = inventoryButton(entry.item.name + " · " + fillText(m.panel_tasks.private_addresses, {count: number(members.length)}), () => {
+      const open = fold.getAttribute("aria-expanded") !== "true";
+      if (open) actions.unfolded.add(name);
+      else actions.unfolded.delete(name);
+      show(open);
+    });
     const show = (open: boolean) => {
       fold.setAttribute("aria-expanded", String(open));
       for (const each of lines) each.hidden = !open;
     };
-    show(members.some(member => member.item.key === actions.opened));
+    if (members.some(member => member.item.key === actions.opened || ticks?.has(member.item.key))) actions.unfolded.add(name);
+    show(actions.unfolded.has(name));
     cell.append(fold);
     body.append(row, ...lines);
   }

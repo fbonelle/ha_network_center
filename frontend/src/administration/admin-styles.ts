@@ -19,34 +19,35 @@ const workshopStyles = `
   /* The date of the last export stands under the title of its section. */
   .nc-workshop-box > details > summary {flex-wrap:wrap}
   .nc-workshop-box > details > summary .section-state {flex:1 0 100%;order:3;margin:0}
-  .nc-workshop-box h3,.nc-todo-card h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
+  .nc-workshop-box h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
   .nc-workshop-box p {margin:0}
-  .nc-workshop-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:16px;align-items:start}
-  .nc-workshop-footer {display:flex;justify-content:flex-end}
   .nc-link {padding:0;border:0;background:transparent;font:inherit;font-weight:500;text-align:start;color:var(--lt-accent-ink,var(--topology-accent));
     cursor:pointer;overflow-wrap:anywhere;min-block-size:24px}
   .nc-link:hover {text-decoration:underline}
   .nc-link:focus-visible {outline:2px solid var(--primary-color);outline-offset:2px;border-radius:4px}
-  /* To do: one card per finding, its tone in the title colour only. */
-  .nc-todo-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr));gap:12px}
-  .nc-todo-card {display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;min-width:0;
+  /* To do: two groups of cards, one per problem: what is wrong on the left, what settles it on the right. */
+  .nc-workshop-panel[data-tab=todo]:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+  .nc-todo-group {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;padding:0;border:0}
+  .nc-todo-group > h3 {margin:0;letter-spacing:.04em;text-transform:uppercase}
+  .nc-todo-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:12px}
+  .nc-todo-card {display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 16px;border-radius:16px;min-width:0;
     background:var(--card-background-color,Canvas);border:1px solid var(--divider-color)}
-  .nc-todo-card h3 {font-size:var(--nc-font-s);font-weight:500}
-  .nc-todo-card[data-tone=critical] h3 {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
-  .nc-todo-card[data-tone=warning] h3 {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
-  .nc-todo-card[data-tone=info] h3 {color:var(--lt-accent-ink,var(--topology-accent))}
-  .nc-todo-card p {margin:0;flex:1;font-size:var(--nc-font-m);line-height:20px}
+  .nc-todo-card:is([data-tone=warning],[data-tone=critical]) {border-inline-start:4px solid var(--warning-color,#b17822)}
+  .nc-todo-card[data-tone=critical] {border-inline-start-color:var(--topology-critical)}
+  .nc-todo-card > div:first-child {flex:1 1 14rem;min-width:0;display:grid;gap:4px}
+  .nc-todo-card h4 {margin:0;font-size:var(--nc-font-m);font-weight:500;line-height:20px;overflow-wrap:break-word}
+  .nc-todo-card p {margin:0;font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color);overflow-wrap:break-word}
   .nc-todo-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .nc-todo-actions a.nc-button {text-decoration:none}
   .nc-todo-image {position:relative;display:grid;gap:6px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .nc-todo-image code {padding:6px 10px;border-radius:8px;overflow-wrap:anywhere;user-select:all;color:var(--primary-text-color);
     background:color-mix(in srgb,var(--primary-text-color,#212121) 7%,transparent)}
   .nc-copy-source {position:absolute;inset:0 auto auto 0;inline-size:1px;block-size:1px;padding:0;border:0;opacity:0}
-  .nc-todo-list {margin:0;padding:0;list-style:none;display:grid;gap:4px}
-  .nc-todo-list[hidden] {display:none}
-  .nc-todo-list li {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+  /* The window of a finding: each equipment with what is known of it, then its command. */
+  .nc-todo-list {margin:0;padding:0;border:0;list-style:none;display:grid}
+  .nc-todo-list li {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-block:10px;border-top:1px solid var(--divider-color)}
+  .nc-todo-list li > span {flex:1 1 12rem;min-width:0;display:grid;justify-items:start;gap:2px;overflow-wrap:anywhere}
   .nc-todo-list li small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .nc-todo-list li .nc-button {margin-inline-start:auto}
   /* Equipment: a table on a wide screen, two lines per record on a phone. */
   .nc-table-box {display:grid;border-radius:20px;overflow:clip;background:var(--card-background-color,Canvas);
     border:1px solid var(--divider-color)}
@@ -97,6 +98,7 @@ const workshopStyles = `
   .device-state {display:inline-flex;align-items:center;min-height:22px;padding:0 10px;border-radius:11px;font-size:var(--nc-font-s);white-space:nowrap;
     color:var(--primary-text-color);background:color-mix(in srgb,var(--secondary-text-color) 16%,transparent)}
   .device-state[data-state=supervise] {background:color-mix(in srgb,var(--topology-accent) 20%,transparent)}
+  .device-state[data-state=maintenance] {background:color-mix(in srgb,var(--info-color,#039be5) 20%,transparent)}
   .device-state[data-state=sort] {background:color-mix(in srgb,var(--warning-color,#b17822) 24%,transparent)}
   /* Inside the list of devices the table of the configured equipment is one of its states, not a card of its own. */
   .inventory-results > .nc-table-box {border:0;border-radius:0;background:transparent;overflow:visible}
@@ -160,13 +162,10 @@ const workshopStyles = `
     /* Nobody to name: the line is left out where each cell takes one. */
     .nc-row > .nc-cell-seen:not(:has(button)) {display:none}
   }
-  /* Maintenance and switch-offs. */
-  .nc-maintenance-item {display:grid;gap:6px;padding-block:12px;border-top:1px solid var(--divider-color)}
-  .nc-maintenance-item > div:first-child {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .nc-maintenance-item small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
-  .nc-duration-chips {display:flex;flex-wrap:wrap;gap:6px}
-  .nc-duration-chips .filter-chip {min-height:36px;font-size:var(--nc-font-m)}
-  .filter-chip[aria-checked="true"] {border-color:transparent;font-weight:500;color:var(--nc-on-accent,#fff);background:var(--topology-accent)}
+  /* The maintenance of the whole network, under the paused equipment. */
+  .nc-network-pause {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px 12px;font-size:var(--nc-font-s)}
+  .nc-network-pause p {margin:0;color:var(--secondary-text-color)}
+  .nc-network-pause strong {font-weight:500;color:var(--primary-text-color)}
   .nc-menu-rich {display:grid;gap:2px;padding-block:10px}
   .nc-menu-rich small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
 `;
