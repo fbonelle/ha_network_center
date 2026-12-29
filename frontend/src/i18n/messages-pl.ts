@@ -1646,6 +1646,7 @@ const topologyMessagesPl = {
     "import_data": "Przywróć lub importuj",
     "today": "Dzisiaj"
   },
+  "waiting_lines": {"sorting": "Urządzenia do posortowania", "new_device": "Nowe urządzenie", "seen": "widziane {when}", "more_one": "Pokaż jeszcze {count}", "more_few": "Pokaż {count} pozostałe", "more_other": "Pokaż {count} pozostałych", "less": "Pokaż mniej"},
   "inventory_list": {
     "device": "Urządzenie",
     "seen": "Widziane przez",

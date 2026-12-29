@@ -525,6 +525,7 @@ const topologyMessagesEn = {
     "import_data": "Restore or import",
     "today": "Today"
   },
+  "waiting_lines": {"sorting": "Devices to sort", "new_device": "New device", "seen": "seen {when}", "more_one": "See {count} other", "more_other": "See the {count} others", "less": "Show less"},
   "inventory_list": {"device": "Device", "seen": "Seen by", "private": "private", "seen_by": "seen by {names}", "same": "The same device as “{name}”?", "interface": "Probably an interface of “{name}”", "known": "Perhaps “{name}” under a new address"},
   "source_list": {"search": "Find a source", "all": "All {count}", "check": "To check {count}", "off": "Off {count}", "announced": "What the devices announce", "asked": "What Network Center asks them", "read_every": "read again every {interval}", "default_value": "{value} (default)", "maker": "Maker from the MAC address"},
   "source_settings": {"internet": "Internet access (WAN)", "missing": "Home Assistant does not hold one of the chosen sensors. Choose another one, or add the integration that provides it.", "sensors": "Sensors read: {list}", "sensors_none": "No sensor chosen", "connectivity": "connection", "rates": "traffic", "latency": "latency", "line_one": "{count} line measurement", "line_other": "{count} line measurements", "observer": "Network watched from", "observer_is": "Observer: {name}", "observer_none": "No observer chosen", "change": "Change…", "wifi_one": "{count} entity found", "wifi_other": "{count} entities found"},

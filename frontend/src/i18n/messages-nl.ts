@@ -525,6 +525,7 @@ const topologyMessagesNl = {
     "import_data": "Herstellen of importeren",
     "today": "Vandaag"
   },
+  "waiting_lines": {"sorting": "Te sorteren apparaten", "new_device": "Nieuw apparaat", "seen": "gezien {when}", "more_one": "Nog {count} tonen", "more_other": "De andere {count} tonen", "less": "Minder tonen"},
   "inventory_list": {"device": "Apparaat", "seen": "Gezien door", "private": "privé", "seen_by": "gezien door {names}", "same": "Hetzelfde apparaat als ‘{name}’?", "interface": "Waarschijnlijk een interface van ‘{name}’", "known": "Misschien ‘{name}’ met een nieuw adres"},
   "source_list": {"search": "Bron zoeken", "all": "Alle {count}", "check": "Te controleren {count}", "off": "Uit {count}", "announced": "Wat de apparaten aankondigen", "asked": "Wat Netwerkcentrum ze vraagt", "read_every": "elke {interval} opnieuw gelezen", "default_value": "{value} (standaard)", "maker": "Fabrikant volgens het MAC-adres"},
   "source_settings": {"internet": "Internettoegang (WAN)", "missing": "Home Assistant heeft een van de gekozen sensoren niet. Kies een andere, of voeg de integratie toe die deze levert.", "sensors": "Gelezen sensoren: {list}", "sensors_none": "Geen sensor gekozen", "connectivity": "verbinding", "rates": "verkeer", "latency": "latentie", "line_one": "{count} lijnmeting", "line_other": "{count} lijnmetingen", "observer": "Netwerk bewaakt vanaf", "observer_is": "Waarnemer: {name}", "observer_none": "Geen waarnemer gekozen", "change": "Wijzigen…", "wifi_one": "{count} entiteit gevonden", "wifi_other": "{count} entiteiten gevonden"},

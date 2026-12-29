@@ -1519,6 +1519,7 @@ const topologyMessagesDa = {
     "import_data": "Gendan eller importér",
     "today": "I dag"
   },
+  "waiting_lines": {"sorting": "Enheder, der skal sorteres", "new_device": "Ny enhed", "seen": "set {when}", "more_one": "Vis {count} mere", "more_other": "Vis de andre {count}", "less": "Vis færre"},
   "inventory_list": {
     "device": "Enhed",
     "seen": "Set af",

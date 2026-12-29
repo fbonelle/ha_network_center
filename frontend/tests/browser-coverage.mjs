@@ -156,8 +156,8 @@ try {
         });
         return evaluation.result.value;
       // The interactions fixture runs every scenario in one page, timed reconnections
-      // included: about thirty seconds on two cores, so it gets a wider limit.
-      }, `${language} ${view} fixture`, view === "interactions" ? 90_000 : 10_000);
+      // included: about forty-five seconds on two cores, so it gets a wider limit.
+      }, `${language} ${view} fixture`, view === "interactions" ? 150_000 : 10_000);
       assert.equal(result.result, "passed", `${language} ${view}: ${result}`);
       if (view === "interactions") {
         // Full screen needs a user gesture, which only the debugging protocol can give the

@@ -268,8 +268,13 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
       (embedded.view === "diagram" ? card.diagramViewport : card.list).scrollTop = card.embeddedScroll;
       card.adoptSelection(carried);
     }
+    // The devices to sort are read again at the next visit of Administration, and as long as the overview shows them.
+    this.networkInventory.leave();
+    if (embedded.view === "overview") this.waitingWork.follow();
+    else this.waitingWork.stop();
     return;
   }
+  this.waitingWork.stop();
   const admin = this.view === "administration";
   const quality = this.view === "quality";
   const settings = this.view === "configuration";
@@ -384,6 +389,7 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
       this.messages.alert_rules.add + " · " + name, this.messages, {scope: "device:" + nodeId}, () => void this.alertRules.load());
     else this.showAlertsWindow();
   };
+  card.waitingLines = () => this.waitingWork.lines();
   card.setAttribute("data-embedded","");
   // A record of the Network tab can be shown in another of its views: the selection goes with it.
   card.navigateTo = (view, nodeId) => {

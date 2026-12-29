@@ -55,6 +55,8 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
     else this.followConfiguration(selected);
   } else if (delta && previous) {
     this.renderUpdate(previous, delta);
+    // A problem can start or end without any equipment changing: the overview is told of it here.
+    if (this.manage && this.view === "overview") this.waitingWork.follow();
   } else {
     this.render();
   }

@@ -1519,6 +1519,7 @@ const topologyMessagesHu = {
     "import_data": "Visszaállítás vagy importálás",
     "today": "Ma"
   },
+  "waiting_lines": {"sorting": "Rendezendő eszközök", "new_device": "Új eszköz", "seen": "észlelve: {when}", "more_one": "Még {count} megjelenítése", "more_other": "További {count} megjelenítése", "less": "Kevesebb megjelenítése"},
   "inventory_list": {
     "device": "Eszköz",
     "seen": "Látta",

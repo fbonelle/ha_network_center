@@ -466,6 +466,7 @@
             confirmation:"preview-" + message.target + "-" + node};
         }
         if (type === "ha_network_center/network_inventory") {
+          window.inventoryReads = (window.inventoryReads ?? 0) + 1;
           if (window.inventoryUnreadable) throw {code:"failed"};
           window.inventoryDecision = message.decision ?? window.inventoryDecision;
           const sample = {key:"sample", name:language==="fr"?"Station météo":"Weather station",
@@ -3707,6 +3708,213 @@
           panelRoot.querySelector(".summary-short .summary-silent")?.textContent==="4 sans nouvelles" &&
           !/hors ligne/.test(panelRoot.querySelector(".summary-full").textContent),
           "The header must count the equipment without news apart: "+panelRoot.querySelector(".summary-full")?.textContent);
+        // What waits for somebody follows what does not answer: the problems of Administration a line
+        // each, then the devices to sort, those seen last first. Each opens there the window it opens
+        // in Administration, and the overview stays in view.
+        {
+          const overviewCard = () => panelRoot.querySelector("network-center-home-card"), over = () => overviewCard().shadowRoot;
+          const watched = key => over().querySelector('.overview-watch-group[data-group="'+key+'"]');
+          const watchedLines = key => [...(watched(key)?.querySelectorAll(".overview-watch-item") ?? [])];
+          const lineName = line => line.querySelector(".explorer-name").textContent, lineSaid = line => line.querySelector(".overview-meta").textContent.replace(/\s/g," ");
+          const inView = () => panel.view==="overview" && !overviewCard().hidden;
+          const inventory = panelRoot.host.networkInventory, keptDevices = window.newDevices, reads = () => window.inventoryReads ?? 0, now = Math.floor(Date.now()/1000);
+          const newcomer = (key, name, last, seen) => ({key, name, node:null, device:null, macs:["00:00:5e:00:53:"+last], ips:["192.0.2."+Number.parseInt(last,16)], sources:["dhcp"], trackers:[],
+            conflict:false, policy:"review", publish:[], reports:[], ...(seen ? {located_at:now-seen} : {})});
+          const waitingNodes = [...quietNodes.map(node => node.node_id==="q3" ? {...node, effective_status:"offline", own_status:"offline", last_answer:now-9*86400, setup:{tracking:"supervise"}} : node),
+            {node_id:"q7", name:"Switch sans adresse", parent_id:"1", node_type:"switch", effective_status:"online", own_status:"online", address_missing:["ip"]},
+            {node_id:"q8", name:"Tablette", link:"wifi", effective_status:"online", own_status:"online", network_router_id:"0"}];
+          const waitingSnapshot = {...findingSnapshot, nodes: waitingNodes, configuration_revision:7100, sources: [], unknown_access_points: [],
+            access_point_doubts:[{router_id:"0", access_point_id:"1", clients:3, domain:"tplink_router", issues_url:"https://github.com/example/router/issues"}]};
+          window.newDevices = [newcomer("w1","Sans date","31"), newcomer("w2","Prise du salon","32",7200), newcomer("w3","Console","33",60), newcomer("w4","Balance","34",3600),
+            newcomer("w5","Enceinte","35",86400*3), newcomer("w6","Liseuse","36",86400*4)];
+          const before = reads();
+          publishAll({...waitingSnapshot, revision: 93301});
+          await settle();
+          assert(reads()===before+1, "Another configuration must have the inventory read again for the overview: "+(reads()-before));
+          publishAll({...waitingSnapshot, revision: 93302, lan:{...waitingSnapshot.lan, status:"degraded"}});
+          await settle();
+          assert(reads()===before+1, "A revision of the same configuration must not read the inventory again");
+          // In a narrow panel both groups hold in their title: they are opened first, and folded again for the check of a phone.
+          const fold = key => watched(key).querySelector(".overview-watch-fold"), shown = element => !!element?.getClientRects().length;
+          const setFolds = open => { for (const key of ["todo","sorting"]) if (shown(fold(key)) && fold(key).getAttribute("aria-expanded")!==String(open)) fold(key).click(); };
+          setFolds(true);
+          // The order of the groups: what fails first, then what waits, then what is as it should be.
+          const groupKeys = [...over().querySelectorAll(".overview-watch-group")].map(group => group.dataset.group);
+          assert(groupKeys.indexOf("down")<groupKeys.indexOf("todo") && groupKeys.indexOf("todo")<groupKeys.indexOf("sorting"), "What does not answer must come before what waits: "+groupKeys.join());
+          // The problems are those of Administration, but the one the list of what does not answer already tells.
+          const cards = panelRoot.host.adminWorkshop.findings(panelRoot.host.snapshot), told = watchedLines("todo").map(lineName);
+          assert(cards.some(card => card.key==="stale") && told.length===cards.length-1 && cards.every(card => card.key==="stale" || told.includes(card.title)) &&
+            watchedLines("down").map(lineName).includes("Aaa sans source"), "Each problem of Administration takes one line: "+told.join(" | ")+" / "+cards.map(card => card.title).join(" | "));
+          assert(watchedLines("todo").every(line => line.getAttribute("aria-haspopup")==="dialog") && watchedLines("todo")[0].dataset.tone==="warning" &&
+            watchedLines("todo").at(-1).dataset.tone==="info", "The most serious problems must come first: "+watchedLines("todo").map(line => line.dataset.tone).join());
+          assert(told.some(name => /à placer/.test(name)) && !over().querySelector(".overview-unplaced [data-primary]"), "The devices to place must be asked about once on the page");
+          // The devices to sort: as many as in Administration, the one seen last first.
+          assert(watched("sorting").querySelector("h4 > span").textContent==="Appareils à trier · "+inventory.waiting, "Both places must count the same devices: "+watched("sorting").querySelector("h4").textContent+" / "+inventory.waiting);
+          assert(watchedLines("sorting").map(lineName).join()==="Console,Balance,Prise du salon", "The devices seen last must come first: "+watchedLines("sorting").map(lineName).join());
+          assert(/^Nouvel appareil · vu aujourd’hui à \d{1,2}:\d{2} · 192\.0\.2\.51$/.test(lineSaid(watchedLines("sorting")[0])) || /^Nouvel appareil · vu hier à/.test(lineSaid(watchedLines("sorting")[0])),
+            "A line must say what the device is, when it was seen and its address: "+lineSaid(watchedLines("sorting")[0]));
+          const moreButton = () => over().querySelector(".overview-watch-more"), hiddenDevices = inventory.waiting-3;
+          assert(moreButton().textContent.replace(/\s/g," ")==="Voir les "+hiddenDevices+" autres" && moreButton().getAttribute("aria-expanded")==="false", "The other devices must be counted: "+moreButton().textContent);
+          moreButton().focus();
+          moreButton().click();
+          assert(watchedLines("sorting").length===inventory.waiting && watchedLines("sorting").map(lineName).includes("Sans date") && lineSaid(watchedLines("sorting").find(line => lineName(line)==="Sans date"))==="Nouvel appareil · 192.0.2.49" &&
+            over().activeElement===moreButton() && moreButton().textContent==="Voir moins", "The whole list must unfold in place with the focus kept: "+watchedLines("sorting").map(lineName).join());
+          moreButton().click();
+          assert(watchedLines("sorting").length===3, "The list must fold again");
+          // Its filter shows it whole.
+          const chip = key => over().querySelector('.overview-watch-chips [data-group="'+key+'"]');
+          chip("sorting").click();
+          assert(watchedLines("sorting").length===inventory.waiting && !moreButton() && !watched("todo"), "The filter of a group must show it whole and alone");
+          chip("all").click();
+          // A device opens its question over the overview, the others following in the same order.
+          const record = () => panelRoot.querySelector("dialog.inventory-record");
+          watchedLines("sorting")[0].focus();
+          watchedLines("sorting")[0].click();
+          await settle();
+          assert(record()?.open && record().querySelector(".nc-dialog-title").textContent==="Console" && inView(), "A device to sort must open its record over the overview");
+          record().querySelector(".nc-dialog-nav .nc-icon-button:last-child").click();
+          await settle();
+          assert(record().querySelector(".nc-dialog-title").textContent==="Balance", "The next device must be the next line: "+record().querySelector(".nc-dialog-title").textContent);
+          // Answered elsewhere meanwhile, the line in use is gone: the one at its place takes the focus.
+          window.newDevices = window.newDevices.filter(item => item.key!=="w3");
+          await inventory.load();
+          await settle();
+          assert(watchedLines("sorting").map(lineName).join()==="Balance,Prise du salon,Enceinte" && record().open, "A device answered must leave the list, under the open record: "+watchedLines("sorting").map(lineName).join());
+          record().querySelector(".nc-dialog-close").click();
+          await settle();
+          assert(!record().open && over().activeElement===watchedLines("sorting")[0] && inView(), "The focus must come back to the list: "+over().activeElement?.outerHTML.slice(0,160));
+          // A problem opens the window it opens in Administration, which follows the network and gives the focus back.
+          const problem = pattern => watchedLines("todo").find(line => pattern.test(lineName(line)));
+          problem(/^Adresses manquantes/).focus();
+          problem(/^Adresses manquantes/).click();
+          await settle();
+          const settled = () => panelRoot.querySelector("dialog.todo-window");
+          assert(settled()?.open && settled().querySelector(".nc-dialog-title").textContent==="Adresses manquantes" && settled().querySelectorAll(".nc-todo-list li").length===1 && inView(),
+            "A problem must open its window over the overview: "+settled()?.textContent);
+          settled().querySelector(".nc-todo-list .nc-link").click();
+          await settle();
+          const aside = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
+          assert(aside.querySelector("dialog.detail-dialog").open && aside.querySelector("#lan-node-details").textContent==="Switch sans adresse" && inView(), "A name must open its record over the window");
+          aside.querySelector(".inspector-close").click();
+          await settle();
+          publishAll({...waitingSnapshot, revision: 93303, nodes: waitingNodes.filter(node => node.node_id!=="q7")});
+          await settle();
+          assert(/Rien à faire/.test(settled().textContent) && !problem(/^Adresses manquantes/), "Once settled, the window must say so and the line leave: "+settled().textContent);
+          settled().querySelector(".nc-dialog-close").click();
+          await settle();
+          assert(watchedLines("todo").includes(over().activeElement), "The focus must go to the line that took the place: "+over().activeElement?.outerHTML.slice(0,160));
+          // A problem only Home Assistant settles has no window of its own: its card is shown, with its commands.
+          problem(/se trompe de borne/).click();
+          await settle();
+          assert(settled().open && settled().querySelector(".nc-dialog-title").textContent==="À faire" && settled().querySelectorAll(".nc-todo-card").length===1 &&
+            settled().querySelector('.nc-todo-card a[href="https://github.com/example/router/issues"]') && inView(), "The card of the problem must be shown with its commands: "+settled().textContent);
+          publishAll({...waitingSnapshot, revision: 93304, nodes: waitingNodes.filter(node => node.node_id!=="q7"), access_point_doubts: []});
+          await settle();
+          assert(!settled().querySelector(".nc-todo-card") && /Rien à faire/.test(settled().textContent), "The card must leave with its problem: "+settled().textContent);
+          settled().querySelector(".nc-dialog-close").click();
+          await settle();
+          // Every kind of problem opens its window from its line, over the overview, and gives the focus back;
+          // two problems of one title, such as two new networks, each open their own.
+          {
+            const agent = (id, name, network, more = {}) => ({id, name, mode:"direct", online:true, encrypted:true, version:integration, devices:2, address:network+".20", port:28473,
+              networks:[{network:network+".0/24", address:network+".20", router:network+".1", router_mac:"02:00:5e:10:00:"+id.slice(-2), elsewhere:true, unknown:true, devices:2}], functions:{}, ...more});
+            const everyKind = {...waitingSnapshot, revision:933041, address_plans:[planOf({})],
+              address_findings:{...findingSnapshot.address_findings, backbone_changes:[{node_id:"1", at:now-7200, before:"192.0.2.3", after:"192.0.2.57"}]},
+              nodes:[...waitingNodes, {node_id:"q9", name:"02:00:5E:10:00:99", suggested_name:"prise-bureau", effective_status:"online", own_status:"online", mac_addresses:["02:00:5e:10:00:99"]}],
+              alerts_unreached:[{target:"notify.tablet_demo", since:now-3600, count:2}], alert_settings:{...snapshot.alert_settings, targets:[], accepted:false},
+              listener_versions:[listenerVersion("020000000001","Écouteur du salon","2026.12.3.15","older"), listenerVersion("020000000003","Écouteur du grenier","2030.1.1.1","newer")],
+              unknown_access_points:[{router_id:"0", reported:"demo.box", by:"name", integration:"Demo Router", node_ids:["q8"], state:"ask"}],
+              wan:{...waitingSnapshot.wan, quality:{connectivity:"missing"}}, access_point_detail_missing:[{router_id:"0", cause:"option_off", domain:"tplink_router", integration:"TP-Link Router", option:{en:"Collect", fr:"Collecter"}}],
+              // The same words twice: one agent on two new networks of as many devices, and two access points one router is wrong about.
+              agents:[agent("02005e00aa02","Agent du garage","192.168.50",{networks:["50","60"].map(part => ({network:"192.168."+part+".0/24", address:"192.168."+part+".20", router:"192.168."+part+".1",
+                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})],
+              access_point_doubts:[...waitingSnapshot.access_point_doubts, {router_id:"0", access_point_id:"2", clients:3}]};
+            publishAll(everyKind);
+            await settle();
+            setFolds(true);
+            const kinds = new Set(panelRoot.host.adminWorkshop.findings(panelRoot.host.snapshot).map(finding => finding.key));
+            const missing = ["unreached","local","stale","versions","access_points","place","coherence","addresses","gaps","backbone","plan","radios","dead","lost","names","internet","doubt","sources","networks","agents"]
+              .filter(kind => !kinds.has(kind));
+            assert(!missing.length, "The check must hold every kind of problem: "+missing.join());
+            const openDialogs = (root = panelRoot, found = []) => {
+              for (const element of root.querySelectorAll("*")) {
+                if (element.matches("dialog[open]")) found.push(element);
+                if (element.shadowRoot) openDialogs(element.shadowRoot, found);
+              }
+              return found;
+            };
+            const opened = [];
+            for (let index = 0; index < watchedLines("todo").length; index++) {
+              const line = watchedLines("todo")[index], name = lineName(line), key = line.dataset.kept;
+              line.focus();
+              line.click();
+              await settle();
+              await settle();
+              const [dialog] = openDialogs();
+              assert(dialog && openDialogs().length===1 && inView(), "“"+name+"” must open one window over the overview: "+openDialogs().length+" "+panel.view);
+              opened.push(name+" → "+(dialog.querySelector(".nc-dialog-title, h2, h3")?.textContent ?? "")+" "+dialog.textContent.length);
+              // Nothing says whose fault it is: the card stands alone, without a command.
+              if (/se trompe de borne/.test(name)) assert(dialog.querySelectorAll(".nc-todo-card").length===1 &&
+                dialog.querySelectorAll(".nc-todo-actions > *").length===(index===watchedLines("todo").findIndex(item => /se trompe de borne/.test(lineName(item))) ? 2 : 0),
+                "Each access point a router is wrong about must show its own card: "+dialog.textContent);
+              if (/^Nouveau réseau/.test(name)) assert(dialog.textContent.includes(index===watchedLines("todo").findIndex(item => /^Nouveau réseau/.test(lineName(item))) ? "192.168.50" : "192.168.60"),
+                "Each new network must open its own question: "+name+" / "+dialog.textContent.slice(0,200));
+              (dialog.querySelector(".nc-dialog-close") ?? [...dialog.querySelectorAll("button")].at(-1)).click();
+              await settle();
+              await settle();
+              assert(!openDialogs().length && inView() && over().activeElement?.dataset.kept===key, "“"+name+"” must close and give the focus back: "+openDialogs().length+" / "+over().activeElement?.outerHTML.slice(0,120));
+            }
+            window.openedProblems = opened;
+            // Home Assistant's own list opens beside the page: no window may be left over it.
+            let shownList = 0;
+            const countList = () => { shownList++; };
+            window.addEventListener("hass-show-notifications", countList);
+            problem(/n’a pas reçu|n’ont pas|alerte/i).click();
+            await settle();
+            const listButton = [...settled().querySelectorAll('[data-finding="unreached"] button')][0];
+            assert(settled().open && listButton, "The alerts nobody received must show their card: "+settled().textContent);
+            listButton.click();
+            await settle();
+            window.removeEventListener("hass-show-notifications", countList);
+            assert(shownList===1 && !openDialogs().length, "Home Assistant's list must open with no window over it: "+shownList+" / "+openDialogs().length);
+            publishAll({...waitingSnapshot, revision: 933042, nodes: waitingNodes.filter(node => node.node_id!=="q7"), access_point_doubts: []});
+            await settle();
+          }
+          // On a phone both groups hold in their title, which opens them.
+          const width = panel.style.width;
+          panel.style.width = "390px";
+          await settle();
+          setFolds(false);
+          assert(shown(fold("todo")) && shown(fold("sorting")) && !shown(watchedLines("todo")[0]) && !shown(watchedLines("sorting")[0]) && shown(watchedLines("down")[0]) &&
+            fold("sorting").getBoundingClientRect().height>=44, "On a phone what waits must hold in its title, under what fails");
+          fold("sorting").focus();
+          fold("sorting").click();
+          await settle();
+          assert(shown(watchedLines("sorting")[0]) && !shown(watchedLines("todo")[0]) && fold("sorting").getAttribute("aria-expanded")==="true" && over().activeElement===fold("sorting"),
+            "The title must open its group alone and keep the focus");
+          publishAll({...waitingSnapshot, revision: 93305, nodes: waitingNodes});
+          await settle();
+          assert(shown(watchedLines("sorting")[0]), "A revision must leave the group open");
+          fold("sorting").click();
+          assert(!shown(watchedLines("sorting")[0]), "The title must fold its group again");
+          panel.style.width = width;
+          // Left, the overview asks nothing more of the inventory.
+          const left = reads();
+          admin.click();
+          await settle();
+          panelRoot.querySelector('nav [data-view="overview"]').click();
+          await settle();
+          journalTab.click();
+          await settle();
+          const quietReads = reads();
+          publishAll({...waitingSnapshot, revision: 93306, configuration_revision:7101});
+          await settle();
+          assert(reads()===quietReads && quietReads>left, "Another tab must not read the inventory for the overview, and Administration must read it at each visit");
+          window.newDevices = keptDevices;
+          await inventory.load();
+          publishAll({...findingSnapshot, revision: 93307, nodes: quietNodes});
+          await settle();
+        }
         // An observed equipment its router says gone is away or switched off, not without news: the
         // list, its filter and its record say so, with when it was last seen.
         panelRoot.querySelector('nav [data-view="topology"]').click();

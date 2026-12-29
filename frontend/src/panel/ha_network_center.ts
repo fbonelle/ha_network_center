@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.4.2";
+  static readonly integrationVersion = "2026.12.4.3";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -58,6 +58,8 @@ class LanTopologyView extends HTMLElement {
    * equipment, a tab of its record. `facts` says what the inventory holds for it, once it was read.
    */
   tracking?: {tab: TrackingTab; show(nodeId: string): void; facts(nodeId: string): {entities: number; reports: number} | undefined};
+  /** Set by the panel on its embedded overview: the problems to settle and the devices to sort. */
+  waitingLines?: () => WaitingLines;
   detailDialog = document.createElement("dialog");
   detailIdentity = document.createElement("div");
   detailBadges = document.createElement("div");
@@ -371,6 +373,7 @@ class LanTopologyView extends HTMLElement {
     removeEquipment: request => this.removeEquipment(request),
     openPlacement: () => this.openPlacement(),
     devices: () => this.networkInventory,
+    devicesRead: () => this.waitingWork.refresh(),
     openInconsistencies: () => this.showInconsistenciesWindow(),
     sourcesSummary: () => this.sourcesSummary(),
     sourcesNeedAttention: () => this.sourcesNeedAttention(),
@@ -383,6 +386,15 @@ class LanTopologyView extends HTMLElement {
     openNotifications: () => this.openHomeAssistantNotifications(),
     yaml: () => this.yamlTransfer.element,
     importFile: text => this.yamlTransfer.loadText(text),
+  });
+  // What the overview shows of Administration: its problems and its devices to sort.
+  waitingWork = new WaitingWork({
+    snapshot: () => this.snapshot, messages: () => this.messages, hass: () => this.current, language: () => this.locale.language,
+    timeZone: () => profileTimeZone(this.current), workshop: () => this.adminWorkshop, devices: () => this.networkInventory,
+    draw: () => {
+      const overview = this.embeddedCards.get("overview");
+      if (overview && !overview.hidden) overview.render();
+    },
   });
   yamlTransfer = new YamlTransfer({
     hass: () => this.current, connection: () => this.feed.connection, busy: () => this.busy,
@@ -640,6 +652,7 @@ class LanTopologyView extends HTMLElement {
     this.networkMap.disconnect();
     this.networkGraph.disconnect();
     this.sizing = undefined;
+    this.waitingWork.stop();
     this.feed.stop();
   }
 

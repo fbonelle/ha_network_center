@@ -1646,6 +1646,7 @@ const topologyMessagesUk = {
     "import_data": "Відновити або імпортувати",
     "today": "Сьогодні"
   },
+  "waiting_lines": {"sorting": "Пристрої до сортування", "new_device": "Новий пристрій", "seen": "помічено {when}", "more_one": "Показати ще {count}", "more_few": "Показати ще {count}", "more_other": "Показати ще {count}", "less": "Показати менше"},
   "inventory_list": {
     "device": "Пристрій",
     "seen": "Бачать",

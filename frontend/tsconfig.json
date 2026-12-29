@@ -74,6 +74,7 @@
     "src/configuration/agent-card.ts",
     "src/configuration/agent-settings.ts",
     "src/quality/network-quality.ts",
+    "src/overview/waiting-work.ts",
     "src/overview/network-overview.ts",
     "src/infrastructure/failure-impact.ts",
     "src/administration/paper-pdf.ts",

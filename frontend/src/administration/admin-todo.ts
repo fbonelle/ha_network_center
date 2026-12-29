@@ -10,6 +10,8 @@ type TodoKey = "unreached" | "local" | "stale" | "versions" | "access_points" | 
 /** One problem: on the equipment or on the installation, what it is and what settles it. */
 interface TodoFinding {
   key: TodoKey;
+  /** What tells it from another problem of its kind, whatever both say: a recipient, a router, a network. None for a kind told once. */
+  about?: string;
   group: "equipment" | "installation";
   tone: ShellTone;
   title: string;
@@ -36,6 +38,7 @@ interface AdminWorkshop {
   findings: typeof adminWorkshopFindings;
   findingWindow: typeof adminWorkshopFindingWindow;
   openFinding: typeof adminWorkshopOpenFinding;
+  settleFinding: typeof adminWorkshopSettleFinding;
   drawFinding: typeof adminWorkshopDrawFinding;
   nameDevice: typeof adminWorkshopNameDevice;
   unseenIgnored: typeof adminWorkshopUnseenIgnored;
@@ -60,6 +63,7 @@ AdminWorkshop.prototype.contradictions = adminWorkshopContradictions;
 AdminWorkshop.prototype.findings = adminWorkshopFindings;
 AdminWorkshop.prototype.findingWindow = adminWorkshopFindingWindow;
 AdminWorkshop.prototype.openFinding = adminWorkshopOpenFinding;
+AdminWorkshop.prototype.settleFinding = adminWorkshopSettleFinding;
 AdminWorkshop.prototype.drawFinding = adminWorkshopDrawFinding;
 AdminWorkshop.prototype.nameDevice = adminWorkshopNameDevice;
 AdminWorkshop.prototype.unseenIgnored = adminWorkshopUnseenIgnored;
@@ -208,7 +212,7 @@ function adminWorkshopVersionFindings(this: AdminWorkshop, snapshot: Snapshot): 
   const older = listenersOff(snapshot, "older", language), newer = listenersOff(snapshot, "newer", language);
   if (older.length) {
     const image = listenerImage + ":" + integration;
-    found.push({key: "versions", group: "installation", tone: "info", title: this.host.plural(pluralForms(words, "update_title"), older.length),
+    found.push({key: "versions", about: "older", group: "installation", tone: "info", title: this.host.plural(pluralForms(words, "update_title"), older.length),
       text: listenerVersionText(m, language, older, integration),
       actions: [
         {label: words.update_copy, run: card => void copyText(image, card.querySelector<HTMLElement>(".nc-todo-image")!)
@@ -226,7 +230,7 @@ function adminWorkshopVersionFindings(this: AdminWorkshop, snapshot: Snapshot): 
       }});
   }
   if (newer.length) {
-    found.push({key: "versions", group: "installation", tone: "info", title: words.integration_title, text: listenerVersionText(m, language, newer, integration),
+    found.push({key: "versions", about: "newer", group: "installation", tone: "info", title: words.integration_title, text: listenerVersionText(m, language, newer, integration),
       actions: [{label: words.integration_action, href: "/config/updates", title: m.opens_in_home_assistant},
         {label: words.update_ignore, quiet: true, run: () => void this.setVersionsAside(newer)}]});
   }
@@ -276,10 +280,14 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
   };
   for (const missed of snapshot.alerts_unreached ?? []) {
     const name = recipientName(this.host.hass(), missed.target);
-    found.push({key: "unreached", group: "installation", tone: "critical",
+    found.push({key: "unreached", about: missed.target, group: "installation", tone: "critical",
       title: fillText(this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count), {name}),
       text: fillText(m.alerts.todo_unreached, {when: formatTopologyNearMoment(language, missed.since * 1000, a.moment_at, this.host.timeZone())}),
-      actions: [{label: m.alerts.todo_unreached_show, run: () => this.host.openNotifications()},
+      actions: [{label: m.alerts.todo_unreached_show, run: () => {
+        // Home Assistant's list opens beside the page: it would stand behind a window left open.
+        if (this.finding?.shell.open) this.finding.shell.requestClose();
+        this.host.openNotifications();
+      }},
         {label: m.alerts.todo_settings, quiet: true, dialog: true, run: () => this.host.openAlerts()}]});
   }
   if (alertsStayLocal(snapshot)) {
@@ -291,7 +299,7 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
     this.staleFaults(snapshot).map(({node}) => node));
   // The access points a router names and no record answers to: one answer places all their clients.
   for (const [router, questions] of unknownAccessPointsByRouter(accessPointsToIdentify(snapshot))) {
-    found.push({key: "access_points", group: "equipment", tone: "warning", title: this.host.plural(pluralForms(m.unknown_ap, "todo_title"), questions.length),
+    found.push({key: "access_points", about: router, group: "equipment", tone: "warning", title: this.host.plural(pluralForms(m.unknown_ap, "todo_title"), questions.length),
       text: unknownAccessPointText(m, language, snapshot.nodes.find(node => node.node_id === router)?.name ?? m.unknown, questions),
       actions: [{label: m.unknown_ap.action, dialog: true, run: () => this.host.openAccessPoints(questions)}]});
   }
@@ -355,7 +363,7 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
   // and only its developer can mend it. Nothing is sent: the second command opens the page of its issues.
   for (const doubt of snapshot.access_point_doubts ?? []) {
     const name = (id: string) => snapshot.nodes.find(node => node.node_id === id)?.name ?? m.unknown;
-    found.push({key: "doubt", group: "installation", tone: "warning",
+    found.push({key: "doubt", about: doubt.router_id + " " + doubt.access_point_id, group: "installation", tone: "warning",
       title: fillText(this.host.plural(pluralForms(m.router_ap, "title"), doubt.clients), {router: name(doubt.router_id)}),
       text: fillText(m.router_ap.text, {access_point: name(doubt.access_point_id)}) + (doubt.issues_url ? " " + m.router_ap.again : ""),
       actions: [
@@ -371,7 +379,7 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
   found.push(...this.versionFindings(snapshot));
   // A network an agent stands on and nobody declared: what it is decides where its devices go.
   for (const {agent, network} of newAgentNetworks(snapshot)) {
-    found.push({key: "networks", group: "installation", tone: "info", title: m.agents.new_title,
+    found.push({key: "networks", about: network.router_mac ?? agent.id + " " + network.network, group: "installation", tone: "info", title: m.agents.new_title,
       text: agentCount(m, language, "new_text", network.devices ?? 0, {name: agent.name}),
       actions: [{label: m.agents.new_answer, dialog: true, run: () => this.host.openAgentNetwork(agent, network)}]});
   }
@@ -455,12 +463,26 @@ function todoCard(finding: TodoFinding) {
   return card;
 }
 
-/** Opens the window of a finding: it follows the network for as long as it is open. */
-function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey) {
+/**
+ * Settles a finding from its line in another view, over that view. When every command of its card
+ * opens a window, the line opens the first one; else the card itself is shown in a window, with
+ * all its commands, or with none when only its text can help. The finding is looked for as the
+ * network is now, by what it is about: two new networks can say the very same thing.
+ */
+function adminWorkshopSettleFinding(this: AdminWorkshop, key: TodoKey, about?: string) {
+  const snapshot = this.host.snapshot();
+  const finding = snapshot && this.findings(snapshot).find(item => item.key === key && item.about === about);
+  if (!finding) return;
+  if (finding.actions.length && finding.actions.every(action => action.dialog && action.run)) finding.actions[0].run!(this.element);
+  else this.openFinding(key, {about});
+}
+
+/** Opens the window of a finding: it follows the network for as long as it is open. `card` shows in it the card of the finding about that. */
+function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey, card?: {about?: string}) {
   const snapshot = this.host.snapshot();
   if (!snapshot) return;
   const shell = this.finding?.shell ?? new DialogShell("todo-window", this.host.messages().record.close);
-  this.finding = {key, shell};
+  this.finding = {key, shell, card};
   shell.clearBanner();
   shell.clearResult();
   console.debug("[ha_network_center] Opened a finding of To do: finding=%s", key);
@@ -472,7 +494,17 @@ function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey) {
 function adminWorkshopDrawFinding(this: AdminWorkshop, snapshot: Snapshot, opening = false) {
   const finding = this.finding;
   if (!finding || !opening && !finding.shell.open) return;
-  const m = this.host.messages(), shell = finding.shell, view = this.findingWindow(finding.key, snapshot);
+  const m = this.host.messages(), shell = finding.shell, close: ShellAction = {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()};
+  if (finding.card) {
+    const {about} = finding.card, cards = this.findings(snapshot).filter(item => item.key === finding.key && item.about === about).map(todoCard), settled = document.createElement("p");
+    settled.className = "nc-field-help";
+    settled.textContent = m.workshop.todo_empty;
+    shell.setHeader({icon: "mdi:clipboard-check-outline", title: m.workshop.tabs.todo});
+    replaceShown(shell.body, cards.length ? cards : [settled]);
+    shell.setActions([close]);
+    return;
+  }
+  const view = this.findingWindow(finding.key, snapshot);
   const text = document.createElement("p"), list = document.createElement("ul");
   text.className = "nc-field-help";
   text.textContent = view.lines.length ? view.text : m.workshop.todo_empty;
@@ -496,7 +528,7 @@ function adminWorkshopDrawFinding(this: AdminWorkshop, snapshot: Snapshot, openi
   }
   shell.setHeader({icon: view.icon, title: view.title});
   replaceShown(shell.body, [text, list]);
-  shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}, ...(view.lines.length ? view.actions : [])]);
+  shell.setActions([close, ...(view.lines.length ? view.actions : [])]);
 }
 
 /** What the window of a finding says: each equipment with what is known of it and its own command, then what applies to all. */

@@ -525,6 +525,7 @@ const topologyMessagesIt = {
     "import_data": "Ripristina o importa",
     "today": "Oggi"
   },
+  "waiting_lines": {"sorting": "Dispositivi da smistare", "new_device": "Nuovo dispositivo", "seen": "visto {when}", "more_one": "Vedi {count} altro", "more_other": "Vedi gli altri {count}", "less": "Mostra meno"},
   "inventory_list": {"device": "Dispositivo", "seen": "Visto da", "private": "privato", "seen_by": "visto da {names}", "same": "Lo stesso dispositivo di «{name}»?", "interface": "Probabile interfaccia di «{name}»", "known": "Forse «{name}» con un nuovo indirizzo"},
   "source_list": {"search": "Cerca una sorgente", "all": "Tutte {count}", "check": "Da verificare {count}", "off": "Disattivate {count}", "announced": "Ciò che i dispositivi annunciano", "asked": "Ciò che Centro di rete chiede loro", "read_every": "riletti ogni {interval}", "default_value": "{value} (predefinito)", "maker": "Produttore dalla MAC"},
   "source_settings": {"internet": "Accesso a Internet (WAN)", "missing": "Home Assistant non ha uno dei sensori scelti. Scegline un altro, o aggiungi l’integrazione che lo fornisce.", "sensors": "Sensori letti: {list}", "sensors_none": "Nessun sensore scelto", "connectivity": "connessione", "rates": "traffico", "latency": "latenza", "line_one": "{count} misura della linea", "line_other": "{count} misure della linea", "observer": "Rete sorvegliata da", "observer_is": "Osservatore: {name}", "observer_none": "Nessun osservatore scelto", "change": "Modifica…", "wifi_one": "{count} entità trovata", "wifi_other": "{count} entità trovate"},

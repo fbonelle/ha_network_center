@@ -1519,6 +1519,7 @@ const topologyMessagesPtBr = {
     "import_data": "Restaurar ou importar",
     "today": "Hoje"
   },
+  "waiting_lines": {"sorting": "Dispositivos a classificar", "new_device": "Novo dispositivo", "seen": "visto {when}", "more_one": "Ver mais {count}", "more_other": "Ver os outros {count}", "less": "Ver menos"},
   "inventory_list": {
     "device": "Dispositivo",
     "seen": "Visto por",

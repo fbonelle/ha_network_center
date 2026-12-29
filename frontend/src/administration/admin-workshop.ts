@@ -36,6 +36,8 @@ interface AdminWorkshopHost {
   openPlacement(): void;
   /** The list of devices, which the Devices section shows: its states, its tools and its records. */
   devices(): NetworkInventory;
+  /** The inventory was read again: what shows its devices to sort outside Administration follows. */
+  devicesRead(): void;
   openInconsistencies(): void;
   sourcesSummary(): string;
   sourcesNeedAttention(): boolean;
@@ -98,8 +100,8 @@ class AdminWorkshop {
   private listed?: EquipmentPart;
   private readonly bar: SelectionBar;
   private readonly updates: EquipmentUpdates;
-  // The finding of To do whose window is open, which follows the network.
-  finding?: {key: TodoKey; shell: DialogShell};
+  // The finding of To do whose window is open, which follows the network; `card` when the window holds the card of the one about that.
+  finding?: {key: TodoKey; shell: DialogShell; card?: {about?: string}};
   private dialog?: DialogShell;
   private trackingEffect?: SettingEffect;
   private fileInput = document.createElement("input");
@@ -116,7 +118,10 @@ class AdminWorkshop {
       updates: () => ({waiting: this.updates.waiting, view: () => this.updates.draw()}),
       add: () => this.host.openOptions("add_node", this.host.messages().workshop.add_blank),
       unseen: () => this.unseenIgnored(),
-      changed: () => { if (this.host.snapshot()) this.drawNavigation(this.host.snapshot()!); },
+      changed: () => {
+        if (this.host.snapshot()) this.drawNavigation(this.host.snapshot()!);
+        this.host.devicesRead();
+      },
     };
     this.updates.focusDevice = index => this.panels.get("equipment")!
       .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();

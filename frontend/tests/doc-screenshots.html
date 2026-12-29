@@ -2664,6 +2664,12 @@ if (cardViews[view]) {
     // no word cut in two, no control too small to press.
     const {layoutProblems} = await import("./layout-check.js");
     await enlargeText();
+    // What waits is folded in its titles at that width: it is read open.
+    if (view === "overview") {
+      for (const group of ["todo", "sorting"]) deep(`.overview-watch-group[data-group="${group}"] .overview-watch-fold`).click();
+      if ([...deep(".overview-watch").querySelectorAll('.overview-watch-item:is([data-group="todo"],[data-group="sorting"])')].some(item => !item.getClientRects().length))
+        throw new Error("What waits does not open at " + innerWidth + " px");
+    }
     const problems = layoutProblems();
     document.body.dataset.problems = String(problems.length);
     if (problems.length) throw new Error("Layout at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));

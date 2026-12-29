@@ -3,8 +3,10 @@
 //   router places on its network without a known access point: asked for under that line
 //   while some answer, said in one quiet line when none does;
 // - what needs attention, in groups: the equipment that does not answer, the most serious
-//   first; what is to do on an equipment (an address or a name it lacks); then the intended
-//   states (sleeping, maintenance, switched off on purpose). A filter keeps one group.
+//   first; what is to do; then the intended states (sleeping, maintenance, switched off on
+//   purpose). A filter keeps one group. In the panel, what is to do is each problem of
+//   Administration, followed by the devices to sort (see waiting-work.ts); a card, which has no
+//   Administration, names the equipment that lacks an address or a name.
 // Each line names the equipment's IP address, or its MAC address when no IP is known.
 // The backbone has its own view (see network-infrastructure.ts).
 // In the panel, the information sources come first on a wide view, drawn around Network Center
@@ -31,6 +33,8 @@ interface OverviewHandlers {
   sources: SourceGroup[];
   // The device whose record the host shows, marked in the blocks.
   selected?: string;
+  // In the panel, the problems to settle and the devices to sort, which open their windows; a card has none.
+  waiting?: WaitingLines;
 }
 
 // Statuses that need attention, most urgent first.
@@ -39,7 +43,21 @@ interface OverviewHandlers {
 const overviewAttention = ["offline", "unreachable"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-type OverviewGroup = "all" | "sources" | "down" | "silent" | "todo" | "intended";
+type OverviewGroup = "all" | "sources" | "down" | "silent" | "todo" | "sorting" | "intended";
+
+/** One group of what needs attention: its filter, its title, how much it holds and its lines. */
+interface WatchGroup {
+  key: Exclude<OverviewGroup, "all">;
+  label: string;
+  heading: string;
+  size: number;
+  lines(): HTMLElement[];
+  /** On a phone the group is folded under its title, so that a long one leaves the others in sight. */
+  folds?: boolean;
+}
+
+/** How many devices to sort show before the others are asked for. */
+const sortingShown = 3;
 
 /** What an equipment without news lacks: since when its source is silent, or why it says nothing. */
 function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
@@ -64,9 +82,15 @@ function adviceOption(advice: AccessPointAdvice, language: string): string {
 
 class NetworkOverview {
   private group: OverviewGroup = "all";
+  // The groups unfolded on a phone, and whether every device to sort shows.
+  private unfolded = new Set<OverviewGroup>();
+  private allSorting = false;
+  // Draws the same overview again, for a control of its own.
+  private redraw?: () => void;
   private sourceMap = new SourceMap();
 
   draw(host: HTMLElement, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: OverviewHandlers) {
+    this.redraw = () => this.draw(host, nodes, locale, handlers);
     const m = locale.messages;
     const home = m.home, a = m.addresses;
     const count = (forms: PluralForms, value: number) =>
@@ -80,7 +104,7 @@ class NetworkOverview {
     const page = document.createElement("div");
     page.className = "overview";
 
-    // Attention, in three groups.
+    // Attention, in groups.
     const watch = document.createElement("section");
     watch.className = "overview-block overview-watch";
     const watchHead = document.createElement("div");
@@ -105,23 +129,42 @@ class NetworkOverview {
     // To do on an equipment: an address it lacks while it answers, a name a source now gives.
     const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
-    const groups: [OverviewGroup, string, string, TopologyNode[]][] = [
-      ["down", a.watch_down, a.watch_down, down], ["silent", m.silent.group, m.silent.group, silent],
-      ["todo", a.watch_todo, a.watch_todo, todo],
-      ["intended", a.watch_intended, home.intended, intended]];
+    const explain: Record<"down" | "silent" | "todo" | "intended", (node: TopologyNode) => string> = {
+      down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
+      silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
+      todo: node => [missingAddressLabel(m, node),
+        node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
+        address(node)].filter(Boolean).join(" · "),
+      intended: node => [node.effective_status === "sleeping" ? home.sleep_allowed : statuses[node.effective_status] ?? m.unknown,
+        address(node)].filter(Boolean).join(" · "),
+    };
+    const waiting = handlers.waiting;
+    // The lines of a group of equipment, each opening its record.
+    const equipment = (key: keyof typeof explain, label: string, heading: string, members: TopologyNode[]): WatchGroup => ({key, label, heading, size: members.length,
+      lines: () => members.map(node => {
+        // What is to do is not a fault: its line keeps the equipment's own state.
+        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id));
+        item.dataset.group = key;
+        item.dataset.liveNode = node.node_id;
+        if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
+        return item;
+      })});
     // The failing sources come first: each explains the silence of several devices at once.
-    const filled: [OverviewGroup, string, string, number, TopologyNode[]][] = [
-      ["sources", m.source_map.watch_group, m.source_map.watch_group, failing.length, []] as [OverviewGroup, string, string, number, TopologyNode[]],
-      ...groups.map(([key, label, heading, members]) => [key, label, heading, members.length, members] as [OverviewGroup, string, string, number, TopologyNode[]])]
-      .filter(([, , , size]) => size);
-    if (this.group !== "all" && !filled.some(([key]) => key === this.group)) this.group = "all";
+    const groups: WatchGroup[] = [
+      {key: "sources", label: m.source_map.watch_group, heading: m.source_map.watch_group, size: failing.length,
+        lines: () => failing.map(({item, group}) => this.sourceLine(m, locale.language, nodes, item, sourceSelection(group), handlers))},
+      equipment("down", a.watch_down, a.watch_down, down), equipment("silent", m.silent.group, m.silent.group, silent),
+      ...(waiting ? this.waitingGroups(m, locale.language, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
+      equipment("intended", a.watch_intended, home.intended, intended)];
+    const filled = groups.filter(group => group.size);
+    if (this.group !== "all" && !filled.some(({key}) => key === this.group)) this.group = "all";
     // The filter is offered once two groups have something to show.
     if (filled.length > 1) {
       const chips = document.createElement("div");
       chips.className = "filter-chip-group overview-watch-chips";
       chips.setAttribute("role", "group");
       chips.setAttribute("aria-label", a.watch_filter);
-      for (const [key, label, , size] of [["all", a.watch_all, "", 0, []] as typeof filled[number], ...filled]) {
+      for (const {key, label, size} of [{key: "all" as const, label: a.watch_all, size: 0}, ...filled]) {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "filter-chip";
@@ -131,7 +174,7 @@ class NetworkOverview {
         chip.setAttribute("aria-pressed", String(this.group === key));
         chip.onclick = () => {
           this.group = key;
-          this.draw(host, nodes, locale, handlers);
+          this.redraw?.();
         };
         chips.append(chip);
       }
@@ -139,34 +182,9 @@ class NetworkOverview {
     }
     const lines = document.createElement("div");
     lines.className = "overview-watch-lines";
-    const explain: Record<Exclude<OverviewGroup, "all" | "sources">, (node: TopologyNode) => string> = {
-      down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
-      silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
-      todo: node => [missingAddressLabel(m, node),
-        node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
-        address(node)].filter(Boolean).join(" · "),
-      intended: node => [node.effective_status === "sleeping" ? home.sleep_allowed : statuses[node.effective_status] ?? m.unknown,
-        address(node)].filter(Boolean).join(" · "),
-    };
-    for (const [key, , heading, size, members] of filled) {
-      if (this.group !== "all" && this.group !== key) continue;
-      const section = document.createElement("div");
-      section.className = "overview-watch-group";
-      section.dataset.group = key;
-      const title = document.createElement("h4");
-      title.textContent = heading + " · " + size.toLocaleString(locale.language);
-      section.append(title);
-      if (key === "sources") section.append(...failing.map(({item, group}) => this.sourceLine(m, locale.language, nodes, item, sourceSelection(group), handlers)));
-      for (const node of members) {
-        // What is to do is not a fault: its line keeps the equipment's own state.
-        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name,
-          explain[key as keyof typeof explain](node), () => handlers.inspect(node.node_id));
-        item.dataset.group = key;
-        item.dataset.liveNode = node.node_id;
-        if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
-        section.append(item);
-      }
-      lines.append(section);
+    for (const group of filled) {
+      if (this.group !== "all" && this.group !== group.key) continue;
+      lines.append(this.watchGroup(locale.language, group));
     }
     if (!filled.length) {
       const calm = document.createElement("p");
@@ -195,8 +213,9 @@ class NetworkOverview {
     // that places them. When none answers there is nothing to do: one quiet line says so,
     // with the absent ones.
     const asked: HTMLElement[] = [], quiet: HTMLElement[] = [];
-    // First the access points no record answers to: one answer places all their clients.
-    for (const [router, questions] of unknownAccessPointsByRouter(handlers.unknownAccessPoints)) {
+    // First the access points no record answers to: one answer places all their clients. The
+    // panel says it once, among what is to do.
+    for (const [router, questions] of waiting ? [] : unknownAccessPointsByRouter(handlers.unknownAccessPoints)) {
       const group = document.createElement("div"), text = document.createElement("div"), actions = document.createElement("div");
       group.className = "overview-unplaced";
       group.setAttribute("role", "group");
@@ -219,6 +238,9 @@ class NetworkOverview {
     }
     for (const [router, members] of unplacedByRouter) {
       const counts = countUnplaced(members);
+      // The panel asks for these clients, and tells what their router lacks, among what is to do.
+      if (waiting && counts.waiting) continue;
+      const advice = waiting ? undefined : handlers.accessPointDetail.find(item => item.router_id === router);
       const absent = counts.offline + counts.resting;
       const breakdown = absentUnplacedParts(home, locale.language, counts);
       const routerName = names.get(router) ?? m.unknown;
@@ -264,7 +286,6 @@ class NetworkOverview {
       }
       // The router integration may not say which access point serves each client: name the
       // option that makes it say so. With the option on, the collection has stopped.
-      const advice = handlers.accessPointDetail.find(item => item.router_id === router);
       if (advice) {
         const named = {integration: advice.integration, option: adviceOption(advice, locale.language)};
         const hint = document.createElement("p");
@@ -340,6 +361,75 @@ class NetworkOverview {
     if (handlers.sources.length) page.append(this.sourceMap.draw(m, locale.language, handlers.sources, handlers.selected, handlers.inspect));
     page.append(points, watch);
     replaceInPlace(host, page, ".overview-watch-lines");
+  }
+
+  /** One group: its title with its count, then its lines. On a phone the title of a group that folds is what opens it. */
+  private watchGroup(language: string, {key, heading, size, lines, folds}: WatchGroup) {
+    const section = document.createElement("div"), title = document.createElement("h4"), name = document.createElement("span");
+    section.className = "overview-watch-group";
+    section.dataset.group = key;
+    name.className = "overview-watch-name";
+    name.textContent = heading + " · " + size.toLocaleString(language);
+    title.append(name);
+    section.append(title);
+    const content = document.createElement("div");
+    content.className = "overview-watch-content";
+    content.append(...lines());
+    if (folds) {
+      // Its own filter shows it whole: there is nothing left to fold it for.
+      const open = this.unfolded.has(key) || this.group === key, fold = document.createElement("button");
+      section.dataset.folds = open ? "open" : "closed";
+      content.id = "overview-watch-" + key;
+      fold.type = "button";
+      fold.className = "overview-watch-fold";
+      fold.dataset.kept = "watch-fold-" + key;
+      fold.textContent = name.textContent;
+      fold.setAttribute("aria-expanded", String(open));
+      fold.setAttribute("aria-controls", content.id);
+      fold.onclick = () => {
+        if (open) this.unfolded.delete(key);
+        else this.unfolded.add(key);
+        if (this.group === key) this.group = "all";
+        this.redraw?.();
+      };
+      title.append(fold);
+    }
+    section.append(content);
+    return section;
+  }
+
+  /** What waits for somebody, in the panel: the problems to settle, then the devices to sort, the first ones only until the others are asked for. */
+  private waitingGroups(m: TopologyMessages, language: string, waiting: WaitingLines): WatchGroup[] {
+    const line = (key: "todo" | "sorting", {key: name, icon, tone, title, text, open}: WaitingLine) => {
+      const item = this.watchItem("device", icon, tone === "info" ? "waiting" : "unassigned", title, text, open);
+      item.dataset.group = key;
+      item.dataset.tone = tone;
+      item.dataset.kept = key + "-" + name;
+      item.setAttribute("aria-haspopup", "dialog");
+      item.querySelector(".overview-watch-action")!.append(shellIcon("mdi:chevron-right"));
+      return item;
+    };
+    const {todo, sorting} = waiting, count = (lines: WaitingLine[]) => lines.reduce((sum, item) => sum + item.devices, 0);
+    return [
+      {key: "todo", label: m.addresses.watch_todo, heading: m.addresses.watch_todo, size: todo.length, lines: () => todo.map(item => line("todo", item)), folds: true},
+      {key: "sorting", label: m.workflow.to_sort, heading: m.waiting_lines.sorting, size: count(sorting), folds: true, lines: () => {
+        // One line more than those shown takes the place of the command that would ask for it.
+        const whole = this.group === "sorting" || sorting.length <= sortingShown + 1, open = whole || this.allSorting;
+        const shown = open ? sorting : sorting.slice(0, sortingShown), items: HTMLElement[] = shown.map(item => line("sorting", item));
+        if (!whole) {
+          const rest = count(sorting.slice(sortingShown)), more = document.createElement("button");
+          more.type = "button";
+          more.className = "overview-watch-more";
+          more.dataset.kept = "watch-more";
+          more.textContent = open ? m.waiting_lines.less
+            : fillText(pluralText(pluralForms(m.waiting_lines, "more"), language, rest), {count: rest.toLocaleString(language)});
+          more.setAttribute("aria-expanded", String(open));
+          more.onclick = () => { this.allSorting = !open; this.redraw?.(); };
+          items.push(more);
+        }
+        return items;
+      }},
+    ];
   }
 
   /** A source that fails: why, how many devices it leaves without news, and its detail, which names them. */

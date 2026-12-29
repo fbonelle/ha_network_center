@@ -1519,6 +1519,7 @@ const topologyMessagesSv = {
     "import_data": "Återställ eller importera",
     "today": "I dag"
   },
+  "waiting_lines": {"sorting": "Enheter att sortera", "new_device": "Ny enhet", "seen": "sedd {when}", "more_one": "Visa {count} till", "more_other": "Visa de andra {count}", "less": "Visa färre"},
   "inventory_list": {
     "device": "Enhet",
     "seen": "Sedd av",

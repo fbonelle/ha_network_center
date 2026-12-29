@@ -18,7 +18,7 @@ const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","wea
   "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
 
 /** The languages with the longest words, on the screens where words have the least room. */
-const LONG_WORDS = [["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
+const LONG_WORDS = [["overview",["de","fi","hu","uk"]],["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
   ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["sorting",["de","fi","hu","uk"]],["paused",["de","fi","hu","uk"]],["todo",["de","fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**

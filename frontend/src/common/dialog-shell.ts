@@ -171,6 +171,17 @@ class ShellSurface {
   }
 }
 
+/** The controls of a page the reader can reach, in their order. */
+const shownControls = (root: Document | ShadowRoot) =>
+  [...root.querySelectorAll<HTMLElement>(focusableControls)].filter(control => control.getClientRects().length > 0);
+
+/** What has the focus, down to the view it stands in: each view of the panel is a root of its own. */
+function focusedElement(): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
 class DialogShell extends ShellSurface {
   readonly dialog: HTMLDialogElement;
   private readonly header = document.createElement("header");
@@ -185,7 +196,7 @@ class DialogShell extends ShellSurface {
   private readonly navigation = document.createElement("div");
   // The command the window was opened from, with what names it: the browser gives it the focus back
   // once the window closes, unless the page behind was drawn again meanwhile.
-  private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number};
+  private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number; position: number};
   /** Runs once the dialog has closed, by its button, Escape or the code. */
   onClosed?: () => void;
   /** Asked before closing; return false to keep the dialog open. */
@@ -238,13 +249,13 @@ class DialogShell extends ShellSurface {
       this.opener = undefined;
       this.onClosed?.();
       // The page behind was drawn again while the window was open, and its command with it: the one
-      // that now stands for it takes the focus, unless closing gave it to something else, so that
-      // the keyboard does not start again from the top of the page.
-      const held = opener?.root.activeElement;
-      if (opener && !opener.element.isConnected && (!held || held === document.body)) {
-        const alike = [...opener.root.querySelectorAll<HTMLElement>(focusableControls)]
-          .filter(control => controlKey(control) === opener.key && control.getClientRects().length > 0);
-        (alike[opener.place] ?? alike[alike.length - 1])?.focus({preventScroll: true});
+      // that now stands for it takes the focus, else the one that stands at its place, unless closing
+      // gave it to something else, so that the keyboard does not start again from the top of the page.
+      // What had it in the window has it still, out of sight, until the page is drawn.
+      const held = focusedElement();
+      if (opener && !opener.element.isConnected && (!held || held === document.body || this.dialog.contains(held))) {
+        const controls = shownControls(opener.root), alike = controls.filter(control => controlKey(control) === opener.key);
+        (alike[opener.place] ?? alike[alike.length - 1] ?? controls[Math.min(opener.position, controls.length - 1)])?.focus({preventScroll: true});
       }
     });
   }
@@ -307,13 +318,12 @@ class DialogShell extends ShellSurface {
   show(parent: Node) {
     if (!this.dialog.isConnected) parent.appendChild(this.dialog);
     if (this.dialog.open) return;
-    const root = this.dialog.getRootNode();
-    const active = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+    const active = focusedElement(), root = active?.getRootNode();
     this.opener = undefined;
     if (active && active !== document.body && !this.dialog.contains(active) && (root instanceof ShadowRoot || root instanceof Document)) {
-      const key = controlKey(active);
-      const alike = [...root.querySelectorAll(focusableControls)].filter(control => controlKey(control) === key);
-      this.opener = {root, element: active, key, place: Math.max(0, alike.indexOf(active))};
+      const key = controlKey(active), controls: Element[] = shownControls(root);
+      const alike = controls.filter(control => controlKey(control) === key);
+      this.opener = {root, element: active, key, place: Math.max(0, alike.indexOf(active)), position: Math.max(0, controls.indexOf(active))};
     }
     this.dialog.showModal();
   }
