@@ -96,9 +96,11 @@ class WaitingWork {
     this.update();
   }
 
-  /** The inventory was read again. */
+  /** The inventory was read again, and once more when the configuration changed while it was. */
   refresh() {
-    if (this.timer !== undefined) this.update();
+    if (this.timer === undefined) return;
+    this.host.devices().follow(this.host.snapshot()?.configuration_revision);
+    this.update();
   }
 
   /** Waits for the inventory to be old, the whole time while a reading is on its way, and draws what says something else. */
@@ -120,9 +122,9 @@ class WaitingWork {
     const m = this.host.messages(), language = this.host.language(), workshop = this.host.workshop(), devices = this.host.devices();
     const failing = failingSources(sourceGroups(m, this.host.hass(), snapshot)).map(({item}) => item.key);
     return {
-      todo: waitingFindings(workshop.findings(snapshot), toldElsewhere(m, snapshot, failing)).map(({key, tone, title, text}, index) => ({
-        key: key + ":" + index, icon: waitingIcons[tone] ?? "mdi:clipboard-text-outline", tone, title, text, devices: 0,
-        open: () => workshop.settleFinding(key, title, text)})),
+      todo: waitingFindings(workshop.findings(snapshot), toldElsewhere(m, snapshot, failing)).map(({key, about, tone, title, text}) => ({
+        key: key + ":" + (about ?? ""), icon: waitingIcons[tone] ?? "mdi:clipboard-text-outline", tone, title, text, devices: 0,
+        open: () => workshop.settleFinding(key, about)})),
       sorting: devices.toSort().map(line => {
         const [entry] = line.entries;
         return {key: inventoryLineKey(entry), icon: entry.fresh ? "mdi:devices" : "mdi:help-network-outline", tone: "info" as const,

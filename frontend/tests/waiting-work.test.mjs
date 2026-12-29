@@ -113,12 +113,37 @@ test("the inventory is read for the overview once, then when it is old or when t
   assert.equal(asked.length, 7);
 });
 
+test("a configuration that changes while the inventory is read has it read once more, at once and not for ever", async () => {
+  const answers = [], view = Object.assign(Object.create(NetworkInventory.prototype), {messages: m, readAt: 0, reading: 0, generation: 0, body: {}, status: {}, record: {}, includeOptional: false,
+    draw() { work.refresh(); }, localize() {}, toSort: () => [], hass: () => ({callWS: () => new Promise(done => answers.push(done))})});
+  let revision = 1;
+  const work = new WaitingWork({snapshot: () => ({nodes: [], configuration_revision: revision}), messages: () => m, hass: () => undefined, language: () => "en", timeZone: () => "UTC",
+    workshop: () => ({findings: () => [], drawFinding() {}}), devices: () => view, draw() {}});
+  const answer = async () => { answers.shift()({rows: []}); await new Promise(done => setTimeout(done, 5)); };
+  work.follow();
+  revision = 2;
+  work.follow();
+  assert.equal(answers.length, 1, "one reading at a time");
+  await answer();
+  assert.equal(answers.length, 1, "the change is read as soon as the first one ends");
+  await answer();
+  assert.equal(answers.length, 0);
+  // Left meanwhile, the overview asks nothing more.
+  revision = 3;
+  work.follow();
+  revision = 4;
+  work.follow();
+  work.stop();
+  await answer();
+  assert.equal(answers.length, 0);
+});
+
 test("the overview is drawn again only when what waits says something else, and no more once it is left", () => {
   const visits = [];
   let due = 0;
   let findings = [{key: "names", tone: "info", title: "Names", text: "One", actions: []}], drawn = 0, followed = 0;
   const work = new WaitingWork({snapshot: () => ({nodes: []}), messages: () => m, hass: () => undefined, language: () => "en", timeZone: () => "UTC",
-    workshop: () => ({findings: () => findings, drawFinding() { followed++; }}), devices: () => ({localize() {}, follow(_, arriving) { visits.push(arriving); }, dueIn: due, toSort: () => []}),
+    workshop: () => ({findings: () => findings, drawFinding() { followed++; }}), devices: () => ({localize() {}, follow(_, arriving = false) { visits.push(arriving); }, dueIn: due, toSort: () => []}),
     draw: () => { drawn++; work.lines(); }});
   work.lines();
   timers.length = 0;
@@ -130,7 +155,7 @@ test("the overview is drawn again only when what waits says something else, and 
   work.refresh();
   assert.equal(timers.at(-1), 299800);
   work.follow();
-  assert.deepEqual(visits, [true, false], "only the first one is a visit");
+  assert.deepEqual(visits, [true, false, false], "only the first one is a visit; a reading that ends asks whether the configuration changed meanwhile");
   findings = [{...findings[0], text: "Two"}];
   work.follow();
   work.refresh();

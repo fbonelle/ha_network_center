@@ -100,8 +100,8 @@ class AdminWorkshop {
   private listed?: EquipmentPart;
   private readonly bar: SelectionBar;
   private readonly updates: EquipmentUpdates;
-  // The finding of To do whose window is open, which follows the network; `card` when the window holds its card.
-  finding?: {key: TodoKey; shell: DialogShell; card: boolean};
+  // The finding of To do whose window is open, which follows the network; `card` when the window holds the card of the one about that.
+  finding?: {key: TodoKey; shell: DialogShell; card?: {about?: string}};
   private dialog?: DialogShell;
   private trackingEffect?: SettingEffect;
   private fileInput = document.createElement("input");

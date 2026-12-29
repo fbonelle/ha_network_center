@@ -3825,7 +3825,10 @@
               listener_versions:[listenerVersion("020000000001","Écouteur du salon","2026.12.3.15","older"), listenerVersion("020000000003","Écouteur du grenier","2030.1.1.1","newer")],
               unknown_access_points:[{router_id:"0", reported:"demo.box", by:"name", integration:"Demo Router", node_ids:["q8"], state:"ask"}],
               wan:{...waitingSnapshot.wan, quality:{connectivity:"missing"}}, access_point_detail_missing:[{router_id:"0", cause:"option_off", domain:"tplink_router", integration:"TP-Link Router", option:{en:"Collect", fr:"Collecter"}}],
-              agents:[agent("02005e00aa02","Agent du garage","192.168.50"), agent("02005e00aa03","Agent de la cave","192.168.60",{functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})]};
+              // The same words twice: one agent on two new networks of as many devices, and two access points one router is wrong about.
+              agents:[agent("02005e00aa02","Agent du garage","192.168.50",{networks:["50","60"].map(part => ({network:"192.168."+part+".0/24", address:"192.168."+part+".20", router:"192.168."+part+".1",
+                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})],
+              access_point_doubts:[...waitingSnapshot.access_point_doubts, {router_id:"0", access_point_id:"2", clients:3}]};
             publishAll(everyKind);
             await settle();
             setFolds(true);
@@ -3850,6 +3853,10 @@
               const [dialog] = openDialogs();
               assert(dialog && openDialogs().length===1 && inView(), "“"+name+"” must open one window over the overview: "+openDialogs().length+" "+panel.view);
               opened.push(name+" → "+(dialog.querySelector(".nc-dialog-title, h2, h3")?.textContent ?? "")+" "+dialog.textContent.length);
+              // Nothing says whose fault it is: the card stands alone, without a command.
+              if (/se trompe de borne/.test(name)) assert(dialog.querySelectorAll(".nc-todo-card").length===1 &&
+                dialog.querySelectorAll(".nc-todo-actions > *").length===(index===watchedLines("todo").findIndex(item => /se trompe de borne/.test(lineName(item))) ? 2 : 0),
+                "Each access point a router is wrong about must show its own card: "+dialog.textContent);
               if (/^Nouveau réseau/.test(name)) assert(dialog.textContent.includes(index===watchedLines("todo").findIndex(item => /^Nouveau réseau/.test(lineName(item))) ? "192.168.50" : "192.168.60"),
                 "Each new network must open its own question: "+name+" / "+dialog.textContent.slice(0,200));
               (dialog.querySelector(".nc-dialog-close") ?? [...dialog.querySelectorAll("button")].at(-1)).click();
