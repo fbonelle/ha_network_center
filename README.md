@@ -130,6 +130,27 @@ Open **Network Center** with an administrator account. The panel has nine tabs. 
 | **Administration** | **To do**, **Devices** (one list of every device: to sort, one by one or several at once, configured, ignored, with discovery, what is paused, the updates and the devices to place) and **Import and backup**. |
 | **Configuration** | **Supervision**, **Discovery**, **Network sources**, **Agents**, **Notifications**, **Thresholds** and **Display**. These settings apply to every user. |
 
+## Architecture
+
+Only two things are required: Home Assistant and Network Center. Everything else adds to what it sees, and can be added or left out at any time.
+
+<a href="docs/assets/architecture-en.svg"><img src="docs/assets/architecture-en.svg" alt="Architecture of Network Center: Home Assistant and Network Center are required, the panel, the cards and the history are included, and the router integration, the monitoring, the questions to the network, the MQTT broker, the agents and the Wi-Fi listeners are optional" width="880"></a>
+
+| Part | Do you need it? | What it brings |
+| --- | --- | --- |
+| **Home Assistant and Network Center** | Required | The tree of your network, the inventory, supervision, the panel and the cards. |
+| **What Home Assistant already knows, and Recorder** | Included | The devices, the addresses it sees, and the history the Journal and the quality report read. |
+| **The integration of your router** | Optional, recommended | Who is connected and, when it says so, the access point and the band of each client. |
+| **Monitoring** (Ping, Uptime Kuma or any connectivity sensor) | Optional, recommended to be told of failures | Whether each device answers. |
+| **Measurements** (Internet speed and latency, traffic, power) | Optional | The Internet access, the quality report and the figures of a device. |
+| **Questions to the network** (address sweep, reverse DNS, mDNS, NetBIOS, SNMP) | Optional, off at first | The devices no source reports, and the name, maker and model devices give themselves. |
+| **An agent**, a Docker image for a Linux machine, x86 or ARM (64-bit) | Optional | Another network, or what your router does not say. It speaks through your MQTT broker or on an encrypted direct connection. |
+| **Wi-Fi listening**, by an agent with a spare Wi-Fi card that supports monitor mode, or another device that follows [the same contract](docs/listener-contract.md) | Optional | Which access point really serves each client, and how busy the channels are. |
+| **An MQTT broker** | Optional | Only for the agents and the listeners that go through it. |
+| **The Home Assistant app** on your phone | Optional | The notifications on your phone. Without it, Home Assistant shows them. |
+
+[Supported integrations](#supported-integrations) · [Agents](docs/user-guide.md#agents) · [Wi-Fi listeners](docs/user-guide.md#wi-fi-listeners)
+
 ## Prerequisites
 
 - **Home Assistant Core 2026.12.4** or later. Each release is tested on the Core version named by its first three numbers.
