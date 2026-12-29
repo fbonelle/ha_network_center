@@ -74,6 +74,8 @@ class Named(NamedTuple):
     said_at: float
     # The access point the client was last known under before, and when.
     before: tuple[str, float] | None
+    # The tracker that says it: another one follows another address of the equipment.
+    tracker: str
 
 
 @dataclass(slots=True)
@@ -82,6 +84,7 @@ class Claim:
 
     access_point: str
     router: str
+    tracker: str
     since: float
     # Where the client was last known to be, by anything but this claim.
     known: tuple[str, float] | None
@@ -208,8 +211,8 @@ class NamedAccessPoints:
             del self.claims[node]
         for node, said in named.items():
             claim = self.claims.get(node)
-            if claim is None or (claim.access_point, claim.router) != (said.access_point, said.router):
-                claim = self.claims[node] = Claim(said.access_point, said.router, now, said.before)
+            if claim is None or (claim.access_point, claim.router, claim.tracker) != (said.access_point, said.router, said.tracker):
+                claim = self.claims[node] = Claim(said.access_point, said.router, said.tracker, now, said.before)
             found = heard.get(node)
             if found is None or found.access_point == claim.access_point:
                 last = (claim.access_point, now) if found is not None else left.get(node)

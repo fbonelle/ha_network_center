@@ -268,7 +268,7 @@ class SourceReading:
             if state is None or _never_placed(topology, node) or (own is not None and own == node.bssid_entity):
                 continue
             router = str(serving_router(topology, UUID(access_point)))
-            named[node_id] = Named(access_point, router, state.last_reported.timestamp(), self.last_radio.get(node_id))
+            named[node_id] = Named(access_point, router, state.last_reported.timestamp(), self.last_radio.get(node_id), state.entity_id)
             listed = parse_mac(written) if isinstance(written := state.attributes.get("mac"), str) else None
             frame = frames.get(listed) if listed else readings.heard_frames.get(node_id) if len(node.mac_addresses) == 1 else None
             if (frame is not None and (instead := radios.get(frame.bssid))

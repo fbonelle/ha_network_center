@@ -36,6 +36,8 @@ class House:
         self.heard: dict[str, tuple[str, float | None]] = {}
         self.left: dict[str, tuple[str, float]] = {}
         self.known: dict[str, tuple[str, float]] = {}
+        # The tracker the router names a client with, when it is not the one of its first address.
+        self.trackers: dict[str, str] = {}
         self.listening: float | None = start - 5_000
         # The clients another listener hears than the first one, and since when it listens.
         self.other: set[str] = set()
@@ -47,7 +49,7 @@ class House:
     def read(self):
         """One refresh: the router was read this very moment."""
         self.weighed.resume(self.now)
-        named = {client: Named(place, ROUTER, self.now, self.known.get(client)) for client, place in self.said.items()}
+        named = {client: Named(place, ROUTER, self.now, self.known.get(client), self.trackers.get(client, client)) for client, place in self.said.items()}
         listeners = {name: since for name, since in (("first", self.listening), ("other", self.other_listening)) if since is not None}
         heard = {client: HeardAt(place, BSSIDS[place], frame, listeners[by], by) for client, (place, frame) in self.heard.items()
                  if (by := "other" if client in self.other else "first") in listeners}
@@ -153,7 +155,7 @@ class ManyClientsTests(TestCase):
         weighed.agreed = {BSSIDS[HALL]: HALL}
         def read(now, said_at):
             weighed.resume(now)
-            return weighed.settle({client: Named(ROUTER, ROUTER, said_at, None) for client in "abc"},
+            return weighed.settle({client: Named(ROUTER, ROUTER, said_at, None, client) for client in "abc"},
                                   {client: HeardAt(HALL, BSSIDS[HALL], 1_050.0, 0.0, "first") for client in "abc"} if now > 1_050 else {}, {}, now,
                                   listening={"first"}, enough=3, window=120.0, away=AWAY)
         for now in range(1_000, 1_400, 5):
@@ -352,6 +354,18 @@ class OneClientTests(TestCase):
                 self.assertEqual(house.after(AWAY).heard, frozenset())
                 self.assertEqual(house.after(AWAY_MARGIN_SECONDS + STEP).heard, frozenset({"phone"}))
 
+    def test_the_delay_starts_again_with_another_address_of_the_equipment(self):
+        """A phone read through another of its addresses, which the listener only remembers where the first one was."""
+        house = House()
+        house.said, house.heard = {"phone": ROUTER}, {"phone": (HALL, None)}
+        house.read()
+        self.assertEqual(house.after(HOLD).heard, {"phone"})
+        house.trackers["phone"] = "second address"
+        self.assertEqual(house.after(STEP).heard, frozenset(), "what the first one proved says nothing of the second")
+        house.after(HOLD - 2 * STEP)
+        self.assertEqual(house.read().heard, frozenset())
+        self.assertEqual(house.after(2 * STEP).heard, {"phone"})
+
     def test_a_client_the_router_follows_is_left_to_its_router(self):
         house = House()
         house.said, house.heard = {"phone": HALL}, {"phone": (HALL, None)}
@@ -422,6 +436,8 @@ class RandomTests(TestCase):
                         house.heard[client] = (chooser.choice((ROUTER, HALL, CELLAR)), chooser.choice((None, house.now)))
                     if chooser.random() < 0.05:
                         house.heard.pop(client, None)
+                    if chooser.random() < 0.02:
+                        house.trackers[client] = chooser.choice((client, "another address"))
                 house.listening = chooser.choice((None, house.listening, 9_000.0)) if chooser.random() < 0.05 else house.listening
                 house.other_listening = chooser.choice((None, 9_000.0)) if chooser.random() < 0.05 else house.other_listening
                 if chooser.random() < 0.1:
