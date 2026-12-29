@@ -2932,6 +2932,46 @@
         publishAll({...findingSnapshot, revision: 928});
         await settle();
         assert(!todoCard("2 agents à mettre à jour") && versionCounts()===cardsBefore, "Nothing is left once the versions agree");
+        // A router that keeps naming the wrong access point: its integration to load again, then what each record says of it.
+        const hallName = findingNodes.find(node => node.node_id==="0").name, routerName = findingNodes.find(node => node.node_id==="box").name;
+        const routedNodes = findingNodes.map(node => node.node_id==="2" ? {...node, parent_id:null, link:"wifi", network_router_id:"box", named_wifi_parent_id:"box",
+          estimated_wifi_parent_id:"0", estimated_wifi_source:"listener", wifi_issues:[]}
+          : node.node_id==="3" ? {...node, parent_id:"box", link:"wifi", heard_wifi_parent_id:"0", wifi_issues:["ap_conflict"]} : node);
+        publishAll({...findingSnapshot, revision: 92811, nodes: routedNodes, access_point_doubts:[{router_id:"box", access_point_id:"box", clients:3, domain:"tplink_router", issues_url:"https://github.com/example/router/issues"}]});
+        await settle();
+        const doubtCard = todoCard(routerName+" se trompe de borne pour 3 appareils"), [doubtLink, reportLink] = doubtCard?.querySelectorAll("a") ?? [];
+        assert(doubtCard?.dataset.tone==="warning" && doubtCard.querySelector("p").textContent.includes("Son intégration annonce «\u202f"+routerName+"\u202f»") &&
+          doubtLink.pathname==="/config/integrations/integration/tplink_router" && "external" in doubtLink.dataset, "A router proved wrong needs its integration loaded again: "+doubtCard?.outerHTML);
+        assert(reportLink?.textContent.includes("Signaler le problème") && reportLink.href==="https://github.com/example/router/issues" && reportLink.target==="_blank" &&
+          reportLink.rel.includes("noopener") && doubtCard.querySelector("p").textContent.endsWith("signalez-la au développeur de l’intégration."), "Its developer can be told: "+doubtCard.outerHTML);
+        // Two integrations name it, or the one that does says nowhere where its faults go: nothing to open is offered.
+        publishAll({...findingSnapshot, revision: 928111, nodes: routedNodes, access_point_doubts:[{router_id:"box", access_point_id:"box", clients:3}]});
+        await settle();
+        const bareCard = todoCard(routerName+" se trompe de borne pour 3 appareils");
+        assert(bareCard && !bareCard.querySelector("a, button") && !bareCard.textContent.includes("développeur"), "Without a page there is none to open: "+bareCard?.outerHTML);
+        cardButton(todoCard("Cohérence"), "Voir les incohérences…")?.click();
+        await settle();
+        const heardRow = [...panelRoot.querySelectorAll("dialog[open] .nc-issue-row")].find(row => row.textContent.includes("diffère de la borne observée"));
+        assert(heardRow?.querySelector("small").textContent.startsWith("L’écouteur Wi-Fi l’entend sous «\u202f"+hallName+"\u202f»"), "The inconsistency must name where it is heard: "+heardRow?.textContent);
+        panelRoot.querySelector("dialog[open] .nc-dialog-close, dialog[open] [data-close]")?.click();
+        await settle();
+        panelRoot.host.showRecord("2");
+        await settle();
+        const routedRecord = panelRoot.querySelector("network-center-tree-card[data-record-window]").shadowRoot;
+        const heardFact = [...routedRecord.querySelectorAll(".inspector-facts dt")].find(term => term.textContent==="Borne entendue par l’écouteur Wi-Fi")?.nextElementSibling;
+        assert(heardFact?.textContent.includes(hallName) && heardFact.textContent.includes("Le routeur annonce «\u202f"+routerName+"\u202f»"),
+          "The record must say what the router names instead: "+heardFact?.textContent);
+        // No listener hears it any more: the last known access point, and what the router says still.
+        publishAll({...findingSnapshot, revision: 92812, nodes: routedNodes.map(node => node.node_id==="2" ? {...node, estimated_wifi_parent_id:null, estimated_wifi_source:undefined,
+          last_wifi_parent_id:"0", last_wifi_at:Date.UTC(2026, 11, 28, 21)/1000} : node)});
+        await settle();
+        const lastFact = [...routedRecord.querySelectorAll(".inspector-facts dt")].find(term => term.textContent==="Dernière borne connue")?.nextElementSibling;
+        assert(lastFact?.textContent.includes(hallName) && lastFact.textContent.includes("Le routeur annonce «\u202f"+routerName+"\u202f»"), "The last known one too: "+routedRecord.querySelector(".inspector-facts")?.textContent);
+        routedRecord.querySelector(".inspector-close").click();
+        await settle();
+        publishAll({...findingSnapshot, revision: 928});
+        await settle();
+        assert(!workshopPanel("todo").querySelector('[data-finding="doubt"]') && versionCounts()===cardsBefore, "Nothing is left once the router reads again");
         // A network an agent stands on and nobody declared is asked about once, nothing chosen in advance.
         const garageNetwork = {network:"192.168.50.0/24", address:"192.168.50.20", router:"192.168.50.1", router_mac:"02:00:5e:10:00:50", elsewhere:true, unknown:true, devices:12};
         publishAll({...findingSnapshot, revision: 9282, agents:[{id:"02005e00aa02", name:"Garage agent", mode:"direct", online:true, encrypted:true, version:integration, devices:12,

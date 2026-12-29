@@ -425,6 +425,7 @@ const topologyMessagesPtBr = {
     "source": "Fonte: ouvinte Wi-Fi.",
     "failed": "Não foi possível salvar a decisão."
   },
+  "router_ap": {"title_one": "{router} indica o ponto de acesso errado para {count} dispositivo", "title_other": "{router} indica o ponto de acesso errado para {count} dispositivos", "text": "A integração informa “{access_point}”, mas o ouvinte Wi-Fi prova o contrário. A Central de rede mostra o ponto de acesso ouvido. Recarregue a integração; se nada mudar, reinicie o roteador.", "again": "Se o erro voltar, informe o desenvolvedor da integração.", "report": "Relatar o problema", "says": "O roteador informa “{access_point}”", "declared": "O ouvinte Wi-Fi o ouve em “{access_point}”. Se ele mudou de lugar, altere o pai dele. Se ele se desloca, deixe o pai vazio. Caso contrário, confira os BSSIDs declarados para os dois pontos de acesso."},
   "radios": {
     "device_wifi": "Wi-Fi do dispositivo",
     "only_band": "somente {band}",

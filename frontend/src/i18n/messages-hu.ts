@@ -425,6 +425,7 @@ const topologyMessagesHu = {
     "source": "Forrás: Wi-Fi-figyelő.",
     "failed": "A döntést nem sikerült menteni."
   },
+  "router_ap": {"title_one": "{router}: rossz hozzáférési pontot ad meg {count} eszköznél", "title_other": "{router}: rossz hozzáférési pontot ad meg {count} eszköznél", "text": "Az integrációja szerint „{access_point}”, de a Wi-Fi-figyelő az ellenkezőjét bizonyítja. A Hálózati központ a hallott hozzáférési pontot mutatja. Töltse újra az integrációt; ha semmi sem változik, indítsa újra a routert.", "again": "Ha a hiba visszatér, jelezze az integráció fejlesztőjének.", "report": "Hiba bejelentése", "says": "A router szerint „{access_point}”", "declared": "A Wi-Fi-figyelő itt hallja: „{access_point}”. Ha az eszköz máshová került, módosítsa a szülőjét. Ha mozog, hagyja üresen a szülőjét. Egyébként ellenőrizze a két hozzáférési ponthoz megadott BSSID-ket."},
   "radios": {
     "device_wifi": "Az eszköz Wi-Fi-je",
     "only_band": "csak {band}",

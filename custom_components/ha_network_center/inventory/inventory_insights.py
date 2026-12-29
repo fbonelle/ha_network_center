@@ -11,6 +11,7 @@ from ipaddress import IPv4Address, IPv4Network
 from json import dumps
 from typing import Any
 
+from ..model.attachment import named_or_heard
 from ..model.declared_radios import bssid
 from ..model.finite import is_finite
 from ..model.radios import legacy_strings, radios_of
@@ -21,7 +22,7 @@ RETENTION = 31
 def attachment(node: Mapping[str, Any], nodes: Mapping[Any, Any]) -> tuple[Any, Any]:
     """Distinguish a routed network from the last observed or configured radio hop."""
     parent = nodes.get(node.get("parent_id"), {})
-    ap = node.get("observed_wifi_parent_id") or node.get("radio_ap")
+    ap = named_or_heard(node) or node.get("radio_ap")
     if not ap and node.get("link") == "wifi" and parent.get("node_type") == "access_point":
         ap = parent["node_id"]
     router = node.get("network_router_id")

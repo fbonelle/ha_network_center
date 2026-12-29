@@ -426,11 +426,14 @@ function lanTopologyRecordLocationFacts(this: LanTopologyView, node: TopologyNod
   facts.add(this.messages.floor_name, org?.floor);
   facts.add(this.messages.ha_labels, org?.labels?.join(", ") || null);
   if (!node.access_point_unknown || node.parent_id) facts.add(this.messages.network_router, router?.name);
-  if (ap) facts.add(node.observed_wifi_parent_id ? this.messages.wifi_observed : estimatedLabel(this.messages, node), ap.name);
+  // What its router says instead, while the frames prove it wrong: the reader may be comparing both.
+  const said = node.named_wifi_parent_id && this.snapshot?.nodes.find(item => item.node_id === node.named_wifi_parent_id);
+  const instead = said ? fillText(this.messages.router_ap.says, {access_point: said.name}) : "";
+  if (ap) facts.add(node.observed_wifi_parent_id ? this.messages.wifi_observed : estimatedLabel(this.messages, node), ap.name, instead);
   // The last access point observed, with its time, while nothing current places the client.
   const lastAp = !ap && node.link !== "wired" ? this.snapshot?.nodes.find(item => item.node_id === node.last_wifi_parent_id) : undefined;
   if (lastAp) facts.add(this.messages.wifi_last_known, lastAp.name,
-    node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000));
+    [node.last_wifi_at == null ? "" : formatTopologyMoment(this.locale.language, node.last_wifi_at * 1000), instead].filter(Boolean).join(" · "));
   // A command of the record under the value it belongs to.
   const offer = (label: string, act: () => void) => {
     if (!this.manage && !this.config.editable) return;
@@ -691,15 +694,15 @@ function lanTopologyRecordWifiIssues(this: LanTopologyView, node: TopologyNode) 
   if (!node.wifi_issues?.length) return;
   const issueLabels: Record<string,string> = this.messages.wifi_issue;
   const issues = document.createElement("ul");
-  const issueHints: Record<string,string> = this.messages.wifi_issue_hints;
   for (const key of node.wifi_issues) {
     const li = document.createElement("li");
     li.textContent = issueLabels[key] ?? key;
     // What to do about it, when the issue has a usual remedy.
-    if (issueHints[key]) {
+    const remedy = issueHint(this.messages, node, key, this.snapshot?.nodes ?? []);
+    if (remedy) {
       const hint = document.createElement("small");
       hint.className = "issue-hint";
-      hint.textContent = issueHints[key];
+      hint.textContent = remedy;
       li.append(hint);
     }
     issues.append(li);

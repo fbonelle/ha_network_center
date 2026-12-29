@@ -425,6 +425,7 @@ const topologyMessagesFi = {
     "source": "Lähde: Wi-Fi-kuuntelija.",
     "failed": "Päätöstä ei voitu tallentaa."
   },
+  "router_ap": {"title_one": "{router} ilmoittaa väärän tukiaseman {count} laitteelle", "title_other": "{router} ilmoittaa väärän tukiaseman {count} laitteelle", "text": "Sen integraatio ilmoittaa ”{access_point}”, mutta Wi-Fi-kuuntelija osoittaa muuta. Verkkokeskus näyttää kuullun tukiaseman. Lataa integraatio uudelleen; jos mikään ei muutu, käynnistä reititin uudelleen.", "again": "Jos virhe toistuu, ilmoita siitä integraation kehittäjälle.", "report": "Ilmoita ongelmasta", "says": "Reititin ilmoittaa ”{access_point}”", "declared": "Wi-Fi-kuuntelija kuulee sen tukiasemassa ”{access_point}”. Jos laite on siirretty, vaihda sen ylempi laite. Jos se liikkuu, jätä ylempi laite tyhjäksi. Muuten tarkista kummallekin tukiasemalle ilmoitetut BSSID-tunnukset."},
   "radios": {
     "device_wifi": "Laitteen Wi-Fi",
     "only_band": "vain {band}",

@@ -43,6 +43,19 @@ class RefreshReadings:
     deduced_wifi: set[UUID] = field(default_factory=set)
     # Clients a Wi-Fi listener hears with a declared BSSID, placed under its access point.
     listener_wifi: set[UUID] = field(default_factory=set)
+    # The equipment read through another tracker of its router than the declared one: the one of
+    # the address it is connected with now (see ``_follow_present_trackers``).
+    followed: dict[UUID, Any] = field(default_factory=dict)
+    # What a Wi-Fi listener hears of each equipment now: its latest frame, whatever places it.
+    heard_frames: dict[UUID, Any] = field(default_factory=dict)
+    # Clients placed where a listener hears them although their router names another access point,
+    # and those no listener hears, left where they were last known while their router is doubted.
+    overruled: frozenset[UUID] = frozenset()
+    kept_wifi: frozenset[UUID] = frozenset()
+    # What the router of each of them says: its access point and its band. The Journal goes on
+    # telling what the routers say.
+    named_wifi: dict[UUID, str] = field(default_factory=dict)
+    named_bands: dict[UUID, tuple[Any, Any]] = field(default_factory=dict)
     # The declared BSSID a Wi-Fi listener hears each client with, whatever places the client.
     heard_bssids: dict[UUID, str] = field(default_factory=dict)
     # Where a Wi-Fi listener last heard each client it hears no longer: the access point, when, and the band.

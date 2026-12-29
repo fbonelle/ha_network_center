@@ -144,7 +144,8 @@ class WifiRefresh:
                 if (found := known[key]) is not None:
                     band = found
                     readings.wifi_bands[node.node_id] = (found, "ssid")
-            bssid = info.get("observed_bssid")
+            # A BSSID its router gives says nothing while the frames prove that router wrong.
+            bssid = info.get("observed_bssid") if node.node_id not in readings.named_wifi else None
             # Without a BSSID of its own, the one a Wi-Fi listener hears the client with tells
             # the radio, when it belongs to the access point the client is under.
             heard = readings.heard_bssids.get(node.node_id)
@@ -172,7 +173,8 @@ class WifiRefresh:
         point is found: a tree whose names all match asks the registries for nothing.
         """
         topology, namings = self.topology, []
-        for node in topology.nodes.values():
+        for declared in topology.nodes.values():
+            node = readings.followed.get(declared.node_id, declared)
             if not node.router_tracker or not node.tracker_router_id:
                 continue
             state = self.source_states.get(node.router_tracker)
@@ -245,7 +247,8 @@ class WifiRefresh:
         and once an hour for the times of the others.
         """
         keep, changed, set_aside = self.thresholds[LAST_RADIO_DAYS] * 86400, False, 0
-        for node in self.topology.nodes.values():
+        for declared in self.topology.nodes.values():
+            node = readings.followed.get(declared.node_id, declared)
             node_id, tracker = node.node_id, node.router_tracker
             if (not tracker or node.link == "wired" or node.is_root or node.node_type in INFRASTRUCTURE_ROLES
                     or self.topology.children[node_id]):
@@ -401,15 +404,18 @@ class WifiRefresh:
             return
         kinds = {"band": "band_changed", "medium": "medium_changed", "access_point": "ap_named_changed"}
         confirmed = []
-        for node in self.topology.nodes.values():
+        for declared in self.topology.nodes.values():
+            node = readings.followed.get(declared.node_id, declared)
             if node.node_type in {"router", "gateway", "switch", "access_point"} or self.topology.children[node.node_id]:
                 continue
-            ap_id = readings.observed_wifi.get(node.node_id)
+            # What the router says, whatever a listener changes to it: the Journal tells the sources.
+            ap_id = readings.named_wifi.get(node.node_id) or readings.observed_wifi.get(node.node_id)
             ap = self.topology.nodes.get(UUID(ap_id)) if ap_id and not node.bssid_entity else None
             info = readings.wifi[node.node_id]
             # A cable report set aside says nothing of the medium: it neither starts nor ends a change.
             medium = info.get("reported_medium") if node.router_tracker and not info.get("bridged_wired") else None
-            values = {"band": readings.wifi_bands.get(node.node_id, (None, None))[0], "medium": medium,
+            band = (readings.named_bands.get(node.node_id) or readings.wifi_bands.get(node.node_id, (None, None)))[0]
+            values = {"band": band, "medium": medium,
                       "access_point": ap.name if ap else None}
             source = readings.network_routers.get(node.node_id) if node.router_tracker else None
             # The router answers about this client, present or not: a reading it no longer gives has ended.
@@ -436,7 +442,7 @@ class WifiRefresh:
                           facts={"burst": burst.burst_id, "started": burst.started,
                                  "returned": burst.count("returned"), "moved": burst.count("moved")})
         for change in single:
-            if (client := self.topology.nodes.get(change.node)) is None or not self.attachments.tell(change.node, now):
+            if (client := readings.followed.get(change.node) or self.topology.nodes.get(change.node)) is None or not self.attachments.tell(change.node, now):
                 continue
             _LOGGER.debug("Wi-Fi attachment change held: field=%s", change.field)
             record_change(self.hass, self.entry_id, kinds[change.field], key=str(client.node_id), name=client.name,

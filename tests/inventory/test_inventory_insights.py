@@ -47,6 +47,11 @@ class InsightTests(IsolatedAsyncioTestCase):
         nodes = {n["node_id"]: n for n in self.nodes}
         nodes["ap"] = {"node_id":"ap", "node_type":"access_point", "parent_id":"router"}
         self.assertEqual(attachment({"parent_id":"ap","link":"wifi"}, nodes), ("router","ap"))
+        # Where the listeners prove its router wrong, the access point is not lost: it is the one they hear, else the last known one.
+        wrong = {"network_router_id": "router", "named_wifi_parent_id": "router"}
+        self.assertEqual(attachment({**wrong, "estimated_wifi_parent_id": "ap", "last_wifi_parent_id": "old"}, nodes), ("router", "ap"))
+        self.assertEqual(attachment({**wrong, "last_wifi_parent_id": "ap"}, nodes), ("router", "ap"))
+        self.assertEqual(attachment({"network_router_id": "router", "estimated_wifi_parent_id": "ap"}, nodes), ("router", None), "an estimate alone is none")
         self.nodes[1].update(observed_bssid="02:00:00:00:00:01")
         self.assertFalse(self.sample()["findings"])
 

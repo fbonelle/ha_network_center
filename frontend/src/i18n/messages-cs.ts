@@ -453,6 +453,7 @@ const topologyMessagesCs = {
     "source": "Zdroj: naslouchač Wi-Fi.",
     "failed": "Rozhodnutí se nepodařilo uložit."
   },
+  "router_ap": {"title_one": "{router} uvádí špatný přístupový bod u {count} zařízení", "title_few": "{router} uvádí špatný přístupový bod u {count} zařízení", "title_other": "{router} uvádí špatný přístupový bod u {count} zařízení", "text": "Jeho integrace uvádí „{access_point}“, ale naslouchač Wi-Fi dokazuje opak. Centrum sítě zobrazuje zaslechnutý přístupový bod. Znovu načtěte integraci; pokud se nic nezmění, restartujte router.", "again": "Pokud se chyba vrátí, nahlaste ji vývojáři integrace.", "report": "Nahlásit problém", "says": "Router uvádí „{access_point}“", "declared": "Naslouchač Wi-Fi ho slyší pod „{access_point}“. Pokud změnilo místo, změňte jeho nadřazené zařízení. Pokud se přesouvá, nechte nadřazené zařízení prázdné. Jinak zkontrolujte BSSID deklarované u obou přístupových bodů."},
   "radios": {
     "device_wifi": "Wi-Fi zařízení",
     "only_band": "pouze {band}",

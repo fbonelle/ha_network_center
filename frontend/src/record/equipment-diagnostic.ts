@@ -83,7 +83,7 @@ class EquipmentDiagnostic {
     const path: string[] = [];
     let current = node;
     while (true) {
-      const parentId = current.observed_wifi_parent_id || current.parent_id || current.network_router_id;
+      const parentId = namedOrHeard(current) || current.parent_id || current.network_router_id;
       if (!parentId || seen.has(parentId)) break;
       const parent = nodes.get(parentId);
       if (!parent) break;

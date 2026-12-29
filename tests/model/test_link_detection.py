@@ -10,6 +10,7 @@ from uuid import UUID
 
 from homeassistant.core import State
 
+from custom_components.ha_network_center.runtime.named_access_points import NamedAccessPoints
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.equipment_edits import edited_record
 from custom_components.ha_network_center.model.link_detection import current_link, detected_payload
@@ -388,6 +389,7 @@ class BridgedCableTests(TestCase):
         restored.last_answer, restored.last_seen, restored.last_radio, restored.switched_off, restored.maintenance = {}, {}, {}, {}, {}
         restored.global_maintenance, restored.global_maintenance_until, restored.last_export = False, None, None
         restored.attachments, restored.radio_changes, restored.source_failures = MagicMock(export=dict), MagicMock(export=list), {}
+        restored.named_access_points = NamedAccessPoints()
         self.assertEqual(Runtime.maintenance_payload(restored)["radio_seen"], {str(PHONE.node_id): ["device_tracker.phone", 1000.0]})
 
 

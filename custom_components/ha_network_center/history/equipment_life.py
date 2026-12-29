@@ -25,6 +25,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..model.attachment import named_or_heard
 from ..model.thresholds import SIGNAL_FAIR_DBM, SIGNAL_GOOD_DBM, signal_level
 from ..sources.link_quality import link_sources
 from ..sources.registry import follows_position
@@ -62,16 +63,23 @@ def _overlap(first: float, last: float, spans: Iterable[Span]) -> float:
     return sum(max(0.0, min(last, right) - max(first, left)) for left, right in spans)
 
 
-def access_points(lines: Iterable[Mapping[str, Any]], online: Sequence[Span], current: str | None, start: float, end: float) -> dict[str, Any] | None:
+def access_points(lines: Iterable[Mapping[str, Any]], online: Sequence[Span], current: str | None, start: float, end: float,
+                  disproved: str | None = None) -> dict[str, Any] | None:
     """The share of its time online the equipment spent on each access point, and how many times it moved.
 
     A move says where the equipment came from and where it went. Between two moves that do not
     follow each other (one a router reported for many clients at once is told on its own) the
-    access point is not known, and that time counts for none.
+    access point is not known, and that time counts for none. The Journal tells what the
+    router says: when the last move is to the access point the Wi-Fi listeners prove wrong now
+    (``disproved``), the equipment has been under ``current`` since, and has not moved if it came from there.
     """
     moves = sorted((line for line in lines if line["kind"] in _MOVES), key=lambda line: float(line["at"]))
     if not moves and current is None:
         return None
+    told = len(moves)
+    if moves and disproved is not None and (last := moves[-1]["detail"]).get("after") == disproved:
+        moves[-1] = {**moves[-1], "detail": {**last, "after": current}}
+        told -= last.get("before") == current
     spent: dict[str, float] = {}
 
     def stay(name: Any, first: float, last: float) -> None:
@@ -87,13 +95,13 @@ def access_points(lines: Iterable[Mapping[str, Any]], online: Sequence[Span], cu
             if following is None or following["detail"].get("before") == after:
                 stay(after, float(move["at"]), float(following["at"]) if following else end)
     total = sum(spent.values())
-    return {"moves": len(moves), "shares": [{"name": name, "share": seconds / total}
+    return {"moves": told, "shares": [{"name": name, "share": seconds / total}
                                             for name, seconds in sorted(spent.items(), key=lambda item: (-item[1], item[0].casefold()))]}
 
 
 def summarize_life(start: float, end: float, lines: Sequence[Mapping[str, Any]], presence: str, report: Mapping[str, Any] | None,
                    online: Sequence[Span], current: str | None, signal: Sequence[tuple[float, float, float]],
-                   limits: Mapping[str, float]) -> dict[str, Any]:
+                   limits: Mapping[str, float], disproved: str | None = None) -> dict[str, Any]:
     """What the last days of an equipment say, from its Journal lines (the latest first) and what was measured of it."""
     told = presence == "told"
     roams = sum(1 for line in lines if line["kind"] in _MOVES) > MOST_MOVES
@@ -110,7 +118,7 @@ def summarize_life(start: float, end: float, lines: Sequence[Mapping[str, Any]],
             "days": [{"at": bucket["start"], "available": bucket["networks"]["device"]["available"], "down": bucket["networks"]["device"]["down"],
                       "unknown": max(0.0, bucket["networks"]["device"]["unknown"] - max(0.0, start - bucket["start"])),
                       "outages": bucket["networks"]["device"]["outages"]} for bucket in days]}
-    if (places := access_points(lines, online, current, start, end)) is not None:
+    if (places := access_points(lines, online, current, start, end, disproved)) is not None:
         found["access_points"] = places
     if signal:
         mean = sum(value for _, value, _ in signal) / len(signal)
@@ -168,7 +176,7 @@ def _online(rows: Iterable[tuple[Any, ...]], start: float, end: float) -> list[S
 
 def _serving(row: Mapping[str, Any], names: Mapping[str, str]) -> str | None:
     """The access point a source names for the equipment now."""
-    return names.get(str(row.get("observed_wifi_parent_id") or "")) if row.get("link") != "wired" else None
+    return names.get(named_or_heard(row) or "") if row.get("link") != "wired" else None
 
 
 async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days: int) -> dict[str, Any]:
@@ -202,7 +210,7 @@ async def read_life(hass: HomeAssistant, entry: ConfigEntry, node_id: str, days:
     row: Mapping[str, Any] = next((item for item in snapshot["nodes"] if item["node_id"] == node_id), {})
     online = _online(history.get(entities.status.get(node_id, ""), ()), start.timestamp(), now.timestamp())
     result = summarize_life(start.timestamp(), now.timestamp(), assemble_day(inputs)["entries"], presence, report, online,
-                            _serving(row, names), signal, runtime.thresholds)
+                            _serving(row, names), signal, runtime.thresholds, names.get(row.get("named_wifi_parent_id") or ""))
     _LOGGER.debug("Equipment history read: days=%d, presence=%s, lines=%d, access_points=%d, signal_days=%d", days, presence,
                   len(result["lines"]), len(result.get("access_points", {}).get("shares", ())), len(signal))
     return {"node_id": node_id, "days": days, **({"kept_days": recorder.keep_days} if recorder.keep_days < days else {}), **result}

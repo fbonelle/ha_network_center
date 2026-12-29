@@ -125,6 +125,8 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
     entities, devices = er.async_get(hass), dr.async_get(hass)
     declared = runtime.topology.declared_radios
     names = {str(node_id): node.name for node_id, node in runtime.topology.nodes.items()}
+    # An access point its router names for everybody says nothing of a newcomer either.
+    doubted = {access_point for _router, access_point in runtime.named_access_points.doubted}
     found: list[dict[str, str]] = []
     for tracker in trackers:
         state, listed = hass.states.get(tracker), entities.async_get(tracker)
@@ -140,7 +142,7 @@ def _routed(hass: HomeAssistant, runtime: Any, records: Collection[Any], tracker
             place["band"] = _band_text(band)
             place["network"] = ssid(state.attributes.get(source.tracker.network)) or ""
             if known := serving_access_point(declared, router or "", source, state.attributes, listed, devices):
-                place["access_point"] = names.get(known, "")
+                place["access_point"] = names.get(known, "") if known not in doubted else ""
             elif isinstance(rule := source.tracker.access_point, ByName):
                 # An access point nobody declared is told by the name the router gives it.
                 place["access_point"] = _line(state.attributes.get(rule.attribute))

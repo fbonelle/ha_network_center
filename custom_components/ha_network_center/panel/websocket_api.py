@@ -26,6 +26,7 @@ from ..inventory.known_devices import former_addresses
 from ..inventory.placement import placement_candidates, placement_rows
 from ..inventory.source_repairs import REPAIR_TARGET
 from ..model.alert_rules import DEFAULT_SCOPE
+from ..model.attachment import named_or_heard
 from ..model.command_payloads import UpdateNodes
 from ..model.document import NODE, _uuid, configuration, fingerprint
 from ..model.equipment_edits import CHANGE_FIELDS, edited_record, still_referenced
@@ -214,7 +215,7 @@ async def get_node(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     seen = {node_id}
     current = summary
     indexed = {row["node_id"]: row for row in runtime.snapshot["nodes"]}
-    while parent := current.get("observed_wifi_parent_id") or current.get("parent_id") or current.get("network_router_id"):
+    while parent := named_or_heard(current) or current.get("parent_id") or current.get("network_router_id"):
         parent_id = UUID(parent)
         if parent_id in seen or parent not in indexed:
             break

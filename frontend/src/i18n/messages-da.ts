@@ -425,6 +425,7 @@ const topologyMessagesDa = {
     "source": "Kilde: Wi-Fi-lytter.",
     "failed": "Beslutningen kunne ikke gemmes."
   },
+  "router_ap": {"title_one": "{router} angiver det forkerte adgangspunkt for {count} enhed", "title_other": "{router} angiver det forkerte adgangspunkt for {count} enheder", "text": "Dens integration oplyser “{access_point}”, men Wi-Fi-lytteren beviser det modsatte. Netværkscenter viser det adgangspunkt, der høres. Genindlæs integrationen; hvis intet ændrer sig, så genstart routeren.", "again": "Kommer fejlen igen, så rapportér den til integrationens udvikler.", "report": "Rapportér problemet", "says": "Routeren oplyser “{access_point}”", "declared": "Wi-Fi-lytteren hører den under “{access_point}”. Er den flyttet, så skift dens overordnede. Flytter den sig ofte, så lad den overordnede være tom. Kontrollér ellers de BSSID’er, der er angivet for begge adgangspunkter."},
   "radios": {
     "device_wifi": "Enhedens Wi-Fi",
     "only_band": "kun {band}",

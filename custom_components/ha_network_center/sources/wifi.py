@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from ..connectors import PLAIN, connector
@@ -107,11 +107,16 @@ def _serving_router(topology: Topology, node: Node) -> str | None:
 
 
 def wifi_report(topology: Topology, states: SourceStates, now: float, ssid_history: dict[Any, Any] | None = None, *,
-                registry: Any = None) -> dict[UUID, dict[str, Any]]:
-    """Collect radio evidence once per refresh. Shared SSIDs only identify common routers."""
+                registry: Any = None, followed: Mapping[UUID, Node] | None = None) -> dict[UUID, dict[str, Any]]:
+    """Collect radio evidence once per refresh. Shared SSIDs only identify common routers.
+
+    ``followed`` holds the equipment read through another tracker of its router than the declared one.
+    """
     report: dict[UUID, dict[str, Any]] = {}
     networks: defaultdict[str, set[str | None]] = defaultdict(set)
-    for node in topology.nodes.values():
+    followed = followed or {}
+    for declared in topology.nodes.values():
+        node = followed.get(declared.node_id, declared)
         source = tracker_connector(registry, node.router_tracker)
         ssid_origin = node.ssid_entity
         radio_origin = node.bssid_entity

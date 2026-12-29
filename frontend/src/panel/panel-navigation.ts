@@ -594,7 +594,7 @@ function lanTopologySecurityFindingRows(this: LanTopologyView, open: (nodeId: st
  * the network while the window is open, and the control in use keeps the focus.
  */
 function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
-  const m = this.messages, labels: Record<string, string> = m.wifi_issue, hints: Record<string, string> = m.wifi_issue_hints;
+  const m = this.messages, labels: Record<string, string> = m.wifi_issue;
   const shell = settingsWindowShell(this, m.workflow.inconsistencies, m.card_descriptions.conflicts, "mdi:alert-circle-outline",
     () => { this.inconsistencyList = undefined; });
   const list = document.createElement("div");
@@ -603,7 +603,7 @@ function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
   const draw = () => {
     const issues = (this.snapshot?.nodes ?? []).flatMap(node => (node.wifi_issues ?? []).map(issue => ({node, issue})));
     // Drawn again only when it would say something else: a finding marked as seen has drawn itself meanwhile.
-    const says = JSON.stringify([this.snapshot?.wifi_security ?? [], issues.map(({node, issue}) => [node.node_id, node.name, issue])]);
+    const says = JSON.stringify([this.snapshot?.wifi_security ?? [], issues.map(({node, issue}) => [node.node_id, node.name, issue, issueHint(m, node, issue, this.snapshot!.nodes)])]);
     if (says === listed) return;
     listed = says;
     const rows: Node[] = this.securityFindingRows(id => this.showRecord(id));
@@ -616,7 +616,8 @@ function lanTopologyShowInconsistenciesWindow(this: LanTopologyView) {
       const what = document.createElement("span");
       what.textContent = labels[issue] ?? issue;
       row.append(name, what);
-      if (hints[issue]) row.append(Object.assign(document.createElement("small"), {textContent: hints[issue]}));
+      const hint = issueHint(m, node, issue, this.snapshot!.nodes);
+      if (hint) row.append(Object.assign(document.createElement("small"), {textContent: hint}));
       row.onclick = () => { this.showRecord(node.node_id); };
       rows.push(row);
     }

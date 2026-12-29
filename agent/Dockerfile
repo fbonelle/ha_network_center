@@ -48,7 +48,9 @@ FROM base AS runtime
 ARG VERSION=development
 LABEL org.opencontainers.image.title="Network Center agent" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.description="Sees the devices around it, on this network or on another one, and tells Network Center in Home Assistant." \
+      org.opencontainers.image.description="The agent of Network Center, a Home Assistant integration. It sees the devices of the network it stands on (address sweep, arrivals, names, ping, Wi-Fi listening) and tells Home Assistant, through MQTT or a direct encrypted connection. Each function stays off until you turn it on." \
+      org.opencontainers.image.url="https://github.com/fbonelle/ha_network_center" \
+      org.opencontainers.image.documentation="https://github.com/fbonelle/ha_network_center/blob/main/agent/README.md" \
       org.opencontainers.image.source="https://github.com/fbonelle/ha_network_center" \
       org.opencontainers.image.licenses="GPL-3.0-only"
 # The service installs nothing once it is built, so pip leaves the image that is distributed.

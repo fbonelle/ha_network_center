@@ -89,7 +89,7 @@ class NameTests(TestCase):
 class PlaceTests(TestCase):
     """Where a new device is: what its router names, and what a Wi-Fi listener hears."""
 
-    def facts(self, attributes=None, heard=None, state="home", options=None, reported=None, **values):
+    def facts(self, attributes=None, heard=None, state="home", options=None, reported=None, doubted=(), **values):
         now = 1000.0
         hass = MagicMock()
         states = {}
@@ -104,7 +104,7 @@ class PlaceTests(TestCase):
                                   ap_names={(ROUTER, "hall"): [HALL], (ROUTER, "twice"): [HALL, ROUTER]})
         topology = SimpleNamespace(declared_radios=sources, nodes={ROUTER: SimpleNamespace(name="Demo router"), HALL: SimpleNamespace(name="Hall access point")})
         entry = SimpleNamespace(options=options or {}, data={"nodes": [{"node_id": HALL, "name": "Hall access point"}]},
-                                runtime_data=SimpleNamespace(topology=topology))
+                                runtime_data=SimpleNamespace(topology=topology, named_access_points=SimpleNamespace(doubted={(ROUTER, key): 0.0 for key in doubted})))
         clients = {GLOBAL: Heard("device_tracker.heard", "02:00:5e:00:00:01", 2.4, now)} if heard else {}
         registry = SimpleNamespace(async_get=lambda _entity: SimpleNamespace(platform="tplink_router"))
         with patch.object(discovery_notice.er, "async_get", return_value=registry), patch.object(discovery_notice, "is_listener_tracker", return_value=False), \
@@ -133,6 +133,12 @@ class PlaceTests(TestCase):
         self.assertEqual(self.facts({"connection": "wired"}, heard=True), heard, "the router sees that access point's clients on a cable")
         self.assertEqual(self.facts({"connection": "host", "band": "5G"}, heard=True), {**heard, "band": "5", "router": "Demo router"})
         self.assertEqual(self.facts(heard=True, options={DISABLED_SOURCES: [LISTENER_SOURCE]}), {}, "its source is turned off")
+
+    def test_an_access_point_its_router_names_for_everybody_is_not_told_of_a_newcomer(self):
+        named = {"connection": "host", "band": "5G", "ap_name": "Hall"}
+        self.assertEqual(self.facts(named, doubted=[ROUTER])["access_point"], "Hall access point", "another one is doubted")
+        self.assertEqual(self.facts(named, doubted=[HALL]), {"link": "wifi", "band": "5", "router": "Demo router"})
+        self.assertEqual(self.facts({"connection": "host"}, heard=True, doubted=[ROUTER])["access_point"], "Hall access point", "what is heard is told")
 
     def test_a_probable_interface_of_a_configured_equipment_is_named(self):
         self.assertEqual(self.facts(suggested_owner=HALL), {"interface_of": "Hall access point"})
@@ -268,7 +274,7 @@ class IdentifyTests(IsolatedAsyncioTestCase):
         self.addresses = SimpleNamespace(probes=probes, identify_new=self.identify_new)
         topology = SimpleNamespace(declared_radios=SimpleNamespace(radios={}, ap_names={}), nodes={})
         self.entry = SimpleNamespace(entry_id="test", options={DISCOVERY_NOTIFICATIONS: True, DISCOVERY_NOTIFY_TARGETS: ["notify.demo"]},
-                                     data={"nodes": []}, runtime_data=SimpleNamespace(address_monitor=self.addresses, topology=topology),
+                                     data={"nodes": []}, runtime_data=SimpleNamespace(address_monitor=self.addresses, topology=topology, named_access_points=SimpleNamespace(doubted={})),
                                      async_create_background_task=lambda _hass, work, name: asyncio.create_task(work, name=name))
         self.store = AsyncMock()
         self.sent = AsyncMock(return_value=True)

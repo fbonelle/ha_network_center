@@ -79,6 +79,7 @@ from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .channel_watch import ChannelWatch
 from .maintenance_state import MaintenanceState
+from .named_access_points import NamedAccessPoints
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
 from .option_updates import OptionUpdates
@@ -249,7 +250,13 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._logged_summary: tuple[Any, ...] | None = None
         self._candidate_memo: dict[tuple[str, str | None], dict[str, list[str]]] = {}
         # The entities each record's link is read from, kept until a registry or the topology changes.
-        self._link_sources: dict[UUID, LinkSources] = {}
+        self._link_sources: dict[tuple[UUID, str | None], LinkSources] = {}
+        # Who is believed when a router and a Wi-Fi listener place one client differently, and
+        # the access points a router names for clients that are not there.
+        self.named_access_points = NamedAccessPoints()
+        self.access_point_doubts: list[dict[str, Any]] = []
+        self._doubts_told = self._followed_told = 0
+        self._kept_wifi: frozenset[UUID] = frozenset()
         # Area, floor, labels and hardware of each equipment, read from the registries once and
         # kept until a registry or the topology changes (see start and update_topology).
         self._organizations: dict[UUID, dict[str, Any]] = {}
@@ -735,6 +742,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._wifi_capabilities = readings.wifi_capabilities
         self._ports, self._path_rates = readings.ports, readings.path_rates
         self._detected_links = readings.detected_links
+        self._kept_wifi = readings.kept_wifi
         self.radio_fills = readings.radio_fills
         self.ap_fills, self._unknown_aps = readings.ap_fills, readings.unknown_aps
         return readings, changes, old_ids
@@ -812,6 +820,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             address_plans=self._address_plans(rows), address_findings=self.address_findings,
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
+            access_point_doubts=self.access_point_doubts,
             unknown_access_points=readings.ap_questions,
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),

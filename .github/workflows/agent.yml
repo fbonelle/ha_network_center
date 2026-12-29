@@ -20,6 +20,7 @@ on:
       - custom_components/ha_network_center/probes/**
       - .github/workflows/agent.yml
       - scripts/scan_agent_image.sh
+      - scripts/containerd_image_store.sh
       - scripts/in_image.sh
       - .github/qualification-images.json
       - mypy.ini
@@ -115,6 +116,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: One image store on both machines
+        run: scripts/containerd_image_store.sh
       - name: Tests inside the image
         run: docker build --pull --target test --progress plain --tag hnc-agent-test -f agent/Dockerfile .
       - name: The agent on a real network
@@ -132,7 +135,8 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          docker build --target runtime --build-arg "VERSION=$VERSION" --tag "$IMAGE" -f agent/Dockerfile .
+          # The OCI format: the only one whose list of processors takes the description GitHub shows.
+          docker build --target runtime --build-arg "VERSION=$VERSION" --tag "$IMAGE" --output type=image,oci-mediatypes=true -f agent/Dockerfile .
           read -r label arch < <(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }} {{ .Architecture }}' "$IMAGE")
           [[ "$label" == "$VERSION" && "$arch" == "$ARCH" ]] || { echo "::error::The image is labelled $label for $arch, not $VERSION for $ARCH."; exit 1; }
           docker run --rm --entrypoint python "$IMAGE" -c 'import hnc_agent.service, hnc_agent.wifi.capture_filter as f; f.compile_filter(f.NOTHING)'
@@ -158,6 +162,11 @@ jobs:
         # CRITICAL vulnerability, before it reaches main or a release.
         run: |
           docker save "$IMAGE" | gzip -n > "$ARCHIVE"
+          # Publication pushes this archive as it is: what the registry could not describe is refused here.
+          archived() { gunzip -c "$ARCHIVE" | tar -xO "$1"; }
+          read -r format digest < <(archived index.json | jq -r '.manifests[0] | "\(.mediaType) \(.digest)"')
+          [[ "$format" == application/vnd.oci.image.manifest.v1+json ]] || { echo "::error::The image is a $format, not an OCI manifest."; exit 1; }
+          archived "blobs/sha256/${digest#sha256:}" | jq -e 'all(.layers[]; .mediaType == "application/vnd.oci.image.layer.v1.tar+gzip")' || { echo "::error::The layers of the image are not compressed."; exit 1; }
           scripts/scan_agent_image.sh "$ARCHIVE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.keep

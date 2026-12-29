@@ -453,6 +453,7 @@ const topologyMessagesRo = {
     "source": "Sursă: ascultător Wi-Fi.",
     "failed": "Decizia nu a putut fi salvată."
   },
+  "router_ap": {"title_one": "{router} indică punctul de acces greșit pentru {count} dispozitiv", "title_few": "{router} indică punctul de acces greșit pentru {count} dispozitive", "title_other": "{router} indică punctul de acces greșit pentru {count} de dispozitive", "text": "Integrarea sa indică „{access_point}”, dar ascultătorul Wi-Fi dovedește contrariul. Centrul de rețea arată punctul de acces auzit. Reîncărcați integrarea; dacă nu se schimbă nimic, reporniți routerul.", "again": "Dacă eroarea revine, semnalați-o dezvoltatorului integrării.", "report": "Raportați problema", "says": "Routerul indică „{access_point}”", "declared": "Ascultătorul Wi-Fi îl aude sub „{access_point}”. Dacă și-a schimbat locul, schimbați-i părintele. Dacă se deplasează, lăsați părintele gol. Altfel, verificați BSSID-urile declarate pentru cele două puncte de acces."},
   "radios": {
     "device_wifi": "Wi-Fi-ul dispozitivului",
     "only_band": "numai {band}",

@@ -278,6 +278,13 @@ jobs:
       actions: read
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/containerd_image_store.sh
+          sparse-checkout-cone-mode: false
+      - name: The image store the images were built with
+        run: scripts/containerd_image_store.sh
       - name: Publish the qualified image of the agent
         # The digest the registry gives the version is attached to the release, so that a
         # deployment can pin it. The version is also pushed as "latest" when it is the highest
@@ -296,7 +303,12 @@ jobs:
             test "$loaded" = "$IMAGE:$VERSION-$arch"
             docker push "$loaded"
           done
-          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          # What the image says of itself (its labels) is said of the list of its processors too: the
+          # page GitHub gives a package reads its description there, and only there for several of them.
+          index_annotations() { jq -r 'to_entries[] | select(.key | startswith("org.opencontainers.image.")) | "--annotation", "index:\(.key)=\(.value)"'; }
+          mapfile -t annotations < <(docker image inspect --format '{{json .Config.Labels}}' "$IMAGE:$VERSION-amd64" | index_annotations)
+          docker buildx imagetools create "${annotations[@]}" --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION" --raw | jq -e '.annotations["org.opencontainers.image.description"] | length > 0'
           platforms=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --raw | jq -r '[.manifests[].platform.architecture] | sort | join(" ")')
           test "$platforms" = "amd64 arm64"
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')

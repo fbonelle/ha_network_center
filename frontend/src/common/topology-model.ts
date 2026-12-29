@@ -140,6 +140,10 @@ interface TopologyNode {
   // Last access point observed for a client that no current reading places, with its time.
   last_wifi_parent_id?: string | null;
   last_wifi_at?: number | null;
+  /** What its router names while the frames a Wi-Fi listener hears prove it wrong: the client is shown where it is heard, else last known. */
+  named_wifi_parent_id?: string;
+  /** Where a Wi-Fi listener hears an equipment declared under another access point. */
+  heard_wifi_parent_id?: string;
   // The administrator accepted that no source names this client's access point.
   access_point_unknown?: boolean;
   // The link detected for an equipment that declares none: the link, where it comes from and,
@@ -274,6 +278,9 @@ interface AccessPointAdvice {
   /** The name of the option as the integration shows it, by language; English serves the others. */
   option: {en: string} & Record<string, string>;
 }
+
+/** An access point a router keeps naming for clients the Wi-Fi listeners prove elsewhere, with its integration when it is known. */
+interface AccessPointDoubt {router_id: string; access_point_id: string; clients: number; domain?: string; issues_url?: string}
 
 /** An access point a router names for its clients and that no record answers to. */
 interface UnknownAccessPoint {
@@ -414,6 +421,7 @@ interface Snapshot {
   /** The thresholds in force, all of them: the backend alone knows their defaults. */
   thresholds: ThresholdValues;
   access_point_detail_missing?: AccessPointAdvice[];
+  access_point_doubts?: AccessPointDoubt[];
   unknown_access_points?: UnknownAccessPoint[];
   /** The agents, by name: where each stands, and its functions. */
   agents?: AgentRow[];
@@ -679,6 +687,18 @@ function radioSummary(messages: TopologyMessages, language: string, node: {wifi_
 }
 
 /** The label of an estimated access point: found from the client's subnet, its network name or a Wi-Fi listener. */
+/** The access point a source names for a client now; the one it is heard with, else last known, while its router is proved wrong. */
+function namedOrHeard(node: TopologyNode): string | null | undefined {
+  return node.observed_wifi_parent_id || (node.named_wifi_parent_id ? node.estimated_wifi_parent_id || node.last_wifi_parent_id : undefined);
+}
+
+/** What to do about a contradiction, where the Wi-Fi listener hears the equipment included. */
+function issueHint(messages: TopologyMessages, node: TopologyNode, issue: string, nodes: readonly TopologyNode[]): string | undefined {
+  const heard = issue === "ap_conflict" && nodes.find(item => item.node_id === node.heard_wifi_parent_id);
+  if (heard) return fillText(messages.router_ap.declared, {access_point: heard.name});
+  return (messages.wifi_issue_hints as Record<string, string>)[issue];
+}
+
 function estimatedLabel(messages: TopologyMessages, node: {estimated_wifi_source?: string}): string {
   return node.estimated_wifi_source === "ssid" ? messages.radios.deduced_ap
     : node.estimated_wifi_source === "listener" ? messages.radios.listener_ap : messages.wifi_estimated_by_ip;

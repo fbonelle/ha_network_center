@@ -50,7 +50,9 @@ class NodeRows:
     _heard_radios: dict[str, dict[str, Any]]
     _wifi_capabilities: dict[UUID, dict[str, Any]]
     _detected_links: dict[UUID, tuple[str, str, float | None, float | None]]
-    _link_sources: dict[UUID, LinkSources]
+    _link_sources: dict[tuple[UUID, str | None], LinkSources]
+    # Clients left where they were last known while their router is doubted.
+    _kept_wifi: frozenset[UUID]
     _organizations: dict[UUID, dict[str, Any]]
     _path_rates: dict[UUID, dict[str, Any]]
     _ports: dict[UUID, dict[str, Any]]
@@ -310,10 +312,11 @@ class NodeRows:
 
         Candidates are the radios of that router's tree; when the client's network name is
         known, the radios that declare other names are set aside and listed apart. Published
-        only for clients the placement dialog can ask about.
+        only for clients the placement dialog can ask about: not for one whose router names the
+        wrong access point, which its integration has to say again.
         """
         if (node.parent_id or node.is_root or node.link == "wired" or not router or node.node_id in observed_wifi
-                or node.node_id in estimated_wifi or self.topology.children[node.node_id]):
+                or node.node_id in estimated_wifi or self.topology.children[node.node_id] or node.node_id in self._kept_wifi):
             return {}
         # A client without a declared link that the router sees on a cable is to place under a
         # switch or the router: no access point is proposed for it.

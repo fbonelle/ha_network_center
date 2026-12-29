@@ -63,6 +63,25 @@ class AccessPointTests(unittest.TestCase):
         self.assertEqual(access_points([], [(START, END)], "Hall", START, END), {"moves": 0, "shares": [{"name": "Hall", "share": 1.0}]})
         self.assertIsNone(access_points([], [(START, END)], None, START, END), "an equipment no source places has none")
         self.assertEqual(access_points([], [], "Hall", START, END), {"moves": 0, "shares": []}, "never online, nothing is shared")
+
+    def test_a_move_the_listeners_prove_wrong_is_none(self):
+        """The Journal goes on telling what the router says: the time since then is the one of the access point heard."""
+        whole = [(START, END)]
+        for name, lines, current, moves, places in (
+                ("it never left", [moved(6 * DAY, "Hall", "Router")], "Hall", 0, {"Hall": 1.0}),
+                ("it moved elsewhere", [moved(5 * DAY, "Hall", "Router")], "Cellar", 1, {"Hall": 0.5, "Cellar": 0.5}),
+                ("after a real move", [moved(2 * DAY, "Cellar", "Hall"), moved(5 * DAY, "Hall", "Router")], "Hall", 1, {"Hall": 0.8, "Cellar": 0.2}),
+                ("nobody hears it", [moved(5 * DAY, "Hall", "Router")], None, 1, {"Hall": 1.0}),
+                ("the last move is another one", [moved(5 * DAY, "Router", "Hall")], "Cellar", 1, {"Router": 0.5, "Hall": 0.5})):
+            with self.subTest(name):
+                found = access_points(lines, whole, current, START, END, "Router")
+                self.assertEqual(found["moves"], moves)
+                self.assertEqual({item["name"]: round(item["share"], 3) for item in found["shares"]}, places)
+        names = {"hall": "Hall", "router": "Router"}
+        for row, name in (({"observed_wifi_parent_id": "router"}, "Router"), ({"named_wifi_parent_id": "router", "estimated_wifi_parent_id": "hall"}, "Hall"),
+                          ({"estimated_wifi_parent_id": "hall"}, None), ({"observed_wifi_parent_id": "hall", "link": "wired"}, None)):
+            with self.subTest(row=row):
+                self.assertEqual(equipment_life._serving(row, names), name)
         self.assertEqual(shares(access_points([moved(DAY, None, 5)], [(START, END)], None, START, END)), [], "a name that is no text names nothing")
 
 

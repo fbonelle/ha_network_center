@@ -23,6 +23,18 @@ def serving_router(topology: Topology, radio: UUID) -> UUID | None:
     return next((hub for hub in path if topology.nodes[hub].node_type in NETWORK_OWNERS), None)
 
 
+def named_or_heard(row: Mapping[str, Any]) -> str | None:
+    """The access point of a client in a published row: the one a source names now.
+
+    When the Wi-Fi listeners prove that its router names the wrong one (``named_wifi_parent_id``),
+    it is the one they hear the client with, else the last one it was known under.
+    """
+    found = row.get("observed_wifi_parent_id")
+    if not found and row.get("named_wifi_parent_id"):
+        found = row.get("estimated_wifi_parent_id") or row.get("last_wifi_parent_id")
+    return str(found) if found else None
+
+
 def access_point_candidates(topology: Topology, node: Node, router: str | None, wifi: Mapping[str, Any],
                             memo: dict[tuple[str, str | None], dict[str, list[str]]] | None = None) -> dict[str, list[str]]:
     """Access points that may serve a Wi-Fi client known only on its router's network.

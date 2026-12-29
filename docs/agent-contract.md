@@ -96,7 +96,7 @@ The rhythms below are the usual ones: [settings](#settings) change them.
 ```json
 {
   "contract": 1,
-  "version": "2026.12.4.1",
+  "version": "2026.12.4.2",
   "name": "Office agent",
   "clock": 1767002435,
   "encrypted": true,

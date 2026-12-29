@@ -409,7 +409,11 @@ way, with the BSSIDs of the radio chosen for it in **Configuration → Agents**,
 lists a listener among those to check once it has searched that radio for two minutes. A client tracker that is `home` with a declared BSSID
 places that client under the access point of the BSSID, as an estimate below what a router or
 the client's own BSSID names, and counts as presence evidence of the rank of a network scan; the
-client joins the inventory by its `mac`. Since a listener publishes a client on change only,
+client joins the inventory by its `mac`. What a router names gives way to what is heard once the
+frames prove it wrong: `last_seen_ts` later than what the router says, for several clients at
+once, or a client still `home` elsewhere past the away delay. A listener whose away delay is
+longer than 15 minutes therefore has to run in an agent, which says that delay
+([settings](agent-contract.md#settings)). Since a listener publishes a client on change only,
 such a tracker counts whatever its age while the listener's status is available and
 `listening`; a listener that is offline, idle or in error says nothing through the trackers it
 left, present or away. Between two listeners that hear one client, the most recent report decides;

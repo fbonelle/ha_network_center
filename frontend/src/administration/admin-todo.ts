@@ -5,7 +5,7 @@
 
 /** What a card of To do is about: its window, when it has one, is found again by this key. */
 type TodoKey = "unreached" | "local" | "stale" | "versions" | "access_points" | "place" | "coherence" | "addresses" | "gaps" | "backbone"
-  | "plan" | "radios" | "dead" | "lost" | "names" | "internet" | "sources" | "networks" | "agents";
+  | "plan" | "radios" | "dead" | "lost" | "names" | "internet" | "doubt" | "sources" | "networks" | "agents";
 
 /** One problem: on the equipment or on the installation, what it is and what settles it. */
 interface TodoFinding {
@@ -350,6 +350,19 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
     const words = m.source_settings;
     found.push({key: "internet", group: "installation", tone: "warning", title: words.internet, text: words.missing,
       actions: [{label: words.change, dialog: true, run: () => this.host.openOptions("wan", words.internet)}]});
+  }
+  // A router whose integration keeps naming the wrong access point: only Home Assistant can load it again,
+  // and only its developer can mend it. Nothing is sent: the second command opens the page of its issues.
+  for (const doubt of snapshot.access_point_doubts ?? []) {
+    const name = (id: string) => snapshot.nodes.find(node => node.node_id === id)?.name ?? m.unknown;
+    found.push({key: "doubt", group: "installation", tone: "warning",
+      title: fillText(this.host.plural(pluralForms(m.router_ap, "title"), doubt.clients), {router: name(doubt.router_id)}),
+      text: fillText(m.router_ap.text, {access_point: name(doubt.access_point_id)}) + (doubt.issues_url ? " " + m.router_ap.again : ""),
+      actions: [
+        ...(doubt.domain ? [{label: m.source_map.integration, title: m.opens_in_home_assistant,
+          href: "/config/integrations/integration/" + encodeURIComponent(doubt.domain)}] : []),
+        ...(doubt.issues_url ? [{label: m.router_ap.report, href: doubt.issues_url, external: true, quiet: true}] : []),
+      ]});
   }
   if (this.host.sourcesNeedAttention()) {
     found.push({key: "sources", group: "installation", tone: "warning", title: m.discovery.sources, text: this.host.sourcesSummary(),
