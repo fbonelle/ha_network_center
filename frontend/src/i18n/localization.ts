@@ -216,17 +216,32 @@ function clockText(language: string, clock: string) {
   return new Date(2026, 0, 1, hours, minutes).toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
 }
 
+// The formats of the moments written this minute. One costs far more to build than to use, and a
+// list can write hundreds of moments; kept for a minute, it follows a device that changes time zone.
+const momentFormats = new Map<string, Intl.DateTimeFormat>();
+let momentFormatsMinute = 0;
+
+/** The format of a moment in one language with these options, built once a minute at most. */
+function momentFormat(language: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const minute = Math.floor(Date.now() / 60000), key = language + JSON.stringify(options);
+  if (minute !== momentFormatsMinute) momentFormats.clear();
+  momentFormatsMinute = minute;
+  const format = momentFormats.get(key) ?? new Intl.DateTimeFormat(language, options);
+  momentFormats.set(key, format);
+  return format;
+}
+
 // One way to write a moment across the panel: the time alone today, the day and month this
 // year, the full date otherwise, always with the time. A time zone, when given, is the one
 // the days are told in (the Home Assistant time zone for what the backend dates).
 function formatTopologyMoment(language: string, milliseconds: number, timeZone: string | undefined = topologyTimeZone): string {
   const at = new Date(milliseconds), now = new Date();
-  const day = (date: Date) => date.toLocaleDateString("en", {timeZone});
-  const year = (date: Date) => date.toLocaleDateString("en", {timeZone, year: "numeric"});
+  const day = (date: Date) => momentFormat("en", {timeZone}).format(date);
+  const year = (date: Date) => momentFormat("en", {timeZone, year: "numeric"}).format(date);
   const options: Intl.DateTimeFormatOptions = day(at) === day(now) ? {timeStyle: "short"}
     : year(at) === year(now) ? {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}
     : {dateStyle: "medium", timeStyle: "short"};
-  return at.toLocaleString(language, timeOptions({...options, timeZone}));
+  return momentFormat(language, timeOptions({...options, timeZone})).format(at);
 }
 
 // A moment near today told the way people say it: "today at 03:12", "tomorrow at 03:00",
@@ -234,14 +249,14 @@ function formatTopologyMoment(language: string, milliseconds: number, timeZone: 
 // panel's usual moment. The days are told in ``timeZone`` when it is given.
 function formatTopologyNearMoment(language: string, milliseconds: number, joiner: string, timeZone: string | undefined = topologyTimeZone): string {
   const dayNumber = (date: Date) => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en", {timeZone, year: "numeric", month: "numeric", day: "numeric"})
+    const parts = Object.fromEntries(momentFormat("en", {timeZone, year: "numeric", month: "numeric", day: "numeric"})
       .formatToParts(date).map(part => [part.type, Number(part.value)]));
     return Date.UTC(parts.year, parts.month - 1, parts.day) / 86400000;
   };
   const days = dayNumber(new Date(milliseconds)) - dayNumber(new Date());
   if (Math.abs(days) > 1) return formatTopologyMoment(language, milliseconds, timeZone);
   const day = new Intl.RelativeTimeFormat(language, {numeric: "auto"}).format(days, "day");
-  const time = new Date(milliseconds).toLocaleTimeString(language, timeOptions({timeStyle: "short", timeZone}));
+  const time = momentFormat(language, timeOptions({timeStyle: "short", timeZone})).format(new Date(milliseconds));
   return fillText(joiner, {day, time});
 }
 

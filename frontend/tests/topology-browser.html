@@ -3813,6 +3813,66 @@
           assert(!settled().querySelector(".nc-todo-card") && /Rien à faire/.test(settled().textContent), "The card must leave with its problem: "+settled().textContent);
           settled().querySelector(".nc-dialog-close").click();
           await settle();
+          // Every kind of problem opens its window from its line, over the overview, and gives the focus back;
+          // two problems of one title, such as two new networks, each open their own.
+          {
+            const agent = (id, name, network, more = {}) => ({id, name, mode:"direct", online:true, encrypted:true, version:integration, devices:2, address:network+".20", port:28473,
+              networks:[{network:network+".0/24", address:network+".20", router:network+".1", router_mac:"02:00:5e:10:00:"+id.slice(-2), elsewhere:true, unknown:true, devices:2}], functions:{}, ...more});
+            const everyKind = {...waitingSnapshot, revision:933041, address_plans:[planOf({})],
+              address_findings:{...findingSnapshot.address_findings, backbone_changes:[{node_id:"1", at:now-7200, before:"192.0.2.3", after:"192.0.2.57"}]},
+              nodes:[...waitingNodes, {node_id:"q9", name:"02:00:5E:10:00:99", suggested_name:"prise-bureau", effective_status:"online", own_status:"online", mac_addresses:["02:00:5e:10:00:99"]}],
+              alerts_unreached:[{target:"notify.tablet_demo", since:now-3600, count:2}], alert_settings:{...snapshot.alert_settings, targets:[], accepted:false},
+              listener_versions:[listenerVersion("020000000001","Écouteur du salon","2026.12.3.15","older"), listenerVersion("020000000003","Écouteur du grenier","2030.1.1.1","newer")],
+              unknown_access_points:[{router_id:"0", reported:"demo.box", by:"name", integration:"Demo Router", node_ids:["q8"], state:"ask"}],
+              wan:{...waitingSnapshot.wan, quality:{connectivity:"missing"}}, access_point_detail_missing:[{router_id:"0", cause:"option_off", domain:"tplink_router", integration:"TP-Link Router", option:{en:"Collect", fr:"Collecter"}}],
+              agents:[agent("02005e00aa02","Agent du garage","192.168.50"), agent("02005e00aa03","Agent de la cave","192.168.60",{functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})]};
+            publishAll(everyKind);
+            await settle();
+            setFolds(true);
+            const kinds = new Set(panelRoot.host.adminWorkshop.findings(panelRoot.host.snapshot).map(finding => finding.key));
+            const missing = ["unreached","local","stale","versions","access_points","place","coherence","addresses","gaps","backbone","plan","radios","dead","lost","names","internet","doubt","sources","networks","agents"]
+              .filter(kind => !kinds.has(kind));
+            assert(!missing.length, "The check must hold every kind of problem: "+missing.join());
+            const openDialogs = (root = panelRoot, found = []) => {
+              for (const element of root.querySelectorAll("*")) {
+                if (element.matches("dialog[open]")) found.push(element);
+                if (element.shadowRoot) openDialogs(element.shadowRoot, found);
+              }
+              return found;
+            };
+            const opened = [];
+            for (let index = 0; index < watchedLines("todo").length; index++) {
+              const line = watchedLines("todo")[index], name = lineName(line), key = line.dataset.kept;
+              line.focus();
+              line.click();
+              await settle();
+              await settle();
+              const [dialog] = openDialogs();
+              assert(dialog && openDialogs().length===1 && inView(), "“"+name+"” must open one window over the overview: "+openDialogs().length+" "+panel.view);
+              opened.push(name+" → "+(dialog.querySelector(".nc-dialog-title, h2, h3")?.textContent ?? "")+" "+dialog.textContent.length);
+              if (/^Nouveau réseau/.test(name)) assert(dialog.textContent.includes(index===watchedLines("todo").findIndex(item => /^Nouveau réseau/.test(lineName(item))) ? "192.168.50" : "192.168.60"),
+                "Each new network must open its own question: "+name+" / "+dialog.textContent.slice(0,200));
+              (dialog.querySelector(".nc-dialog-close") ?? [...dialog.querySelectorAll("button")].at(-1)).click();
+              await settle();
+              await settle();
+              assert(!openDialogs().length && inView() && over().activeElement?.dataset.kept===key, "“"+name+"” must close and give the focus back: "+openDialogs().length+" / "+over().activeElement?.outerHTML.slice(0,120));
+            }
+            window.openedProblems = opened;
+            // Home Assistant's own list opens beside the page: no window may be left over it.
+            let shownList = 0;
+            const countList = () => { shownList++; };
+            window.addEventListener("hass-show-notifications", countList);
+            problem(/n’a pas reçu|n’ont pas|alerte/i).click();
+            await settle();
+            const listButton = [...settled().querySelectorAll('[data-finding="unreached"] button')][0];
+            assert(settled().open && listButton, "The alerts nobody received must show their card: "+settled().textContent);
+            listButton.click();
+            await settle();
+            window.removeEventListener("hass-show-notifications", countList);
+            assert(shownList===1 && !openDialogs().length, "Home Assistant's list must open with no window over it: "+shownList+" / "+openDialogs().length);
+            publishAll({...waitingSnapshot, revision: 933042, nodes: waitingNodes.filter(node => node.node_id!=="q7"), access_point_doubts: []});
+            await settle();
+          }
           // On a phone both groups hold in their title, which opens them.
           const width = panel.style.width;
           panel.style.width = "390px";

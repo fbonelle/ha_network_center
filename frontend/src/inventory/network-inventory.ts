@@ -409,16 +409,21 @@ class NetworkInventory {
   private reading = 0;
   /**
    * Keeps the inventory up to date for a view outside Administration that shows what waits: it is
-   * read when it never was, once it is five minutes old, and when the configuration changed since.
-   * Nothing is asked while a reading or an answer is on its way: an answer gives back the inventory.
+   * read when that view comes into sight (`arriving`), once it is five minutes old, and when the
+   * configuration changed since. Nothing is asked while a reading or an answer is on its way: an
+   * answer gives back the inventory.
    */
-  follow(revision: number | undefined) {
+  follow(revision: number | undefined, arriving = false) {
     this.revision = revision;
-    const current = this.readAt > 0 && revision === this.readRevision && Date.now() - this.readAt < inventoryAge;
-    if (this.reading || current) return;
+    if (this.reading || !arriving && revision === this.readRevision && this.dueIn > 0) return;
     void this.load();
     // This reading is not the one of a visit of Administration, which makes its own.
     this.asked = false;
+  }
+  /** In how many milliseconds the inventory is five minutes old, 0 once it is; a clock set back makes it old at once. */
+  get dueIn() {
+    const age = Date.now() - this.readAt;
+    return age >= 0 && age < inventoryAge ? inventoryAge - age : 0;
   }
   /** Administration is left: its next visit reads the inventory again. */
   leave() {

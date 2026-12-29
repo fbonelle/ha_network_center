@@ -6,9 +6,11 @@ import { runInNewContext } from "node:vm";
 import { bundle, languages } from "./bundle-source.mjs";
 
 const console = {debug() {}, info() {}, warn() {}};
+/** How long each timer the overview sets waits. */
+const timers = [];
 const {inventoryEntries, NetworkInventory, sortingLines, sortingLineText, toldElsewhere, topologyLocale, topologyMessagesEn, waitingFindings, WaitingWork} = runInNewContext(
   bundle + "\n({inventoryEntries,NetworkInventory,sortingLines,sortingLineText,toldElsewhere,topologyLocale,topologyMessagesEn,waitingFindings,WaitingWork})",
-  {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console, setTimeout, clearTimeout, window: {setTimeout: () => 1, clearTimeout() {}}});
+  {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, console, setTimeout, clearTimeout, window: {setTimeout: (_, wait) => timers.push(wait), clearTimeout() {}}});
 const m = topologyMessagesEn;
 
 const device = (key, values = {}) => ({key, name: key, node: null, policy: "review", macs: ["00:00:5e:00:53:01"], ips: [], sources: [], trackers: [], reports: [], ...values});
@@ -84,29 +86,51 @@ test("the inventory is read for the overview once, then when it is old or when t
   view.follow(2);
   await answer();
   assert.equal(asked.length, 3, "five minutes later");
+  // The overview comes back into view: it is read whatever its age, as at a visit of Administration.
+  view.follow(2, true);
+  view.follow(2, true);
+  await answer();
+  assert.equal(asked.length, 4);
+  // A clock set back makes it old, never young for hours.
+  view.readAt += 3600000;
+  assert.equal(view.dueIn, 0);
+  view.follow(2);
+  await answer();
+  assert.equal(asked.length, 5);
+  assert.ok(view.dueIn > 299000 && view.dueIn <= 300000);
   // The configuration an answer writes is published before the answer comes back: nothing is read meanwhile, nor after it.
   const decided = view.load({key: "tv", policy: "ignore"});
   view.follow(3);
   await answer({rows: [], undo: "back"});
   assert.equal((await decided).undo, "back", "what undoes the answer is not lost to another reading");
   view.follow(3);
-  assert.deepEqual(asked, ["read", "read", "read", "decision"]);
+  assert.deepEqual(asked, ["read", "read", "read", "read", "read", "decision"]);
   // One that cannot be read is not asked again at each revision.
   view.follow(4);
   answers.shift().fail({code: "failed"});
   await settle();
   view.follow(4);
-  assert.equal(asked.length, 5);
+  assert.equal(asked.length, 7);
 });
 
 test("the overview is drawn again only when what waits says something else, and no more once it is left", () => {
+  const visits = [];
+  let due = 0;
   let findings = [{key: "names", tone: "info", title: "Names", text: "One", actions: []}], drawn = 0, followed = 0;
   const work = new WaitingWork({snapshot: () => ({nodes: []}), messages: () => m, hass: () => undefined, language: () => "en", timeZone: () => "UTC",
-    workshop: () => ({findings: () => findings, drawFinding() { followed++; }}), devices: () => ({localize() {}, follow() {}, toSort: () => []}),
+    workshop: () => ({findings: () => findings, drawFinding() { followed++; }}), devices: () => ({localize() {}, follow(_, arriving) { visits.push(arriving); }, dueIn: due, toSort: () => []}),
     draw: () => { drawn++; work.lines(); }});
   work.lines();
+  timers.length = 0;
   work.follow();
   assert.deepEqual([drawn, followed], [0, 1], "nothing new to say, and the open window follows");
+  // The next reading is counted from the end of the last one, not from the moment it was asked.
+  assert.equal(timers.at(-1), 300000, "a reading is on its way: the whole time");
+  due = 299800;
+  work.refresh();
+  assert.equal(timers.at(-1), 299800);
+  work.follow();
+  assert.deepEqual(visits, [true, false], "only the first one is a visit");
   findings = [{...findings[0], text: "Two"}];
   work.follow();
   work.refresh();
@@ -115,6 +139,8 @@ test("the overview is drawn again only when what waits says something else, and 
   findings = [];
   work.refresh();
   assert.equal(drawn, 1, "a reading that ends after the overview was left draws nothing");
+  work.follow();
+  assert.equal(visits.at(-1), true, "coming back is another visit");
 });
 
 test("every language has the words of the devices to sort", () => {
@@ -124,4 +150,16 @@ test("every language has the words of the devices to sort", () => {
     assert.ok(words.seen.includes("{when}"), language);
     for (const key of Object.keys(words).filter(key => key.startsWith("more_"))) assert.ok(words[key].includes("{count}"), `${language} ${key}`);
   }
+});
+
+test("a long list writes its moments without building a format for each", () => {
+  // Counted rather than timed: a thousand devices to sort once built seven thousand formats at each revision.
+  let built = 0;
+  class Counted extends Intl.DateTimeFormat { constructor(...given) { super(...given); built++; } }
+  const now = Date.now(), counted = runInNewContext(bundle + "\n({sortingLineText,topologyMessagesEn})",
+    {HTMLElement: class {}, customElements: {get() {}, define() {}}, Date, console, setTimeout, clearTimeout, window: {}, Intl: {...Intl, DateTimeFormat: Counted, RelativeTimeFormat: Intl.RelativeTimeFormat}});
+  const texts = Array.from({length: 1000}, (_, index) =>
+    counted.sortingLineText(counted.topologyMessagesEn, "en", {entries: [fresh("d" + index)], seenAt: now / 1000 - index * 3600}, "UTC"));
+  assert.ok(built > 0 && built <= 20, "formats built: " + built);
+  assert.ok(/^New device · seen (today|yesterday) at /.test(texts[0]) && new Set(texts).size > 900, "each line keeps its own moment");
 });

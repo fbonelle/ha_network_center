@@ -85,22 +85,27 @@ class WaitingWork {
     return lines;
   }
 
-  /** The overview is in view, or the network changed under it: what waits is read again, and the open window of a problem follows. */
+  /** The overview comes into view, or the network changed under it: what waits is read again, and the open window of a problem follows. */
   follow() {
     const snapshot = this.host.snapshot();
     if (!snapshot) return;
-    this.stop();
     const devices = this.host.devices();
     devices.localize(this.host.messages());
-    devices.follow(snapshot.configuration_revision);
+    devices.follow(snapshot.configuration_revision, this.timer === undefined);
     this.host.workshop().drawFinding(snapshot);
-    this.timer = window.setTimeout(() => this.follow(), inventoryAge);
-    this.refresh();
+    this.update();
   }
 
   /** The inventory was read again. */
   refresh() {
-    if (this.timer !== undefined && JSON.stringify(this.read()) !== this.drawn) this.host.draw();
+    if (this.timer !== undefined) this.update();
+  }
+
+  /** Waits for the inventory to be old, the whole time while a reading is on its way, and draws what says something else. */
+  private update() {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.follow(), this.host.devices().dueIn || inventoryAge);
+    if (JSON.stringify(this.read()) !== this.drawn) this.host.draw();
   }
 
   /** The overview is no longer in view. */
@@ -117,7 +122,7 @@ class WaitingWork {
     return {
       todo: waitingFindings(workshop.findings(snapshot), toldElsewhere(m, snapshot, failing)).map(({key, tone, title, text}, index) => ({
         key: key + ":" + index, icon: waitingIcons[tone] ?? "mdi:clipboard-text-outline", tone, title, text, devices: 0,
-        open: () => workshop.settleFinding(key, title)})),
+        open: () => workshop.settleFinding(key, title, text)})),
       sorting: devices.toSort().map(line => {
         const [entry] = line.entries;
         return {key: inventoryLineKey(entry), icon: entry.fresh ? "mdi:devices" : "mdi:help-network-outline", tone: "info" as const,

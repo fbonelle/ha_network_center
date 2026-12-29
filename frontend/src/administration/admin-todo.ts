@@ -281,7 +281,11 @@ function adminWorkshopFindings(this: AdminWorkshop, snapshot: Snapshot): TodoFin
     found.push({key: "unreached", group: "installation", tone: "critical",
       title: fillText(this.host.plural(pluralForms(m.alerts, "todo_unreached_title"), missed.count), {name}),
       text: fillText(m.alerts.todo_unreached, {when: formatTopologyNearMoment(language, missed.since * 1000, a.moment_at, this.host.timeZone())}),
-      actions: [{label: m.alerts.todo_unreached_show, run: () => this.host.openNotifications()},
+      actions: [{label: m.alerts.todo_unreached_show, run: () => {
+        // Home Assistant's list opens beside the page: it would stand behind a window left open.
+        if (this.finding?.shell.open) this.finding.shell.requestClose();
+        this.host.openNotifications();
+      }},
         {label: m.alerts.todo_settings, quiet: true, dialog: true, run: () => this.host.openAlerts()}]});
   }
   if (alertsStayLocal(snapshot)) {
@@ -460,11 +464,12 @@ function todoCard(finding: TodoFinding) {
 /**
  * Settles a finding from its line in another view, over that view. When every command of its card
  * opens a window, the line opens the first one; else the card itself is shown in a window, with
- * all its commands. The finding is looked for as the network is now, whatever the line was drawn from.
+ * all its commands. The finding is looked for as the network is now, by what its line says: two
+ * problems of one kind, such as two new networks, can have the same title.
  */
-function adminWorkshopSettleFinding(this: AdminWorkshop, key: TodoKey, title: string) {
+function adminWorkshopSettleFinding(this: AdminWorkshop, key: TodoKey, title: string, text: string) {
   const snapshot = this.host.snapshot(), found = snapshot ? this.findings(snapshot).filter(finding => finding.key === key) : [];
-  const finding = found.find(item => item.title === title) ?? found[0];
+  const finding = found.find(item => item.title === title && item.text === text) ?? found.find(item => item.title === title) ?? found[0];
   if (!finding) return;
   if (finding.actions.every(action => action.dialog && action.run)) finding.actions[0].run!(this.element);
   else this.openFinding(key, true);
