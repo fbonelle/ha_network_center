@@ -165,6 +165,8 @@ function lanTopologyRender(this: LanTopologyView) {
       unknownAccessPoints: accessPointsToIdentify(this.snapshot),
       identify: questions => this.openAccessPoints(questions),
       selected: this.selection,
+      // What waits for somebody belongs to the panel too, which has Administration to settle it.
+      waiting: this.waitingLines?.(),
       // The information sources belong to the panel: a card shows the network itself.
       sources: this.hasAttribute("data-embedded") ? sourceGroups(this.messages, this.current, this.snapshot) : [],
       openIntegration: domain => {

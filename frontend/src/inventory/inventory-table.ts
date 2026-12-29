@@ -48,6 +48,35 @@ function inventoryEntries(rows: InventoryRow[], all: InventoryRow[], m: Topology
   ]);
 }
 
+/** The name that gathers the devices that only carry made-up addresses under one line; none for any other device. */
+function gatheredName({item}: InventoryEntry) {
+  return !item.node && privateAddresses(item) ? item.name.trim().toLocaleLowerCase() : "";
+}
+
+/** Devices to sort that hold in one line where only the first ones show, with when the last of them was seen (epoch seconds, 0 when nothing dates it). */
+interface SortingLine {
+  entries: InventoryEntry[];
+  seenAt: number;
+}
+
+/**
+ * The devices to sort, those seen last first, for a view that shows the first ones only. The
+ * new devices of one name that only carry made-up addresses hold in one line, as in the list.
+ */
+function sortingLines(entries: InventoryEntry[]): SortingLine[] {
+  const lines = new Map<string, SortingLine>();
+  const seen = ({shown}: InventoryEntry) => Math.max(0, ...[shown, ...(shown.reports ?? [])].map(row => row.located_at ?? 0));
+  entries.forEach((entry, index) => {
+    const name = entry.fresh ? gatheredName(entry) : "", key = name ? "name:" + name : "line:" + index;
+    const line = lines.get(key) ?? {entries: [], seenAt: 0};
+    line.entries.push(entry);
+    line.seenAt = Math.max(line.seenAt, seen(entry));
+    lines.set(key, line);
+  });
+  for (const line of lines.values()) line.entries.sort((x, y) => seen(y) - seen(x));
+  return [...lines.values()].sort((x, y) => y.seenAt - x.seenAt);
+}
+
 /** The manufacturer a source reports, or else the vendor of the MAC prefix, with the origin of what no source reports. */
 function inventoryMaker(row: InventoryRow, m: TopologyMessages) {
   const reported = (row.identity ?? []).find(fact => fact.field === "manufacturer");
@@ -180,7 +209,7 @@ function inventoryTable(entries: InventoryEntry[], list: "sort" | "ignored", m: 
 
   // A device that changes its private MAC address shows up once per address: records that only
   // carry private addresses and share a name are gathered under one line, which unfolds them.
-  const gathered = (entry: InventoryEntry) => (entry.fresh || !asked) && !entry.item.node && privateAddresses(entry.item) ? entry.item.name.trim().toLocaleLowerCase() : "";
+  const gathered = (entry: InventoryEntry) => entry.fresh || !asked ? gatheredName(entry) : "";
   const groups = new Map<string, InventoryEntry[]>();
   for (const entry of entries) {
     const name = gathered(entry);

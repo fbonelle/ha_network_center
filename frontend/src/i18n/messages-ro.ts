@@ -1646,6 +1646,7 @@ const topologyMessagesRo = {
     "import_data": "Restaurați sau importați",
     "today": "Astăzi"
   },
+  "waiting_lines": {"sorting": "Dispozitive de sortat", "new_device": "Dispozitiv nou", "seen": "văzut {when}", "more_one": "Arată încă {count}", "more_few": "Arată celelalte {count}", "more_other": "Arată celelalte {count}", "less": "Arată mai puțin"},
   "inventory_list": {
     "device": "Dispozitiv",
     "seen": "Văzut de",

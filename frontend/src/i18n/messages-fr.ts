@@ -525,6 +525,7 @@ const topologyMessagesFr = {
     "import_data": "Restaurer ou importer",
     "today": "Aujourd’hui"
   },
+  "waiting_lines": {"sorting": "Appareils à trier", "new_device": "Nouvel appareil", "seen": "vu {when}", "more_one": "Voir {count} autre", "more_other": "Voir les {count} autres", "less": "Voir moins"},
   "inventory_list": {"device": "Appareil", "seen": "Vu par", "private": "privée", "seen_by": "vu par {names}", "same": "Même appareil que « {name} » ?", "interface": "Interface probable de « {name} »", "known": "Peut-être « {name} » sous une nouvelle adresse"},
   "source_list": {"search": "Rechercher une source", "all": "Toutes {count}", "check": "À vérifier {count}", "off": "Coupées {count}", "announced": "Ce que les appareils annoncent", "asked": "Ce que Centre réseau leur demande", "read_every": "relues toutes les {interval}", "default_value": "{value} (par défaut)", "maker": "Fabricant d’après la MAC"},
   "source_settings": {"internet": "Accès Internet (WAN)", "missing": "Home Assistant n’a pas l’un des capteurs choisis. Choisissez-en un autre, ou ajoutez l’intégration qui le fournit.", "sensors": "Capteurs lus : {list}", "sensors_none": "Aucun capteur choisi", "connectivity": "connexion", "rates": "débits", "latency": "latence", "line_one": "{count} mesure de la ligne", "line_other": "{count} mesures de la ligne", "observer": "Réseau surveillé depuis", "observer_is": "Observateur : {name}", "observer_none": "Aucun observateur choisi", "change": "Modifier…", "wifi_one": "{count} entité trouvée", "wifi_other": "{count} entités trouvées"},

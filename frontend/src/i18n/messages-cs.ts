@@ -1646,6 +1646,7 @@ const topologyMessagesCs = {
     "import_data": "Obnovit nebo importovat",
     "today": "Dnes"
   },
+  "waiting_lines": {"sorting": "Zařízení k roztřídění", "new_device": "Nové zařízení", "seen": "viděno {when}", "more_one": "Zobrazit {count} další", "more_few": "Zobrazit {count} další", "more_other": "Zobrazit {count} dalších", "less": "Zobrazit méně"},
   "inventory_list": {
     "device": "Zařízení",
     "seen": "Vidí ho",

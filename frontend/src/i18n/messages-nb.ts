@@ -1519,6 +1519,7 @@ const topologyMessagesNb = {
     "import_data": "Gjenopprett eller importer",
     "today": "I dag"
   },
+  "waiting_lines": {"sorting": "Enheter som skal sorteres", "new_device": "Ny enhet", "seen": "sett {when}", "more_one": "Vis {count} til", "more_other": "Vis de andre {count}", "less": "Vis færre"},
   "inventory_list": {
     "device": "Enhet",
     "seen": "Sett av",

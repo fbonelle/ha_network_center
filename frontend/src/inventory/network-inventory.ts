@@ -18,6 +18,8 @@ interface InventoryRow {
   identity?: {field: string; value: string; source: string}[];
   // The sources that see the device on the network now.
   seen_now?: string[];
+  // When a source last placed the device, in epoch seconds; absent when nothing dates it.
+  located_at?: number;
   // Vendor of the MAC prefix, given only when the record reports no manufacturer.
   vendor?: string;
   // A name an identification probe obtained, when no source reports a host name.
@@ -100,6 +102,9 @@ function inventoryProbeLine(item: {name: string; probe_name?: {value: string; so
 function privateAddresses(item: {macs: string[]}): boolean {
   return item.macs.length > 0 && item.macs.every(mac => (Number.parseInt(mac.replaceAll("-", ":").slice(0, 2), 16) & 2) === 2);
 }
+
+/** How long the inventory a view outside Administration shows is kept, in milliseconds: the addresses are read again every five minutes by default. */
+const inventoryAge = 300000;
 
 /** A state of the list with what it counts: "To sort · 8", its name alone while nothing counts it. */
 function countedState(label: string, count: number | undefined, language: string | undefined) {
@@ -381,6 +386,40 @@ class NetworkInventory {
   readOnce() {
     if (!this.asked) void this.load();
   }
+  /** The devices to sort, one line per question: the reports that may be a configured equipment, then the new devices. */
+  private sortingEntries(labels: TopologyMessages): InventoryEntry[] {
+    const rows = this.data?.rows ?? [];
+    return [...inventoryEntries(rows.filter(awaitsReview), rows, labels),
+      ...rows.filter(newDevice).map(item => ({item, shown: item, question: labels.record.question_new, fresh: true}))];
+  }
+  /** The devices to sort for the overview, those seen last first; none before the inventory was read. */
+  toSort(): SortingLine[] {
+    return this.messages ? sortingLines(this.sortingEntries(this.messages)) : [];
+  }
+  /** Opens one of the devices to sort over the view in use: the others follow it, in the order that view shows them. */
+  openSorting(entry: InventoryEntry) {
+    const queue = [...new Set(this.toSort().flatMap(line => line.entries.map(each => each.item.key)))];
+    console.debug("[ha_network_center] Opened a device to sort over the overview");
+    this.record.open(queue, entry.item.key, "duplicates", false, inventoryLineKey(entry));
+  }
+  // What the last reading knew: when it ended and the configuration it was made with; and how many are under way.
+  private readAt = 0;
+  private readRevision?: number;
+  private revision?: number;
+  private reading = 0;
+  /**
+   * Keeps the inventory up to date for a view outside Administration that shows what waits: it is
+   * read when it never was, once it is five minutes old, and when the configuration changed since.
+   * Nothing is asked while a reading or an answer is on its way: an answer gives back the inventory.
+   */
+  follow(revision: number | undefined) {
+    this.revision = revision;
+    const current = this.readAt > 0 && revision === this.readRevision && Date.now() - this.readAt < inventoryAge;
+    if (this.reading || current) return;
+    void this.load();
+    // This reading is not the one of a visit of Administration, which makes its own.
+    this.asked = false;
+  }
   /** Administration is left: its next visit reads the inventory again. */
   leave() {
     this.open = false;
@@ -395,6 +434,7 @@ class NetworkInventory {
     this.generation++;
     this.data = undefined;
     this.asked = false;
+    this.readAt = 0;
     this.ticked.clear();
     this.unfolded.clear();
     this.selected = "";
@@ -428,7 +468,8 @@ class NetworkInventory {
   private async read(decision: Record<string,unknown> | undefined, scan: boolean, includeOptional: boolean): Promise<NetworkInventoryResult | undefined> {
     const hass = this.hass();
     if (!hass) return;
-    const generation = ++this.generation;
+    const generation = ++this.generation, revision = this.revision;
+    this.reading++;
     // The list waits for an answer, a discovery or its first reading. While it is only read again,
     // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
     // changed since is refused, and the list read again.
@@ -452,7 +493,11 @@ class NetworkInventory {
       // A refused decision is explained inside the open record; the list keeps its status line.
       if (!this.record.isOpen) this.status.textContent = this.lastError === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
     } finally {
+      this.reading--;
       if (generation === this.generation) {
+        this.readAt = Date.now();
+        // An answer changes the configuration itself: what it gives back already knows it.
+        this.readRevision = decision ? this.revision : revision;
         this.body.inert = false;
         this.draw();
         this.configured?.changed();
@@ -572,9 +617,7 @@ class NetworkInventory {
       .some(value=>value.toLocaleLowerCase(language).includes(term));
     // A question answers to the name of the equipment it concerns too, any other line to those of its reports.
     const named = (entry: InventoryEntry) => !term || found(entry.item) || (entry.item.reports ?? []).some(found);
-    const sorting: InventoryEntry[] = [
-      ...inventoryEntries(rows.filter(awaitsReview), rows, labels).filter(entry => !term || found(entry.shown) || found(entry.item)),
-      ...rows.filter(newDevice).map(item => ({item, shown: item, question: labels.record.question_new, fresh: true})).filter(named)];
+    const sorting = this.sortingEntries(labels).filter(entry => entry.fresh ? named(entry) : !term || found(entry.shown) || found(entry.item));
     const ignored: InventoryEntry[] = rows.filter(item => item.policy === "ignore").map(item => ({item, shown: item})).filter(named);
     const updates = configured?.updates();
     const number = (count:number) => count.toLocaleString(language);

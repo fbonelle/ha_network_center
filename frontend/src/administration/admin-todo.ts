@@ -36,6 +36,7 @@ interface AdminWorkshop {
   findings: typeof adminWorkshopFindings;
   findingWindow: typeof adminWorkshopFindingWindow;
   openFinding: typeof adminWorkshopOpenFinding;
+  settleFinding: typeof adminWorkshopSettleFinding;
   drawFinding: typeof adminWorkshopDrawFinding;
   nameDevice: typeof adminWorkshopNameDevice;
   unseenIgnored: typeof adminWorkshopUnseenIgnored;
@@ -60,6 +61,7 @@ AdminWorkshop.prototype.contradictions = adminWorkshopContradictions;
 AdminWorkshop.prototype.findings = adminWorkshopFindings;
 AdminWorkshop.prototype.findingWindow = adminWorkshopFindingWindow;
 AdminWorkshop.prototype.openFinding = adminWorkshopOpenFinding;
+AdminWorkshop.prototype.settleFinding = adminWorkshopSettleFinding;
 AdminWorkshop.prototype.drawFinding = adminWorkshopDrawFinding;
 AdminWorkshop.prototype.nameDevice = adminWorkshopNameDevice;
 AdminWorkshop.prototype.unseenIgnored = adminWorkshopUnseenIgnored;
@@ -455,12 +457,25 @@ function todoCard(finding: TodoFinding) {
   return card;
 }
 
-/** Opens the window of a finding: it follows the network for as long as it is open. */
-function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey) {
+/**
+ * Settles a finding from its line in another view, over that view. When every command of its card
+ * opens a window, the line opens the first one; else the card itself is shown in a window, with
+ * all its commands. The finding is looked for as the network is now, whatever the line was drawn from.
+ */
+function adminWorkshopSettleFinding(this: AdminWorkshop, key: TodoKey, title: string) {
+  const snapshot = this.host.snapshot(), found = snapshot ? this.findings(snapshot).filter(finding => finding.key === key) : [];
+  const finding = found.find(item => item.title === title) ?? found[0];
+  if (!finding) return;
+  if (finding.actions.every(action => action.dialog && action.run)) finding.actions[0].run!(this.element);
+  else this.openFinding(key, true);
+}
+
+/** Opens the window of a finding: it follows the network for as long as it is open. `card` shows the card of the finding in it. */
+function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey, card = false) {
   const snapshot = this.host.snapshot();
   if (!snapshot) return;
   const shell = this.finding?.shell ?? new DialogShell("todo-window", this.host.messages().record.close);
-  this.finding = {key, shell};
+  this.finding = {key, shell, card};
   shell.clearBanner();
   shell.clearResult();
   console.debug("[ha_network_center] Opened a finding of To do: finding=%s", key);
@@ -472,7 +487,17 @@ function adminWorkshopOpenFinding(this: AdminWorkshop, key: TodoKey) {
 function adminWorkshopDrawFinding(this: AdminWorkshop, snapshot: Snapshot, opening = false) {
   const finding = this.finding;
   if (!finding || !opening && !finding.shell.open) return;
-  const m = this.host.messages(), shell = finding.shell, view = this.findingWindow(finding.key, snapshot);
+  const m = this.host.messages(), shell = finding.shell, close: ShellAction = {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()};
+  if (finding.card) {
+    const cards = this.findings(snapshot).filter(item => item.key === finding.key).map(todoCard), settled = document.createElement("p");
+    settled.className = "nc-field-help";
+    settled.textContent = m.workshop.todo_empty;
+    shell.setHeader({icon: "mdi:clipboard-check-outline", title: m.workshop.tabs.todo});
+    replaceShown(shell.body, cards.length ? cards : [settled]);
+    shell.setActions([close]);
+    return;
+  }
+  const view = this.findingWindow(finding.key, snapshot);
   const text = document.createElement("p"), list = document.createElement("ul");
   text.className = "nc-field-help";
   text.textContent = view.lines.length ? view.text : m.workshop.todo_empty;
@@ -496,7 +521,7 @@ function adminWorkshopDrawFinding(this: AdminWorkshop, snapshot: Snapshot, openi
   }
   shell.setHeader({icon: view.icon, title: view.title});
   replaceShown(shell.body, [text, list]);
-  shell.setActions([{label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()}, ...(view.lines.length ? view.actions : [])]);
+  shell.setActions([close, ...(view.lines.length ? view.actions : [])]);
 }
 
 /** What the window of a finding says: each equipment with what is known of it and its own command, then what applies to all. */

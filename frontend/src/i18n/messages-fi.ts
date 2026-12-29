@@ -1519,6 +1519,7 @@ const topologyMessagesFi = {
     "import_data": "Palauta tai tuo",
     "today": "Tänään"
   },
+  "waiting_lines": {"sorting": "Lajiteltavat laitteet", "new_device": "Uusi laite", "seen": "nähty {when}", "more_one": "Näytä vielä {count}", "more_other": "Näytä muut {count}", "less": "Näytä vähemmän"},
   "inventory_list": {
     "device": "Laite",
     "seen": "Nähnyt",

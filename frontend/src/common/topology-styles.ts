@@ -1296,11 +1296,25 @@ const designStyles = `
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
   .overview-watch-chips {flex:0 1 auto}
+  /* With every group in it the filter takes a second line, never the title. */
+  @container (min-width:740px) {.overview-watch .overview-head h3 {flex:1 0 auto}}
   .overview-watch-lines {display:flex;flex-direction:column;gap:14px}
   .overview-watch-group {display:flex;flex-direction:column;gap:6px}
   .overview-watch-group h4 {margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
   .overview-watch-item:is([data-group="todo"],[data-group="intended"]) {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
   .overview-watch-item[data-group="todo"] {box-shadow:inset 3px 0 0 var(--warning-color,#b17822)}
+  /* What waits in the panel: a problem in the tone of its card, a device to sort in none. */
+  .overview-watch-item[data-group="sorting"] {background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-watch-item[data-group="todo"][data-tone="info"] {box-shadow:none}
+  .overview-watch-item[data-group="todo"][data-tone="critical"] {box-shadow:inset 3px 0 0 var(--error-color,#b94444)}
+  .overview-watch-item[data-tone="critical"] .explorer-icon {--lt-tone:var(--error-color,#b94444)}
+  .overview-watch-item[data-health="waiting"] .explorer-icon::after {display:none}
+  .overview-watch-item[aria-haspopup] .overview-watch-action {display:flex;color:var(--secondary-text-color);--mdc-icon-size:20px}
+  .overview-watch-content {display:flex;flex-direction:column;gap:6px}
+  .overview-watch-more {align-self:flex-start;min-height:36px;padding:0 12px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);font-weight:500;
+    cursor:pointer;color:var(--lt-accent-ink);background:transparent}
+  .overview-watch-more:hover {background:var(--lt-raised-hover)}
+  .overview-watch-fold {display:none}
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
   .infrastructure-search {flex:0 1 260px}
@@ -1761,6 +1775,16 @@ const designStyles = `
     :host(ha-network-center-panel) .card-header .card-illustration {display:none}
     :host(ha-network-center-panel) .card-header .card-signal {width:28px;height:28px}
     .card-header .header-tile:not(:first-child) {display:none}
+  }
+  /* Where the overview is one column, what is to do and the devices to sort hold in their title until it is pressed. */
+  @container (max-width:739px) {
+    .overview-watch-group[data-folds] .overview-watch-name {display:none}
+    .overview-watch-group[data-folds="closed"] .overview-watch-content {display:none}
+    .overview-watch-fold {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:0 12px;box-sizing:border-box;
+      border:0;border-radius:12px;font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;cursor:pointer;color:var(--primary-text-color);
+      background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+    .overview-watch-fold::after {content:"";flex:none;width:8px;height:8px;margin-inline-end:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+    .overview-watch-fold[aria-expanded="true"]::after {transform:rotate(-135deg) translate(-2px,-2px)}
   }
   @container (max-width:560px) {
     .overview-block {padding:12px 8px}

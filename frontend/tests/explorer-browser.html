@@ -591,38 +591,36 @@ try {
     check(watching.bottom<=points.top && !homeRoot.querySelector(".inspector").getClientRects().length,
       "a narrow overview reads what needs attention, then the access points");
   }
-  // What needs attention reads in groups, each line with its address; a filter keeps one group.
+  // What needs attention reads in groups, each device with its address; a filter keeps one group.
   const watchLines=group=>[...homeRoot.querySelectorAll('.overview-watch-item'+(group?'[data-group="'+group+'"]':""))];
   const watchChip=group=>homeRoot.querySelector('.overview-watch-chips [data-group="'+group+'"]');
-  check(watchLines("down").length>0 && watchLines("todo").length===2
-    && watchLines("down").every(item=>/192\.0\.2\.\d+|02:00:5E/.test(item.textContent))
-    && watchLines("todo").some(item=>/(IP unknown|IP inconnue)/.test(item.textContent))
-    && watchLines("todo").some(item=>/(Reported host name|Nom d’hôte signalé)/.test(item.textContent)),
-    "what needs attention reads in groups, with the address on each line");
+  const watchNames=group=>watchLines(group).map(item=>item.querySelector(".explorer-name").textContent.replace(/\s/g," "));
+  // The panel tells what waits in Administration, a line per problem, and never twice.
+  check(watchLines("down").length>0 && watchLines("down").every(item=>/192\.0\.2\.\d+|02:00:5E/.test(item.textContent))
+    && watchNames("todo").length===4 && [/^(Network sources|Sources réseau)$/,/^(Devices to place|Appareils à placer) · 2$/,/^(Missing addresses|Adresses manquantes) · 1$/,/^(Names to give|Noms à donner) · 1$/]
+      .every(name=>watchNames("todo").some(shown=>name.test(shown))),
+    "what needs attention reads in groups, a line per problem: "+watchNames("todo").join(" | "));
   watchChip("todo").click();await settle();
-  check(watchLines().length===2 && watchLines("todo").length===2 && watchChip("todo").getAttribute("aria-pressed")==="true","the filter keeps one group");
-  watchChip("all").click();await settle();
-  check(watchLines().length>2 && watchChip("all").getAttribute("aria-pressed")==="true","the filter shows every group again");
-  // The clients a router places on its network without a known access point are asked for in
-  // a strip under the line of access points: information with its action, not an alert.
-  // A click inside a tab never leaves it: the question opens over the overview.
-  const waitingItem=homeRoot?.querySelector('.overview-unplaced');
-  check(!!waitingItem && !homeRoot.querySelector('.overview-watch-item[data-health="unassigned"]') && !homeRoot.querySelector(".overview-unassigned")
-    && waitingItem.previousElementSibling===homeRoot.querySelector('.overview-points')
-    && homeRoot.querySelectorAll(".overview-point").length>=1 && !homeRoot.querySelector('.overview-tile')
-    && !/(borne non identifiée|unidentified access point)/i.test(homeRoot.querySelector(".overview-access-points").textContent),"overview asks for the clients without an access point under the access points");
-  // The router's integration reports no access point for its clients: the strip names the option to turn on.
-  const stripActions=[...(waitingItem?.querySelectorAll('.overview-unplaced-action') ?? [])];
-  check(!!waitingItem?.querySelector('.overview-unplaced-hint') && stripActions.length===2 && "primary" in stripActions[0].dataset
-    && "external" in stripActions[1].dataset,"the strip names the router option that reports access points");
-  // An absent client stays unplaced but is counted apart: only the answering ones are offered for placement.
-  check(waitingItem?.querySelector('strong')?.textContent.startsWith("2")
-    && /1 (other is absent \(1 offline\)|autre est absent \(1 hors ligne\))/.test(waitingItem.querySelector('small')?.textContent ?? ""),"absent clients are counted apart from the clients to place");
-  stripActions[0]?.click();await settle();
+  check(watchLines().length===4 && watchLines("todo").length===4 && watchChip("todo").getAttribute("aria-pressed")==="true","the filter keeps one group");
+  // Alone, a group is open whatever the width.
+  check(watchLines("todo").every(item=>item.getClientRects().length),"the filter shows the lines of its group");
+  // The clients a router places on its network without a known access point are asked for there, and
+  // nowhere else on the page. A click inside a tab never leaves it: the question opens over the overview.
+  // The router's integration names no access point for its clients: the line of the sources says it.
+  check(!homeRoot.querySelector(".overview-unplaced") && homeRoot.querySelectorAll(".overview-point").length>=1
+    && !/(borne non identifiée|unidentified access point)/i.test(homeRoot.querySelector(".overview-access-points").textContent)
+    && /(Router|Routeur)/.test(watchLines("todo")[0].querySelector(".overview-meta").textContent),"the clients to place are asked for once");
+  // An absent client is not asked for, and is counted apart.
+  const placeLine=watchLines("todo").find(item=>/^(Devices to place|Appareils à placer)/.test(item.querySelector(".explorer-name").textContent));
+  check(/: 1\.$/.test(placeLine.querySelector(".overview-meta").textContent),"absent clients are counted apart from the clients to place: "+placeLine.textContent);
+  placeLine.focus();placeLine.click();await settle();
   const placing=[panelRoot,homeRoot].map(scope=>scope.querySelector("dialog.waiting-placement")).find(dialog=>dialog?.open);
   check(!!placing && tab("overview").getAttribute("aria-pressed")==="true"
     && new URLSearchParams(location.search).get("view")==="overview","placing clients keeps the overview in view");
   placing?.querySelector(".nc-dialog-close")?.click();await settle();
+  check(/^(Devices to place|Appareils à placer)/.test(homeRoot.activeElement?.querySelector(".explorer-name")?.textContent ?? ""),"closing the question gives the focus back to its line");
+  watchChip("all").click();await settle();
+  check(watchLines().length>4 && watchChip("all").getAttribute("aria-pressed")==="true","the filter shows every group again");
   if (wideOverview) {
     // A device opens its record on the right; the blocks do not move, and the device is
     // marked where the overview names it. The record starts with the MAC then the IP address.
@@ -644,13 +642,13 @@ try {
   // access points says so, with the absent ones, and offers no placement.
   delta({phone1:{effective_status:"offline"},phone3:{effective_status:"sleeping"}});await settle();
   const quietLine=homeRoot.querySelector(".overview-unplaced-quiet");
-  check(!!quietLine && !homeRoot.querySelector(".overview-unplaced [data-primary]")
+  check(!!quietLine && !homeRoot.querySelector(".overview-unplaced button") && !watchNames("todo").some(name=>/^(Devices to place|Appareils à placer)/.test(name))
     && !!(quietLine.compareDocumentPosition(homeRoot.querySelector(".overview-points")) & Node.DOCUMENT_POSITION_PRECEDING)
     && /(no client to place|aucun client à placer)/i.test(quietLine.textContent)
     && /3 (absent clients \(2 offline, 1 sleeping or in maintenance\)|clients absents \(2 hors ligne, 1 en veille ou en maintenance\))/.test(quietLine.textContent),
     "with no client to place the overview says so in one quiet line: "+quietLine?.textContent);
   delta({phone1:{effective_status:"online"},phone3:{effective_status:"online"}});await settle();
-  check(!homeRoot.querySelector(".overview-unplaced-quiet") && !!homeRoot.querySelector(".overview-unplaced [data-primary]"),"clients that answer again are asked for again");
+  check(!homeRoot.querySelector(".overview-unplaced-quiet") && watchNames("todo").some(name=>/^(Devices to place|Appareils à placer) · 2$/.test(name)),"clients that answer again are asked for again");
   // A gateway that declares its radios is one of the access points, even without a known client;
   // without a declared radio it is not.
   const gatewayPoint=()=>homeRoot.querySelector('.overview-point[data-live-node="gateway"]');
