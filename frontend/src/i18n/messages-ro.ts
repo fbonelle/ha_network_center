@@ -2312,9 +2312,7 @@ const topologyMessagesRo = {
     "medium_difference": "Legătura configurată diferă de ce raportează routerul",
     "wired_wifi": "Ethernet configurat, BSSID-ul clientului observat",
     "ap_conflict": "Părintele configurat diferă de punctul de acces observat",
-    "ssid_difference": "SSID-ul curent diferă de cel obișnuit",
-    "no_bssid": "Nicio citire BSSID utilizabilă",
-    "no_ssid": "Nicio citire SSID utilizabilă"
+    "ssid_difference": "SSID-ul curent diferă de cel obișnuit"
   },
   "local_network": "Rețea locală",
   "affected_devices": "Dispozitive afectate",

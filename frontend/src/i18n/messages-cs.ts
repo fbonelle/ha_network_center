@@ -2312,9 +2312,7 @@ const topologyMessagesCs = {
     "medium_difference": "Nakonfigurované spojení se liší od hlášení routeru",
     "wired_wifi": "Nakonfigurován Ethernet, pozorován BSSID klienta",
     "ap_conflict": "Nakonfigurované nadřazené zařízení se liší od pozorovaného přístupového bodu",
-    "ssid_difference": "Současné SSID se liší od obvyklého",
-    "no_bssid": "Žádné použitelné čtení BSSID",
-    "no_ssid": "Žádné použitelné čtení SSID"
+    "ssid_difference": "Současné SSID se liší od obvyklého"
   },
   "local_network": "Místní síť",
   "affected_devices": "Dotčená zařízení",

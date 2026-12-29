@@ -6,7 +6,8 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.ha_network_center.const import DOMAIN
-from custom_components.ha_network_center.inventory import lifecycle
+from custom_components.ha_network_center.inventory import lifecycle, lost_sources
+from custom_components.ha_network_center.inventory.lost_sources import LOST_KEEP_SECONDS
 
 
 class LifecycleTests(TestCase):
@@ -147,7 +148,7 @@ class LifecycleTests(TestCase):
         # The same integration created the same entity again, under another registry identifier.
         data, options, notes = reconciled(self.entity(old, "new-id"))
         self.assertEqual((data["nodes"][0]["state_entity"], data[lifecycle.IDENTITIES], notes), (old, {old: "new-id"}, [relinked]))
-        self.assertNotIn(lifecycle.LOST_SOURCES, options)
+        self.assertNotIn(lifecycle.LOST_SOURCES, {**data, **options})
         # Or under the same name followed by a number, the old one still being there when it was created.
         data, _options, notes = reconciled(self.entity(old + "_2", "new-id"))
         self.assertEqual((data["nodes"][0]["state_entity"], data["nodes"][0]["state_source"], notes), (old + "_2", "entity", [relinked]))
@@ -169,14 +170,15 @@ class LifecycleTests(TestCase):
                 self.assertNotIn("state_source", data["nodes"][0])
                 self.assertEqual(notes, [lost])
                 # What the record lost is kept apart from it, with what went with it.
-                self.assertEqual(options[lifecycle.LOST_SOURCES], {"camera": {"at": 1000.0, "state_entity": {
+                self.assertNotIn(lifecycle.LOST_SOURCES, options, "it is no setting")
+                self.assertEqual(data[lifecycle.LOST_SOURCES], {"camera": {"at": 1000.0, "state_entity": {
                     "entity_id": old, "id": "old-id", "platform": "demo", "state_source": "entity"}}})
         # A numbered channel is not the replacement of another channel.
         self.registry.deleted_entities = {1: SimpleNamespace(entity_id="switch.relay_1", id="old-id", platform="demo")}
         relay = {"node_id": "camera", "name": "Synthetic camera", "power_switch": "switch.relay_1"}
-        data, options, _notes = reconciled(self.entity("switch.relay_2", "b"), records=(relay,))
+        data, _options, _notes = reconciled(self.entity("switch.relay_2", "b"), records=(relay,))
         self.assertNotIn("power_switch", data["nodes"][0])
-        self.assertIn("power_switch", options[lifecycle.LOST_SOURCES]["camera"])
+        self.assertIn("power_switch", data[lifecycle.LOST_SOURCES]["camera"])
 
     def test_a_record_gets_back_what_it_lost_once_the_integration_is_set_up_again(self):
         """Removing an integration deletes its entities and devices at once; it creates them anew minutes later."""
@@ -202,7 +204,7 @@ class LifecycleTests(TestCase):
                                             "mac_addresses": ["02:00:00:00:00:21"]})
         self.assertEqual([(note["kind"], note["facts"]["fields"]) for note in notes],
                          [("source_lost", ["router_tracker", "state_entity", "service_entities"])])
-        memory = options[lifecycle.LOST_SOURCES]["camera"]
+        memory = data[lifecycle.LOST_SOURCES]["camera"]
         self.assertEqual((memory["device_id"], memory["at"], memory["router_tracker"]["tracker_router_id"]), ("device", 1000.0, "router"))
         # Nothing changed: the same answer, without a second line.
         again = SimpleNamespace(entry_id="entry", data=data, options=options)
@@ -216,17 +218,16 @@ class LifecycleTests(TestCase):
                         self.entity(tracker, "tracker-id"))
         data, options = lifecycle.reconcile(self.hass, again, notes, now=3000.0)
         self.assertEqual(data["nodes"][1], {**record, "state_entity": "binary_sensor.camera_online"})
-        self.assertEqual(options[lifecycle.LOST_SOURCES], {})
+        self.assertEqual(data[lifecycle.LOST_SOURCES], {})
         self.assertEqual([(note["kind"], note.get("device"), note.get("facts")) for note in notes],
                          [("device_relinked", "device", None),
                           ("source_relinked", None, {"fields": ["state_entity", "router_tracker", "service_entities"]})])
         self.assertEqual(data[lifecycle.IDENTITIES], {"binary_sensor.camera_online": "old-id", service: "service-id",
                                                       tracker: "tracker-id"})
 
-        def later(*entities, records=None, now=3000.0, memory=None):
+        def later(*entities, records=None, now=3000.0):
             self.registered(*entities)
-            entry = SimpleNamespace(entry_id="entry", data={**again.data, **({"nodes": records} if records else {})},
-                                    options={lifecycle.LOST_SOURCES: memory or again.options[lifecycle.LOST_SOURCES]})
+            entry = SimpleNamespace(entry_id="entry", data={**again.data, **({"nodes": records} if records else {})}, options={})
             return lifecycle.reconcile(self.hass, entry, None, now=now)
 
         devices.async_get.side_effect = {}.get
@@ -234,20 +235,20 @@ class LifecycleTests(TestCase):
         data, _options = later(self.entity(old, "new-id"))
         self.assertEqual((data["nodes"][1]["state_entity"], data["nodes"][1]["kuma_mode"]), (old, "host"))
         # A tracker says nothing without its router: it waits while the router is no longer one.
-        data, options = later(self.entity(tracker, "tracker-id"), records=[{**router, "node_type": "switch"}, data["nodes"][1]])
+        data, _options = later(self.entity(tracker, "tracker-id"), records=[{**router, "node_type": "switch"}, data["nodes"][1]])
         self.assertNotIn("router_tracker", data["nodes"][1])
-        self.assertIn("router_tracker", options[lifecycle.LOST_SOURCES]["camera"])
+        self.assertIn("router_tracker", data[lifecycle.LOST_SOURCES]["camera"])
         # The administrator named another source since: that choice stays, and the memory of the field goes.
         chosen = {**again.data["nodes"][1], "state_entity": "binary_sensor.chosen", "device_id": "chosen"}
         devices.async_get.side_effect = {"chosen": SimpleNamespace(id="chosen", disabled_by=None),
                                          "device": SimpleNamespace(id="device", disabled_by=None)}.get
-        data, options = later(self.entity(old, "old-id"), self.entity("binary_sensor.chosen", "c"), records=[router, chosen])
+        data, _options = later(self.entity(old, "old-id"), self.entity("binary_sensor.chosen", "c"), records=[router, chosen])
         self.assertEqual((data["nodes"][1]["state_entity"], data["nodes"][1]["device_id"]), ("binary_sensor.chosen", "chosen"))
-        self.assertEqual(options[lifecycle.LOST_SOURCES]["camera"].keys(), {"at", "router_tracker", "service_entities"})
+        self.assertEqual(data[lifecycle.LOST_SOURCES]["camera"].keys(), {"at", "router_tracker", "service_entities"})
         # Past the time Home Assistant itself keeps what it deleted, nothing is given back any more.
         devices.async_get.side_effect = {"device": SimpleNamespace(id="device", disabled_by=None)}.get
-        data, options = later(self.entity(old, "old-id"), now=1000.0 + lifecycle.LOST_KEEP_SECONDS)
-        self.assertEqual((data["nodes"][1].get("state_entity"), data["nodes"][1].get("device_id"), options[lifecycle.LOST_SOURCES]),
+        data, _options = later(self.entity(old, "old-id"), now=1000.0 + LOST_KEEP_SECONDS)
+        self.assertEqual((data["nodes"][1].get("state_entity"), data["nodes"][1].get("device_id"), data[lifecycle.LOST_SOURCES]),
                          (None, None, {}))
         # A device another record took in the meantime is not taken back.
         taken = {"node_id": "plug", "name": "Synthetic plug", "device_id": "device"}
@@ -277,8 +278,8 @@ class LifecycleTests(TestCase):
         self.assertEqual([(note["kind"], note["facts"]["fields"]) for note in notes],
                          [("source_lost", ["router_tracker", "state_entity", "service_entities"])])
         # An option has no record to keep it apart: it stays as written, and reads the sensor once it exists.
-        self.assertEqual({key: value for key, value in options.items() if key != lifecycle.LOST_SOURCES}, dict(restored.options))
-        self.assertEqual(options[lifecycle.LOST_SOURCES], {"nas": {
+        self.assertEqual(options, dict(restored.options))
+        self.assertEqual(data[lifecycle.LOST_SOURCES], {"nas": {
             "at": 1000.0, "state_entity": {"entity_id": status, "state_source": "entity"}, "service_entities": [{"entity_id": service}],
             "router_tracker": {"entity_id": tracker, "tracker_router_id": "router"}}})
 
@@ -289,9 +290,9 @@ class LifecycleTests(TestCase):
 
         # The same backup restored again: what was lost is remembered once.
         self.registered()
-        again = lifecycle.Restored("entry", {"nodes": [router, record]}, options)
-        self.assertEqual(lifecycle.reconcile(self.hass, again, None, now=1500.0, missing=lifecycle.Missing())[1][lifecycle.LOST_SOURCES],
-                         {"nas": {**options[lifecycle.LOST_SOURCES]["nas"], "at": 1500.0}})
+        again = lifecycle.Restored("entry", {**data, "nodes": [router, record]}, options)
+        self.assertEqual(lifecycle.reconcile(self.hass, again, None, now=1500.0, missing=lifecycle.Missing())[0][lifecycle.LOST_SOURCES],
+                         {"nas": {**data[lifecycle.LOST_SOURCES]["nas"], "at": 1500.0}})
         # Its name is all that is known of it: the entity that takes that very name is the one.
         self.assertEqual(later(self.entity(status, "a"), self.entity(service, "b"), self.entity(tracker, "c")),
                          {key: value for key, value in record.items() if key != "area_id"} | {"label_ids": []})
@@ -305,11 +306,11 @@ class LifecycleTests(TestCase):
 
     def test_what_a_record_lost_goes_with_the_record_and_an_ignored_one_is_not_told(self):
         memory = {"at": 1000.0, "state_entity": {"entity_id": "binary_sensor.old", "platform": "demo"}}
-        entry = SimpleNamespace(entry_id="entry", data={"nodes": [{"node_id": "camera", "name": "Synthetic camera"}]},
-                                options={lifecycle.LOST_SOURCES: {"camera": memory, "gone": memory, "damaged": "x", "undated": {}}})
+        entry = SimpleNamespace(entry_id="entry", options={}, data={
+            "nodes": [{"node_id": "camera", "name": "Synthetic camera"}],
+            lifecycle.LOST_SOURCES: {"camera": memory, "gone": memory, "damaged": "x", "undated": {}}})
         self.registered()
-        _data, options = lifecycle.reconcile(self.hass, entry, now=2000.0)
-        self.assertEqual(options[lifecycle.LOST_SOURCES], {"camera": memory})
+        self.assertEqual(lifecycle.reconcile(self.hass, entry, now=2000.0)[0][lifecycle.LOST_SOURCES], {"camera": memory})
         # An ignored record loses its sources without a line: nobody reads it. It still gets them back.
         self.registry.deleted_entities = {1: SimpleNamespace(entity_id="binary_sensor.old", id="i", platform="demo")}
         notes: list[dict] = []
@@ -319,7 +320,56 @@ class LifecycleTests(TestCase):
         self.assertEqual((notes, "state_entity" in data["nodes"][0]), ([], False))
         self.registered(self.entity("binary_sensor.old", "new"))
         data, options = lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data=data, options=options), notes, now=2000.0)
-        self.assertEqual((notes, data["nodes"][0]["state_entity"], options[lifecycle.LOST_SOURCES]), ([], "binary_sensor.old", {}))
+        self.assertEqual((notes, data["nodes"][0]["state_entity"], data[lifecycle.LOST_SOURCES]), ([], "binary_sensor.old", {}))
+
+    def test_what_an_earlier_version_kept_in_the_options_moves_to_the_data(self):
+        """Nothing is lost on the way, and no setting names a deleted entity any more."""
+        def memory(name, at=1000.0, **more):
+            return {"at": at, "service_entities": [{"entity_id": name, "id": name, "platform": "demo"}], **more}
+
+        records = [{"node_id": key, "name": "Synthetic"} for key in ("nas", "camera", "plug")]
+        latest = {"nas": memory("sensor.nas", seen=True), "camera": memory("sensor.camera", 1500.0), "gone": memory("sensor.gone")}
+        self.registered()
+        entry = SimpleNamespace(entry_id="entry", options={"thresholds": {}, lifecycle.LOST_SOURCES: latest}, data={"nodes": records})
+        notes: list[dict] = []
+        data, options = lifecycle.reconcile(self.hass, entry, notes, now=2000.0)
+        kept = {key: latest[key] for key in ("nas", "camera")}
+        self.assertEqual((data[lifecycle.LOST_SOURCES], options, notes), (kept, {"thresholds": {}}, []))
+        self.assertEqual(lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data=data, options=options), notes, now=2000.0),
+                         (data, options), "it moves once")
+        # The earlier version, installed again for a while, wrote anew in the options: it is the latest it knew of a record.
+        back = {**data, lifecycle.LOST_SOURCES: {"camera": memory("sensor.before"), "plug": memory("sensor.plug")}}
+        data, options = lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data=back, options={lifecycle.LOST_SOURCES: latest}), None, now=2000.0)
+        self.assertEqual((data[lifecycle.LOST_SOURCES], options), ({**kept, "plug": memory("sensor.plug")}, {}))
+        # It is given back from there as before.
+        self.registered(self.entity("sensor.nas_2", "sensor.nas"))
+        data, _options = lifecycle.reconcile(self.hass, SimpleNamespace(entry_id="entry", data=data, options={}), None, now=2000.0)
+        self.assertEqual((data["nodes"][0]["service_entities"], "nas" in data[lifecycle.LOST_SOURCES]), (["sensor.nas_2"], False))
+
+    def test_a_damaged_memory_is_left_out_field_by_field(self):
+        lost = {"entity_id": "sensor.old", "platform": "demo"}
+        for stored, read in ((None, {}), ([], {}), ("x", {}), ({1: {"at": 1.0}}, {}), ({"nas": {"at": "x", "state_entity": lost}}, {}),
+                             ({"nas": {"at": 1.0, "seen": "x", "state_entity": "x", "power_sensor": {"entity_id": 5}, "device_id": 7, "unknown": 1,
+                                       "service_entities": ["x", {}, lost], "router_tracker": lost}},
+                              {"nas": {"at": 1.0, "service_entities": [lost], "router_tracker": lost}}),
+                             ({"nas": {"at": 1.0, "service_entities": "x"}}, {"nas": {"at": 1.0}}),
+                             ({"nas": {"at": 1.0, "service_entities": [None]}}, {"nas": {"at": 1.0}})):
+            with self.subTest(stored=stored):
+                self.assertEqual(lost_sources.remembered(stored, 2.0), read)
+                self.registered()
+                entry = SimpleNamespace(entry_id="entry", options={}, data={"nodes": [{"node_id": "nas", "name": "NAS"}], lifecycle.LOST_SOURCES: stored})
+                self.assertEqual(lifecycle.reconcile(self.hass, entry, None, now=2.0)[0][lifecycle.LOST_SOURCES].keys(),
+                                 {key for key, memory in read.items() if len(memory) > 1})
+                lost_sources.to_review({lifecycle.LOST_SOURCES: stored})
+
+    def test_a_tree_written_anew_forgets_what_the_removed_records_had_lost(self):
+        memory = {"at": 1.0, "state_entity": {"entity_id": "binary_sensor.old"}}
+        data = {"nodes": [{"node_id": "nas"}, {"node_id": "plug"}], "observer_node_id": "plug", "bound_registry_objects": {"area": ["attic"]},
+                lifecycle.LOST_SOURCES: {"nas": memory, "plug": memory}}
+        self.assertEqual(lost_sources.with_tree(data, [{"node_id": "nas"}], None),
+                         {"nodes": [{"node_id": "nas"}], "observer_node_id": None, "bound_registry_objects": {"area": ["attic"]},
+                          lifecycle.LOST_SOURCES: {"nas": memory}})
+        self.assertEqual(lost_sources.with_tree({"nodes": []}, [], None), {"nodes": [], "observer_node_id": None})
 
     def test_an_alert_rule_goes_with_its_record_and_a_refusal_too(self):
         records = [{"node_id": "router", "name": "Synthetic router", "node_type": "router"},
@@ -392,16 +442,20 @@ class LostSourceReviewTests(TestCase):
                               "synthetic-entry", None)
         lost = {"entity_id": "binary_sensor.old", "platform": "demo"}
         memory = {"at": 1000.0, "state_entity": lost, "power_sensor": lost, "service_entities": [lost], "device_id": "device"}
-        runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {
-            self.CAMERA: memory, "00000000-0000-0000-0000-000000000099": memory, "damaged": "x", "not-a-uuid": memory}}, refresh=False)
+        runtime.request_refresh = MagicMock()
+        runtime.apply_lost_sources(lost_sources.to_review({lifecycle.LOST_SOURCES: {
+            self.CAMERA: memory, "00000000-0000-0000-0000-000000000099": memory, "damaged": "x", "not-a-uuid": memory}}), refresh=False)
+        runtime.request_refresh.assert_not_called()
         # Only the entities a record reads are to review, while the record names nothing in their place; a
         # service has no place of its own, so a lost one stays to review whatever the others.
         self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology),
                          [{"node_id": self.CAMERA, "fields": ["state_entity", "service_entities"]}])
-        runtime.apply_supervision_options({lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}}}, refresh=False)
-        self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [])
-        runtime.apply_supervision_options({}, refresh=False)
-        self.assertEqual(runtime.lost_sources, {})
+        # Acknowledged, it leaves the list at the next refresh, asked once.
+        for _ in range(2):
+            runtime.apply_lost_sources(lost_sources.to_review({lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}}}))
+            self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [])
+        runtime.request_refresh.assert_called_once()
+        self.assertEqual(lost_sources.to_review({}), {})
 
     def test_an_acknowledgement_ends_the_review_and_keeps_what_was_lost(self):
         from homeassistant.config_entries import ConfigEntryState
@@ -411,16 +465,16 @@ class LostSourceReviewTests(TestCase):
         other = "00000000-0000-0000-0000-000000000022"
         memory = {"at": 1000.0, "state_entity": {"entity_id": "binary_sensor.old", "platform": "demo"}}
         entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=SimpleNamespace(), entry_id="entry",
-                                options={lifecycle.LOST_SOURCES: {self.CAMERA: memory, other: memory}}, data={"nodes": []})
+                                options={}, data={"nodes": [], lifecycle.LOST_SOURCES: {self.CAMERA: memory, other: memory}})
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [entry]
-        hass.config_entries.async_update_entry.side_effect = lambda target, options: setattr(target, "options", options)
+        hass.config_entries.async_update_entry.side_effect = lambda target, data: setattr(target, "data", data)
         connection = MagicMock()
         connection.user.is_admin = True
         unknown = "00000000-0000-0000-0000-000000000023"
         commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 1, "node_ids": [self.CAMERA, unknown]})
         connection.send_result.assert_called_once_with(1, {"acknowledged": 1})
-        self.assertEqual(entry.options[lifecycle.LOST_SOURCES], {self.CAMERA: {**memory, "seen": True}, other: memory})
+        self.assertEqual(entry.data, {"nodes": [], lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}, other: memory}})
         # Acknowledged once: a second answer writes nothing.
         commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 2, "node_ids": [self.CAMERA]})
         hass.config_entries.async_update_entry.assert_called_once()

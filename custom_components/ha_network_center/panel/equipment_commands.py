@@ -33,8 +33,9 @@ from ..alerts.alert_settings import (
     WEEK_REPORT_HOUR,
     AlertSettings,
 )
-from ..const import ALERT_TARGETS, BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET, LOST_SOURCES
+from ..const import ALERT_TARGETS, BACKBONE_IP_ALERT, BACKBONE_IP_ALERT_TARGET
 from ..inventory.equipment_removal import departing, erase_departed, read_neighbors
+from ..inventory.lost_sources import acknowledged, to_review, with_tree
 from ..model.document import NODE, configuration
 from ..model.equipment_edits import edited_record, still_referenced, tracking, with_setting
 from ..model.topology import parse_nodes
@@ -99,7 +100,7 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
         return
     runtime = entry.runtime_data
     erased, options = departing(hass, entry, selected, kept, neighbors)
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": kept}, options=options)
+    hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, kept, current.get("observer_node_id")), options=options)
     # The removal has its own Journal line: what goes with the record is no setting saved.
     runtime.settings_seen = watched(entry.options, entry.data)
     runtime.update_topology(topology, runtime.observer_id)
@@ -302,12 +303,11 @@ def acknowledge_lost_sources(hass: HomeAssistant, connection: ActiveConnection, 
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    stored = entry.options.get(LOST_SOURCES, {})
-    selected = [key for key in msg["node_ids"] if key in stored and not stored[key].get("seen")]
+    waiting = to_review(entry.data)
+    selected = [key for key in msg["node_ids"] if key in waiting]
     if selected:
-        # The options listener publishes the shorter list to every open panel.
-        hass.config_entries.async_update_entry(entry, options={**entry.options, LOST_SOURCES: {
-            key: {**memory, "seen": True} if key in selected else memory for key, memory in stored.items()}})
+        # The listener of the entry publishes the shorter list to every open panel.
+        hass.config_entries.async_update_entry(entry, data=acknowledged(entry.data, selected))
     _LOGGER.info("Acknowledged lost sources: count=%d", len(selected))
     connection.send_result(msg["id"], {"acknowledged": len(selected)})
 

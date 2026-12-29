@@ -2144,9 +2144,7 @@ const topologyMessagesSv = {
     "medium_difference": "Den konfigurerade länken skiljer sig från routerns rapport",
     "wired_wifi": "Ethernet konfigurerat, klientens BSSID observerat",
     "ap_conflict": "Konfigurerad överordnad skiljer sig från den observerade åtkomstpunkten",
-    "ssid_difference": "Nuvarande SSID skiljer sig från det vanliga",
-    "no_bssid": "Ingen användbar avläsning av BSSID",
-    "no_ssid": "Ingen användbar avläsning av SSID"
+    "ssid_difference": "Nuvarande SSID skiljer sig från det vanliga"
   },
   "local_network": "Lokalt nätverk",
   "affected_devices": "Berörda enheter",

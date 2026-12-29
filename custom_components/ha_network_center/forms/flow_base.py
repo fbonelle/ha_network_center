@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from ..const import DOMAIN
+from ..inventory.lost_sources import with_tree
 from ..model.finite import is_finite
 from ..model.models import Source
 from ..model.topology import parse_nodes
@@ -136,8 +137,7 @@ class FlowBase(config_entries.OptionsFlow):
         runtime = getattr(entry, "runtime_data", None)
         if runtime is not None and (entry.state is not ConfigEntryState.LOADED or runtime.import_lock.locked()):
             raise ValueError("Configuration update already in progress")
-        self.hass.config_entries.async_update_entry(entry, data={
-            **entry.data, "nodes": records, "observer_node_id": raw_observer,
-        }, options=entry.options if options is None else options)
+        self.hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, records, raw_observer),
+                                                    options=entry.options if options is None else options)
         if runtime is not None:
             runtime.update_topology(topology, observer)

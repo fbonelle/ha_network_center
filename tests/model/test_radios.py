@@ -12,6 +12,7 @@ import probatio as vol
 import yaml
 
 from custom_components.ha_network_center.runtime.coordinator import Runtime
+from custom_components.ha_network_center.model.declared_radios import ssid
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.model.equipment_edits import edited_record
@@ -309,6 +310,10 @@ class RicochetTests(TestCase):
         self.assertIsNone(link_radio_place(house(), UPSTAIRS, UP_5), "the only radio of its band is named by its band alone")
         self.assertEqual(link_facts(router(), ROUTER, None, 5), (None, None), "a radio that declares neither leaves both unknown")
 
+    def test_a_name_of_thirty_two_bytes_is_a_name(self):
+        self.assertEqual((ssid("é" * 16), ssid("a" * 32)), ("é" * 16, "a" * 32))
+        self.assertEqual((ssid("é" * 16 + "a"), ssid("a" * 33), ssid("  "), ssid(None)), (None, None, None, None))
+
     def test_what_the_access_point_does_not_declare_is_reported(self):
         topology = house()
         self.assertEqual(network_issues(topology, UPSTAIRS, "cellar", None), ["network_undeclared"])
@@ -333,6 +338,8 @@ class RicochetTests(TestCase):
         known = {"node_id": CLIENT, "ssid": "home", "bssid": UP_5, "band": 5}
         far = {"node_id": CLIENT, "ssid": "home", "bssid": "5e:e9:31:7a:99:06", "band": 5}
         self.assertEqual(radio_findings(topology, [known, far, {"node_id": CLIENT, "ssid": "home"}]), ([], []))
+        self.assertEqual(radio_findings(topology, [{**guests, "bssid": f"62:e9:31:7a:40:{last}"} for last in ("16", "a4", "f6")]), ([], []),
+                         "the whole last octet tells the distance, not its last digit")
         named = radio_findings(topology, [{**far, "access_point": HALL}])
         self.assertEqual([(f["node_id"], f["bssid"]) for f in named[0]], [(HALL, "5e:e9:31:7a:99:06")],
                          "the access point a router names owns the address")

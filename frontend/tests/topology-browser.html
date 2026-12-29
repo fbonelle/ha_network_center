@@ -423,6 +423,7 @@
         }
         if (type === "ha_network_center/set_maintenance") {
           window.maintenanceCalls?.push(message);
+          if (window.refuseMaintenance) throw {code:"not_found",message:"Synthetic refusal"};
           return snapshot;
         }
         if (type === "ha_network_center/set_switched_off") {
@@ -2354,6 +2355,23 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        // Several equipment are paused by one command: refused, it says that nothing was saved, and nothing was.
+        equipmentRow(1).click();
+        window.maintenanceCalls = [];
+        window.refuseMaintenance = true;
+        barActions().find(b=>b.textContent==="Maintenance…").click();
+        maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+        await settle();
+        const pausedIds = [1, 2].map(index => equipmentRow(index).closest(".nc-row").dataset.node).join();
+        assert(maintenanceMenu.open && window.maintenanceCalls.length===1 && window.maintenanceCalls[0].node_ids.join()===pausedIds &&
+          maintenanceMenu.querySelector(".nc-dialog-banner").textContent==="Rien n’a été enregistréLa maintenance n’a pas pu être modifiée.",
+          "A selection refused must be one command, told as it is: "+JSON.stringify(window.maintenanceCalls)+" / "+maintenanceMenu.querySelector(".nc-dialog-banner").textContent);
+        window.refuseMaintenance = false;
+        maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+        await settle();
+        assert(!maintenanceMenu.open && window.maintenanceCalls.length===2 && window.maintenanceCalls[1].node_ids.join()===pausedIds && window.maintenanceCalls[1].duration_seconds===3600,
+          "The same selection must go through in one command: "+JSON.stringify(window.maintenanceCalls));
+        equipmentRow(1).click();
         // What is paused on purpose is a state of the list: a shortcut counts it, its line gives the end,
         // and the selection extends it, ends it or withdraws a switch-off.
         const shortcut = name => equipmentPanel.querySelector('.inventory-shortcuts [data-list="'+name+'"]');
@@ -2382,7 +2400,7 @@
         pauseCommand("Terminer maintenant").click();
         await settle();
         const [extended, ended] = window.maintenanceCalls;
-        assert(extended.enabled===true && extended.node_id==="1" && Math.abs(extended.duration_seconds - 10800) < 5 && ended.enabled===false && ended.node_id==="1",
+        assert(extended.enabled===true && extended.node_ids.join()==="1" && extended.extend_seconds===3600 && ended.enabled===false && ended.node_ids.join()==="1",
           "Extending adds an hour to what is left, and the end names its equipment: "+JSON.stringify(window.maintenanceCalls));
         tickPaused("1");
         tickPaused("3");

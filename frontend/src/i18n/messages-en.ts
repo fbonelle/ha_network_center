@@ -1023,9 +1023,7 @@ const topologyMessagesEn = {
     "medium_difference": "Configured link differs from the router report",
     "wired_wifi": "Ethernet configured, client BSSID observed",
     "ap_conflict": "Configured parent differs from the observed access point",
-    "ssid_difference": "Current SSID differs from usual SSID",
-    "no_bssid": "No usable BSSID reading",
-    "no_ssid": "No usable SSID reading"
+    "ssid_difference": "Current SSID differs from usual SSID"
   },
   "local_network": "Local network",
   "affected_devices": "Affected devices",

@@ -109,6 +109,7 @@ SOURCE_FIELDS = ("state_entity", "power_sensor", "power_switch", "traffic_sensor
 # replaced it: record identifier → what is known of each lost entity by field (``entity_id``, registry ``id``,
 # ``platform`` and the fields that went with it), the lost services, the lost ``device_id``, the time of the
 # loss (``at``) and ``seen`` once an administrator acknowledged it. It is given back when what replaces it exists.
+# Kept in the entry's data (see ``inventory/lost_sources.py``): it is no setting.
 LOST_SOURCES = "lost_sources"
 VIRTUAL_NEIGHBORS = "inventory_virtual_neighbors"
 DISCOVERY_NOTIFY_TARGETS = "discovery_notify_targets"

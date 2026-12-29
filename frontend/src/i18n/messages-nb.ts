@@ -2144,9 +2144,7 @@ const topologyMessagesNb = {
     "medium_difference": "Den konfigurerte tilkoblingen avviker fra ruterens melding",
     "wired_wifi": "Ethernet konfigurert, klientens BSSID observert",
     "ap_conflict": "Den konfigurerte overordnede avviker fra det observerte tilgangspunktet",
-    "ssid_difference": "Nåværende SSID avviker fra den vanlige",
-    "no_bssid": "Ingen brukbar BSSID-avlesning",
-    "no_ssid": "Ingen brukbar SSID-avlesning"
+    "ssid_difference": "Nåværende SSID avviker fra den vanlige"
   },
   "local_network": "Lokalt nettverk",
   "affected_devices": "Berørte enheter",

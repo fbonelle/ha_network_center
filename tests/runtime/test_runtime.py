@@ -55,6 +55,51 @@ class MaintenanceRestoreTests(unittest.TestCase):
         self.assertIsNone(target.global_maintenance_until)
 
 
+class MaintenanceChangeTests(unittest.TestCase):
+    """What an administrator changes at once: one refresh and one write, whatever the number of equipment."""
+
+    NOW = 1_000_000.0
+
+    def change(self, target, *args, **values):
+        moment = MagicMock(timestamp=lambda: self.NOW)
+        with patch.object(maintenance_state.dt_util, "utcnow", return_value=moment), \
+                patch.object(target, "save_kept") as save, patch.object(target, "refresh") as refresh:
+            target.set_maintenance(*args, **values)
+        save.assert_called_once_with(1)
+        refresh.assert_called_once_with()
+
+    def test_several_equipment_are_one_change(self):
+        target, other = runtime(), UUID(int=2)
+        with self.assertLogs(maintenance_state._LOGGER, "INFO") as logs:
+            self.change(target, True, NODE, other, duration=900)
+        self.assertEqual(target.maintenance, {NODE: self.NOW + 900, other: self.NOW + 900})
+        self.assertFalse(target.global_maintenance)
+        self.assertIn("scope=node, count=2, enabled=True, duration=15m", logs.output[0])
+        self.assertNotIn(str(NODE), logs.output[0])
+        self.change(target, False, NODE, other)
+        self.assertEqual(target.maintenance, {})
+
+    def test_an_extension_adds_to_what_is_left_of_each(self):
+        target, ended, open_ended, long = runtime(), UUID(int=2), UUID(int=3), UUID(int=4)
+        week = maintenance_state.MAX_MAINTENANCE_SECONDS
+        target.maintenance = {NODE: self.NOW + 600, ended: self.NOW - 5, open_ended: None, long: self.NOW + week - 60}
+        self.change(target, True, NODE, ended, open_ended, long, extend=3600)
+        # One that has just ended starts again from now, one without an end keeps none, and none goes beyond seven days.
+        self.assertEqual(target.maintenance, {NODE: self.NOW + 4200, ended: self.NOW + 3600, open_ended: None, long: self.NOW + week})
+
+    def test_the_whole_network_is_meant_without_equipment(self):
+        target = runtime()
+        self.change(target, True, duration=60)
+        self.assertEqual((target.global_maintenance, target.global_maintenance_until), (True, self.NOW + 60))
+        self.change(target, True, extend=3600)
+        self.assertEqual(target.global_maintenance_until, self.NOW + 3660)
+        self.change(target, False)
+        self.assertEqual((target.global_maintenance, target.global_maintenance_until, target.maintenance), (False, None, {}))
+        self.change(target, True)
+        self.change(target, True, extend=3600)
+        self.assertEqual((target.global_maintenance, target.global_maintenance_until), (True, None))
+
+
 class SwitchedOffTests(unittest.TestCase):
     def observation(self, at, reachable=True, service=False):
         return MagicMock(reachable=reachable, service=service, observed_at=at)

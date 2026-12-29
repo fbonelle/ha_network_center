@@ -1023,9 +1023,7 @@ const topologyMessagesDe = {
     "medium_difference": "Konfigurierte Verbindung weicht von der Routermeldung ab",
     "wired_wifi": "Ethernet konfiguriert, Client-BSSID erkannt",
     "ap_conflict": "Konfigurierter Anschluss und beobachteter Zugangspunkt weichen ab",
-    "ssid_difference": "Aktuelle SSID weicht von der üblichen SSID ab",
-    "no_bssid": "Kein gültiger BSSID-Wert",
-    "no_ssid": "Kein gültiger SSID-Wert"
+    "ssid_difference": "Aktuelle SSID weicht von der üblichen SSID ab"
   },
   "local_network": "Lokales Netzwerk",
   "affected_devices": "Betroffene Geräte",

@@ -49,7 +49,8 @@ LISTED_READS = {
     ("switch.py", "self.key")}
 # What the configuration entry holds beside its options, and what a backup makes of it.
 ENTRY_DATA = {"nodes": "carried", "observer_node_id": "carried",
-              "bound_registry_objects": "identifiers of this Home Assistant", "source_registry_ids": "identifiers of this Home Assistant"}
+              "bound_registry_objects": "identifiers of this Home Assistant", "source_registry_ids": "identifiers of this Home Assistant",
+              "lost_sources": "what the records lost in this Home Assistant, kept thirty days to give it back"}
 # Every file the integration keeps, and why none of them is part of a backup.
 STORES = {
     "absences": "absences being followed", "addresses": "last addresses, names and probe answers read",

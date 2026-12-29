@@ -9,16 +9,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from ipaddress import IPv4Network
 from typing import Any
 
 from pyroute2.dhcp.dhcp4socket import AsyncDHCP4Socket
 
 from ..core.clock import Clock
-from ..core.function import Function, Unavailable
+from ..core.function import Unavailable
 from ..core.host import Host
 from ..core.rights import NET_RAW, holds
-from .finds import Finds, text
+from .finder import Finder
+from .finds import text
 
 _LOGGER = logging.getLogger(__name__)
 SERVER_PORT = 67
@@ -28,23 +28,19 @@ _LOOKING, _TAKING = "DISCOVER", "REQUEST"
 UNREADABLE_LIMIT = 100
 
 
-class Arrivals(Function):
+class Arrivals(Finder):
     """The devices that asked for an address."""
 
     key = "dhcp"
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  open_socket: Callable[[str], Any] = lambda interface: AsyncDHCP4Socket(interface, port=SERVER_PORT)) -> None:
-        self._read_host = read_host
-        self._host = Host(None, None, (), frozenset())
+        super().__init__(clock, changed, read_host)
         self._open = open_socket
-        self._finds = Finds(clock, changed)
 
     async def check(self) -> None:
         """Listening takes a private network, and the right to read what goes by on it."""
-        self._host = await self._read_host()
-        if not self._host.networks:
-            raise Unavailable("no_network")
+        await super().check()
         if not holds(NET_RAW):
             raise Unavailable("no_rights")
 
@@ -90,18 +86,6 @@ class Arrivals(Function):
     def report(self) -> dict[str, object]:
         """How many devices asked for an address lately."""
         return {"count": len(self._finds)}
-
-    def found(self) -> dict[str, object] | None:
-        """Every device that asked for an address, with the name it gave."""
-        return {"devices": self._finds.devices()}
-
-    def forget(self, macs: frozenset[str]) -> None:
-        """Erase devices: one that asks for an address again is seen again."""
-        self._finds.forget(macs)
-
-    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
-        """Erase what was found on a network the host left."""
-        self._finds.leave(kept)
 
 
 def _decoded(value: Any) -> str | None:

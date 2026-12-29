@@ -2144,9 +2144,7 @@ const topologyMessagesFi = {
     "medium_difference": "Määritetty yhteys eroaa reitittimen ilmoituksesta",
     "wired_wifi": "Ethernet määritetty, asiakkaan BSSID havaittu",
     "ap_conflict": "Määritetty ylempi eroaa havaitusta tukiasemasta",
-    "ssid_difference": "Nykyinen SSID eroaa tavallisesta",
-    "no_bssid": "Ei käyttökelpoista BSSID-lukemaa",
-    "no_ssid": "Ei käyttökelpoista SSID-lukemaa"
+    "ssid_difference": "Nykyinen SSID eroaa tavallisesta"
   },
   "local_network": "Lähiverkko",
   "affected_devices": "Vaikutuksen alaiset laitteet",

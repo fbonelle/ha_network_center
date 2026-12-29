@@ -210,6 +210,21 @@ function momentOptions<T extends Intl.DateTimeFormatOptions>(options: T): T {
   return timeOptions("timeZone" in options || topologyTimeZone === undefined ? options : {...options, timeZone: topologyTimeZone});
 }
 
+/**
+ * The first moment at which a clock of this time zone (the device's own when none is named) shows
+ * "2026-12-29 08:00" or later: a time that a change of offset skips is the moment right after it.
+ */
+function civilMoment(clock: string, timeZone: string | undefined): Date {
+  const format = new Intl.DateTimeFormat("sv-SE", {timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"});
+  const utc = Date.parse(clock.replace(" ", "T") + "Z");
+  let low = utc - 86400000, high = utc + 86400000;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (format.format(middle) < clock) low = middle; else high = middle;
+  }
+  return new Date(high);
+}
+
 /** A time of day the backend writes "22:00", with the reader's 12 or 24 hours. */
 function clockText(language: string, clock: string) {
   const [hours, minutes] = clock.split(":").map(Number);

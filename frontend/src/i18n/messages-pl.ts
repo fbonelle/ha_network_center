@@ -2312,9 +2312,7 @@ const topologyMessagesPl = {
     "medium_difference": "Skonfigurowane połączenie różni się od zgłoszenia routera",
     "wired_wifi": "Skonfigurowano Ethernet, zaobserwowano BSSID klienta",
     "ap_conflict": "Skonfigurowany element nadrzędny różni się od zaobserwowanego punktu dostępowego",
-    "ssid_difference": "Bieżący SSID różni się od zwykłego",
-    "no_bssid": "Brak użytecznego odczytu BSSID",
-    "no_ssid": "Brak użytecznego odczytu SSID"
+    "ssid_difference": "Bieżący SSID różni się od zwykłego"
   },
   "local_network": "Sieć lokalna",
   "affected_devices": "Dotknięte urządzenia",

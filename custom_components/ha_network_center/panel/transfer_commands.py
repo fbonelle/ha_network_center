@@ -10,6 +10,7 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 
 from ..inventory.equipment_removal import departing, erase_departed, read_neighbors
+from ..inventory.lost_sources import with_tree
 from ..model.document import MAX_DOCUMENT_BYTES, configuration, export_yaml, fingerprint, import_reason, parse_import_yaml, prepare_import
 from ..model.tree_yaml import PATHS, meaning
 from ..runtime.setting_changes import watched
@@ -127,9 +128,8 @@ async def import_topology(hass: HomeAssistant, connection: ActiveConnection, msg
             options = dict(entry.options)
             if departed:
                 erased, options = departing(hass, entry, departed, document["nodes"], neighbors)
-            hass.config_entries.async_update_entry(entry, data={
-                **entry.data, "nodes": document["nodes"], "observer_node_id": document["observer_node_id"],
-            }, options=options)
+            hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, document["nodes"], document["observer_node_id"]),
+                                                   options=options)
             # The import has its own Journal line: what goes with a removed record is no setting saved.
             runtime.settings_seen = watched(entry.options, entry.data)
             runtime.update_topology(topology, observer)

@@ -1023,9 +1023,7 @@ const topologyMessagesIt = {
     "medium_difference": "Il collegamento configurato differisce da quello segnalato dal router",
     "wired_wifi": "Ethernet configurato con BSSID osservato",
     "ap_conflict": "Il genitore configurato differisce dal punto di accesso osservato",
-    "ssid_difference": "SSID attuale diverso da quello abituale",
-    "no_bssid": "Nessuna lettura BSSID valida",
-    "no_ssid": "Nessuna lettura SSID valida"
+    "ssid_difference": "SSID attuale diverso da quello abituale"
   },
   "local_network": "Rete locale",
   "affected_devices": "Dispositivi interessati",

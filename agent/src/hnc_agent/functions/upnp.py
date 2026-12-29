@@ -21,12 +21,10 @@ from async_upnp_client.const import SsdpSource
 from async_upnp_client.ssdp_listener import SsdpDevice, SsdpListener
 
 from ..core.clock import Clock
-from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
-from ..core.pace import Pace
-from ..core.settings import Settings
 from ..probes.announced import upnp_facts
-from .finds import Finds, keep_named, said
+from .finder import Announcements
+from .finds import keep_named, said
 
 _LOGGER = logging.getLogger(__name__)
 # How many times it asks who is there, and how far apart: a device may take four seconds to answer (MX).
@@ -40,30 +38,17 @@ DESCRIPTION_WAIT, DESCRIPTION_LIMIT, WAITING_LIMIT = 5.0, 262_144, 128
 PAGES_LIMIT = 16
 
 
-class Upnp(Function):
+class Upnp(Announcements):
     """What devices announce over UPnP."""
 
     key = "upnp"
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
-        self._time = clock
-        self._read_host = read_host
-        self._read_neighbours = read_neighbours
-        self._finds = Finds(clock, changed)
-        self._pace = Pace(Settings().ask_every)
-        self._host = Host(None, None, (), frozenset())
+        super().__init__(clock, changed, read_host, read_neighbours)
         # When each description was last asked for, and those that wait to be.
         self._read: dict[str, float] = {}
-        # When it last asked, on the clock of the delays.
-        self._asked: float | None = None
         self._waiting: asyncio.Queue[tuple[str, str]] = asyncio.Queue(WAITING_LIMIT)
-
-    async def check(self) -> None:
-        """Listening takes a private network."""
-        self._host = await self._read_host()
-        if not self._host.networks:
-            raise Unavailable("no_network")
 
     async def run(self, working: Callable[[], None]) -> None:
         """Listen on every private network, ask now and then, and read the descriptions one after the other."""
@@ -90,9 +75,7 @@ class Upnp(Function):
                 for listener in listeners:
                     await listener.async_search()
                 await asyncio.sleep(ASKED_AGAIN_AFTER)
-            self._asked = self._time.now()
-            self._finds.say()
-            await self._pace.wait()
+            await self._wait_to_ask_again()
 
     def _hear(self, device: SsdpDevice, kind: str, source: SsdpSource) -> None:
         """A device announced itself: its description is read, unless it was lately or names another host."""
@@ -132,26 +115,9 @@ class Upnp(Function):
         chosen = min(pages, key=lambda page: ("model" not in pages[page], pages[page].get("type") != ROUTER, page))
         return {field: pages[chosen].get(field, "") for field in ("type", "name", "manufacturer", "model")}
 
-    def tune(self, settings: Settings) -> None:
-        """How often to ask, and to read a description again."""
-        self._pace.change(settings.ask_every)
-
-    def report(self) -> dict[str, object]:
-        """How often and when it asks, and how many devices announce themselves."""
-        done = {} if self._asked is None else {"at": round(self._time.wall(self._asked))}
-        return {"every": round(self._pace.every), **done, "count": len(self._finds)}
-
-    def found(self) -> dict[str, object] | None:
-        """Every device that announced itself, with its maker and its model."""
-        return {"devices": self._finds.devices()}
-
-    def forget(self, macs: frozenset[str]) -> None:
-        """Erase devices: one that announces itself again is heard again."""
-        self._finds.forget(macs)
-
     def leave(self, kept: tuple[IPv4Network, ...]) -> None:
-        """Erase what was found on a network the host left."""
-        self._finds.leave(kept)
+        """The descriptions of a network the host left are read again."""
+        super().leave(kept)
         self._read.clear()
         # The pages that wait are those of devices of that network.
         while not self._waiting.empty():

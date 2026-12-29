@@ -1023,9 +1023,7 @@ const topologyMessagesCa = {
     "medium_difference": "L’enllaç configurat difereix del que indica l’encaminador",
     "wired_wifi": "Ethernet configurat amb BSSID observat",
     "ap_conflict": "El pare configurat difereix del punt d’accés observat",
-    "ssid_difference": "L’SSID actual difereix de l’habitual",
-    "no_bssid": "Cap lectura BSSID vàlida",
-    "no_ssid": "Cap lectura SSID vàlida"
+    "ssid_difference": "L’SSID actual difereix de l’habitual"
   },
   "local_network": "Xarxa local",
   "affected_devices": "Dispositius afectats",

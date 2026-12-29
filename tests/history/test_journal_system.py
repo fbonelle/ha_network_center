@@ -28,7 +28,7 @@ class SettingChangeTests(unittest.TestCase):
     def test_a_default_written_for_the_first_time_is_no_change(self):
         before = watched({}, {})
         after = watched({FAILURE_GRACE: 120, ADDRESS_SWEEP: False, "discovery_notify_targets": [], "thresholds": {},
-                         SUPERVISION_CHANGED_AT: 5, "lost_sources": {"a": {}}}, {"nodes": [{"node_id": "x"}]})
+                         SUPERVISION_CHANGED_AT: 5}, {"nodes": [{"node_id": "x"}], "lost_sources": {"a": {}}})
         self.assertEqual(setting_changes(before, after), [],
                          "defaults, empty values, operational state and the topology are no setting change")
 

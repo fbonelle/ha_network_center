@@ -9,11 +9,12 @@ import inspect
 import unittest
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
+import probatio as vol
 
 from custom_components.ha_network_center.history import readings
 from custom_components.ha_network_center.panel import inventory_commands, report_commands, websocket_api
@@ -53,12 +54,33 @@ class MaintenanceTests(unittest.TestCase):
         runtime.set_maintenance.assert_not_called()
         target = connection()
         websocket_api.set_maintenance(hass, target, {"id": 2, "enabled": True, "node_id": str(NODE), "duration_seconds": 900})
-        runtime.set_maintenance.assert_called_once_with(True, NODE, 900)
+        runtime.set_maintenance.assert_called_once_with(True, NODE, duration=900, extend=None)
         target.send_result.assert_called_once_with(2, {"revision": 4})
         # The whole network has no equipment to check.
         target = connection()
         websocket_api.set_maintenance(hass, target, {"id": 3, "enabled": False})
-        self.assertEqual(runtime.set_maintenance.call_args.args, (False, None, None))
+        self.assertEqual(runtime.set_maintenance.call_args, call(False, duration=None, extend=None))
+
+    def test_several_equipment_are_all_paused_or_none_is(self):
+        hass, entry, runtime = setup(set_maintenance=MagicMock())
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 1, "enabled": True, "node_ids": [str(NODE), str(OTHER)], "duration_seconds": 900})
+        self.assertEqual(errors(target), [(1, "not_found")])
+        runtime.set_maintenance.assert_not_called()
+        runtime.topology.nodes[OTHER] = object()
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 2, "enabled": True, "node_ids": [str(NODE), str(OTHER)], "extend_seconds": 3600})
+        self.assertEqual(runtime.set_maintenance.call_args_list, [call(True, NODE, OTHER, duration=None, extend=3600)])
+        target.send_result.assert_called_once_with(2, {"revision": 4})
+
+    def test_a_scope_and_an_end_are_named_once(self):
+        schema = websocket_api.set_maintenance._ws_schema
+        message = {"id": 1, "type": "ha_network_center/set_maintenance", "enabled": True}
+        for extra in ({"node_ids": []}, {"node_ids": [str(NODE), str(NODE)]}, {"node_id": str(NODE), "node_ids": [str(NODE)]},
+                      {"duration_seconds": 60, "extend_seconds": 60}, {"extend_seconds": 0}, {"extend_seconds": 604_801}):
+            with self.subTest(extra=extra), self.assertRaises(vol.Invalid):
+                schema({**message, **extra})
+        schema({**message, "node_ids": [str(NODE)], "extend_seconds": 604_800})
 
 
 class PlacementTests(unittest.TestCase):

@@ -2144,9 +2144,7 @@ const topologyMessagesHu = {
     "medium_difference": "A beállított kapcsolat eltér a router jelentésétől",
     "wired_wifi": "Ethernet beállítva, a kliens BSSID-je megfigyelve",
     "ap_conflict": "A beállított szülő eltér a megfigyelt hozzáférési ponttól",
-    "ssid_difference": "A jelenlegi SSID eltér a szokásostól",
-    "no_bssid": "Nincs használható BSSID-olvasás",
-    "no_ssid": "Nincs használható SSID-olvasás"
+    "ssid_difference": "A jelenlegi SSID eltér a szokásostól"
   },
   "local_network": "Helyi hálózat",
   "affected_devices": "Érintett eszközök",

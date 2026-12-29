@@ -2144,9 +2144,7 @@ const topologyMessagesPtBr = {
     "medium_difference": "A conexão configurada difere do que o roteador informa",
     "wired_wifi": "Ethernet configurado, BSSID do cliente observado",
     "ap_conflict": "O pai configurado difere do ponto de acesso observado",
-    "ssid_difference": "O SSID atual difere do SSID habitual",
-    "no_bssid": "Nenhuma leitura de BSSID utilizável",
-    "no_ssid": "Nenhuma leitura de SSID utilizável"
+    "ssid_difference": "O SSID atual difere do SSID habitual"
   },
   "local_network": "Rede local",
   "affected_devices": "Dispositivos afetados",

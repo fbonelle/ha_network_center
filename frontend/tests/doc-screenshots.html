@@ -705,9 +705,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/set_maintenance": {
         (window.sent ??= []).push(message);
         if (window.refuseMaintenance) throw {code: "not_loaded", message: "refused"};
-        const until = message.duration_seconds ? now + message.duration_seconds : null;
-        if (message.node_id) publishDelta({}, {[message.node_id]: message.enabled ? {maintenance_until: until} : {maintenance: false, effective_status: "online"}});
-        else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until});
+        const until = held => message.extend_seconds ? held + message.extend_seconds : message.duration_seconds ? now + message.duration_seconds : null;
+        if (message.node_ids) publishDelta({}, Object.fromEntries(message.node_ids.map(id => [id, message.enabled
+          ? {maintenance_until: until(nodes.find(node => node.node_id === id).maintenance_until)} : {maintenance: false, effective_status: "online"}])));
+        else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until(now)});
         return snapshot;
       }
       case "ha_network_center/set_switched_off":
@@ -2058,7 +2059,7 @@ if (cardViews[view]) {
         "Each line must say until when it is paused: " + line("cellar-ap").textContent + " / " + line("nas").textContent);
       // One hour more goes to the maintenance that has an end, the withdrawal to what is switched off.
       await command(m.workshop.extend);
-      must(window.sent.length === 1 && window.sent[0].node_id === "cellar-ap" && window.sent[0].enabled && Math.abs(window.sent[0].duration_seconds - 4 * 3600) < 60, "One hour more must be added to what is left: " + JSON.stringify(window.sent));
+      must(window.sent.length === 1 && window.sent[0].node_ids.join() === "cellar-ap" && window.sent[0].enabled && window.sent[0].extend_seconds === 3600, "One hour more must be added to what is left: " + JSON.stringify(window.sent));
       await command(m.workshop.withdraw);
       must(window.sent.at(-1).node_id === "printer" && window.sent.at(-1).enabled === false && count("paused") === 2, "A switch-off withdrawn must leave the list: " + JSON.stringify(window.sent));
       must(plain(bar().querySelector("span").textContent).startsWith("1 "), "What left the list is no longer ticked: " + bar().textContent);
@@ -2068,7 +2069,7 @@ if (cardViews[view]) {
       must(count("paused") === 2 && told().includes(m.maintenance_change_failed), "A refusal must be told and change nothing: " + told());
       window.refuseMaintenance = false;
       await command(m.workshop.end);
-      must(window.sent.at(-1).node_id === "nas" && window.sent.at(-1).enabled === false && count("paused") === 1, "A maintenance ended must leave the list");
+      must(window.sent.at(-1).node_ids.join() === "nas" && window.sent.at(-1).enabled === false && count("paused") === 1, "A maintenance ended must leave the list");
       // The whole network, under the list, with its own window and its own end.
       const network = () => page.querySelector(".nc-network-pause");
       network().querySelector("button").click();

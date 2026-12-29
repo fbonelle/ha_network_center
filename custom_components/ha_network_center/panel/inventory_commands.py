@@ -29,6 +29,7 @@ from ..inventory.inventory_insights import (
     updated_profiles,
 )
 from ..inventory.known_devices import annotate_known
+from ..inventory.lost_sources import with_tree
 from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import decision as inventory_decision
 from ..inventory.network_inventory import preview as inventory_preview
@@ -223,8 +224,8 @@ def merge_equipment(hass: HomeAssistant, connection: ActiveConnection, msg: dict
                 raise ValueError("inventory_changed")
             topology = parse_nodes(document["nodes"])
             observer = UUID(document["observer_node_id"]) if document["observer_node_id"] else None
-            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": document["nodes"],
-                                                   "observer_node_id": document["observer_node_id"]}, options=options)
+            hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, document["nodes"], document["observer_node_id"]),
+                                                   options=options)
             runtime.update_topology(topology, observer)
             survivor: dict[str, Any] = next((node for node in document["nodes"] if node["node_id"] == keep), {})
             removed: dict[str, Any] = next((node for node in entry_nodes_before if node["node_id"] == remove), {})

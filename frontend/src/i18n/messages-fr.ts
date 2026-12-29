@@ -1023,9 +1023,7 @@ const topologyMessagesFr = {
     "medium_difference": "La liaison déclarée diffère de celle signalée par le routeur",
     "wired_wifi": "Ethernet déclaré, BSSID observé sur le client",
     "ap_conflict": "Le parent déclaré diffère de la borne observée",
-    "ssid_difference": "Le SSID actuel diffère du SSID habituel",
-    "no_bssid": "Aucun relevé BSSID exploitable",
-    "no_ssid": "Aucun relevé SSID exploitable"
+    "ssid_difference": "Le SSID actuel diffère du SSID habituel"
   },
   "local_network": "Réseau local",
   "affected_devices": "Équipements affectés",

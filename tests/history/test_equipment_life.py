@@ -55,6 +55,13 @@ class AccessPointTests(unittest.TestCase):
         found = access_points([moved(5 * DAY, "Cellar", "Hall")], [(START, START + DAY), (START + 5 * DAY, START + 8 * DAY)], None, START, END)
         self.assertEqual(shares(found), [("Hall", .75), ("Cellar", .25)])
 
+    def test_a_status_other_than_online_ends_the_time_online(self):
+        spans = equipment_life._online([(-5, "offline", {}), (10, "online", {}), (20, "online", {}), (30, "offline", {}), (40, "unknown", {}),
+                                        (60, "online", {}), (120, "offline", {})], 0, 100)
+        self.assertEqual(spans, [(10, 30), (60, 100)])
+        self.assertEqual(equipment_life._online([(-5, "online", {})], 0, 100), [(0, 100)], "online since before the period")
+        self.assertEqual(equipment_life._online([], 0, 100), [])
+
     def test_moves_that_do_not_follow_each_other_leave_the_time_between_them_out(self):
         found = access_points([moved(2 * DAY, "Cellar", "Hall"), moved(6 * DAY, "Attic", "Cellar", "ap_named_changed")], [(START, END)], None, START, END)
         self.assertEqual(shares(found), [("Cellar", 1.0)], "whether it was on Hall or on Attic between the two is not known")

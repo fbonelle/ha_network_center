@@ -28,6 +28,9 @@ from ..model.spans import span
 
 _LOGGER = logging.getLogger(__name__)
 
+#: The longest a maintenance with an end may last, from now: seven days.
+MAX_MAINTENANCE_SECONDS = 604_800
+
 
 class MaintenanceState:
     """Maintenance, intentional power off and the other state kept across restarts. Mixed into the runtime class."""
@@ -294,20 +297,29 @@ class MaintenanceState:
         self.save_kept(1)
 
     @callback
-    def set_maintenance(
-        self, enabled: bool, node_id: UUID | None  =  None, duration: int | None  =  None,
-    ) -> None:
-        """Start or end maintenance, save it and refresh immediately."""
-        until = dt_util.utcnow().timestamp() + duration if enabled and duration is not None else None
-        if node_id is None:
+    def set_maintenance(self, enabled: bool, *node_ids: UUID, duration: int | None = None, extend: int | None = None) -> None:
+        """Start, extend or end the maintenance of these equipment, or of the whole network when none is named.
+
+        ``duration`` counts from now; ``extend`` adds to what is left of each maintenance, and one
+        without an end keeps none. All of it is one change: one refresh and one write.
+        """
+        now = dt_util.utcnow().timestamp()
+
+        def ends(held: bool, end: float | None) -> float | None:
+            if extend is None:
+                return now + duration if duration is not None else None
+            return None if held and end is None else min(max(end or now, now) + extend, now + MAX_MAINTENANCE_SECONDS)
+
+        if not node_ids:
+            self.global_maintenance_until = ends(self.global_maintenance, self.global_maintenance_until) if enabled else None
             self.global_maintenance = enabled
-            self.global_maintenance_until = until
-        elif enabled:
-            self.maintenance[node_id] = until
-        else:
-            self.maintenance.pop(node_id, None)
-        _LOGGER.info("Maintenance changed: scope=%s, enabled=%s, duration=%s",
-                     "network" if node_id is None else "node", enabled, span(duration if enabled else None))
+        for node_id in node_ids:
+            if enabled:
+                self.maintenance[node_id] = ends(node_id in self.maintenance, self.maintenance.get(node_id))
+            else:
+                self.maintenance.pop(node_id, None)
+        _LOGGER.info("Maintenance changed: scope=%s, count=%d, enabled=%s, %s=%s", "node" if node_ids else "network", len(node_ids), enabled,
+                     "duration" if extend is None else "extended", span((duration if extend is None else extend) if enabled else None))
         self.save_kept(1)
         self.refresh()
 

@@ -61,16 +61,13 @@ function adminWorkshopPauseCommands(this: AdminWorkshop, nodes: TopologyNode[]):
 
 /** One hour more, or the end now, of the maintenance of these equipment, or of the whole network when none is named. */
 async function adminWorkshopChangePause(this: AdminWorkshop, change: "extend" | "end", nodes?: TopologyNode[]) {
-  const hass = this.host.hass(), snapshot = this.host.snapshot(), m = this.host.messages();
-  if (!hass || !snapshot) return;
-  const now = Date.now() / 1000;
-  const held = nodes ? nodes.map(node => ({id: node.node_id, until: node.maintenance_until})) : [{id: undefined, until: snapshot.global_maintenance_until}];
+  const hass = this.host.hass(), m = this.host.messages();
+  if (!hass) return;
   try {
-    for (const {id, until} of held) {
-      await hass.callWS({type: "ha_network_center/set_maintenance", enabled: change === "extend", ...(id ? {node_id: id} : {}),
-        ...(change === "extend" ? {duration_seconds: Math.min(604800, Math.round(Math.max(until ?? now, now) + 3600 - now))} : {})});
-    }
-    console.info("[ha_network_center] Maintenance changed from the list of devices: change=%s, scope=%s, count=%d", change, nodes ? "device" : "network", held.length);
+    // One command for the whole selection: all of it changes, or nothing does. The hour is added to what is left of each.
+    await hass.callWS({type: "ha_network_center/set_maintenance", enabled: change === "extend", ...(nodes ? {node_ids: nodes.map(node => node.node_id)} : {}),
+      ...(change === "extend" ? {extend_seconds: 3600} : {})});
+    console.info("[ha_network_center] Maintenance changed from the list of devices: change=%s, scope=%s, count=%d", change, nodes ? "device" : "network", nodes?.length ?? 1);
     this.host.showToast(change === "extend" ? m.workshop.extended_hour : m.workshop.ended);
   } catch (error) {
     console.warn("[ha_network_center] Maintenance change failed: code=%s", requestErrorCode(error));

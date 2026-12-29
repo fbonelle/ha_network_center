@@ -1023,9 +1023,7 @@ const topologyMessagesNl = {
     "medium_difference": "De ingestelde verbinding wijkt af van de routerwaarneming",
     "wired_wifi": "Ethernet ingesteld, BSSID waargenomen",
     "ap_conflict": "Ingestelde aansluiting wijkt af van waargenomen toegangspunt",
-    "ssid_difference": "Huidige SSID wijkt af van gebruikelijke SSID",
-    "no_bssid": "Geen bruikbare BSSID-meting",
-    "no_ssid": "Geen bruikbare SSID-meting"
+    "ssid_difference": "Huidige SSID wijkt af van gebruikelijke SSID"
   },
   "local_network": "Lokaal netwerk",
   "affected_devices": "Getroffen apparaten",

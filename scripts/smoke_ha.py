@@ -1537,13 +1537,22 @@ async def verify_backup_and_removal(hass, entry):
     assert form["description_placeholders"]["added"] == "2"
     assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
     assert await exported("previous_backup") == initial
+    # What the records lost, as a version up to 2026.12.4.4 left it among the options, moves to the data of the entry and leaves with its record.
+    lost = {record["node_id"]: {"at": time(), "service_entities": [{"entity_id": "sensor.synthetic_gone", "id": "gone", "platform": "demo"}]}
+            for record in entry.data["nodes"]}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "lost_sources": lost})
+    await hass.async_block_till_done()
+    assert entry.data["lost_sources"] == lost and "lost_sources" not in entry.options, (entry.data.get("lost_sources"), entry.options)
+    assert {row["node_id"] for row in entry.runtime_data.get_snapshot()["lost_sources"]} == lost.keys()
     form = await submit(await open_step("remove_node"), {"node_id": root})
     assert "Synthetic child" in form["description_placeholders"]["children"]
-    assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    with patch.object(hass.config_entries, "async_update_entry", wraps=hass.config_entries.async_update_entry) as write:
+        assert (await submit(form, {}))["type"] == FlowResultType.CREATE_ENTRY
+    removal = next(call.kwargs["data"] for call in write.call_args_list if "data" in call.kwargs)
+    assert len(removal["nodes"]) == 1 and removal["lost_sources"].keys() == lost.keys() - {root}, "the record and what it had lost leave in one write"
     assert entry.data["observer_node_id"] is None and len(entry.data["nodes"]) == 1
     assert entry.data["nodes"][0].get("parent_id") is None
     # The native supervision form asks once before a lower retention cuts the incident history.
-    from unittest.mock import patch
     # The two delays kept in seconds are typed as durations, as Home Assistant's own field sends them.
     answers = {"failure_grace_seconds": {"minutes": 2}, "connectivity_max_age_default": {"minutes": 5}, "incident_retention_days": 1,
                "incident_history_limit": 50, "stale_fault_days": 3, "address_sweep_minutes": 5, "backbone_ip_alert": False}
@@ -2170,7 +2179,10 @@ nodes:
                         assert (await ws.receive_json())["success"]
                         assert len((await ws.receive_json())["event"]["nodes"]) == len(entry.data["nodes"])
                         await ws.send_json({"id": 963, "type": "unsubscribe_events", "subscription": 962})
-                        assert (await ws.receive_json())["success"]
+                        while (answer := await ws.receive_json())["id"] == 962:
+                            # A revision published before the subscription ended.
+                            continue
+                        assert answer["success"]
                         assert not entry.runtime_data.subscription_closers
                         await ws.send_json({"id": 964, **history_request})
                         persisted = (await ws.receive_json())["result"][entity]
@@ -2785,7 +2797,7 @@ nodes:
             changes = entity_registry.async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_network_changes")
             told = hass.states.get(changes).attributes
             assert (told["event_type"], told["node_id"], told["facts"]) == ("source_lost", lost_node, {"fields": ["router_tracker"]}), told
-            assert entry.options["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id
+            assert entry.data["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id and "lost_sources" not in entry.options
             assert runtime.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["router_tracker"]}]
             async with aiohttp.ClientSession() as client:
                 async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
@@ -2802,7 +2814,7 @@ nodes:
             await hass.async_block_till_done()
             assert entry.data["nodes"][-1]["router_tracker"] == again.entity_id
             assert entry.data["nodes"][-1]["tracker_router_id"] == graph[0]["node_id"]
-            assert entry.options["lost_sources"] == {}
+            assert entry.data["lost_sources"] == {}
             told = hass.states.get(changes).attributes
             assert (told["event_type"], told["facts"]) == ("source_relinked", {"fields": ["router_tracker"]}), told
             assert runtime.topology.nodes[UUID(lost_node)].router_tracker == again.entity_id
@@ -2819,8 +2831,15 @@ nodes:
             assert not runtime.unsubscribe and runtime.inventory_monitor.unsubscribe
             paused = runtime.paused_since
             await verify_paused_listeners(hass, entry)
-            assert await hass.config_entries.async_reload(entry.entry_id)
+            # An update from a version up to 2026.12.4.4: the first start moves what the records lost, and no option names a deleted entity.
+            earlier = {lost_node: {"at": time(), "state_entity": {"entity_id": "binary_sensor.synthetic_gone", "id": "gone", "platform": "demo"}}}
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            hass.config_entries.async_update_entry(entry, options={**entry.options, "lost_sources": earlier},
+                                                   data={key: value for key, value in entry.data.items() if key != "lost_sources"})
+            assert await hass.config_entries.async_setup(entry.entry_id)
             await hass.async_block_till_done()
+            assert entry.data["lost_sources"] == earlier and "synthetic_gone" not in str(dict(entry.options)), entry.options
+            assert entry.runtime_data.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["state_entity"]}]
             assert entry.title == "Network Center"
             assert entry.runtime_data.paused_since == paused and entry.runtime_data.inventory_monitor.last
             await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)

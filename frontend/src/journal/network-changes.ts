@@ -1,17 +1,7 @@
-// Calendar days and Recorder instants are different types. Find the first instant
-// of the requested civil day even when a zone changes offset at midnight.
+// Calendar days and Recorder instants are different types: a day starts at the first instant
+// of its date, even when a zone changes offset at midnight.
 function journalDayBounds(day:string, zone:string) {
-  const format = new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
-  function boundary(key:string) {
-    const utc = Date.parse(key+"T00:00:00Z");
-    let lo = utc-86400000, hi = utc+86400000;
-    while (hi-lo>1) {
-      const mid = Math.floor((lo+hi)/2);
-      if (format.format(mid)<key) lo=mid; else hi=mid;
-    }
-    return new Date(hi);
-  }
-  return [boundary(day),boundary(shiftJournalDay(day,1))];
+  return [day,shiftJournalDay(day,1)].map(date=>civilMoment(date+" 00:00",zone));
 }
 function shiftJournalDay(day:string,offset:number) {
   const d = new Date(day+"T12:00:00Z");

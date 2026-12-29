@@ -64,6 +64,12 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(found.channels, ((2.4, 1, 55, 14, 3), (5, 36, 12, 9, 0), (6, 1, 40, 40, 1)), "what is the home's is never more than the whole")
         self.assertEqual((found.state, found.ready, found.finished), ("done", True, NOW - 60))
 
+    def test_a_channel_written_twice_is_read_once_and_channels_alike_are_all_kept(self):
+        world = World()
+        world.analysis(channels=(Occupancy(2412, 10, 5, None, None, 1), Occupancy(2437, 10, 5, None, None, 1), Occupancy(5180, 10, 5, None, None, 1),
+                                 Occupancy(2412, 30, 5, None, None, 2)))
+        self.assertEqual(world.read()[0].channels, ((2.4, 1, 30, 5, 2), (2.4, 6, 10, 5, 1), (5, 36, 10, 5, 1)))
+
     def test_an_analysis_that_runs_says_when_it_ends_and_one_that_died_is_over(self):
         world = World()
         world.analysis(state="running", finished=None, channels=())

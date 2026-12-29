@@ -86,20 +86,24 @@ function lanTopologyDescendants(this: LanTopologyView, nodeId: string) {
   return found;
 }
 
-/** Durations offered from an incident or a record; "until 8:00" is the next 8:00. */
-function maintenanceChoices(language: string, m: TopologyMessages) {
+/** What a maintenance may last: a number of seconds, 0 for one without an end, or until a moment. */
+interface MaintenanceChoice {label: string; seconds: number; until?: number}
+
+/**
+ * Durations offered from an incident or a record. "Until 8:00" is the next time the clock shows 8:00
+ * in the time zone every moment of the panel is told in.
+ */
+function maintenanceChoices(language: string, m: TopologyMessages, now = Date.now()): MaintenanceChoice[] {
   const unit = (value: number, kind: "minute" | "hour") => durationText(language, value * (kind === "hour" ? 3600 : 60), {exact: true});
-  const next = new Date();
-  next.setHours(8, 0, 0, 0);
-  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
-  const morning = next.toLocaleTimeString(language, timeOptions({hour: "2-digit", minute: "2-digit"}));
-  const tomorrow = next.getDate() !== new Date().getDate();
+  const today = new Date(now).toLocaleDateString("sv-SE", momentOptions({}));
+  const morning = (day: string) => civilMoment(day + " 08:00", topologyTimeZone).getTime();
+  const tomorrow = morning(today) <= now, until = morning(tomorrow ? shiftJournalDay(today, 1) : today);
   return [
     {label: unit(15, "minute"), seconds: 900},
     {label: unit(1, "hour"), seconds: 3600},
     {label: unit(4, "hour"), seconds: 14400},
-    {label: fillText(tomorrow ? m.actions.until_tomorrow : m.actions.until_today, {time: morning}),
-      seconds: Math.round((next.getTime() - Date.now()) / 1000)},
+    {label: fillText(tomorrow ? m.actions.until_tomorrow : m.actions.until_today, {time: clockText(language, "08:00")}),
+      seconds: Math.round((until - now) / 1000), until},
     {label: m.no_time_limit, seconds: 0},
   ];
 }
@@ -120,12 +124,8 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
       : fillText(a.maintenance_title, {name: node.name}),
     subtitle: network ? m.workshop.whole_hint : below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
-  // One request per equipment, or a single one for the network.
-  const ask = async (change: Record<string, unknown>) => {
-    for (const id of network ? [undefined] : ids) {
-      await hass.callWS({type: "ha_network_center/set_maintenance", ...change, ...(id === undefined ? {} : {node_id: id})});
-    }
-  };
+  // One command for all of them: every one is paused, or none is.
+  const ask = (change: Record<string, unknown>) => hass.callWS({type: "ha_network_center/set_maintenance", ...change, ...(network ? {} : {node_ids: ids})});
   const list = document.createElement("div");
   list.className = "nc-menu-list";
   for (const choice of maintenanceChoices(this.locale.language, m)) {
@@ -135,13 +135,15 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
     button.textContent = choice.label;
     button.onclick = async () => {
       menu.setBusy(true);
+      // The window may have stayed open for a while: what is left until a moment is counted now.
+      const seconds = choice.until === undefined ? choice.seconds : Math.max(1, Math.round((choice.until - Date.now()) / 1000));
       try {
-        await ask({enabled: true, ...(choice.seconds ? {duration_seconds: Math.min(choice.seconds, 604800)} : {})});
+        await ask({enabled: true, ...(seconds ? {duration_seconds: seconds} : {})});
         console.info("[ha_network_center] Started maintenance from a quick action: scope=%s, duration=%s, selected=%d, covered=%d",
-          network ? "network" : "device", choice.seconds || "none", ids.length, below + ids.length);
+          network ? "network" : "device", seconds || "none", ids.length, below + ids.length);
         menu.dialog.close();
-        const until = choice.seconds
-          ? new Date(Date.now() + choice.seconds * 1000).toLocaleTimeString(this.locale.language, momentOptions({hour: "2-digit", minute: "2-digit"}))
+        const until = seconds
+          ? new Date(Date.now() + seconds * 1000).toLocaleTimeString(this.locale.language, momentOptions({hour: "2-digit", minute: "2-digit"}))
           : "";
         const subject = !node ? m.workshop.whole : ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast(fillText(until ? a.maintenance_until : a.maintenance_open, {name: subject, time: until}), {
@@ -149,7 +151,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
         });
       } catch (error) {
         console.warn("[ha_network_center] Quick maintenance request failed: code=%s", requestErrorCode(error));
-        menu.showBanner("critical", m.record.failed_title, m.record.failed_text);
+        menu.showBanner("critical", m.record.conflict_title, m.maintenance_change_failed);
       } finally { menu.setBusy(false); }
     };
     list.append(button);

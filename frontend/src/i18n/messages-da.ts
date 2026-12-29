@@ -2144,9 +2144,7 @@ const topologyMessagesDa = {
     "medium_difference": "Den konfigurerede forbindelse afviger fra routerens melding",
     "wired_wifi": "Ethernet konfigureret, klientens BSSID observeret",
     "ap_conflict": "Den konfigurerede overordnede afviger fra det observerede adgangspunkt",
-    "ssid_difference": "Nuværende SSID afviger fra det sædvanlige",
-    "no_bssid": "Ingen brugbar BSSID-aflæsning",
-    "no_ssid": "Ingen brugbar SSID-aflæsning"
+    "ssid_difference": "Nuværende SSID afviger fra det sædvanlige"
   },
   "local_network": "Lokalt netværk",
   "affected_devices": "Berørte enheder",

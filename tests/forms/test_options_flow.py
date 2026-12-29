@@ -9,7 +9,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.ha_network_center.forms import backup_steps, equipment_form, flow_base
+from custom_components.ha_network_center.forms import backup_steps, discovery_steps, equipment_form, flow_base
 from custom_components.ha_network_center import config_flow
 from custom_components.ha_network_center.inventory import equipment_removal as removal
 from custom_components.ha_network_center.inventory import lifecycle
@@ -191,6 +191,44 @@ class MenuTests(unittest.TestCase):
                              "router_required")
             self.assertIsNone(flow._binding_error(
                 {"router_tracker": "device_tracker.synthetic_printer", "tracker_router_id": ROUTER}, {}, False))
+
+    def test_a_detected_tracker_needs_a_router_of_the_tree(self):
+        entry = SimpleNamespace(entity_id="device_tracker.synthetic", config_entry_id="synthetic")
+        device = SimpleNamespace(id="synthetic-device", name="Synthetic Phone", name_by_user=None, area_id=None)
+        for answer, taken in (({"tracker_router_id": ROUTER}, True), ({"tracker_router_id": ROUTER, "node_id": CLIENT}, True),
+                              ({"tracker_router_id": CLIENT}, False), ({"tracker_router_id": str(UUID(int=9))}, False),
+                              ({"tracker_router_id": ROUTER, "node_id": ROUTER}, False), ({"tracker_router_id": ROUTER, "node_id": str(UUID(int=9))}, False)):
+            flow, _ = options_flow()
+            flow.selected_tracker = entry.entity_id
+            with self.subTest(answer=answer), patch.object(flow, "_trackers", return_value={entry.entity_id: (entry, device)}), \
+                    patch.object(discovery_steps, "tracker_matches", return_value=([], [], [])), \
+                    patch.object(discovery_steps, "suggested_sources", return_value={}), \
+                    patch.object(TopologyOptions, "async_step_node", AsyncMock(return_value="node")):
+                found = run(flow.async_step_tracker_target(answer))
+                self.assertEqual(found if taken else found["reason"], "node" if taken else "configuration_changed")
+                if taken:
+                    self.assertEqual({key: flow.tracker_defaults[key] for key in ("router_tracker", "tracker_router_id", "device_id")},
+                                     {"router_tracker": entry.entity_id, "tracker_router_id": ROUTER, "device_id": device.id})
+
+    def test_what_mqtt_publishes_can_be_a_presence_whatever_its_kind(self):
+        flow, _ = options_flow()
+        flow.hass.states.get.return_value = None
+        entries = {name: SimpleNamespace(platform="mqtt") for name in ("sensor.synthetic", "binary_sensor.synthetic", "light.synthetic")}
+        registry = SimpleNamespace(async_get=entries.get)
+        with patch.object(flow_base.er, "async_get", return_value=registry):
+            self.assertEqual([flow._valid_node_connectivity(name, source) for source in (None, "mqtt") for name in entries],
+                             [True, True, False, True, True, False])
+            self.assertFalse(flow._valid_node_connectivity("sensor.synthetic", "uptime_kuma"), "imposed as a monitor, it is none")
+            self.assertFalse(flow._valid_node_connectivity("binary_sensor.elsewhere", "mqtt"), "an entity the registry does not hold is not MQTT's")
+            self.assertFalse(flow._valid_node_connectivity("sensor.elsewhere", None))
+
+    def test_a_declared_speed_is_a_whole_number_of_a_cable(self):
+        for speed, kept in (("2500", 2500), ("1", 1), ("10000000", 10_000_000), (1000, 1000)):
+            proposed = {"link": "wired", "speed_mbps": speed}
+            self.assertEqual((equipment_form._whole_numbers(proposed), proposed["speed_mbps"]), ({}, kept), speed)
+        for link, speed in (("wired", "0"), ("wired", "10000001"), ("wired", "2.5"), ("wired", "-5"), ("wired", ""), ("wired", "٢٥٠٠"), ("wired", "²"),
+                            ("wired", "9" * 5000), ("wifi", "1000"), (None, "1000")):
+            self.assertEqual(equipment_form._whole_numbers({"link": link, "speed_mbps": speed}), {"speed_mbps": "invalid_speed"}, speed[:12])
 
     def test_repair_targets_open_their_step(self):
         flow, _ = options_flow()
@@ -461,7 +499,7 @@ class BackupTests(unittest.TestCase):
         client = next(record for record in entry.data["nodes"] if record["node_id"] == CLIENT)
         self.assertEqual({key: client.get(key) for key in ("state_entity", "area_id", "device_id")},
                          {"state_entity": None, "area_id": None, "device_id": "elsewhere"})
-        self.assertEqual(entry.options["lost_sources"][CLIENT]["state_entity"], {"entity_id": "binary_sensor.elsewhere"})
+        self.assertEqual(entry.data["lost_sources"][CLIENT]["state_entity"], {"entity_id": "binary_sensor.elsewhere"})
         self.assertEqual((entry.options["thresholds"], entry.options["wan_latency_entity"], entry.options[SHOW_SIDEBAR_PANEL]),
                          ({"response_slow_ms": 150}, "sensor.elsewhere", False))
         self.assertEqual([call.args[2] for call in told.call_args_list], ["source_lost"])
@@ -469,6 +507,25 @@ class BackupTests(unittest.TestCase):
         # A configuration changed since the preview is not overwritten.
         entry.options = {**entry.options, SHOW_SIDEBAR_PANEL: True}
         self.assertEqual(run(flow.async_step_confirm_restore({}))["reason"], "configuration_changed")
+
+    def test_a_record_the_backup_does_not_hold_is_erased_with_what_goes_with_it(self):
+        flow, entry = options_flow()
+        backup = {"backup_version": 1, "supervision": {}, "topology": {"schema_version": 1, "observer_node_id": None, "nodes": records()[:2]}}
+        store = SimpleNamespace(saved=None)
+        store.async_save = AsyncMock(side_effect=lambda document: setattr(store, "saved", document))
+        store.async_load = AsyncMock(side_effect=lambda: store.saved)
+        entry.runtime_data = SimpleNamespace(import_lock=asyncio.Lock(), node_entities=SimpleNamespace(given={}), update_topology=MagicMock())
+        erased = object()
+        with patch.object(lifecycle.er, "async_get"), patch.object(lifecycle.dr, "async_get"), patch.object(lifecycle.ar, "async_get"), \
+                patch.object(lifecycle.lr, "async_get"), patch.object(backup_steps, "recovery_store", return_value=store), \
+                patch.object(backup_steps, "departing", return_value=(erased, {})) as departing, \
+                patch.object(backup_steps, "erase_departed", AsyncMock()) as erase:
+            self.assertEqual(run(flow.async_step_restore_settings({"yaml": export_yaml(backup)}))["step_id"], "confirm_restore")
+            departing.assert_not_called()
+            self.assertEqual(run(flow.async_step_confirm_restore({}))["type"], FlowResultType.CREATE_ENTRY)
+        self.assertEqual([record["node_id"] for record in entry.data["nodes"]], [ROUTER, CLIENT])
+        self.assertEqual(departing.call_args.args[2], [PRINTER])
+        erase.assert_awaited_once_with(flow.hass, entry.runtime_data, erased, [PRINTER], backups=False)
 
     def test_a_long_list_of_what_is_not_here_is_counted(self):
         self.assertEqual(backup_steps._named({f"sensor.s{index:02d}" for index in range(12)}),

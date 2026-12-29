@@ -14,7 +14,6 @@ from collections.abc import Awaitable, Callable
 from ipaddress import IPv4Network
 
 from ..core.clock import Clock
-from ..core.function import Function, Unavailable
 from ..core.host import Host, Neighbour
 from ..core.settings import Settings
 from ..probes.asking import MAX_PER_READING, ask_all
@@ -22,32 +21,26 @@ from ..probes.dns_names import reverse_names
 from ..probes.netbios import netbios_name
 from ..probes.snmp import SnmpReader
 from ..probes.sweep import resolve_addresses, whole_networks
-from .finds import Finds, text
+from .finder import Finder
+from .finds import text
 
 _LOGGER = logging.getLogger(__name__)
 # How often the devices not asked lately are looked for, and how recently one must have answered to be there.
 LOOK_EVERY, THERE_FOR = 300.0, 600.0
 
 
-class Names(Function):
+class Names(Finder):
     """What devices answer when they are asked who they are."""
 
     key = "names"
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
-        self._time = clock
-        self._read_host = read_host
+        super().__init__(clock, changed, read_host)
         self._read_neighbours = read_neighbours
-        self._finds = Finds(clock, changed)
         self._every: float = Settings().ask_every
         # When each device was last asked, by its MAC address.
         self._asked: dict[str, float] = {}
-
-    async def check(self) -> None:
-        """Asking takes a private network."""
-        if not (await self._read_host()).networks:
-            raise Unavailable("no_network")
 
     async def run(self, working: Callable[[], None]) -> None:
         """Ask the devices not asked lately, fifty at most at a time."""
@@ -106,16 +99,12 @@ class Names(Function):
         """How often each device is asked, and how many said something."""
         return {"every": round(self._every), "count": len(self._finds)}
 
-    def found(self) -> dict[str, object] | None:
-        """Every device that said something of itself."""
-        return {"devices": self._finds.devices()}
-
     def forget(self, macs: frozenset[str]) -> None:
         """Erase devices: each is asked again as soon as it is seen."""
-        self._finds.forget(macs)
+        super().forget(macs)
         self._asked = {mac: at for mac, at in self._asked.items() if mac not in macs}
 
     def leave(self, kept: tuple[IPv4Network, ...]) -> None:
-        """Erase what was found on a network the host left."""
-        self._finds.leave(kept)
+        """What was found on a network the host left is erased, and everyone is asked again."""
+        super().leave(kept)
         self._asked.clear()

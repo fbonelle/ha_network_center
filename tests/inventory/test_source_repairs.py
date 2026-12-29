@@ -54,6 +54,13 @@ class MissingSourceTests(unittest.TestCase):
         self.assertEqual([node.node_id for node in nodes], [PRINTER])
         self.assertFalse(wan)
 
+    def test_a_missing_device_targets_the_equipment_linked_to_it(self):
+        target, _ = repairs(devices={"present": SimpleNamespace(id="present", identifiers=set(), connections=set(), disabled_by=None)})
+        topology = Topology([Node(PRINTER, "Printer", device_id="gone"), Node(CAMERA, "Camera", device_id="present")])
+        for now in (100, 100 + source_repairs.SOURCE_GRACE_SECONDS):
+            target.refresh(topology, {}, now)
+        self.assertEqual([node.node_id for node in target.targets(target.issue_id, topology, {})[0]], [PRINTER])
+
     def test_a_source_that_comes_back_resolves_the_repair(self):
         target, _ = repairs()
         topology = Topology([Node(PRINTER, "Printer", state_entity="binary_sensor.synthetic_printer")])

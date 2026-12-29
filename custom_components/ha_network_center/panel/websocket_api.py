@@ -33,6 +33,7 @@ from ..model.equipment_edits import CHANGE_FIELDS, edited_record, still_referenc
 from ..model.equipment_edits import tracking as tracking_of
 from ..model.models import node_identifier
 from ..model.topology import parse_nodes
+from ..runtime.maintenance_state import MAX_MAINTENANCE_SECONDS
 from ..runtime.setting_changes import setting_origin
 from ..sources.network_info import network_info
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -339,25 +340,28 @@ async def open_equipment_options(hass: HomeAssistant, connection: ActiveConnecti
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/set_maintenance",
     vol.Required("enabled"): bool,
-    vol.Optional("node_id"): vol.All(str, _uuid),
-    vol.Optional("duration_seconds"): vol.All(int, vol.Range(min=1, max=604800)),
+    # ``node_id`` names a single equipment, as a browser that runs the bundle of an earlier version does.
+    vol.Exclusive("node_id", "scope"): vol.All(str, _uuid),
+    vol.Exclusive("node_ids", "scope"): vol.All([vol.All(str, _uuid)], vol.Length(min=1, max=1000), vol.Unique()),
+    vol.Exclusive("duration_seconds", "end"): vol.All(int, vol.Range(min=1, max=MAX_MAINTENANCE_SECONDS)),
+    vol.Exclusive("extend_seconds", "end"): vol.All(int, vol.Range(min=1, max=MAX_MAINTENANCE_SECONDS)),
 })
 @websocket_api.require_admin
 @callback
 def set_maintenance(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Start or end maintenance for the whole network or for one equipment."""
+    """Start, extend or end the maintenance of the whole network or of the equipment named, all of them or none."""
     if not (entry := _entry(hass, connection, msg)):
         return
     if entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Network Center is not loaded")
         return
     runtime = entry.runtime_data
-    node_id = UUID(msg["node_id"]) if "node_id" in msg else None
-    if node_id is not None and node_id not in runtime.topology.nodes:
-        _LOGGER.debug("Maintenance update rejected: node is absent from the current graph")
+    named = [UUID(value) for value in msg.get("node_ids", [msg["node_id"]] if "node_id" in msg else [])]
+    if absent := sum(node_id not in runtime.topology.nodes for node_id in named):
+        _LOGGER.debug("Maintenance update rejected: selected=%d, absent from the current graph=%d", len(named), absent)
         connection.send_error(msg["id"], "not_found", "Node does not exist")
         return
-    runtime.set_maintenance(msg["enabled"], node_id, msg.get("duration_seconds"))
+    runtime.set_maintenance(msg["enabled"], *named, duration=msg.get("duration_seconds"), extend=msg.get("extend_seconds"))
     connection.send_result(msg["id"], runtime.get_snapshot())
 
 
