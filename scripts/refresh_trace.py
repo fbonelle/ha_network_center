@@ -164,7 +164,7 @@ async def trace(size: int) -> list[dict[str, Any]]:
             await step("client past its grace", seconds=65)
             await step("switch takes its branch down", lambda: state(f"binary_sensor.sw{switch}", "off"))
             await step("switch past its grace", seconds=125)
-            await step("maintenance on the other switch", lambda: runtime.set_maintenance(True, uid(6), 3600))
+            await step("maintenance on the other switch", lambda: runtime.set_maintenance(True, uid(6), duration=3600))
             await step("maintenance ends", lambda: runtime.set_maintenance(False, uid(6)))
             await step("wifi client changes network", lambda: state(
                 f"device_tracker.c{other + 1}", "home",

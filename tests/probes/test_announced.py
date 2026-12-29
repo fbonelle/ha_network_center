@@ -99,6 +99,14 @@ class AnnouncedTests(TestCase):
                 cache.async_add_records(records)
             self.assertEqual(announced_facts(announced_host(cache, HOST)[1])["model"], "Latest")
 
+    def test_a_service_nobody_offers_any_more_says_nothing(self) -> None:
+        # Its type still points to the service of another host: that one is offered, the former one is not.
+        withdrawn = [record for record in service("_ipp._tcp", "Former", "ty=Demo 1000", host="Former.local.") if not isinstance(record, DNSPointer)]
+        cache = DNSCache()
+        cache.async_add_records([*withdrawn, *service("_ipp._tcp", "Printer", "ty=Demo 3000")])
+        self.assertEqual(announced_facts(announced_host(cache, "Former.local.")[1])["model"], "")
+        self.assertEqual(announced_facts(announced_host(cache, HOST)[1])["model"], "Demo 3000")
+
     def test_a_host_nobody_announces_says_nothing(self) -> None:
         cache = DNSCache()
         self.assertEqual(announced_host(cache, HOST)[0], set())

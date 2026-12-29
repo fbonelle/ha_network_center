@@ -29,6 +29,7 @@ from ..inventory.inventory_insights import (
     updated_profiles,
 )
 from ..inventory.known_devices import annotate_known
+from ..inventory.lost_sources import with_tree
 from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import decision as inventory_decision
 from ..inventory.network_inventory import preview as inventory_preview
@@ -42,7 +43,7 @@ from ..sources.network_info import add_vendors, describe_network_identity
 from ..sources.provider_settings import DISABLED_SOURCES, source_catalog
 from ..sources.wifi import inventory
 from ..storage.journal import record_change
-from .association_commands import undoable
+from .association_commands import undoable_association
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -223,8 +224,8 @@ def merge_equipment(hass: HomeAssistant, connection: ActiveConnection, msg: dict
                 raise ValueError("inventory_changed")
             topology = parse_nodes(document["nodes"])
             observer = UUID(document["observer_node_id"]) if document["observer_node_id"] else None
-            hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": document["nodes"],
-                                                   "observer_node_id": document["observer_node_id"]}, options=options)
+            hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, document["nodes"], document["observer_node_id"]),
+                                                   options=options)
             runtime.update_topology(topology, observer)
             survivor: dict[str, Any] = next((node for node in document["nodes"] if node["node_id"] == keep), {})
             removed: dict[str, Any] = next((node for node in entry_nodes_before if node["node_id"] == remove), {})
@@ -292,7 +293,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         gathering = change["owner"] if change.get("report_action") == "attach" else change.get("target")
         if gathering in prior_records and gathering != change["key"]:
             # A device joined this equipment: what it wrote is given back when the administrator undoes it.
-            undo = undoable(entry, joined, (prior_records[gathering], prior_options),
+            undo = undoable_association(entry, joined, (prior_records[gathering], prior_options),
                             (next(row for row in records if row["node_id"] == gathering), options), joined=True)
         if "report_action" in change:
             if prior_review != options.get(REPORT_REVIEWS, {}).get(change["key"]):

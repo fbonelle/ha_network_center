@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from ..inventory.entity_uses import uses
 from ..inventory.equipment_removal import Erased, Removal, erase, read_neighbors
+from ..inventory.lost_sources import with_tree
 from ..model.document import _uuid
 from ..model.equipment_edits import branch_of
 from ..model.topology import parse_nodes
@@ -147,7 +148,7 @@ async def write_removal(hass: HomeAssistant, entry: ConfigEntry, removal: Remova
     """
     runtime = entry.runtime_data
     written = Written(removal.erased(removed, dt_util.utcnow().timestamp()), sum(removal.returns(node) for node in removed))
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": left.nodes, "observer_node_id": left.observer},
+    hass.config_entries.async_update_entry(entry, data=with_tree(entry.data, left.nodes, left.observer),
                                            options=removal.options(removed, left.nodes))
     # The removal has its own Journal line: the rule or the followed radio that goes with it is no setting saved.
     runtime.settings_seen = watched(entry.options, entry.data)

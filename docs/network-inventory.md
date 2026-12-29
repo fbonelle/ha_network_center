@@ -151,7 +151,7 @@ Topology YAML and backups include private addresses and registry references. Use
 
 ## Network changes
 
-Open **Network Center → Journal**. Each line gives the observation time, equipment link, change and reporting source. An IP or access-point change shows both values; a new access point radio names its network and its BSSID. Select an equipment name to open its topology details or its inventory record. If the record has disappeared, the journal retains the name and evidence recorded at the time.
+Open **Network Center → Journal**. Each line gives the observation time, equipment link, change and reporting source. An IP or access-point change shows both values; a new access point radio names its network and its BSSID. Select an equipment name to open its topology details or its inventory record. If the inventory holds the device no more, the Journal keeps the name and evidence recorded at the time and marks it **No longer in the inventory**.
 
 Use **Previous day**, **Next day** and **Refresh** to browse the history in the selected Home Assistant time zone (server or local). **Today** returns directly to the current date. **Refresh** keeps the displayed date; new changes can be shown without losing your reading position. Home Assistant **History** and **Recorder** must be enabled and the network changes event entity included in Recorder. Recorder’s retention determines how far back you can go.
 

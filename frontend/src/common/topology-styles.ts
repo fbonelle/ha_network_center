@@ -932,6 +932,8 @@ const designStyles = `
   .network-changes ol {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px}
   .network-changes ol > li {grid-column:1/-1;grid-template-columns:auto minmax(0,1fr);grid-template-columns:subgrid}
   .network-changes ol > li > time {line-height:24px;font-variant-numeric:tabular-nums}
+  /* A subject that opens nothing stands on the same line as one that does. */
+  .network-changes ol > li > strong,.journal-subject-line > strong {line-height:24px}
   /* A line filtered out (family, search, folded routine) takes no room, whatever its grid display. */
   .network-changes [hidden] {display:none!important}
   /* The label of an event still in progress keeps the width of its words. */
@@ -970,6 +972,12 @@ const designStyles = `
   .journal-notice {margin:8px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--warning-color,#b17822) 12%,transparent)}
   .network-changes li[data-routine=true] {opacity:.8}
   .network-changes li[data-family=faults] > span {font-weight:600}
+  /* The changes one line holds, folded under it. */
+  .journal-more {grid-column:2;justify-self:start;max-width:100%;margin:0}
+  .journal-more > summary {display:inline-flex;padding:0;color:var(--lt-accent-ink,var(--primary-color));font-size:var(--nc-font-s)}
+  .journal-more > ul {margin-block:4px}
+  .journal-more li {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;margin:0;padding-block:3px}
+  .journal-more time {font-variant-numeric:tabular-nums;line-height:1.6}
   /* A change an administrator made: a quiet mark after its subject. */
   .journal-subject-line {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
   .journal-action-tag {display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:6px;font-size:var(--nc-font-s);font-weight:500;

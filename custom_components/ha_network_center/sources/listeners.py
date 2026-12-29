@@ -729,7 +729,7 @@ class ListenerSlots:
     whose listener is offline is left alone: the value would be lost, and it is written when
     the listener publishes its slots again. Writes run as tasks, never in the refresh itself,
     and stopping the runtime cancels those still in flight. While supervision is paused no
-    refresh runs: ``ListenerClearing`` then keeps the listeners empty once their source is off.
+    refresh writes to them: ``ListenerClearing`` then keeps them empty once their source is off.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -834,7 +834,7 @@ class ListenerClearing:
     """Keeps every listener empty while supervision is paused and the listeners' source is off.
 
     While supervision runs, each refresh empties the slots and the radio to follow of the
-    listeners once their source is off, and tries a failed write again. No refresh runs
+    listeners once their source is off, and tries a failed write again. No refresh writes
     during a pause, so this watch takes its place for that one case. Armed, it empties the
     listeners at once, then again whenever one of their slot or follow entities changes (a
     listener back online, an earlier write acknowledged late, an entity registered

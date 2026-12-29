@@ -9,11 +9,12 @@ import inspect
 import unittest
 from datetime import timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
+import probatio as vol
 
 from custom_components.ha_network_center.history import readings
 from custom_components.ha_network_center.panel import inventory_commands, report_commands, websocket_api
@@ -46,19 +47,57 @@ def errors(target):
 
 class MaintenanceTests(unittest.TestCase):
     def test_maintenance_needs_a_loaded_entry_and_a_known_equipment(self):
-        hass, entry, runtime = setup(set_maintenance=MagicMock())
+        hass, entry, runtime = setup(set_maintenance=MagicMock(), maintenance_answers={})
         target = connection()
         websocket_api.set_maintenance(hass, target, {"id": 1, "enabled": True, "node_id": str(OTHER)})
         self.assertEqual(errors(target), [(1, "not_found")])
         runtime.set_maintenance.assert_not_called()
         target = connection()
         websocket_api.set_maintenance(hass, target, {"id": 2, "enabled": True, "node_id": str(NODE), "duration_seconds": 900})
-        runtime.set_maintenance.assert_called_once_with(True, NODE, 900)
-        target.send_result.assert_called_once_with(2, {"revision": 4})
+        runtime.set_maintenance.assert_called_once_with(True, NODE, duration=900, extend=None)
+        target.send_result.assert_called_once_with(2, {"revision": 4, "undo": next(iter(runtime.maintenance_answers))})
         # The whole network has no equipment to check.
         target = connection()
         websocket_api.set_maintenance(hass, target, {"id": 3, "enabled": False})
-        self.assertEqual(runtime.set_maintenance.call_args.args, (False, None, None))
+        self.assertEqual(runtime.set_maintenance.call_args, call(False, duration=None, extend=None))
+
+    def test_several_equipment_are_all_paused_or_none_is(self):
+        hass, entry, runtime = setup(set_maintenance=MagicMock(), maintenance_answers={})
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 1, "enabled": True, "node_ids": [str(NODE), str(OTHER)], "duration_seconds": 900})
+        self.assertEqual(errors(target), [(1, "not_found")])
+        runtime.set_maintenance.assert_not_called()
+        runtime.topology.nodes[OTHER] = object()
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 2, "enabled": True, "node_ids": [str(NODE), str(OTHER)], "extend_seconds": 3600})
+        self.assertEqual(runtime.set_maintenance.call_args_list, [call(True, NODE, OTHER, duration=None, extend=3600)])
+        target.send_result.assert_called_once_with(2, {"revision": 4, "undo": next(iter(runtime.maintenance_answers))})
+
+    def test_a_change_is_undone_once_and_only_while_nothing_else_changed_it(self):
+        hass, entry, runtime = setup(set_maintenance=MagicMock(return_value="change"), maintenance_answers={}, undo_maintenance=MagicMock(return_value=False))
+        target = connection()
+        websocket_api.set_maintenance(hass, target, {"id": 1, "enabled": True})
+        token = target.send_result.call_args.args[1]["undo"]
+
+        def undo(token):
+            target = connection()
+            websocket_api.undo_maintenance(hass, target, {"id": 2, "token": token})
+            return errors(target) or target.send_result.call_args.args
+
+        self.assertEqual(undo("0" * 32), [(2, "not_found")])
+        self.assertEqual(undo(token), [(2, "settings_changed")])
+        runtime.undo_maintenance.assert_called_once_with("change")
+        runtime.undo_maintenance.return_value = True
+        self.assertEqual([undo(token), undo(token)], [(2, {}), [(2, "not_found")]])
+
+    def test_a_scope_and_an_end_are_named_once(self):
+        schema = websocket_api.set_maintenance._ws_schema
+        message = {"id": 1, "type": "ha_network_center/set_maintenance", "enabled": True}
+        for extra in ({"node_ids": []}, {"node_ids": [str(NODE), str(NODE)]}, {"node_id": str(NODE), "node_ids": [str(NODE)]},
+                      {"duration_seconds": 60, "extend_seconds": 60}, {"extend_seconds": 0}, {"extend_seconds": 604_801}):
+            with self.subTest(extra=extra), self.assertRaises(vol.Invalid):
+                schema({**message, **extra})
+        schema({**message, "node_ids": [str(NODE)], "extend_seconds": 604_800})
 
 
 class PlacementTests(unittest.TestCase):
@@ -256,6 +295,21 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
                 await inspect.unwrap(report_commands.journal_day)(hass, connection(), {"id": ident, **msg})
         self.assertIn((yesterday, None), runtime.journal_days)
         self.assertIn(("last_24_hours", str(NODE)), runtime.journal_recent)
+
+    async def test_the_moves_of_a_client_are_gathered_for_a_browser_that_has_words_for_them(self):
+        hass, _, runtime = self.loaded()
+        moves = [{"id": str(at), "at": at, "family": "wifi", "kind": "band_changed", "node_id": str(NODE), "name": "Phone",
+                  "detail": {"before": 5, "after": 6}, "routine": False} for at in (400, 300, 200)]
+        kept = {"start": 100, "end": 500, "entries": moves, "counts": {"wifi": 3, "routine": 0}}
+        runtime.journal_days[("2026-03-01", None)] = kept
+        runtime.journal_days[("2026-03-01", str(NODE))] = kept
+        request = inspect.unwrap(report_commands.journal_day)
+        for asked, told in (({}, 3), ({"roaming": False}, 3), ({"roaming": True}, 1), ({"roaming": True, "node_id": str(NODE)}, 3)):
+            target = connection()
+            await request(hass, target, {"id": 1, "date": "2026-03-01", **asked})
+            result = target.send_result.call_args[0][1]
+            self.assertEqual((len(result["entries"]), result["counts"]["wifi"]), (told, told), asked)
+        self.assertEqual((len(kept["entries"]), kept["counts"]["wifi"]), (3, 3), "the day kept assembled is not changed")
 
     async def test_a_day_read_before_the_settings_changed_is_answered_but_not_kept(self):
         hass, _, runtime = self.loaded()

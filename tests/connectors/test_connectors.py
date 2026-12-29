@@ -195,7 +195,7 @@ class TrackerTests(TestCase):
                 naming = Naming(topology.nodes[CLIENT], str(ROUTER), source, "entry", named)
                 known = self.known(domain, example["knows"])
                 self.assertEqual(known, {AP_MAC: [AP_NAME]}, "Home Assistant defines where an integration says it")
-                fills, questions = unknown_access_points(topology, [naming], lambda _entry, known=known: known, {}, ())
+                fills, questions = unknown_access_points(topology, [naming], lambda _entry, known=known: known, {})
                 self.assertFalse([question for question in questions if question["state"] == "ask"])
                 if isinstance(rule, BY_MAC):
                     self.assertEqual((fills, questions), ([], []), "the address alone names it")

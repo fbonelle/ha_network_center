@@ -123,7 +123,7 @@ def _own_states(
         in_maintenance = paused and node_id in maintenance
         off = switched_off and node_id in powered_off
         earlier = known_before
-        if _was_paused(known_before) and not (neutralized or in_maintenance or off):
+        if under_maintenance(known_before) and not (neutralized or in_maintenance or off):
             earlier = _after_maintenance(known_before)
         seen_now = evidence.get(node_id, _NO_EVIDENCE)
         state = _direct(node, seen_now, earlier, now, grace_period, reread and node_id in settled)
@@ -139,9 +139,9 @@ def _own_states(
     return states
 
 
-def _was_paused(earlier: Health) -> bool:
-    """Whether the equipment was under maintenance at the refresh before, its own or one above it."""
-    return earlier.own == Status.MAINTENANCE or earlier.maintenance_inherited
+def under_maintenance(state: Health) -> bool:
+    """Whether an equipment is under maintenance, its own or one above it."""
+    return state.own == Status.MAINTENANCE or state.maintenance_inherited
 
 
 def _after_maintenance(earlier: Health) -> Health:

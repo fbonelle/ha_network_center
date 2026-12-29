@@ -153,10 +153,15 @@
               line(600,"availability","offline",message.node_id,devices[2],{until:base+900,duration:300})]);
           }
           const change = line(3600,"wifi","ip_changed","2",devices[2],{key:"2",before:"192.0.2.2",after:"192.0.2.42",sources:["dhcp"],flags:["backbone","alerted"]});
-          if (window.journalFixture==="removed") return day([line(3700,"interventions","equipment_removed","former","02:00:5e:00:00:4d",{key:"former",sources:["panel"]}),
+          // A removal, a device the inventory holds no more, and two devices found by their address: one the
+          // inventory still holds under its present name, among the devices of a scan and alone.
+          if (window.journalFixture==="removed") return day([line(4000,"discovery","devices_discovered",null,"",{count:2,items:[
+              {key:"mac:02:00:00:00:00:10",name:"02:00:00:00:00:10"},{key:"mac:02:00:5e:00:00:5f",name:"02:00:5e:00:00:5f"}]}),
+            line(3900,"discovery","device_discovered",null,"02:00:00:00:00:10",{key:"mac:02:00:00:00:00:10",sources:["arp"]}),
+            line(3700,"interventions","equipment_removed","former","02:00:5e:00:00:4d",{key:"former",sources:["panel"]}),
             {...change,node_id:"former",detail:{...change.detail,key:"former"}}]);
           if (window.journalFixture==="error") throw Error("synthetic journal failure");
-          if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,internet:"available"}});
+          if (window.journalFixture==="empty") return day([],{quiet:{online_all_day:3,supervised:4,asleep:1,internet:"available"}});
           if (window.journalFixture==="partial") return day([change],{malformed:1,partial:true});
           if (window.journalFixture==="long") return day(Array.from({length:80},(_,i)=>({...change,id:"c"+i,at:change.at+(80-i)*60})));
           if (window.journalFixture==="rich") return day([
@@ -185,6 +190,14 @@
             line(3000,"interventions","source_lost","2",devices[2],{key:"2",fields:["state_entity","power_sensor"]}),
             line(2500,"interventions","source_relinked","2",devices[2],{key:"2",fields:["state_entity"]}),
             line(2000,"interventions","entities_withdrawn","1",devices[1],{key:"1",entities:["branch"]})]);
+          // A phone that follows its owner: its moves in one line, asked for by the Journal alone.
+          if (window.journalFixture==="roams") {
+            window.journalRoaming=message.roaming;
+            const move=(at,kind,before,after)=>line(at,"wifi",kind,"3",devices[3],{key:"3",before,after,sources:["tplink_router"]});
+            return day([line(7100,"wifi","roams","3",devices[3],{key:"3",count:3,sources:["tplink_router"],changes:[
+              move(7100,"ap_named_changed","Synthetic hall","Synthetic attic"),move(6100,"band_changed",2.4,5),move(5100,"ap_named_changed","Synthetic attic","Synthetic hall")]}),
+              change,line(3000,"availability","sleeps","2",devices[2],{count:1,first:base+3000,last:base+3000},true)]);
+          }
           return day([change]);
         }
         if (type === "history/history_during_period") {
@@ -410,7 +423,13 @@
         }
         if (type === "ha_network_center/set_maintenance") {
           window.maintenanceCalls?.push(message);
-          return snapshot;
+          if (window.refuseMaintenance) throw {code:"not_found",message:"Synthetic refusal"};
+          return {...snapshot, undo: "b".repeat(32)};
+        }
+        if (type === "ha_network_center/undo_maintenance") {
+          window.maintenanceCalls?.push(message);
+          if (window.refuseUndo) throw {code:window.refuseUndo,message:"Synthetic refusal"};
+          return {};
         }
         if (type === "ha_network_center/set_switched_off") {
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
@@ -841,7 +860,7 @@
         assert(journal.textContent.includes(expected),"Wrong journal status for "+mode);
       }
       assert(journal.textContent.includes("Journée calme : 3 équipements supervisés sur 4") &&
-        journal.textContent.includes("L’accès Internet est resté disponible."),"A quiet day must say what stayed fine");
+        journal.textContent.includes("1 a été en veille. L’accès Internet est resté disponible."),"A quiet day must say what stayed fine, and what only slept");
       const lastDay=[...status.querySelectorAll("button")].find(button=>button.textContent.startsWith("Aller au"));
       assert(status.textContent.includes("Le dernier changement date du") && lastDay,"An empty day must offer the last day with changes");
       const shownBefore=journal.querySelector("time").dateTime;
@@ -874,6 +893,8 @@
         "A backbone address change must say so and that its alert was sent: "+journal.querySelector('li[data-kind="ip_changed"]').textContent);
       assert(journal.textContent.includes("Nouvelle borne radio sur Synthetic SSID · 02:00:00:00:00:21") &&
         !journal.textContent.includes("Synthetic SSID →"),"New radio wording");
+      const over=journal.querySelector('li[data-kind="fault"]').textContent;
+      assert(over.includes("N’a pas répondu") && !over.includes("Ne répond plus"),"A fault that is over must read as past: "+over);
       assert(/pendant 30\s*min/.test(journal.textContent) && journal.textContent.includes("critique") &&
         journal.textContent.includes("aussi touchés : "+devices[1]),"Fault details");
       const context=journal.querySelector(".journal-context");
@@ -931,11 +952,11 @@
       const told=kind=>journal.querySelector('li[data-kind="'+kind+'"]');
       const burst=told("clients_reassigned"), pill=burst.querySelector(".status-pill");
       assert(pill && pill.textContent==="En cours" && pill.dataset.health==="degraded" &&
-        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("21 clients indiqués d’un coup en Wi-Fi"),
+        burst.querySelector("small").textContent==="8 sur 21 encore indiqués ainsi" && burst.textContent.includes("Le routeur place d’un coup 21 appareils en Wi-Fi"),
         "A burst in progress must say so with a label, then count its clients: "+burst.textContent);
       const ended=told("clients_reassigned_ended");
-      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Fin de l’annonce groupée : plus aucun client indiqué en Wi-Fi") &&
-        /a duré 20\s*min · 12 clients · 11 revenus comme avant, 1 autrement/.test(ended.querySelector("small").textContent),
+      assert(!ended.querySelector(".status-pill") && ended.querySelector(":scope > span").textContent.startsWith("Le routeur ne place plus ces appareils en Wi-Fi") &&
+        /a duré 20\s*min · 12 appareils · 11 de retour comme avant · 1 autrement/.test(ended.querySelector("small").textContent),
         "The end of a burst must start with a capital and tell what its clients did: "+ended.textContent);
       const scan=told("devices_discovered");
       assert(scan.textContent.includes("3 appareils découverts") && scan.querySelectorAll(".journal-items > *").length===3,
@@ -943,15 +964,47 @@
       assert(told("setting_applied").textContent.includes("État suite à un réglage · Hors ligne → En veille") &&
         told("source_lost").textContent.includes("Source introuvable dans Home Assistant : plus lue · Source de connectivité, Capteur de puissance") &&
         told("source_relinked").textContent.includes("Source recréée dans Home Assistant : lue de nouveau · Source de connectivité") &&
-        told("entities_withdrawn").textContent.includes("Entités retirées : rien à mesurer · Branche"),
+        /Entité «\sBranche\s» retirée\s: elle n’avait rien à mesurer/.test(told("entities_withdrawn").textContent),
         "What the integration did by itself must be told: "+[...journal.querySelectorAll('li[data-family="interventions"]')].map(li=>li.textContent).join(" | "));
+      // The moves of a phone: one line, its detail folded until asked, by a press or by the words of a search.
+      window.journalFixture="roams";
+      refresh.click();
+      await settle();
+      const roams=told("roams"), more=roams.querySelector("details.journal-more"), rows=()=>[...more.querySelectorAll("li")].map(row=>row.textContent.replace(/\s/g," "));
+      assert(window.journalRoaming===true && roams.textContent.includes("A changé 3 fois de borne ou de bande") && !more.open && !more.querySelector("ul").checkVisibility()
+        && more.querySelector("summary").getBoundingClientRect().height>=24 && more.querySelector("summary").getAttribute("aria-label")==="Voir le détail · "+devices[3],
+        "The moves of a phone must fold in one line: "+roams.textContent);
+      more.querySelector("summary").click();
+      await settle();
+      assert(more.open && rows().length===3 && /^\d{2}:\d{2}Changement de borne · Synthetic hall → Synthetic attic$/.test(rows()[0]) && rows()[1].endsWith("2,4 GHz → 5 GHz"),
+        "The detail gives each move with its time: "+rows().join(" | "));
+      more.querySelector("summary").click();
+      await settle();
+      const find=words=>{ journalSearch.value=words; journalSearch.dispatchEvent(new Event("input")); };
+      find("attic");
+      assert(more.open && !roams.hidden && told("ip_changed").hidden,"A search must unfold the moves it finds");
+      // Read again under the same search, the new line unfolds as the former one did.
+      refresh.click();
+      await settle();
+      assert(told("roams")!==roams && told("roams").querySelector("details.journal-more").open,"A refresh must keep the moves found in view");
+      find("");
+      assert(!told("roams").querySelector("details.journal-more").open && !told("ip_changed").hidden,"The line must fold again with the search");
+      assert(told("sleeps").textContent.includes("S’est mis en veille"),"One sleep needs no number: "+told("sleeps").textContent);
       window.journalFixture="removed";
       refresh.click();
       await settle();
-      assert(journal.textContent.includes("Équipement retiré") && !journal.querySelector("li a"),"Removed equipment retained an active link");
-      const removalLine=told("equipment_removed").textContent;
-      assert(removalLine.includes("02:00:5E:00:00:4D") && removalLine.includes("Retiré du réseau") && !removalLine.includes("Équipement retiré") &&
-        told("ip_changed").textContent.includes("Équipement retiré"),"The line of a removal says it once: "+removalLine);
+      const removalLine=told("equipment_removed").textContent, goneMark="N’est plus dans l’inventaire";
+      assert(removalLine.includes("02:00:5E:00:00:4D") && removalLine.includes("Supprimé de Centre réseau") && !removalLine.includes(goneMark) &&
+        told("ip_changed").textContent.includes(goneMark) && !told("equipment_removed").querySelector("a") && !told("ip_changed").querySelector("a"),
+        "What the inventory holds no more opens nothing, and the line of a removal says it once: "+removalLine+" | "+told("ip_changed").textContent);
+      // A device found by its address whose key changed since: it is there, under the name it has now.
+      const named=[told("device_discovered").querySelector("a"),told("devices_discovered").querySelector(".journal-items a")];
+      assert(named.every(link=>link?.textContent==="Station météo" && link.title==="02:00:00:00:00:10") && told("devices_discovered").querySelectorAll(".journal-items a").length===1
+        && told("devices_discovered").querySelector(".journal-items").textContent==="Station météo, 02:00:5E:00:00:5F · "+goneMark,
+        "A device whose key changed must keep its link and take its name: "+told("devices_discovered").textContent);
+      find("00:00:10");
+      assert(shown()==="devices_discovered,device_discovered","A device must still be found by the address it was recorded under: "+shown());
+      find("");
       window.journalFixture="long";
       refresh.click();
       await settle();
@@ -1823,7 +1876,7 @@
           "Dissociating must keep the report apart");
         recordDialog.querySelector(".nc-dialog-result button").click();
         await settle();
-        assert(window.reportStatus===null && recordAction(/^Oui, le même$/),"Undo should restore the suggested match");
+        assert(window.reportStatus==="confirmed" && recordAction(/^Dissocier$/),"Undone, the report is confirmed again, as it was before it was taken apart: "+window.reportStatus);
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // Merging two configured records starts from the configured record.
@@ -2307,6 +2360,37 @@
         equipmentRow(3).click();
         equipmentRow(2).click();
         assert(barActions().some(b=>b.textContent==="Maintenance…"), "Maintenance must stay for supervised equipment");
+        // Several equipment are paused by one command: refused, it says that nothing was saved, and nothing was.
+        equipmentRow(1).click();
+        window.maintenanceCalls = [];
+        window.refuseMaintenance = true;
+        barActions().find(b=>b.textContent==="Maintenance…").click();
+        maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+        await settle();
+        const pausedIds = [1, 2].map(index => equipmentRow(index).closest(".nc-row").dataset.node).join();
+        assert(maintenanceMenu.open && window.maintenanceCalls.length===1 && window.maintenanceCalls[0].node_ids.join()===pausedIds &&
+          maintenanceMenu.querySelector(".nc-dialog-banner").textContent==="Rien n’a été enregistréLa maintenance n’a pas pu être modifiée.",
+          "A selection refused must be one command, told as it is: "+JSON.stringify(window.maintenanceCalls)+" / "+maintenanceMenu.querySelector(".nc-dialog-banner").textContent);
+        window.refuseMaintenance = false;
+        maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+        await settle();
+        assert(!maintenanceMenu.open && window.maintenanceCalls.length===2 && window.maintenanceCalls[1].node_ids.join()===pausedIds && window.maintenanceCalls[1].duration_seconds===3600,
+          "The same selection must go through in one command: "+JSON.stringify(window.maintenanceCalls));
+        // Undone, each equipment goes back to what it was: the server knows, the panel only names the change. Changed since, nothing is.
+        for (const [code, told] of [["settings_changed","Rien n’a été annulé : la maintenance a changé depuis."],["not_loaded","Impossible d’enregistrer ce réglage."],[undefined,""]]) {
+          window.refuseUndo = code;
+          barActions().find(b=>b.textContent==="Maintenance…").click();
+          maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+          await settle();
+          const strip = panelRoot.querySelector(".nc-toast");
+          [...strip.querySelectorAll("button")].find(b=>b.textContent==="Annuler").click();
+          await settle();
+          const said = strip.isConnected && !strip.hidden ? strip.textContent.replace(/\s/g," ") : "";
+          assert(JSON.stringify(window.maintenanceCalls.at(-1))===JSON.stringify({type:"ha_network_center/undo_maintenance", token:"b".repeat(32)}) &&
+            (told ? said.includes(told) : !/Annuler|annulé|enregistrer/.test(said)), "A maintenance must be undone by its token, a refusal told: "+code+" / "+said+" / "+JSON.stringify(window.maintenanceCalls.at(-1)));
+        }
+        delete window.refuseUndo;
+        equipmentRow(1).click();
         // What is paused on purpose is a state of the list: a shortcut counts it, its line gives the end,
         // and the selection extends it, ends it or withdraws a switch-off.
         const shortcut = name => equipmentPanel.querySelector('.inventory-shortcuts [data-list="'+name+'"]');
@@ -2335,7 +2419,7 @@
         pauseCommand("Terminer maintenant").click();
         await settle();
         const [extended, ended] = window.maintenanceCalls;
-        assert(extended.enabled===true && extended.node_id==="1" && Math.abs(extended.duration_seconds - 10800) < 5 && ended.enabled===false && ended.node_id==="1",
+        assert(extended.enabled===true && extended.node_ids.join()==="1" && extended.extend_seconds===3600 && ended.enabled===false && ended.node_ids.join()==="1",
           "Extending adds an hour to what is left, and the end names its equipment: "+JSON.stringify(window.maintenanceCalls));
         tickPaused("1");
         tickPaused("3");

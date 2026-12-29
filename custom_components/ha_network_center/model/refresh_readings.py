@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from .health import Health
+
 
 @dataclass
 class RefreshReadings:
@@ -29,11 +31,15 @@ class RefreshReadings:
     estimated_networks: set[Any] = field(default_factory=set)
     observations: list[Any] = field(default_factory=list)
     powered_off: set[UUID] = field(default_factory=set)
+    # Among them, those whose power switch says off, whatever an administrator declared.
+    cut_off: set[UUID] = field(default_factory=set)
     node_power: dict[UUID, float] = field(default_factory=dict)
     node_traffic: dict[UUID, float] = field(default_factory=dict)
     # What is read now about each equipment's link: signal, negotiated rates, response time.
     link_quality: dict[UUID, dict[str, Any]] = field(default_factory=dict)
     node_sources: dict[UUID, dict[str, Any]] = field(default_factory=dict)
+    # The application services of each equipment and what they said, apart from its reachability.
+    services: dict[UUID, list[dict[str, Any]]] = field(default_factory=dict)
     inventory_values: dict[UUID, dict[str, str | bool | None]] = field(default_factory=dict)
     observed_wifi: dict[UUID, str] = field(default_factory=dict)
     # Last access point observed for clients that no current reading places, with its time.
@@ -85,6 +91,25 @@ class RefreshReadings:
     detected_links: dict[UUID, tuple[str, str, float | None, float | None]] = field(default_factory=dict)
     # Clients their tracker no longer reports, kept on the network of the router declared for it.
     kept_on_router: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class DecidedPass:
+    """What the health of one refresh was decided from, so that it can be decided again as it was then.
+
+    Kept during a pause of supervision alone: a maintenance started or ended meanwhile, or a
+    switch-off declared or withdrawn, is then shown on what was read when the pause began.
+    """
+
+    readings: RefreshReadings
+    now: float
+    # The state of each equipment before that refresh, and those a setting asked to read again.
+    before: Mapping[UUID, Health]
+    settled: frozenset[UUID]
+    checkins: Mapping[UUID, float]
+    grace: int
+    # The failures whose grace was under way once it was decided, out of any maintenance.
+    waiting: frozenset[UUID] = frozenset()
 
 
 def published_power(previous: Mapping[UUID, float], current: Mapping[UUID, float]) -> dict[UUID, float]:

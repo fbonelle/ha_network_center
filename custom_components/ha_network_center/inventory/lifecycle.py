@@ -37,6 +37,7 @@ from ..sources.registry import is_own_device
 from ..sources.wan import WAN_FIELDS, WAN_LINE
 from ..storage.journal import record_change
 from .discovery import EXCLUDED_DEVICES
+from .lost_sources import remembered as remembered_losses
 from .network_inventory import adopt_router_tracker
 from .own_devices import USER_FIELDS, Given, adopt_user_changes
 
@@ -54,8 +55,6 @@ RECIPIENT_FIELD = "absence_notify_target"
 # What a lost source took away with it from its record, and comes back with it.
 DEPENDENTS = {"state_entity": ("state_source", "kuma_mode"), "router_tracker": ("tracker_router_id",)}
 DEPENDENT_FIELDS = tuple(key for keys in DEPENDENTS.values() for key in keys)
-# How long a record may get back what it lost: as long as Home Assistant itself keeps what it deleted.
-LOST_KEEP_SECONDS = 30 * 86400
 IDENTITIES = "source_registry_ids"
 # How long the registry changes that follow a reconciliation are gathered before the next one.
 SETTLE_SECONDS = 1
@@ -171,8 +170,7 @@ def _follow_recipients(options: dict[str, Any], recipient: Callable[[str], str])
 
 def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]], entity: Callable[[str], str | None],
                         exists: Callable[[str, str], bool], device_exists: Callable[[str], bool],
-                        notes: list[dict[str, Any]] | None = None,
-                        remembered: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+                        notes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Follow renamed WAN entities and recipients, and drop options that point to removed records or devices.
 
     An alert rule goes with its record: the rule of a removed equipment, and the network
@@ -209,10 +207,8 @@ def _reconciled_options(current: Mapping[str, Any], records: list[dict[str, Any]
         options[ACCESS_POINTS_LEFT] = [item for item in left_access_points(options) if item[0] in node_ids]
     if AGENTS in options:
         options[AGENTS] = with_followed(options, lambda node_id: node_id if node_id in node_ids else None)
-    # What a record lost goes with the record.
-    lost = {key: dict(memory) for key, memory in (remembered or {}).items() if key in node_ids}
-    if lost or LOST_SOURCES in options:
-        options[LOST_SOURCES] = lost
+    # Up to version 2026.12.4.4 what the records lost was kept here: the reconciliation has moved it to the data.
+    options.pop(LOST_SOURCES, None)
     if isinstance(rules := options.get("alert_rules"), dict):
         names = {record["node_id"]: record.get("name", "") for record in records if record.get("node_id")}
         routers = {record["node_id"] for record in records if record.get("node_type") in ("gateway", "router")}
@@ -396,7 +392,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
 
     A record that loses an entity or its device keeps, apart from itself (``LOST_SOURCES``),
     what it lost: the next reconciliations give it back as soon as the entity or the device
-    that replaces it exists, for ``LOST_KEEP_SECONDS``. ``notes`` receives what the Journal
+    that replaces it exists, for ``lost_sources.LOST_KEEP_SECONDS``. ``notes`` receives what the Journal
     tells of it: a record linked again to its device, a source entity replaced by the one
     that took its place or lost, an alert rule removed with its record.
 
@@ -431,7 +427,8 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
 
     records = []
     last_given = {str(node_id): left for node_id, left in (given or {}).items()}
-    remembered = _remembered(entry.options.get(LOST_SOURCES), now)
+    # What an earlier version keeps in the options is the latest it knew: it wins over what stayed in the data meanwhile.
+    remembered = {**remembered_losses(entry.data.get(LOST_SOURCES), now), **remembered_losses(entry.options.get(LOST_SOURCES), now)}
     for source in entry.data.get("nodes", []):
         record = dict(source)
         memory = remembered.get(record.get("node_id", ""), {})
@@ -473,7 +470,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         # Nobody is told of a reconciliation that is only previewed.
         _LOGGER.info("Declared adopted router trackers: records=%d", adopted)
     options = _reconciled_options(entry.options, records, sources.setting, exists,
-                                  lambda key: methods["device"](key) is not None, notes, remembered)
+                                  lambda key: methods["device"](key) is not None, notes)
     if missing is not None:
         missing.entities.update(sources.lost)
     data = dict(entry.data)
@@ -483,18 +480,12 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         data["bound_registry_objects"] = {kind: sorted(keys) for kind, keys in objects.items()}
     if sources.identities or IDENTITIES in data:
         data[IDENTITIES] = sources.identities
+    # What a record lost goes with the record.
+    node_ids = {record.get("node_id") for record in records}
+    kept = {key: memory for key, memory in remembered.items() if key in node_ids}
+    if kept or LOST_SOURCES in data:
+        data[LOST_SOURCES] = kept
     return data, options
-
-
-def _remembered(stored: Any, now: float) -> dict[str, dict[str, Any]]:
-    """What the records lost and may still get back: a copy to work on, without what is too old or damaged."""
-    if not isinstance(stored, Mapping):
-        return {}
-    return {key: {field: ([dict(item) for item in value] if isinstance(value, list) else
-                          dict(value) if isinstance(value, Mapping) else value) for field, value in memory.items()}
-            for key, memory in stored.items()
-            if isinstance(key, str) and isinstance(memory, Mapping) and isinstance(memory.get("at"), (int, float))
-            and now - memory["at"] < LOST_KEEP_SECONDS}
 
 
 def _followed_device(devices: dr.DeviceRegistry, record: Mapping[str, Any], memory: dict[str, Any],
@@ -567,7 +558,7 @@ class RegistryLifecycle:
         elif event.event_type == dr.EVENT_DEVICE_REGISTRY_UPDATED and data["action"] == "create":
             # A device created anew may be the one a record lost: only then is there something to link.
             devices = dr.async_get(self.hass)
-            if not self.entry.options.get(LOST_SOURCES) and not any(
+            if not self.entry.data.get(LOST_SOURCES) and not any(
                     (key := record.get("device_id")) and devices.async_get(key) is None
                     for record in self.entry.data.get("nodes", [])):
                 return

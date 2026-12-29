@@ -30,6 +30,20 @@ interface GatheredDevice {kind: "own" | "report" | "address"; macs: string[]; ke
 // `undo` names the association a decision made, while it can be undone.
 interface NetworkInventoryResult {undo?: string; aliases?:Record<string,string>;rows: InventoryRow[]; token: string; scan_status?: {last:string|null; next:string|null; changes:number; error:boolean}}
 
+/**
+ * The row that stands for a device named by any of its identifiers, in the inventory as it is now:
+ * its key, the one of a report, a record or a device merged since. A device known by its MAC address
+ * alone changes key as soon as Home Assistant or a record knows it: the row that carries that address
+ * then stands for it, that of a configured equipment first.
+ */
+function inventoryOwner(data: NetworkInventoryResult | undefined, key: string): InventoryRow | undefined {
+  const mac = key.startsWith("mac:") ? key.slice(4) : "", canonical = data?.aliases?.[key] ?? key;
+  const items = (owner: InventoryRow) => [owner, ...(owner.reports ?? [])];
+  const carrying = mac ? data?.rows.filter(owner => items(owner).some(item => item.macs.includes(mac))) ?? [] : [];
+  return data?.rows.find(owner => items(owner).some(item => [item.key, item.node, item.device].some(id => id === canonical)))
+    ?? carrying.find(owner => owner.node) ?? carrying[0];
+}
+
 type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
 /**
  * What the list of devices shows: one of its three states (the devices to sort, the configured
@@ -58,6 +72,12 @@ interface ConfiguredDevices {
 // configured equipment is accepted by the backend and never waits.
 function pendingReports(item:InventoryRow) {
   return (item.reports ?? []).filter(report=>!report.report_review);
+}
+
+/** The answer that gives a report back as it stood: one confirmed by hand is confirmed again, any other goes without an answer. */
+function formerAnswer(report?: Pick<InventoryRow, "report_review">) {
+  const review = report?.report_review;
+  return review?.status === "confirmed" && !review.auto ? "confirm" : "clear";
 }
 
 // What asks for a decision: an owner with a waiting report, or a new device whose address
@@ -210,19 +230,11 @@ class NetworkInventory {
    * without a record in view (an ignored one, a device to sort) opens in the inventory.
    */
   async openEquipment(key:string): Promise<boolean|undefined> {
-    const mac = key.startsWith("mac:") ? key.slice(4) : "";
-    const find = (data?:NetworkInventoryResult) => {
-      const canonical = data?.aliases?.[key] ?? key;
-      const items = (owner:InventoryRow) => [owner,...(owner.reports ?? [])];
-      const carrying = mac ? data?.rows.filter(owner=>items(owner).some(item=>item.macs.includes(mac))) ?? [] : [];
-      return data?.rows.find(owner=>items(owner).some(item=>[item.key,item.node,item.device].some(id=>id===canonical)))
-        ?? carrying.find(owner=>owner.node) ?? carrying[0];
-    };
     const data = await this.load();
     if (!data) return undefined;
-    let row = find(data);
+    let row = inventoryOwner(data,key);
     if (!row && !this.includeOptional) {
-      row = find(await this.load(undefined,false,true));
+      row = inventoryOwner(await this.load(undefined,false,true),key);
       if (row) this.includeOptional = true;
       else await this.load();
     }
@@ -474,6 +486,7 @@ class NetworkInventory {
     const hass = this.hass();
     if (!hass) return;
     const generation = ++this.generation, revision = this.revision;
+    const former = formerAnswer(this.data?.rows.flatMap(row => [row, ...(row.reports ?? [])]).find(row => row.key === decision?.key && row.report_review));
     this.reading++;
     // The list waits for an answer, a discovery or its first reading. While it is only read again,
     // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
@@ -488,8 +501,11 @@ class NetworkInventory {
       this.lastError = "";
       this.status.textContent = decision ? this.messages!.supervision_saved : "";
       if (decision?.report_action && decision.report_action !== "clear") {
-        this.status.append(" ",inventoryButton(this.messages!.workflow.undo,()=>void this.load({
-          report_action:"clear",key:decision.key,owner:decision.owner,token:result.token})));
+        // A device that joined an equipment gave it more than an answer: its token gives everything back.
+        this.status.append(" ",inventoryButton(this.messages!.workflow.undo,async ()=>{
+          if (!result.undo) { void this.load({report_action:former,key:decision.key,owner:decision.owner,token:result.token}); return; }
+          if (await this.undoAnswer(result.undo)) this.status.textContent = this.messages!.record.not_undone;
+        }));
       }
       return result;
     } catch (error) {

@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center.panel import equipment_commands as commands
 from custom_components.ha_network_center.runtime import setting_preview
-from custom_components.ha_network_center.const import CONNECTIVITY_DEFAULT_AGE, FAILURE_GRACE
+from custom_components.ha_network_center.const import FAILURE_GRACE
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.equipment_edits import with_setting
 from custom_components.ha_network_center.model.health import Health
@@ -43,10 +43,10 @@ class Probe(SettingPreview):
         self.health = {UUID(ROOT): Health(own=Status.ONLINE, effective=Status.ONLINE, reason="reachable"),
                        UUID(DEVICE): Health(own=own, effective=own, reason="no_response" if own == Status.OFFLINE else "reachable")}
         self.incidents = {UUID(DEVICE): Incident(UUID(int=99), UUID(DEVICE), frozenset({UUID(DEVICE)}), 0, 0, "confirmed", "normal")} if incident else {}
-        self._evidence = ([reading(own == Status.ONLINE)], set(), {})
+        self._evidence, self._held = ([reading(own == Status.ONLINE)], set(), {}), None
         self.maintenance, self.switched_off = {}, {}
         self.global_maintenance, self.paused_since, self.resumed_at, self.observer_id = False, None, 0.0, None
-        self.supervision = {CONNECTIVITY_DEFAULT_AGE: 300, FAILURE_GRACE: 120}
+        self.supervision = {FAILURE_GRACE: 120}
         self.source_states = SimpleNamespace(started_at=0.0, push_class={"esphome": "local", "tuya": "cloud"}.get, get=lambda _entity: None)
         self.agent_watch = SimpleNamespace(presence=lambda _node: [])
 
@@ -60,8 +60,8 @@ class Probe(SettingPreview):
         registry.async_get.side_effect = lambda entity: SimpleNamespace(platform=platform, disabled_by=None) if entity else None
         diagnostic = device.pop("diagnostic", {"quality": "observed"})
         trackers = device.pop("trackers", (None, []))
-        with (patch.object(setting_preview, "read_connectivity", return_value=(read, diagnostic)),
-              patch.object(setting_preview, "read_trackers", return_value=trackers),
+        self.read_reachability = MagicMock(return_value=(read, diagnostic))
+        with (patch.object(setting_preview, "read_trackers", return_value=trackers),
               patch.object(setting_preview.er, "async_get", return_value=registry),
               patch.object(setting_preview.dt_util, "utcnow", return_value=SimpleNamespace(timestamp=lambda: 1100.0))):
             hidden = device.pop("hidden", False)
@@ -159,12 +159,18 @@ class PreviewTests(unittest.TestCase):
         self.assertNotIn("push", kuma)
         self.assertEqual(Probe(own=Status.ONLINE, incident=False).preview(reading(True), platform="esphome", strict=True), {})
 
-    def test_a_paused_supervision_evaluates_nothing(self):
+    def test_a_paused_supervision_announces_the_state_and_no_incident(self):
+        """Saving reads the equipment again during a pause too; no incident opens or ends before it is over."""
         probe = Probe()
         probe.paused_since = 900.0
         # An ignored record keeps its incident until supervision resumes: no closure is promised.
         self.assertEqual(probe.preview(hidden=True), {})
-        self.assertEqual(probe.preview(reading(True, NEW), platform="esphome", state_entity=NEW), {"push": "local", "integration": "esphome"})
+        self.assertEqual(probe.preview(reading(True, NEW), platform="esphome", state_entity=NEW),
+                         {"push": "local", "integration": "esphome", "before": "offline", "after": "online", "reason": "reachable"})
+        self.assertEqual(probe.preview(reading(False), importance="ignored"), {}, "observed from now on, the state stays")
+        absent = Probe(own=Status.ONLINE, incident=False)
+        absent.paused_since = 900.0
+        self.assertEqual(absent.preview(reading(False, NEW), state_entity=NEW), {"before": "online", "after": "offline", "reason": "no_response"})
 
     def test_a_declared_switch_off_holds_until_an_answer_after_it(self):
         probe = Probe(own=Status.POWERED_OFF, incident=False)

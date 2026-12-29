@@ -19,7 +19,7 @@ const workshopStyles = `
   /* The date of the last export stands under the title of its section. */
   .nc-workshop-box > details > summary {flex-wrap:wrap}
   .nc-workshop-box > details > summary .section-state {flex:1 0 100%;order:3;margin:0}
-  .nc-workshop-box h3,.nc-table-header h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
+  .nc-workshop-box h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
   .nc-workshop-box p {margin:0}
   .nc-link {padding:0;border:0;background:transparent;font:inherit;font-weight:500;text-align:start;color:var(--lt-accent-ink,var(--topology-accent));
     cursor:pointer;overflow-wrap:anywhere;min-block-size:24px}
@@ -51,10 +51,6 @@ const workshopStyles = `
   /* Equipment: a table on a wide screen, two lines per record on a phone. */
   .nc-table-box {display:grid;border-radius:20px;overflow:clip;background:var(--card-background-color,Canvas);
     border:1px solid var(--divider-color)}
-  .nc-table-header {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 20px}
-  .nc-table-header h3 {flex:1 1 12rem}
-  .nc-table-header input[type=search] {flex:1 1 16rem;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--divider-color);
-    border-radius:12px;font:inherit;color:inherit;background:transparent}
   /* The selection bar stands under the rows and stays at the bottom of the view while the
      table scrolls: it takes no row away above the table and stays in reach deep in the list. */
   .nc-selection-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 20px;position:sticky;bottom:0;z-index:1;
@@ -107,8 +103,6 @@ const workshopStyles = `
   .inventory-results .nc-table-beyond {padding-inline:0}
   .nc-cell-parent[data-warning] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-row > div {min-width:0;overflow-wrap:anywhere}
-  .nc-row-chips {display:flex;flex-wrap:wrap;gap:4px}
-  .nc-row-chips .nc-chip {font-size:var(--nc-font-s)}
   /* The updates of the equipment: what is to install, what is up to date, what nobody says. */
   .nc-workshop-panel[data-tab=equipment] > .wifi-inventory {box-sizing:border-box;padding:16px;border-radius:var(--lt-radius);background:var(--lt-raised)}
   .update-header {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}

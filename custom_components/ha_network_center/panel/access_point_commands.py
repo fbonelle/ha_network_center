@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -22,6 +22,7 @@ from ..model.document import NODE, _uuid
 from ..model.topology import parse_nodes
 from ..runtime.setting_changes import watched
 from ..storage.journal import record_change
+from .undo import undoable
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -30,8 +31,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
-# How many answers can be undone: those one window saves at once, in the reverse order.
-MAX_UNDO = 32
 # What a record that becomes an access point under a router no longer says of its place.
 _FORMER_PLACE = ("assigned_router_id", "access_point_unknown")
 
@@ -139,15 +138,12 @@ def identify_access_point(hass: HomeAssistant, connection: ActiveConnection, msg
         connection.send_error(msg["id"], "invalid_topology", "The tree refuses this access point")
         return
     # What an undo gives back, as long as nothing else changed it.
-    token = uuid4().hex
-    answers = runtime.ap_answers
-    while len(answers) >= MAX_UNDO:
-        answers.pop(next(iter(answers)))
-    answers[token] = {
+    answer = {
         "left": (left, before), "node": node, "held": held, "reported": reported,
         "under": records[router]["name"] if node is not None and "parent_id" in changed.get(node, {}) else None,
         "records": {uid: {field: (value, records[uid].get(field)) for field, value in change.items()} for uid, change in changed.items()}}
-    if node is not None and (under := answers[token]["under"]):
+    token = undoable(runtime.ap_answers, answer)
+    if node is not None and (under := answer["under"]):
         _moved(hass, entry, records[node], None, under)
     if node is not None and node != held:
         _told(hass, entry, records[node], after=reported, count=clients or None)

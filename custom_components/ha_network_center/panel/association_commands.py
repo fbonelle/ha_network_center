@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -19,6 +18,7 @@ from ..inventory.network_inventory import presentation, preview
 from ..model.document import _uuid
 from ..storage.journal import record_change
 from .known_commands import write_record
+from .undo import undoable
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -27,20 +27,13 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
-# How many answers can be undone: more than one window gives before it is closed.
-MAX_UNDO = 32
 _MAC = vol.Match(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
 
 
-def undoable(entry: ConfigEntry, name: str | None, before: tuple[Mapping[str, Any], Mapping[str, Any]],
-             after: tuple[Mapping[str, Any], Mapping[str, Any]], *, joined: bool) -> str:
+def undoable_association(entry: ConfigEntry, name: str | None, before: tuple[Mapping[str, Any], Mapping[str, Any]],
+                         after: tuple[Mapping[str, Any], Mapping[str, Any]], *, joined: bool) -> str:
     """Keep what an answer wrote, so that it can be undone; return the token that names it."""
-    answers = entry.runtime_data.inventory_answers
-    while len(answers) >= MAX_UNDO:
-        answers.pop(next(iter(answers)))
-    token = uuid4().hex
-    answers[token] = {**changes(before, after), "name": name, "joined": joined}
-    return token
+    return undoable(entry.runtime_data.inventory_answers, {**changes(before, after), "name": name, "joined": joined})
 
 
 @websocket_api.websocket_command({
@@ -84,7 +77,7 @@ async def separate_device(hass: HomeAssistant, connection: ActiveConnection, msg
     name = part["name"] or ", ".join(macs)
     _told(hass, entry, record, "review_rejected", name)
     _LOGGER.info("Device taken apart from an equipment: addresses=%d, reports=%d", len(macs), len(keys))
-    connection.send_result(msg["id"], {"undo": undoable(entry, name, before, after, joined=False)})
+    connection.send_result(msg["id"], {"undo": undoable_association(entry, name, before, after, joined=False)})
 
 
 @websocket_api.websocket_command({

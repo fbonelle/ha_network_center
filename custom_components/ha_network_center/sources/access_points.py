@@ -62,13 +62,11 @@ class _Unknown:
 
 
 def unknown_access_points(topology: Topology, namings: Iterable[Naming], devices: Callable[[str], Mapping[str, Sequence[str]]],
-                          heard: Mapping[UUID, str], left: Collection[tuple[str, str]]
-                          ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+                          heard: Mapping[UUID, str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """What is certain (``fills``) and what is to ask (``questions``) of the access points no record answers to.
 
     ``devices`` gives, for a configuration entry, the names its integration gives each MAC
-    address it knows. ``heard`` is the access point a Wi-Fi listener hears each client with,
-    and ``left`` the questions an administrator asked not to be asked again.
+    address it knows. ``heard`` is the access point a Wi-Fi listener hears each client with.
     """
     unknown: dict[tuple[str, str], _Unknown] = {}
     recognised: set[str] = set()
@@ -104,12 +102,17 @@ def unknown_access_points(topology: Topology, namings: Iterable[Naming], devices
             question["state"] = "certain"
             fills.append({"node_id": str(certain[0].node_id), "router_id": router, "name": group.named,
                           "source": group.source.domain, "count": len(group.waiting)})
-        elif (router, key) in left:
-            question["state"] = "left"
         elif suggestion := _suggestion(topology, UUID(router), group, question, carriers, radios, recognised):
             question["suggestion"] = suggestion
         questions.append(question)
     return fills, questions
+
+
+def questions_left(questions: Sequence[dict[str, Any]], left: Collection[tuple[str, str]]) -> list[dict[str, Any]]:
+    """The questions as they are published: one an administrator asked not to be asked again says so, and suggests nothing."""
+    return [{**{key: value for key, value in question.items() if key != "suggestion"}, "state": "left"}
+            if question["state"] == "ask" and (question["router_id"], name_key(question["reported"])) in left else question
+            for question in questions]
 
 
 def _radios_below(topology: Topology, router: str) -> list[Node]:

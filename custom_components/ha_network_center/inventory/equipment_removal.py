@@ -24,7 +24,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ..agents.settings import AGENTS, with_followed
-from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, LOST_SOURCES, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS
+from ..const import ACCESS_POINTS_LEFT, IDENTITY_PROFILES, KNOWN_REFUSED, MERGED_NODES, REFUSED_PROPOSALS, REPORT_REVIEWS
 from ..model.access_point_names import left_access_points
 from ..model.declared_radios import bssid
 from ..model.document import configuration, fingerprint
@@ -207,7 +207,7 @@ class Removal:
 def options_without(current: Mapping[str, Any], gone: Collection[str], records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Options without what names the equipment ``gone``; ``records`` are the records left."""
     options = dict(current)
-    for name in (REPORT_REVIEWS, IDENTITY_PROFILES, LOST_SOURCES, KNOWN_REFUSED):
+    for name in (REPORT_REVIEWS, IDENTITY_PROFILES, KNOWN_REFUSED):
         if isinstance(kept := options.get(name), Mapping):
             options[name] = {key: value for key, value in kept.items()
                              if key not in gone and not (name == REPORT_REVIEWS and isinstance(value, Mapping) and value.get("owner") in gone)}

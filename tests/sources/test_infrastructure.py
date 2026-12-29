@@ -27,6 +27,17 @@ class InfrastructureTests(IsolatedAsyncioTestCase):
             create.side_effect = FileNotFoundError
             self.assertEqual(await infra.host_network(), {})
 
+    async def test_an_address_that_names_no_machine_is_no_gateway_nor_dhcp_server(self):
+        for gateway, server, found in (("0.0.0.0", "224.0.0.1", {}), ("224.0.0.1", "192.0.2.9", {"dhcp_server": "192.0.2.9"}),
+                                       ("192.0.2.1", "0.0.0.0", {"gateway": "192.0.2.1"}), ("", None, {})):
+            bus, answers = MagicMock(), {"PrimaryConnection": "/active", "Ip4Config": "/ip", "Dhcp4Config": "/dhcp", "Gateway": gateway,
+                                         "Options": {"dhcp_server_identifier": SimpleNamespace(value=server)}}
+            bus.call = AsyncMock(side_effect=lambda msg, answers=answers: SimpleNamespace(
+                message_type=infra.MessageType.METHOD_RETURN, body=[SimpleNamespace(value=answers[msg.body[1]])]))
+            with self.subTest(gateway=gateway, server=server), patch.object(infra, "MessageBus") as create:
+                create.return_value.connect = AsyncMock(return_value=bus)
+                self.assertEqual(await infra.host_network(), found)
+
     def test_baseline_gaps_and_simultaneous_radio_reports(self):
         cfg = [{"broadcast_ssids":"Office"}]
         observed = {"observed_ssid":"Office","observed_bssid":"radio1","link":"wifi",

@@ -25,10 +25,8 @@ from ..const import (
     FAILURE_GRACE,
     INCIDENT_LIMIT,
     INCIDENT_RETENTION,
-    LOST_SOURCES,
     NETWORK_CONTROLS,
     REFUSED_PROPOSALS,
-    SOURCE_FIELDS,
     STALE_FAULT_DAYS,
     STATUS_ANIMATIONS,
     SUPERVISION_CHANGED_AT,
@@ -59,6 +57,7 @@ if TYPE_CHECKING:
     from ..sources.provider_settings import SourceStates
     from ..storage.incident_journal import IncidentJournal
     from .attachment_changes import AttachmentTracker
+    from ..model.refresh_readings import DecidedPass
     from .channel_watch import ChannelWatch
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,6 +81,7 @@ class OptionUpdates:
     journal_days: dict[tuple[str, str | None], dict[str, Any]]
     journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]]
     listener_radios: dict[str, str]
+    lost_sources: dict[str, tuple[str, ...]]
     network_sources: NetworkSources
     offline_since: dict[str, float]
     paused_since: float | None
@@ -96,6 +96,7 @@ class OptionUpdates:
     thresholds: dict[str, float]
     topology: Topology
     wan_settings: dict[str, Any]
+    _held: DecidedPass | None
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into, and by its other parts.
@@ -145,6 +146,8 @@ class OptionUpdates:
             self.source_repairs.associations_checked_at = None
             self.ssid_history.clear()
             self.network_sources = NetworkSources(self.topology)
+            # During a pause too, what the sources say is read again: one turned off says nothing any more.
+            self._held = None
             if refresh:
                 self.request_refresh(None)
 
@@ -164,6 +167,14 @@ class OptionUpdates:
         return followed
 
     @callback
+    def apply_lost_sources(self, lost: dict[str, tuple[str, ...]], *, refresh: bool = True) -> None:
+        """The sources records lost and that are still to review: the next refresh publishes them."""
+        if lost != self.lost_sources:
+            self.lost_sources = lost
+            if refresh:
+                self.request_refresh(None)
+
+    @callback
     def apply_supervision_options(self, options: Mapping[str, Any], *, refresh: bool = True) -> None:
         """Apply the supervision settings shared by every equipment.
 
@@ -178,6 +189,8 @@ class OptionUpdates:
             # what happened: the reports and Journal days already assembled are read again.
             self.thresholds = limits
             self.attachments.limits = limits
+            # During a pause too, the levels shown are those of the thresholds shown beside them.
+            self._held = None
             self.forget_assembled_days()
             _LOGGER.info("Thresholds applied: changed=%d", sum(limits[key] != THRESHOLD_DEFAULTS[key] for key in limits))
             if refresh:
@@ -185,12 +198,8 @@ class OptionUpdates:
         refused = frozenset((item[0], item[1], item[2]) for item in options.get(REFUSED_PROPOSALS, ())
                             if isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and isinstance(item[1], str)
                             and (item[2] is None or isinstance(item[2], str)))
-        # The sources to review: those a record lost that nobody acknowledged yet.
-        lost = {key: tuple(field for field in (*SOURCE_FIELDS, "service_entities") if field in memory)
-                for key, memory in options.get(LOST_SOURCES, {}).items()
-                if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
         # What the snapshot publishes from the options: a changed value is published at the next refresh.
-        for name, value in (("refused_proposals", refused), ("lost_sources", lost),
+        for name, value in (("refused_proposals", refused),
                             ("access_points_left", frozenset(map(tuple, left_access_points(options)))),
                             ("security_seen", seen_tokens(options.get(WIFI_SECURITY_SEEN))),
                             ("versions_seen", seen_versions(options.get(LISTENER_VERSIONS_SEEN))),
@@ -236,7 +245,7 @@ class OptionUpdates:
                 self.start()
             _LOGGER.info("Network supervision changed: enabled=%s", enabled)
         if refresh:
-            # A refresh empties the listeners while supervision runs. None runs during a pause,
+            # A refresh empties the listeners while supervision runs. None writes to them during a pause,
             # and a listener must keep nothing to listen to once its source is off: the watch
             # empties it then, and ends as soon as the pause or the source being off does.
             self.sync_listener_clearing()

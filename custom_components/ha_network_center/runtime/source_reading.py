@@ -39,7 +39,7 @@ from ..sources.listeners import (
 )
 from ..sources.measurements import measurement
 from ..sources.network_sources import NetworkSources, client_band, tracker_connector
-from ..sources.presence import read_agent_ping, read_connectivity, read_trackers, tracker_silence
+from ..sources.presence import read_agent_ping, read_connectivity, read_services, read_trackers, tracker_silence
 from ..sources.wifi import wifi_report
 from ..storage.store_writes import GROUPED_WRITE_SECONDS
 from .named_access_points import HeardAt, Named, NamedAccessPoints, Placed
@@ -481,18 +481,20 @@ class SourceReading:
                     or (observation is not None and observation.reachable is False and not observation.service)) else None,
             }
 
+    def read_reachability(self, node: Node, entities: Any, same_tree: bool, now: float) -> tuple[Observation | None, dict[str, Any]]:
+        """Whether the host of an equipment answers, by its presence entity, and why that is not known otherwise."""
+        age = self.supervision[CONNECTIVITY_DEFAULT_AGE]
+        observation, diagnostic = read_connectivity(node, self.source_states, entities, self.observer_id, same_tree, now, age)
+        if not node.state_entity and (pinged := self.agent_watch.ping(node)):
+            # An agent chosen to follow the equipment stands for the presence entity it does not have.
+            observation, said = read_agent_ping(node, pinged, node.node_id in self.last_answer, now, age)
+            diagnostic = said or diagnostic
+        return observation, diagnostic
+
     def _read_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float, observer_root: UUID | None) -> None:
         """Read one equipment's connectivity, presence, power and traffic sources."""
         sources = readings.sources
-        observation, connectivity_diagnostic = read_connectivity(
-            node, self.source_states, entities, self.observer_id,
-            observer_root == self.topology.roots[node.node_id], now,
-            self.supervision[CONNECTIVITY_DEFAULT_AGE],
-        )
-        if not node.state_entity and (pinged := self.agent_watch.ping(node)):
-            # An agent chosen to follow the equipment stands for the presence entity it does not have.
-            found, said = read_agent_ping(node, pinged, node.node_id in self.last_answer, now, self.supervision[CONNECTIVITY_DEFAULT_AGE])
-            observation, connectivity_diagnostic = found, said or connectivity_diagnostic
+        observation, connectivity_diagnostic = self.read_reachability(node, entities, observer_root == self.topology.roots[node.node_id], now)
         if (observation is not None and observation.reachable and not observation.service
                 and observation.observed_at > self.last_answer.get(node.node_id, 0)):
             self.last_answer[node.node_id] = observation.observed_at
@@ -500,6 +502,7 @@ class SourceReading:
         diagnostics: dict[str, Any] = {"connectivity": connectivity_diagnostic}
         self._read_presence(node, readings, entities, now, observation, diagnostics)
         readings.node_sources[node.node_id] = diagnostics
+        readings.services[node.node_id] = read_services(node, self.source_states, entities, now, self.supervision[CONNECTIVITY_DEFAULT_AGE])
         if observation is not None:
             readings.observations.append(observation)
         if sources is not None:
@@ -513,6 +516,7 @@ class SourceReading:
             switch_quality = power_switch_quality(power)
             if switch_says_off(power, self.resumed_at):
                 readings.powered_off.add(node.node_id)
+                readings.cut_off.add(node.node_id)
             diagnostics["power_switch"] = switch_quality
             if sources is not None:
                 sources[f"power_switch_{switch_quality}"] += 1

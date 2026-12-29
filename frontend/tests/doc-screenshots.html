@@ -442,6 +442,9 @@ const inventory = {token: "demo", scan_status: {last: new Date((now - 600) * 100
       ips: ["192.0.2.71"], trackers: [], conflict: false, publish: [], known_as: "phone1", known_seen_at: now - 3 * 86400, seen_now: ["wifi_listener"]},
       {key: "phone1", name: fr ? "Téléphone 1" : "Phone 1", policy: "observe", node: "phone1", device: null, sources: ["topology"], ips: [], macs: ["02:00:5e:10:00:14"],
         trackers: [], conflict: false, publish: []}] : []),
+    // The devices the Journal says a scan found, which nobody added yet.
+    ...(view === "journal" ? [report("mac:02:00:5e:10:00:71", fr ? "Prise connectée" : "Smart plug", "02:00:5e:10:00:71", []),
+      report("mac:02:00:5e:10:00:72", fr ? "Ampoule du salon" : "Living room bulb", "02:00:5e:10:00:72", [])] : []),
     // A new phone that three integrations report, on the window that associates it with a configured one.
     ...(view === "joined" ? [{key: "phone-router", name: "phone-demo", policy: "review", node: null, device: "phone-router", sources: ["registry", "dhcp", "arp"],
       providers: ["demo_router", "demo_mesh", "demo_scan"], macs: ["02:00:5e:10:00:72"], ips: ["192.0.2.72"], trackers: [], conflict: false, publish: [], seen_now: ["arp"],
@@ -611,8 +614,8 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "history/history_during_period": return {};
       case "ha_network_center/journal_day": {
         // Today's journal, as the backend assembles it: a router that reports its clients at once (still in
-        // progress), a fault and what it hid, an Internet loss, a maintenance, an address change, a held band
-        // change, the devices of one scan, a start and the routine of a sleeping sensor.
+        // progress), a fault and what it hid, an Internet loss, a maintenance, an address change, a phone that
+        // moved several times, the devices of one scan, a start and the routine of a sleeping sensor.
         const base = Date.parse(message.date + "T00:00:00") / 1000;
         const name = id => nodes.find(item => item.node_id === id).name;
         const line = (minutes, family, kind, node_id, detail = {}, routine = false) => ({id: kind + minutes, at: base + minutes * 60, family, kind,
@@ -621,7 +624,10 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
           line(610, "wifi", "clients_reassigned", "router", {count: 9, field: "medium", after: "wired", open: true, remaining: 4, burst: "b1"}),
           line(560, "faults", "fault", "printer", {duration: 2400, absence_alert: base + 590 * 60}),
           line(510, "interventions", "maintenance", "nas", {duration: 1800}),
-          line(480, "wifi", "band_changed", "client2", {before: 5, after: 2.4}),
+          line(480, "wifi", "roams", "phone1", {count: 3, sources: ["tplink_router"], changes: [
+            line(480, "wifi", "ap_named_changed", "phone1", {before: fr ? "Borne du salon" : "Living room access point", after: fr ? "Borne de la cave" : "Cellar access point"}),
+            line(445, "wifi", "band_changed", "phone1", {before: 5, after: 2.4}),
+            line(402, "wifi", "ap_named_changed", "phone1", {before: fr ? "Borne de la cave" : "Cellar access point", after: fr ? "Borne du salon" : "Living room access point"})]}),
           line(440, "system", "settings_changed", null, {count: 1, sources: ["panel"], settings: [{key: "address_sweep", before: false, after: true}]}),
           line(430, "system", "runs", null, {mechanism: "addresses", counts: {runs: 86, replaced: 1, sweep_addresses: 254, sweep_answered: 38}}, true),
           line(420, "wifi", "ip_changed", "client3", {before: "192.0.2.43", after: "192.0.2.53", sources: ["dhcp"]}),
@@ -699,10 +705,11 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/set_maintenance": {
         (window.sent ??= []).push(message);
         if (window.refuseMaintenance) throw {code: "not_loaded", message: "refused"};
-        const until = message.duration_seconds ? now + message.duration_seconds : null;
-        if (message.node_id) publishDelta({}, {[message.node_id]: message.enabled ? {maintenance_until: until} : {maintenance: false, effective_status: "online"}});
-        else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until});
-        return snapshot;
+        const until = held => message.extend_seconds ? held + message.extend_seconds : message.duration_seconds ? now + message.duration_seconds : null;
+        if (message.node_ids) publishDelta({}, Object.fromEntries(message.node_ids.map(id => [id, message.enabled
+          ? {maintenance_until: until(nodes.find(node => node.node_id === id).maintenance_until)} : {maintenance: false, effective_status: "online"}])));
+        else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until(now)});
+        return {...snapshot, undo: "b".repeat(32)};
       }
       case "ha_network_center/set_switched_off":
         (window.sent ??= []).push(message);
@@ -2052,7 +2059,7 @@ if (cardViews[view]) {
         "Each line must say until when it is paused: " + line("cellar-ap").textContent + " / " + line("nas").textContent);
       // One hour more goes to the maintenance that has an end, the withdrawal to what is switched off.
       await command(m.workshop.extend);
-      must(window.sent.length === 1 && window.sent[0].node_id === "cellar-ap" && window.sent[0].enabled && Math.abs(window.sent[0].duration_seconds - 4 * 3600) < 60, "One hour more must be added to what is left: " + JSON.stringify(window.sent));
+      must(window.sent.length === 1 && window.sent[0].node_ids.join() === "cellar-ap" && window.sent[0].enabled && window.sent[0].extend_seconds === 3600, "One hour more must be added to what is left: " + JSON.stringify(window.sent));
       await command(m.workshop.withdraw);
       must(window.sent.at(-1).node_id === "printer" && window.sent.at(-1).enabled === false && count("paused") === 2, "A switch-off withdrawn must leave the list: " + JSON.stringify(window.sent));
       must(plain(bar().querySelector("span").textContent).startsWith("1 "), "What left the list is no longer ticked: " + bar().textContent);
@@ -2062,7 +2069,7 @@ if (cardViews[view]) {
       must(count("paused") === 2 && told().includes(m.maintenance_change_failed), "A refusal must be told and change nothing: " + told());
       window.refuseMaintenance = false;
       await command(m.workshop.end);
-      must(window.sent.at(-1).node_id === "nas" && window.sent.at(-1).enabled === false && count("paused") === 1, "A maintenance ended must leave the list");
+      must(window.sent.at(-1).node_ids.join() === "nas" && window.sent.at(-1).enabled === false && count("paused") === 1, "A maintenance ended must leave the list");
       // The whole network, under the list, with its own window and its own end.
       const network = () => page.querySelector(".nc-network-pause");
       network().querySelector("button").click();
@@ -2700,6 +2707,12 @@ if (cardViews[view]) {
       for (const group of ["todo", "sorting"]) deep(`.overview-watch-group[data-group="${group}"] .overview-watch-fold`).click();
       if ([...deep(".overview-watch").querySelectorAll('.overview-watch-item:is([data-group="todo"],[data-group="sorting"])')].some(item => !item.getClientRects().length))
         throw new Error("What waits does not open at " + innerWidth + " px");
+    }
+    // The moves a line of the Journal holds are read unfolded.
+    if (view === "journal") {
+      deep(".journal-more > summary").click();
+      await settle(100);
+      if (!deep(".journal-more li").checkVisibility()) throw new Error("The moves of a phone do not unfold at " + innerWidth + " px");
     }
     const problems = layoutProblems();
     document.body.dataset.problems = String(problems.length);

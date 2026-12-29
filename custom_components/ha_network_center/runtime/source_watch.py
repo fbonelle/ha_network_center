@@ -217,7 +217,7 @@ class SourceWatch:
                 kept[key] = row["since"]
                 _LOGGER.warning("Network source fails: source=%s, reason=%s, connections=%d/%d",
                                 key, row["reason"], row.get("failing", 1), row.get("total", 1))
-                self._line("source_failed", row, {name: row[name] for name in ("reason", "failing", "total") if name in row}, now)
+                self._line("source_failed", row, {name: row[name] for name in ("reason", "failing", "total", "since") if name in row}, now)
         for key, since in told.items():
             if key in failing:
                 continue

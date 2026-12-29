@@ -15,6 +15,7 @@ import probatio as vol
 from homeassistant.components import websocket_api
 
 from ..history.equipment_life import PERIODS, read_life
+from ..history.journal_day import gather_roaming
 from ..history.readings import HistoryUnavailable, journal_view, quality_report
 from ..history.week_summary import read_week
 from ..model.document import _uuid
@@ -87,6 +88,9 @@ async def network_quality(hass: HomeAssistant, connection: ActiveConnection, msg
     vol.Required("type"): "ha_network_center/journal_day",
     vol.Optional("date"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
     vol.Optional("node_id"): vol.All(str, _uuid),
+    # The browser has words for the line that gathers the moves of one client; one that runs an earlier
+    # bundle does not say so, and is given them one by one, as before.
+    vol.Optional("roaming", default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -94,8 +98,12 @@ async def journal_day(hass: HomeAssistant, connection: ActiveConnection, msg: di
     """Assemble one Journal day, or the last 24 hours of one equipment, from what is recorded."""
     if not (entry := _entry(hass, connection, msg)) or not _known(connection, msg, entry):
         return
+    async def day() -> dict[str, Any]:
+        found = await journal_view(hass, entry, msg.get("date"), msg.get("node_id"))
+        # The history of one equipment keeps each of its moves.
+        return gather_roaming(found) if msg.get("roaming") and "node_id" not in msg else found
     try:
-        await _answered(connection, msg, journal_view(hass, entry, msg.get("date"), msg.get("node_id")))
+        await _answered(connection, msg, day())
     except ValueError:
         connection.send_error(msg["id"], "invalid_format", "Unknown date")
 

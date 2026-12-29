@@ -137,6 +137,22 @@ test("keeps locale keys and named placeholders aligned across the frontend and n
   assert.ok(!existsSync(new URL("../../custom_components/ha_network_center/strings.json", import.meta.url)));
 });
 
+test("Home Assistant names each kind of change with the words of the Journal", () => {
+  for (const [language, messages] of bundles) {
+    const [entity] = Object.values(translations(`translations/${language}.json`).entity.event);
+    const names = entity.state_attributes.event_type.state;
+    const { changes: { kinds }, journal, local_network } = messages;
+    const same = { ...kinds, ...Object.fromEntries(
+      ["announced_name_changed", "band_changed", "medium_changed", "clients_reassigned_ended", "setting_applied", "source_relinked", "source_lost",
+        "device_relinked", "tracking_changed", "switched_off_withdrawn"].map(kind => [kind, journal.lines[kind]])) };
+    // A pattern has a subject in the Journal: here its name carries it.
+    for (const [kind, subject] of [["wan", journal.internet], ["latency", journal.internet], ["lan", local_network], ["degraded", local_network]])
+      same["recurring_" + kind] += " · " + subject;
+    for (const [kind, words] of Object.entries(same)) if (kind in names) assert.equal(names[kind], words, `${language}: ${kind}`);
+    assert.equal(new Set(Object.values(names)).size, Object.keys(names).length, language + ": two kinds of change under one name");
+  }
+});
+
 test("a counted sentence has the forms its language counts with", () => {
   // Chosen by whether one radio changed alone, never by a number: no other form is needed.
   const chosen = new Set(["journal.lines.radio_channel"]);

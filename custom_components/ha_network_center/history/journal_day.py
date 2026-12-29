@@ -13,6 +13,9 @@ switches, and the network changes event entity. The rules keep one line per fact
   switched off on purpose) and ends with a sentence when nothing else happened.
 * Routine is grouped and marked: the sleeps of intermittent equipment fit on one line per
   device, and a device that changes state many times fits on one line.
+* The failure of an information source and its end make one line, told at the moment it began.
+* A client that keeps changing access point or band has one line that holds its changes
+  (``gather_roaming``), for a browser that has words for it.
 
 The assembly is a pure function of its inputs, so it is tested without Home Assistant;
 ``read_day`` reads the Recorder in its executor.
@@ -46,6 +49,9 @@ NEAREST_FAULT_SECONDS = 3600
 # A device that changes state this many times in the window fits on one routine line: the
 # default of the threshold an administrator may change (Configuration › Thresholds).
 FLAPPING_TRANSITIONS = 6
+# What a client does by moving around the house, and from how many on one day they fit on one line.
+ROAMING_KINDS = frozenset({"ap_changed", "ap_named_changed", "band_changed"})
+ROAMING_LINES = 3
 # Kinds of the event entity, by Journal family.
 EVENT_FAMILIES = {
     "device_discovered": "discovery", "source_discovered": "discovery",
@@ -330,8 +336,42 @@ def _events(inputs: DayInputs, entries: list[dict[str, Any]]) -> tuple[list[dict
                             after=attributes.get("after"), sources=attributes.get("sources") or None,
                             flags=attributes.get("flags") or None, field=attributes.get("field") or None,
                             count=attributes.get("count") or None, **_facts(inputs, kind, attributes.get("facts"))))
+    lines = _source_failures(lines, inputs.start)
     # The history of one equipment keeps its own lines: a grouped line names no single equipment.
     return (lines if inputs.node is not None else _grouped_discoveries(lines)), starts, malformed
+
+
+def _source_failures(lines: list[dict[str, Any]], start: float) -> list[dict[str, Any]]:
+    """One line per failure of an information source, at the moment it began, with its duration once it is over.
+
+    A failure is recorded once it has lasted, and its end when the source answers: two records of one
+    fact, sometimes seconds apart. The end alone stays a line when the failure was told another day.
+    """
+    failing: dict[str, dict[str, Any]] = {}
+    kept: list[dict[str, Any]] = []
+    for line in lines:
+        key, detail = str(line["detail"].get("key")), line["detail"]
+        if line["kind"] == "source_failed":
+            failing[key] = line
+            _began(line, detail.pop("since", None), start)
+        elif line["kind"] == "source_recovered" and (failed := failing.pop(key, None)) is not None:
+            began = detail.get("since")
+            # A failure an earlier version recorded does not say when it began: its end does.
+            _began(failed, began, start)
+            failed["detail"].update(until=line["at"], duration=line["at"] - _instant(began, failed["at"]))
+            continue
+        kept.append(line)
+    return kept
+
+
+def _began(line: dict[str, Any], since: Any, start: float) -> None:
+    """Tell a failure at the moment it began; one that began before the day keeps its place in it, and says since when."""
+    if not isinstance(since, (int, float)) or isinstance(since, bool) or since > line["at"]:
+        return
+    if since >= start:
+        line["at"] = float(since)
+    else:
+        line["detail"]["since"] = float(since)
 
 
 # Changes told one by one that a single reading can make for many equipment at once: such a
@@ -370,7 +410,7 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "source_relinked": ("fields",), "source_lost": ("fields",), "settings_changed": ("settings",),
          "discovery_run": ("found",), "discovery_failed": ("mechanism", "stage", "automatic"),
          "interrogation_requested": ("probes",),
-         "source_failed": ("reason", "failing", "total"), "source_recovered": ("since",),
+         "source_failed": ("reason", "failing", "total", "since"), "source_recovered": ("since",),
          "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others"),
          "equipment_removed": ("branch",)}
 
@@ -379,7 +419,12 @@ def _still(inputs: DayInputs, burst: Mapping[str, Any]) -> int:
     """How many clients a burst still holds: counted now when the day shown is the present, else at its end."""
     if inputs.now is not None and inputs.now < inputs.end and burst.get("ended") is None:
         return int(burst.get("remaining", 0))
-    return max(int(burst.get("total", 0)) - sum(1 for when in burst.get("left", ()) if when <= inputs.end), 0)
+    return _held(burst, inputs.end)
+
+
+def _held(burst: Mapping[str, Any], at: float) -> int:
+    """How many clients a burst held at a moment: all of them but those that had left by then."""
+    return max(int(burst.get("total", 0)) - sum(1 for when in burst.get("left", ()) if when <= at), 0)
 
 
 def _facts(inputs: DayInputs, kind: str, facts: Any) -> dict[str, Any]:
@@ -397,16 +442,23 @@ def _facts(inputs: DayInputs, kind: str, facts: Any) -> dict[str, Any]:
 
 
 def _bursts(inputs: DayInputs) -> list[dict[str, Any]]:
-    """The bursts already in progress when the day began."""
+    """The bursts already in progress when the day began.
+
+    One that ended during the day gives the clients it held as the day began; one that is still in
+    progress, those it holds now, or held at the end of the day.
+    """
+    horizon = inputs.end if inputs.now is None else min(inputs.end, inputs.now)
     context = []
     for burst in inputs.bursts:
         started, ended = burst.get("started", inputs.end), burst.get("ended")
         if started >= inputs.start or (ended is not None and ended <= inputs.start):
             continue
+        remaining = (_still(inputs, burst) if ended is None or ended > horizon
+                     else _held(burst, inputs.start))
         context.append({"kind": "clients_reassigned", "node_id": burst.get("source"),
                         "name": inputs.names.get(str(burst.get("source")), ""), "since": started,
                         "field": burst.get("field"), "after": burst.get("after"), "count": burst.get("total"),
-                        "remaining": _still(inputs, burst)})
+                        "remaining": remaining})
     return context
 
 
@@ -442,10 +494,54 @@ def assemble_day(inputs: DayInputs) -> dict[str, Any]:
     if not counts["faults"] and not counts["availability"] and not counts["internet"]:
         steady = sum(1 for node in inputs.supervised if at_start.get(node) == "online"
                      and not any(item["node_id"] == node for item in availability))
-        quiet = {"online_all_day": steady, "supervised": len(inputs.supervised),
+        quiet = {"online_all_day": steady, "asleep": _asleep(inputs, at_start, availability), "supervised": len(inputs.supervised),
                  "internet": "available" if wan_at_start == "online" else "unknown" if wan_at_start is None else "not_available"}
     return {"start": inputs.start, "end": inputs.end, "context": context, "entries": entries, "counts": counts, "quiet": quiet,
             "malformed": malformed}
+
+
+def _asleep(inputs: DayInputs, at_start: Mapping[str, str | None], availability: Iterable[Mapping[str, Any]]) -> int:
+    """How many supervised equipment slept for a part of a quiet day or all of it, and did nothing else.
+
+    A day that counts the equipment online all day would otherwise leave them out without a word,
+    as if something had happened to them.
+    """
+    told: dict[str, set[str]] = {}
+    for item in availability:
+        told.setdefault(str(item["node_id"]), set()).add(item["kind"])
+    return sum(1 for node in inputs.supervised
+               if told.get(node, set()) <= {"sleeps"} and (at_start.get(node) == "sleeping" or node in told))
+
+
+def gather_roaming(day: Mapping[str, Any]) -> dict[str, Any]:
+    """The same day with one line per client that changed access point or band several times.
+
+    A phone that follows its owner through the house changes both many times a day: told one by one,
+    these changes hide everything else. The line holds them, the latest first, at the time of the
+    latest. The days kept assembled stay as they are: a week and the last days of an equipment read them.
+    """
+    moves: dict[str, list[dict[str, Any]]] = {}
+    for line in day["entries"]:
+        if line["kind"] in ROAMING_KINDS and line["node_id"]:
+            moves.setdefault(line["node_id"], []).append(line)
+    gathered = {node: found for node, found in moves.items() if len(found) >= ROAMING_LINES}
+    if not gathered:
+        return dict(day)
+    entries: list[dict[str, Any]] = []
+    told: set[str] = set()
+    for line in day["entries"]:
+        node = line["node_id"]
+        if line["kind"] not in ROAMING_KINDS or node not in gathered:
+            entries.append(line)
+        elif node not in told:
+            told.add(node)
+            found = gathered[node]
+            sources = sorted({str(source) for item in found for source in item["detail"].get("sources", ())})
+            gathering = _entry(line["at"], "wifi", "roams", node, line["name"], count=len(found), first=found[-1]["at"],
+                               last=found[0]["at"], sources=sources or None, changes=found)
+            entries.append({**gathering, "id": f"roams:{node}:{int(day['start'])}"})
+    folded = sum(len(found) - 1 for found in gathered.values())
+    return {**day, "entries": entries, "counts": {**day["counts"], "wifi": day["counts"]["wifi"] - folded}}
 
 
 def _runs(inputs: DayInputs) -> list[dict[str, Any]]:

@@ -144,7 +144,7 @@ CARRIED_OPTIONS: dict[str, Any] = {
 # What the options hold that no administrator set, with the reason why a backup leaves it out.
 LOCAL_OPTIONS = {
     SUPERVISION_CHANGED_AT: "when supervision was last paused or resumed here",
-    LOST_SOURCES: "what the records lost in this Home Assistant, kept thirty days to give it back",
+    LOST_SOURCES: "written up to version 2026.12.4.4: what the records lost here, moved to the data of the entry at the start",
 }
 
 

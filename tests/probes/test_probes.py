@@ -25,7 +25,7 @@ from custom_components.ha_network_center.probes.names import usable_name
 from custom_components.ha_network_center.probes.netbios import netbios_name
 from custom_components.ha_network_center.probes.networks import is_container_interface, is_private, private_resolver
 from custom_components.ha_network_center.probes.snmp import SnmpReader, snmp_values
-from custom_components.ha_network_center.probes.sweep import whole_networks
+from custom_components.ha_network_center.probes.sweep import host_count, whole_networks
 
 ADDRESS = "192.168.1.41"
 V2C = api.PROTOCOL_MODULES[api.SNMP_VERSION_2C]
@@ -108,6 +108,11 @@ class SweepTests(TestCase):
         self.assertEqual(whole_networks([IPv4Network("192.168.0.0/24"), IPv4Network("192.168.1.0/24"), IPv4Network("10.0.0.0/29")], [])[1], "too_large",
                          "the limit applies to all of them together")
         self.assertEqual(whole_networks([IPv4Network("203.0.113.0/29")], []), ([], "ok"), "a public address is never asked")
+
+    def test_a_network_counts_the_addresses_of_its_hosts(self):
+        self.assertEqual([host_count([IPv4Network(network)]) for network in ("192.168.0.0/23", "192.168.1.0/24", "192.168.1.0/30", "192.168.1.1/32")],
+                         [510, 254, 2, 0])
+        self.assertEqual(whole_networks([IPv4Network("192.168.0.0/23")], [])[1], "ok", "the largest network a sweep asks whole")
 
 
 class QuestionTests(unittest.IsolatedAsyncioTestCase):

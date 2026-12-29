@@ -354,7 +354,7 @@ abstract class TrackingView {
             this.render();
             this.surface?.showResult(action === "reject" ? fillText(r.rejected_done, {name: row.name})
               : fillText(r.confirmed_done, {name: row.name}), {label: r.undo, onClick: () =>
-              void this.send({report_action: "clear", key: report.key, owner: row.key}, () => this.render())});
+              void this.send({report_action: formerAnswer(report), key: report.key, owner: row.key}, () => this.render())});
           });
           return element;
         };

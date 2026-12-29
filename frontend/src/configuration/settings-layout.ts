@@ -284,7 +284,7 @@ const settingsStyles = `
   .nc-settings-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
   .nc-settings-panel[hidden] {display:none}
   .nc-settings-panel > details > summary {display:none}
-  .nc-settings-panel > :is(details,section,.alert-rules,.operation) {margin:0}
+  .nc-settings-panel > :is(details,section,.alert-rules) {margin:0}
   .nc-settings-block {display:grid;gap:8px;padding:16px 20px;border-radius:20px;border:1px solid var(--divider-color)}
   /* A setting: its name and effect on the left, its value and unit on the right. */
   .nc-setting-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,15rem);gap:8px 16px;align-items:start;padding-block:12px;

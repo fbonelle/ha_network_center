@@ -27,7 +27,7 @@ from ..model.ports import path_rates, port_facts
 from ..model.refresh_readings import RefreshReadings, compact
 from ..model.thresholds import ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from ..model.topology import Topology
-from ..sources.access_points import Naming, unknown_access_points
+from ..sources.access_points import Naming, questions_left, unknown_access_points
 from ..sources.listeners import LISTENER_SOURCE
 from ..sources.network_sources import client_band, named_access_point, tracker_connector
 from ..sources.provider_settings import SourceStates
@@ -187,10 +187,10 @@ class WifiRefresh:
         radios = topology.declared_radios.radios
         heard = {node_id: radio for node_id, bssid in readings.heard_bssids.items() if (radio := radios.get(bssid))}
         readings.ap_fills, readings.ap_questions = unknown_access_points(
-            topology, namings, lambda entry_id: names_by_mac(self.hass, entry_id), heard, self.access_points_left)
+            topology, namings, lambda entry_id: names_by_mac(self.hass, entry_id), heard)
         readings.unknown_aps = {UUID(node_id): question.get("label") or question["reported"]
                                 for question in readings.ap_questions for node_id in question["node_ids"]}
-        told = Counter(question["state"] for question in readings.ap_questions)
+        told = Counter(question["state"] for question in questions_left(readings.ap_questions, self.access_points_left))
         if told != self._ap_questions_told:
             self._ap_questions_told = told
             _LOGGER.debug("Access points no record answers to: to_ask=%d, certain=%d, left=%d, clients=%d",

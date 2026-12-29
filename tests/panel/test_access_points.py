@@ -10,6 +10,7 @@ from uuid import UUID
 from custom_components.ha_network_center.const import ACCESS_POINTS_LEFT
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.panel import access_point_commands
+from custom_components.ha_network_center.panel.undo import MAX_UNDO
 
 BOX, UPSTAIRS, PHONE, SPARE, SWITCH = (str(UUID(int=number)) for number in range(1, 6))
 MAC = "02:00:5e:10:00:61"
@@ -119,9 +120,9 @@ class AnswerTests(TestCase):
         self.assertEqual(self.undo(first["undo"]), "settings_changed", "the second answer stands on the first")
         self.assertEqual([self.undo(answer["undo"]) for answer in (second, first)], [{}, {}])
         self.assertEqual(self.entry.data["nodes"], self.records)
-        for _ in range(access_point_commands.MAX_UNDO + 3):
+        for _ in range(MAX_UNDO + 3):
             last = self.answer(None)
-        self.assertEqual((len(self.runtime.ap_answers), self.undo("0" * 32)), (access_point_commands.MAX_UNDO, "not_found"))
+        self.assertEqual((len(self.runtime.ap_answers), self.undo("0" * 32)), (MAX_UNDO, "not_found"))
         self.assertEqual(self.undo(last["undo"]), {})
 
     def test_what_changed_since_is_not_undone(self):

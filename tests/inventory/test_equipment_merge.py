@@ -39,6 +39,21 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(opts[REPORT_REVIEWS]["z"]["owner"], self.keep)
         self.assertEqual(self.data["nodes"][2]["parent_id"], self.old)
 
+    def test_a_survivor_below_the_removed_record_takes_its_parent_alone(self):
+        router = str(UUID(int=9))
+        first, second = self.data["nodes"][:2]
+        self.data["nodes"].append({"node_id": router, "name": "Router", "node_type": "router"})
+        first.update(parent_id=self.old, tracker_router_id=self.old, device_id="two")
+        second.update(parent_id=router, tracker_router_id=router)
+        choices = {"parent_id": "primary", "tracker_router_id": "primary"}
+        _, doc, _ = merge_plan(self.data, {}, self.keep, self.old, choices)
+        survivor = next(record for record in doc["nodes"] if record["node_id"] == self.keep)
+        self.assertEqual((survivor["parent_id"], survivor.get("tracker_router_id")), (router, None), "it hangs from what carried the removed record")
+        # Below nothing else, the survivor stands at the top.
+        del second["parent_id"], second["tracker_router_id"]
+        _, doc, _ = merge_plan(self.data, {}, self.keep, self.old, {})
+        self.assertNotIn("parent_id", next(record for record in doc["nodes"] if record["node_id"] == self.keep))
+
     def test_declared_address_ranges_merge_as_declarations(self):
         static = [["192.168.1.2", "192.168.1.9"]]
         for record, dhcp in ((self.data["nodes"][0], ["192.168.1.50", "192.168.1.99"]),

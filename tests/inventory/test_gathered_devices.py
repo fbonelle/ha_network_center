@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntryState
 from custom_components.ha_network_center.inventory import known_devices
 from custom_components.ha_network_center.inventory.gathered_devices import changes, gathered, restored
 from custom_components.ha_network_center.panel import association_commands
+from custom_components.ha_network_center.panel.undo import MAX_UNDO
 
 EQUIPMENT, ROUTER = str(UUID(int=1)), str(UUID(int=2))
 A, B, C, D = (f"02:00:5e:10:00:0{number}" for number in range(1, 5))
@@ -163,7 +164,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(self.undo(token), "not_found")
 
     def test_the_answers_kept_are_bounded(self):
-        for number in range(association_commands.MAX_UNDO + 5):
-            association_commands.undoable(self.entry, str(number), (self.record, {}), (self.record, {}), joined=True)
+        for number in range(MAX_UNDO + 5):
+            association_commands.undoable_association(self.entry, str(number), (self.record, {}), (self.record, {}), joined=True)
         kept = [answer["name"] for answer in self.runtime.inventory_answers.values()]
-        self.assertEqual((len(kept), kept[0]), (association_commands.MAX_UNDO, "5"))
+        self.assertEqual((len(kept), kept[0]), (MAX_UNDO, "5"))

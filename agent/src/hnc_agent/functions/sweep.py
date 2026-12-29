@@ -10,16 +10,15 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from ipaddress import IPv4Network
 
 from ..core.clock import Clock
-from ..core.function import Function, Unavailable
+from ..core.function import Unavailable
 from ..core.host import Host, Neighbour
 from ..core.logs import span
 from ..core.pace import Pace
 from ..core.settings import Settings
 from ..probes.sweep import resolve_addresses, whole_networks
-from .finds import Finds
+from .finder import Finder
 
 _LOGGER = logging.getLogger(__name__)
 # A neighbour the kernel knew already is asked again five seconds after the packet (delay_first_probe_time),
@@ -30,17 +29,15 @@ CONFIRMED_AFTER = 7.0
 HELD_AS_REACHABLE = 45.0
 
 
-class Sweep(Function):
+class Sweep(Finder):
     """The sweep, and the devices that answered."""
 
     key = "sweep"
 
     def __init__(self, clock: Clock, changed: Callable[[], None], read_host: Callable[[], Awaitable[Host]],
                  read_neighbours: Callable[[], Awaitable[list[Neighbour]]]) -> None:
-        self._time = clock
-        self._read_host = read_host
+        super().__init__(clock, changed, read_host)
         self._read_neighbours = read_neighbours
-        self._finds = Finds(clock, changed)
         self._pace = Pace(Settings().sweep_every)
         # When the last sweep ended, on the clock of the delays, and how many devices answered it.
         self._swept: float | None = None
@@ -90,15 +87,3 @@ class Sweep(Function):
         """How often it asks, and what the last sweep found."""
         done = {} if self._swept is None else {"at": round(self._time.wall(self._swept)), "count": self._answered}
         return {"every": round(self._pace.every), **done}
-
-    def found(self) -> dict[str, object] | None:
-        """Every device that answered a sweep, with when it last did."""
-        return {"devices": self._finds.devices()}
-
-    def forget(self, macs: frozenset[str]) -> None:
-        """Erase devices: the next sweep finds those that are still there."""
-        self._finds.forget(macs)
-
-    def leave(self, kept: tuple[IPv4Network, ...]) -> None:
-        """Erase what was found on a network the host left."""
-        self._finds.leave(kept)

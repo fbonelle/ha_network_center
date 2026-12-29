@@ -29,6 +29,7 @@ from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN
 from .history.quality_monitor import pattern_store, schedule_quality
 from .history.week_report import schedule_week_report, week_store
 from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
+from .inventory.lost_sources import to_review
 from .inventory.own_devices import register_network_device
 from .inventory.source_repairs import SourceRepairs
 from .model.alert_rules import digest_store
@@ -101,6 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data.animations = entry.options.get(STATUS_ANIMATIONS, True)
     # Before restoring the journal, so its history is pruned with the configured retention.
     entry.runtime_data.apply_supervision_options(entry.options, refresh=False)
+    entry.runtime_data.apply_lost_sources(to_review(entry.data), refresh=False)
     entry.runtime_data.settings_seen = watched(entry.options, entry.data)
     monitor = InventoryMonitor(hass, entry)
     entry.runtime_data.inventory_monitor = monitor
@@ -177,6 +179,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if entry.runtime_data.source_states.started_at is None:
             entry.runtime_data.source_states.started_at = time.time()
             sources.check()
+        entry.runtime_data.read_again()
         await entry.runtime_data.seed_last_answers()
 
     # Once Home Assistant has started, Recorder can date the last answer of equipment that
@@ -205,6 +208,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         entry.runtime_data.apply_wan_options(entry.options)
         entry.runtime_data.apply_display_options(entry.options)
         entry.runtime_data.apply_supervision_options(entry.options)
+        entry.runtime_data.apply_lost_sources(to_review(entry.data))
         entry.runtime_data.source_watch.configure()
         await entry.runtime_data.agent_watch.apply(entry.options)
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
