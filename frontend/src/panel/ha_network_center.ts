@@ -12,7 +12,7 @@ const diagramMinimumScale = 0.7;
 // panel-*.ts files and attached to this prototype, so the members are shared within the bundle
 // rather than private; panel-define.ts registers the elements once every part is attached.
 class LanTopologyView extends HTMLElement {
-  static readonly integrationVersion = "2026.12.4.3";
+  static readonly integrationVersion = "2026.12.4.4";
   current?: TopologyHass;
   locale = topologyLocale();
   // The subscription to the topology: the connection followed, the last revision and the
@@ -620,6 +620,7 @@ class LanTopologyView extends HTMLElement {
         // The record's footer keeps one row at any width.
         this.syncRecordFooter();
         this.fitRecord();
+        if (this.view === "overview" || this.view === "infrastructure") fitColumn(this.list);
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();

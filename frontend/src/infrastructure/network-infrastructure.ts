@@ -78,6 +78,7 @@ class NetworkInfrastructure {
       page.classList.add("address-plan");
       drawAddressPlans(page, handlers.plans!, nodes, locale, {...handlers.planHandlers!, selected: handlers.selected});
       host.replaceChildren(page);
+      fitColumn(host);
       return;
     }
     if (this.mode === "weak" && handlers.weakPoints) {

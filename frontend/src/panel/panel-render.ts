@@ -139,8 +139,10 @@ function lanTopologyRender(this: LanTopologyView) {
   this.incidentsButton.setAttribute("aria-pressed", String(this.view === "incidents"));
   this.wifiButton.setAttribute("aria-pressed", String(this.view === "wifi"));
 
-  // Where the window is too short for a list of its own, the whole view scrolls: it keeps its place too.
-  const place = this.workspace.scrollTop;
+  // What scrolls around a list of its own keeps its place too: the column of blocks where the
+  // view is too short for that list, the whole view in a card without a set height.
+  const places = [this.list, this.workspace].map(element => [element, element.scrollTop] as const);
+  const keepPlaces = () => { for (const [element, place] of places) if (element.scrollTop !== place) element.scrollTop = place; };
   this.renderDetails(statuses);
   // A record shown as a window is all this view draws.
   if (this.recordWindow) return;
@@ -179,8 +181,9 @@ function lanTopologyRender(this: LanTopologyView) {
     if (!this.manage && !this.navigateTo) {
       this.networkQuality.update(this.locale,nodes,inspect,this.snapshot?.thresholds);
       this.list.append(this.networkQuality.element);
+      fitColumn(this.list);
     }
-    if (place) this.workspace.scrollTop = place;
+    keepPlaces();
     return;
   }
   if (this.view === "infrastructure") {
@@ -201,7 +204,7 @@ function lanTopologyRender(this: LanTopologyView) {
         inspectImpact: (id: string) => this.inspectImpact(id),
       } : {}),
     });
-    if (place) this.workspace.scrollTop = place;
+    keepPlaces();
     return;
   }
   if (this.view === "explorer") {

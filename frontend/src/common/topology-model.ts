@@ -558,10 +558,23 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
   }
 }
 
+/**
+ * One zone of the overview and of the infrastructure scrolls beside the record: the list of their
+ * last block, under its title. Where what they hold leaves that block less than its least height,
+ * or has no such list, the column of blocks scrolls as a whole instead, and no list scrolls inside it.
+ */
+function fitColumn(column: HTMLElement) {
+  const place = column.scrollTop;
+  column.removeAttribute("data-short");
+  if (column.scrollHeight > column.clientHeight + 1) column.setAttribute("data-short", "");
+  if (column.scrollTop !== place) column.scrollTop = place;
+}
+
 /** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
 function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
   const top = host.querySelector(list)?.scrollTop ?? 0;
   replaceShown(host, [page]);
+  fitColumn(host);
   const drawn = page.querySelector(list);
   if (drawn && top) drawn.scrollTop = top;
 }

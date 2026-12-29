@@ -70,10 +70,11 @@ export function pageChecks() {
   // Alert rules that cannot be read, read again when their section comes into view.
   pages.push({language:"en",width:1300,height:900,shot:"alerts",check:"rules"});
   // A list keeps its place when a device is chosen and when the network changes: the list itself
-  // where it scrolls, the whole view on a window too short for it. In the inventory, the list
-  // alone scrolls under what stands above it.
-  for (const [language,shot,height,check] of [["en","overview",900,"place"],["fr","infrastructure",520,"place"],["en","overview",720,"place"],["en","overview",520,"place"],
-    ["fr","inventory",600,"onelist"]]) pages.push({language,width:1300,height,shot,check});
+  // where it scrolls, the column of blocks on a window too short for it, never both; its frame
+  // holds its lines and the record opens in view. In the inventory, the list alone scrolls under
+  // what stands above it.
+  for (const [language,shot,height,check] of [["en","overview",820,"place"],["fr","infrastructure",480,"place"],["en","overview",780,"place"],["en","overview",520,"place"],
+    ["fr","inventory",600,"onelist"],["fr","plan",900,"frame"],["en","plan",600,"frame"]]) pages.push({language,width:1300,height,shot,check});
   // At phone width every tab, and each window and screen of the declarations, holds in the window:
   // nothing beyond its right edge, no word cut in two, no target under 24 px, no text under 4.5:1
   // against what stands behind it. One width in the light theme and the other in the dark one, so

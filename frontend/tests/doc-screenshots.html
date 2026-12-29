@@ -1692,20 +1692,32 @@ if (cardViews[view]) {
   }
   if (params.get("check") === "place") {
     // A list keeps its place when a device is chosen in it, then when the state of the network
-    // changes: what scrolls is the list, or the whole view on a window too short for it.
+    // changes: what scrolls is the list, or the column of blocks on a window too short for it. The
+    // frame of the list holds its lines, and the record of the device chosen last opens in view.
     const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
     const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
     const name = {infrastructure: ".infrastructure-rows", overview: ".overview-watch-lines"}[view];
     const list = () => find(name);
-    const scroller = () => [list(), list().closest(".workspace")].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
+    const frame = () => list().closest(".overview-watch,.infrastructure"), box = element => element.getBoundingClientRect();
+    const column = () => list().closest(".view-content > *"), shown = () => box(list().closest(".workspace"));
+    const scroller = () => [list(), column()].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
     if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
-    const kind = scroller().className;
-    // The information sources and the clients to place leave the overview less height for its list.
-    if ((innerHeight <= (view === "overview" ? 860 : 700)) !== kind.includes("workspace")) throw new Error("At " + innerHeight + " px high, what scrolls is " + kind);
-    scroller().scrollTop = 24;
+    const zones = [list(), column()].filter(zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
+    if (zones.length !== 1) throw new Error("The list scrolls inside the column that scrolls: " + zones.map(zone => zone.className).join(" in "));
+    // The list scrolls as long as its block keeps its least height; under it, the column does.
+    const least = (view === "overview" ? 17 : 22) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const left = column().clientHeight - (view === "overview" ? box(frame()).top - box(column()).top : 0);
+    if ((left < least) !== (scroller() === column())) throw new Error("With " + Math.round(left) + " px left for it, what scrolls is " + scroller().className);
+    if (box(list()).bottom > box(frame()).bottom) throw new Error("The lines go " + Math.round(box(list()).bottom - box(frame()).bottom) + " px below their frame");
+    scroller().scrollTop = scroller().scrollHeight;
+    if (box(frame()).bottom > shown().bottom + 1) throw new Error("The end of the frame cannot be reached");
+    const bottom = scroller().scrollTop;
     [...list().querySelectorAll("button")].at(-1).click();
     await settle(400);
-    if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("Choosing a device moved the list to " + scroller().scrollTop);
+    if (Math.abs(scroller().scrollTop - bottom) > 1) throw new Error("Choosing a device moved the list to " + scroller().scrollTop);
+    const record = box(find(".inspector:not([data-empty])"));
+    if (record.top < shown().top - 1 || record.bottom > shown().bottom + 1) throw new Error("The record opened out of view, from " + Math.round(record.top) + " to " + Math.round(record.bottom) + " px");
+    scroller().scrollTop = 24;
     const changed = snapshot.nodes.at(-1);
     changed.effective_status = changed.effective_status === "online" ? "offline" : "online";
     const before = list();
@@ -1713,6 +1725,25 @@ if (cardViews[view]) {
     await settle(400);
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
+  }
+  if (params.get("check") === "frame") {
+    // The address plan has no list of its own: its frame holds all of it and the column scrolls to
+    // its end, while the backbone beside it goes back to the height of the view.
+    const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
+    const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
+    const frame = () => find(".infrastructure"), column = () => frame().parentElement, bottom = element => Math.round(element.getBoundingClientRect().bottom);
+    const show = async mode => { find('[data-plan-mode="' + mode + '"]').click(); await settle(200); };
+    for (const again of [false, true]) {
+      if (again) await show("plan");
+      if (!frame().matches(".address-plan")) throw new Error("The address plan is not in view");
+      if (bottom(frame().lastElementChild) > bottom(frame())) throw new Error("The plan goes " + (bottom(frame().lastElementChild) - bottom(frame())) + " px below its frame");
+      if (column().scrollHeight <= column().clientHeight + 24) throw new Error("The plan holds in the view: nothing is checked");
+      column().scrollTop = column().scrollHeight;
+      if (bottom(frame()) > bottom(column()) + 1) throw new Error("The end of the plan cannot be reached");
+      await show("backbone");
+      if (column().scrollHeight > column().clientHeight + 1 || bottom(frame()) !== bottom(column())) throw new Error("The backbone keeps the height of the plan");
+    }
+    await show("plan");
   }
   if (params.get("check") === "compare") {
     // The comparison of two days beside the day and the week of the Journal: it takes the place
