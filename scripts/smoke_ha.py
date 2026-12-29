@@ -1844,6 +1844,42 @@ async def verify_decided_while_paused(hass, entry, http, token):
     return node, switch
 
 
+async def verify_late_integration(hass, entry):
+    """A start during a pause, the integration of one equipment being late: read once it answers, then frozen like the rest."""
+    from custom_components.ha_network_center.runtime import late_sources
+
+    record = next(item for item in entry.data["nodes"] if item.get("state_entity") and not item.get("inventory_hidden")
+                  and (state := hass.states.get(item["state_entity"])) is not None and state.state == "on")
+    source = hass.states.get(record["state_entity"])
+
+    def shown():
+        return next(item for item in entry.runtime_data.get_snapshot()["nodes"] if item["node_id"] == record["node_id"])["own_status"]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.states.async_remove(source.entity_id)
+    with patch.object(late_sources, "SETTLE_SECONDS", 0.2):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        runtime = entry.runtime_data
+        assert runtime.paused_since is not None and shown() == "unknown", shown()
+        # Its integration comes back without a value first, as most do.
+        hass.states.async_set(source.entity_id, "unavailable", source.attributes)
+        await asyncio.sleep(0.5)
+        assert shown() == "unknown"
+        hass.states.async_set(source.entity_id, "on", source.attributes)
+        for _ in range(40):
+            await asyncio.sleep(0.1)
+            if shown() != "unknown":
+                break
+        assert shown() == "online", shown()
+        hass.states.async_set(source.entity_id, "unavailable", source.attributes)
+        hass.states.async_set(source.entity_id, "off", source.attributes)
+        await asyncio.sleep(0.5)
+        assert shown() == "online" and runtime.refresh_failure is None, "what a pause has read is frozen"
+    hass.states.async_set(source.entity_id, "on", source.attributes)
+    print("Pause: an integration back after the start is read once, then frozen")
+
+
 async def verify_paused_listeners(hass, entry):
     """During a pause, a listener whose source is turned off is emptied until it confirms it.
 
@@ -2953,6 +2989,7 @@ nodes:
             entry.runtime_data.set_maintenance(False, UUID(maintained))
             await hass.async_block_till_done()
             assert hass.states.get(its_switch).state == "off" and entry.runtime_data._maintenance_end is None
+            await verify_late_integration(hass, entry)
             await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)
             await hass.async_block_till_done()
             assert entry.runtime_data.get_snapshot()["paused_since"] is None

@@ -95,7 +95,8 @@ def coordinator(topology, health, **values):
     fake = SimpleNamespace(
         topology=topology, health=dict(health), reassess={}, absences={}, ssid_history={}, observer_id=None,
         configuration_revision=0, _candidate_memo={}, _link_sources={}, stop=MagicMock(), start=MagicMock(),
-        node_entities=MagicMock(), offline_since={}, setting_changes=frozenset(), hass=MagicMock(), entry_id="entry")
+        node_entities=MagicMock(), offline_since={}, setting_changes=frozenset(), _changed_in_pause=frozenset(), paused_since=None,
+        hass=MagicMock(), entry_id="entry")
     fake.__dict__.update(values)
     fake.effects = EffectGuard()
     fake._tell_setting = lambda *args: Runtime._tell_setting(fake, *args)

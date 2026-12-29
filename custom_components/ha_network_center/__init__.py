@@ -179,7 +179,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if entry.runtime_data.source_states.started_at is None:
             entry.runtime_data.source_states.started_at = time.time()
             sources.check()
-        entry.runtime_data.read_once_started()
+        entry.runtime_data.read_again()
         await entry.runtime_data.seed_last_answers()
 
     # Once Home Assistant has started, Recorder can date the last answer of equipment that

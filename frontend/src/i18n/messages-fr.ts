@@ -1243,7 +1243,7 @@ const topologyMessagesFr = {
     "correlated_upstream": "Rattaché à une panne en amont",
     "reachable": "Joignabilité rétablie",
     "suppressed": "En maintenance, en veille ou éteint exprès",
-    "configuration_removed": "Équipement retiré de la configuration"
+    "configuration_removed": "Équipement supprimé de Centre réseau"
   },
   "resolved": "Résolus",
   "scope": "Périmètre",

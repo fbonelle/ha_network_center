@@ -19,15 +19,16 @@ from homeassistant.core import State
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from ..const import CONNECTIVITY_DEFAULT_AGE, FAILURE_GRACE
+from ..const import FAILURE_GRACE
 from ..model.health import Health, evaluate
 from ..model.incidents import reconcile
-from ..model.models import Node, Source, Status
-from ..sources.presence import CONNECTIVITY_PROVIDERS, push_class, read_connectivity, read_trackers, silence, tracker_silence
+from ..model.models import Node, Observation, Source, Status
+from ..sources.presence import CONNECTIVITY_PROVIDERS, push_class, read_trackers, silence, tracker_silence
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+    from ..model.refresh_readings import DecidedPass
     from ..model.topology import Topology
     from ..sources.provider_settings import SourceStates
     from .agent_watch import AgentWatch
@@ -70,6 +71,8 @@ class SettingPreview:
     """Evaluate a record that is not saved, on the evidence at hand. Mixed into the runtime class."""
 
     _evidence: tuple[list[Any], set[UUID], dict[UUID, float]]
+    # What the sources said when the pause in progress began.
+    _held: DecidedPass | None
     agent_watch: AgentWatch
     global_maintenance: bool
     hass: HomeAssistant
@@ -87,6 +90,7 @@ class SettingPreview:
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
         def attached_trackers(self, node: Node) -> tuple[str, ...]: ...
+        def read_reachability(self, node: Node, entities: Any, same_tree: bool, now: float) -> tuple[Observation | None, dict[str, Any]]: ...
 
     def preview_setting(self, topology: Topology, node_id: UUID) -> dict[str, Any]:
         """Say what saving ``topology`` would do to one equipment, compared with what is published.
@@ -98,8 +102,9 @@ class SettingPreview:
         would read as sleeping (``checkin_age``, in seconds), why it would be without news
         (``silent``, the cause the overview names, with ``silent_age`` in seconds for a source
         that stopped reporting), what becomes of an incident it causes (``incident``:
-        ``closes`` or ``opens``), and, when the presence source just chosen publishes on
-        change only, ``push`` (``local`` or ``cloud``) with the domain of its ``integration``.
+        ``closes`` or ``opens``; none while supervision is paused, when no incident opens or
+        ends), and, when the presence source just chosen publishes on change only, ``push``
+        (``local`` or ``cloud``) with the domain of its ``integration``.
         """
         previous, held = self.topology.nodes.get(node_id), self.health.get(node_id)
         if previous is None or held is None:
@@ -114,18 +119,18 @@ class SettingPreview:
         result: dict[str, Any] = {}
         if node.state_entity and node.state_entity != previous.state_entity and (push := self._push_class(node)):
             result["push"], result["integration"] = push
-        if not presence_changes(previous, node) or self.paused_since is not None:
-            # While supervision is paused nothing is evaluated: the state waits for the resume.
+        if not presence_changes(previous, node):
             return result
         now = dt_util.utcnow().timestamp()
         states, diagnostic = self._evaluated(topology, node, held, now)
-        after = states[node_id]
-        _active, changes = reconcile(topology, states, self.incidents, now,
-                                     frozenset({node_id}) if after.own != held.own else frozenset())
-        known = {item.incident_id for item in self.incidents.values()}
-        mine = [item for item in changes if item.cause == node_id]
-        incident = ("closes" if any(item.resolution for item in mine)
-                    else "opens" if any(item.incident_id not in known for item in mine) else None)
+        after, incident = states[node_id], None
+        if self.paused_since is None:
+            _active, changes = reconcile(topology, states, self.incidents, now,
+                                         frozenset({node_id}) if after.own != held.own else frozenset())
+            known = {item.incident_id for item in self.incidents.values()}
+            mine = [item for item in changes if item.cause == node_id]
+            incident = ("closes" if any(item.resolution for item in mine)
+                        else "opens" if any(item.incident_id not in known for item in mine) else None)
         if after.own == held.own and incident is None:
             return result
         result.update(before=held.own.value, after=after.own.value)
@@ -184,19 +189,26 @@ class SettingPreview:
     def _evaluated(self, topology: Topology, node: Node, held: Health, now: float) -> tuple[Mapping[UUID, Health], Mapping[str, Any]]:
         """The states a refresh would give once the record is saved, and what the equipment's presence source says.
 
-        The last evidence read is kept, and this equipment's presence is read anew.
+        This equipment's presence is read anew, and the last evidence of the others is kept: a
+        refresh read it seconds ago. During a pause that evidence is as old as the pause, and
+        saving reads every source again: so does this, since a switch can answer through its children.
         """
         observations, powered_off, checkins = self._evidence
         observer_root = topology.roots.get(self.observer_id) if self.observer_id else None
         entities = er.async_get(self.hass)
-        observation, diagnostic = read_connectivity(
-            node, self.source_states, entities, self.observer_id, observer_root == topology.roots[node.node_id], now,
-            self.supervision[CONNECTIVITY_DEFAULT_AGE])
-        tracker, trackers = read_trackers(node, self.source_states, entities, now, self.attached_trackers(node), self.agent_watch.presence(node))
+
+        def presence(item: Node) -> tuple[Observation | None, dict[str, Any], Observation | None, list[dict[str, Any]]]:
+            """What is said now of the presence of one equipment: by its source, then by its trackers."""
+            return (*self.read_reachability(item, entities, observer_root == topology.roots[item.node_id], now),
+                    *read_trackers(item, self.source_states, entities, now, self.attached_trackers(item), self.agent_watch.presence(item)))
+
+        observation, diagnostic, tracker, trackers = presence(node)
         if not node.state_entity and (silent := tracker_silence(trackers, self.source_states.started_at)):
             # Known through its trackers alone, the equipment is without news because they are.
             diagnostic = silent
-        read = [item for item in observations if item.node_id != node.node_id]
+        if self._held is not None:
+            observations = [item for other in topology.nodes.values() if other is not node for item in presence(other)[::2]]
+        read = [item for item in observations if item is not None and item.node_id != node.node_id]
         read += [item for item in (tracker, observation) if item is not None]
         # A declared power off holds until host reachability observed after it; a switch may also say off.
         since = self.switched_off.get(node.node_id)

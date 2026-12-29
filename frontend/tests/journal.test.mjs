@@ -340,7 +340,7 @@ test("what is over reads as past, and what ended it is what really ended it",()=
   assert.match(details(over("reachable")),/^après 14 h sans réponse · début : .*1.* janv\..*00:00$/);
   assert.equal(action(over("suppressed")),"Panne close · En maintenance, en veille ou éteint exprès");
   assert.match(details(over("suppressed")),/^pendant 14 h · début : /);
-  assert.equal(action(over("configuration_removed")),"Panne close · Équipement retiré de la configuration");
+  assert.equal(action(over("configuration_removed")),"Panne close · Équipement supprimé de Centre réseau");
   assert.doesNotMatch(action(over("setting_changed")),/Répond/);
   assert.match(details(over("setting_changed")),/^pendant 14 h · début : /);
   // A reason this version does not know keeps the sentence it always had.

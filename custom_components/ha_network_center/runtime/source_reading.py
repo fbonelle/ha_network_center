@@ -481,18 +481,20 @@ class SourceReading:
                     or (observation is not None and observation.reachable is False and not observation.service)) else None,
             }
 
+    def read_reachability(self, node: Node, entities: Any, same_tree: bool, now: float) -> tuple[Observation | None, dict[str, Any]]:
+        """Whether the host of an equipment answers, by its presence entity, and why that is not known otherwise."""
+        age = self.supervision[CONNECTIVITY_DEFAULT_AGE]
+        observation, diagnostic = read_connectivity(node, self.source_states, entities, self.observer_id, same_tree, now, age)
+        if not node.state_entity and (pinged := self.agent_watch.ping(node)):
+            # An agent chosen to follow the equipment stands for the presence entity it does not have.
+            observation, said = read_agent_ping(node, pinged, node.node_id in self.last_answer, now, age)
+            diagnostic = said or diagnostic
+        return observation, diagnostic
+
     def _read_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float, observer_root: UUID | None) -> None:
         """Read one equipment's connectivity, presence, power and traffic sources."""
         sources = readings.sources
-        observation, connectivity_diagnostic = read_connectivity(
-            node, self.source_states, entities, self.observer_id,
-            observer_root == self.topology.roots[node.node_id], now,
-            self.supervision[CONNECTIVITY_DEFAULT_AGE],
-        )
-        if not node.state_entity and (pinged := self.agent_watch.ping(node)):
-            # An agent chosen to follow the equipment stands for the presence entity it does not have.
-            found, said = read_agent_ping(node, pinged, node.node_id in self.last_answer, now, self.supervision[CONNECTIVITY_DEFAULT_AGE])
-            observation, connectivity_diagnostic = found, said or connectivity_diagnostic
+        observation, connectivity_diagnostic = self.read_reachability(node, entities, observer_root == self.topology.roots[node.node_id], now)
         if (observation is not None and observation.reachable and not observation.service
                 and observation.observed_at > self.last_answer.get(node.node_id, 0)):
             self.last_answer[node.node_id] = observation.observed_at

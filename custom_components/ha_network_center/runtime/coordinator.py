@@ -79,6 +79,7 @@ from .agent_watch import AgentWatch
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .channel_watch import ChannelWatch
+from .late_sources import LateSources
 from .maintenance_state import MaintenanceChange, MaintenanceState
 from .named_access_points import NamedAccessPoints
 from .node_entities import NodeEntities
@@ -137,6 +138,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The equipment whose state the last refresh changed because of such a setting: their
         # transition is no departure, no return and no alert.
         self.setting_changes: frozenset[UUID] = frozenset()
+        # Those a setting changed during the pause in progress: what follows from it is told once it ends.
+        self._changed_in_pause: frozenset[UUID] = frozenset()
         self.journal = IncidentJournal(hass, entry_id)
         # Supervision settings shared by every equipment (Configuration › Supervision).
         self.source_states = SourceStates(hass, set())
@@ -220,6 +223,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # During a pause: what the sources said when it began, and the end of the next maintenance to end.
         self._held: DecidedPass | None = None
         self._maintenance_end: Callable[[], None] | None = None
+        self.late_sources = LateSources(hass, self.read_again)
         # Exception class and code location of the last failed refresh, None once healthy.
         self.refresh_failure: tuple[str, str] | None = None
         # Callbacks ending WebSocket subscriptions when this runtime is unloaded.
@@ -299,7 +303,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.agents: list[dict[str, Any]] = []
         # The router whose network each equipment was on at the last refresh.
         self.network_routers: Mapping[UUID, str] = {}
-        self.agent_watch = AgentWatch(hass, entry_id, lambda rows: self.publish_fields(agents=rows), lambda: self.topology, self._agent_found, self._own_networks,
+        self.agent_watch = AgentWatch(hass, entry_id, self._agents_said, lambda: self.topology, self._agent_found, self._own_networks,
                                       self.listener_clearing.told, lambda: self.network_routers)
         self._wifi_links: dict[UUID, dict[str, Any]] = {}
         self._port_facts: tuple[Any, dict[UUID, dict[str, Any]], dict[UUID, list[str]]] = (None, {}, {})
@@ -496,13 +500,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
 
         During a pause nothing is watched: what is read now holds until it ends, or until
         something else is to be read (another tree, other sensors of the Internet access, a
-        source turned off or on) or is to be read otherwise (another threshold).
+        source turned off or on, one that has given nothing since Home Assistant started) or
+        is to be read otherwise (another threshold).
         """
         self._held = None
-        if self.paused_since is not None:
-            self.refresh()
-            self.sync_listener_clearing()
-            return
         entities = {
             entity_id
             for node in self.topology.nodes.values()
@@ -510,6 +511,14 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             if entity_id
         }
         entities.update(wan_entities(self.wan_settings))
+        if self.paused_since is not None:
+            self.refresh()
+            # The periodic refresh reads these too while supervision runs.
+            entities.update(tracker for node in self.topology.nodes.values() for tracker in self.attached_trackers(node))
+            entities.update(listener.status for listener in self.listener_cache.get(er.async_get(self.hass)).listeners.values() if listener.status)
+            self.late_sources.wait(entities, self.source_states.started_at)
+            self.sync_listener_clearing()
+            return
         self.forget_organizations()
         # Each registry event carries its own data type: one subscription each.
         self.unsubscribe.extend((
@@ -530,11 +539,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.refresh()
 
     @callback
-    def read_once_started(self) -> None:
-        """During a pause, read the sources again now that Home Assistant has started.
+    def read_again(self) -> None:
+        """During a pause, read the sources again: what a start reads before the other integrations are back says nothing.
 
-        What a start reads before the other integrations gave their entities back says nothing
-        of the equipment, and nothing else is read until the pause ends.
+        Called once Home Assistant has started, then when a source that had given nothing since
+        speaks at last (see ``LateSources``).
         """
         if self.paused_since is not None:
             self._held = None
@@ -612,6 +621,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.unsubscribe.clear()
         self.listener_clearing.disarm()
         self.listener_slots.cancel()
+        self.late_sources.stop()
         self._forget_maintenance_end()
         _LOGGER.debug("Stopped supervision subscriptions")
 
@@ -623,8 +633,6 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         what was decided meanwhile on that reading (``_decide_again``).
         """
         self.cancel_pending_refresh()
-        if self.paused_since is not None:
-            self._await_maintenance_end()
         try:
             self._refresh()
         except Exception as err:  # noqa: BLE001 - any failure is reported, then retried by the next refresh
@@ -640,6 +648,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                     translation_placeholders={"error": failure[0], "location": failure[1]},
                 )
             return
+        finally:
+            if self.paused_since is not None:
+                # After the pass, which lets go of what ended or left the tree, and even when it failed.
+                self._await_maintenance_end()
         if self.refresh_failure is not None:
             self.refresh_failure = None
             ir.async_delete_issue(self.hass, DOMAIN, self.refresh_issue_id)
@@ -839,7 +851,9 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                          ",".join(fields), before, state.own.value)
             self.effects.run("setting_lines", self._tell_setting, node, fields, before, state.own.value)
         self.reassess = {}
-        self.setting_changes = frozenset(changed)
+        # An incident such a setting ended during a pause ends with the pause: not as a return of the equipment.
+        self.setting_changes = frozenset(changed) | self._changed_in_pause
+        self._changed_in_pause = self.setting_changes if self.paused_since is not None else frozenset()
 
     def _tell_setting(self, node: Node, fields: tuple[str, ...], before: str, after: str) -> None:
         """The Journal line of a state a setting gave."""
@@ -978,6 +992,11 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             setattr(self, name, value)
         if (payload := self.publisher.changed_fields(fields)) is not None:
             self._publish(payload, False)
+
+    def _agents_said(self, rows: list[dict[str, Any]]) -> None:
+        """The agents changed: the panel shows them, and one that was never there is waited for during a pause."""
+        self.publish_fields(agents=rows)
+        self.late_sources.agents_there([row["id"] for row in rows if row["online"]])
 
     @callback
     def _agent_found(self) -> None:
