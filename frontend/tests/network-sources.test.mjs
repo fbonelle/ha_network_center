@@ -123,5 +123,9 @@ test("the Journal tells a source that fails and its return, without a link nor t
   assert.deepEqual(read(line("source_failed", {reason: "setup", failing: 1, total: 2})), ["Source Demo router", "1 connexion sur 2 ne répond plus", ""]);
   // Every connection of a source fails: the source itself does.
   assert.deepEqual(read(line("source_failed", {reason: "setup", failing: 2, total: 2})), ["Source Demo router", "Ne répond plus", ""]);
-  assert.deepEqual(read(line("source_recovered", {since: 1000})), ["Source Demo router", "Répond de nouveau", "pendant 2 h 30 min"]);
+  assert.deepEqual(read(line("source_recovered", {since: 1000})), ["Source Demo router", "Répond de nouveau", "après 2 h 30 min sans réponse · début : 1 janv. 1970, 01:16"]);
+  // Failed and back the same day: one line, at the moment it began, that says how long it lasted.
+  assert.deepEqual(read(line("source_failed", {reason: "setup", duration: 639})), ["Source Demo router", "N’a pas répondu", "pendant 10 min 39 s"]);
+  assert.deepEqual(read(line("source_failed", {reason: "setup", failing: 1, total: 2, duration: 639})),
+    ["Source Demo router", "1 connexion sur 2 n’a pas répondu", "pendant 10 min 39 s"]);
 });

@@ -33,7 +33,8 @@ const named = element => (typeof element.className === "string" && element.class
 
 function shown(element) {
   const box = element.getBoundingClientRect();
-  if (!box.width || !box.height) return false;
+  // What a closed fold holds keeps a box although nothing of it is drawn.
+  if (!box.width || !box.height || !element.checkVisibility()) return false;
   for (let at = element; at; at = parentOf(at)) {
     const style = getComputedStyle(at);
     if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return false;

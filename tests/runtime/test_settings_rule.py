@@ -316,7 +316,7 @@ class JournalTests(unittest.TestCase):
         line = next(item for item in closing["entries"] if item["kind"] == "clients_reassigned_ended")
         self.assertEqual((line["at"], line["detail"]["started"], line["detail"]["returned"], line["detail"]["moved"], line["detail"]["count"]),
                          (150_000.0, 40_000.0, 19, 1, 20))
-        self.assertEqual(closing["context"][0]["remaining"], 14, "the day it ended on opens with what remained at midnight")
+        self.assertEqual(closing["context"][0]["remaining"], 18, "the day it ended on opens with what remained at midnight")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 import unittest
 from zoneinfo import ZoneInfo
 
-from custom_components.ha_network_center.history.journal_day import DayInputs, assemble_day, day_bounds
+from custom_components.ha_network_center.history.journal_day import ROAMING_LINES, DayInputs, assemble_day, day_bounds, gather_roaming
 
 START, END = 1_000_000.0, 1_086_400.0
 NAS, SWITCH, CAMERA, SCREEN, PLUG = "nas", "switch", "camera", "screen", "plug"
@@ -29,7 +29,7 @@ class GapTests(unittest.TestCase):
         result = day(status=status, events=events, wan=[(START - 10, "online")])
         self.assertEqual(kinds(result), [("ha_started", None)])
         self.assertEqual(result["entries"][0]["detail"]["count"], 2)
-        self.assertEqual(result["quiet"], {"online_all_day": 1, "supervised": 5, "internet": "available"},
+        self.assertEqual(result["quiet"], {"online_all_day": 1, "asleep": 0, "supervised": 5, "internet": "available"},
                          "a day without anything else says what stayed fine")
 
     def test_departure_and_return_make_one_line_with_its_duration(self):
@@ -105,6 +105,100 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual((lines["sleeps"]["detail"]["count"], lines["flapping"]["detail"]["count"]), (4, 8))
         self.assertEqual(result["counts"]["routine"], 2)
         self.assertEqual(result["counts"]["availability"], 0, "routine lines are counted apart")
+
+
+    def test_a_quiet_day_counts_the_equipment_that_slept_apart(self):
+        # One slept all day, one slept twice, one was online, one is without news, one changed state again and again.
+        status = {NAS: [(START - 5, "online")], CAMERA: [(START - 5, "sleeping")],
+                  SCREEN: [(START - 5, "online"), (START + 100, "sleeping"), (START + 200, "online"), (START + 300, "sleeping")],
+                  SWITCH: [(START - 5, "unknown")],
+                  PLUG: [(START - 5, "sleeping"), *((START + 100 + step * 100, "online" if step % 2 == 0 else "sleeping") for step in range(8))]}
+        quiet = day(status=status)["quiet"]
+        self.assertEqual((quiet["online_all_day"], quiet["asleep"], quiet["supervised"]), (1, 2, 5))
+        self.assertEqual(day(status=status, supervised=frozenset({NAS}))["quiet"]["asleep"], 0, "an observed equipment is not counted")
+
+
+def moved(stamp, kind, node, **values):
+    """One recorded move of a client: another access point, another band."""
+    return (stamp, f"at-{stamp}", {"event_type": kind, "equipment_key": node, "equipment_name": NAMES[node], "node_id": node, **values})
+
+
+class RoamingTests(unittest.TestCase):
+    def test_a_client_that_keeps_moving_has_one_line_that_holds_its_moves(self):
+        events = [moved(START + 100, "band_changed", CAMERA, before=5, after=6, sources=["demo_router"]),
+                  moved(START + 200, "ap_named_changed", CAMERA, before="Hall", after="Attic", sources=["demo_router"]),
+                  moved(START + 300, "ip_changed", CAMERA, before="192.0.2.4", after="192.0.2.5"),
+                  moved(START + 400, "ap_changed", CAMERA, before="Attic", after="Hall", sources=["wifi_listener"]),
+                  moved(START + 250, "band_changed", NAS, before=5, after=6), moved(START + 260, "band_changed", NAS, before=6, after=5)]
+        told = day(events=events)
+        self.assertEqual((len(told["entries"]), told["counts"]["wifi"]), (6, 6), "each move is told to a browser that does not ask")
+        before = [dict(line) for line in told["entries"]]
+        found = gather_roaming(told)
+        self.assertEqual(kinds(found), [("roams", CAMERA), ("ip_changed", CAMERA), ("band_changed", NAS), ("band_changed", NAS)],
+                         "two moves stay two lines, and what is no move stays apart")
+        line = found["entries"][0]
+        detail = line["detail"]
+        self.assertEqual((line["at"], line["name"], line["family"], line["routine"]), (START + 400, "Camera", "wifi", False))
+        self.assertEqual((detail["count"], detail["first"], detail["last"], detail["sources"]),
+                         (ROAMING_LINES, START + 100, START + 400, ["demo_router", "wifi_listener"]))
+        self.assertEqual([item["kind"] for item in detail["changes"]], ["ap_changed", "ap_named_changed", "band_changed"], "the latest first")
+        self.assertEqual((found["counts"]["wifi"], found["counts"]["routine"]), (4, 0), "the tiles count the lines in view")
+        self.assertEqual((told["entries"], told["counts"]["wifi"]), (before, 6), "the day kept assembled is not changed")
+        self.assertEqual(line["id"], gather_roaming(told)["entries"][0]["id"])
+
+    def test_a_day_without_a_client_that_keeps_moving_is_the_same(self):
+        told = day(events=[moved(START + 100, "band_changed", CAMERA, before=5, after=6)])
+        self.assertEqual(gather_roaming(told), told)
+
+
+class InformationSourceTests(unittest.TestCase):
+    @staticmethod
+    def said(stamp, kind, key="source:demo", **facts):
+        return (stamp, f"at-{stamp}", {"event_type": kind, "equipment_key": key, "equipment_name": "Demo", "facts": facts})
+
+    def test_a_failure_and_its_end_are_one_line_at_the_moment_it_began(self):
+        # Told once it had lasted ten minutes, and over ten seconds later.
+        failed = self.said(START + 700, "source_failed", reason="setup", since=START + 100)
+        back = self.said(START + 710, "source_recovered", since=START + 100)
+        line, = day(events=[failed, back])["entries"]
+        self.assertEqual((line["kind"], line["at"], line["detail"]["until"], line["detail"]["duration"]),
+                         ("source_failed", START + 100, START + 710, 610))
+        self.assertNotIn("since", line["detail"])
+        # An earlier version did not record when the failure began: its end says so.
+        former, = day(events=[self.said(START + 700, "source_failed", reason="setup"), back])["entries"]
+        self.assertEqual((former["at"], former["detail"]["duration"]), (START + 100, 610))
+
+    def test_a_failure_that_lasts_two_failures_and_two_sources_stay_apart(self):
+        lasting, = day(events=[self.said(START + 700, "source_failed", reason="setup", since=START + 100)])["entries"]
+        self.assertEqual((lasting["at"], lasting["detail"].get("duration")), (START + 100, None))
+        again = [self.said(START + 700, "source_failed", since=START + 100), self.said(START + 800, "source_recovered", since=START + 100),
+                 self.said(START + 2000, "source_failed", since=START + 1400), self.said(START + 900, "source_failed", "source:other", since=START + 300),
+                 self.said(START + 3000, "source_recovered", since=START + 1400)]
+        lines = [(item["detail"]["key"], item["at"], item["detail"].get("duration")) for item in day(events=again)["entries"]]
+        self.assertEqual(lines, [("source:demo", START + 1400, 1600), ("source:other", START + 300, None), ("source:demo", START + 100, 700)])
+
+    def test_a_failure_over_two_days_keeps_its_place_in_each(self):
+        # Begun before midnight and told after it: the day tells it where it was told, and since when it lasts.
+        crossed, = day(events=[self.said(START + 300, "source_failed", since=START - 300), self.said(START + 900, "source_recovered", since=START - 300)])["entries"]
+        self.assertEqual((crossed["at"], crossed["detail"]["since"], crossed["detail"]["duration"]), (START + 300, START - 300, 1200))
+        # Told the day before: its end alone is the line of this day.
+        ended, = day(events=[self.said(START + 900, "source_recovered", since=START - 9000)])["entries"]
+        self.assertEqual((ended["kind"], ended["at"], ended["detail"]["since"]), ("source_recovered", START + 900, START - 9000))
+        # A time that cannot be the beginning of this failure is none.
+        for since in (START + 5000, "soon", True, None):
+            line, = day(events=[self.said(START + 700, "source_failed", since=since)])["entries"]
+            self.assertEqual((line["at"], "since" in line["detail"]), (START + 700, False))
+
+
+class BurstContextTests(unittest.TestCase):
+    def test_a_burst_over_during_the_day_opens_it_with_the_clients_it_held_at_midnight(self):
+        burst = {"id": "b", "source": NAS, "started": START - 600, "field": "band", "after": 6, "total": 3,
+                 "left": [START - 100, START + 500, START + 600], "ended": START + 600, "remaining": 0}
+        held = lambda **values: day(bursts=[{**burst, **values}], now=END + 50)["context"][0]["remaining"]  # noqa: E731
+        self.assertEqual(held(), 2, "one had left before midnight, two were still there")
+        self.assertEqual(held(ended=END + 20, left=[START + 500, END + 10]), 2, "in progress at the end of the day: what it held then")
+        still = day(bursts=[{**burst, "ended": None, "left": [START - 100], "remaining": 1}], now=START + 1000)["context"][0]
+        self.assertEqual(still["remaining"], 1, "in progress now: what it holds now")
 
 
 class SourceTests(unittest.TestCase):

@@ -266,7 +266,7 @@
               "source_lost": "Source introuvable dans Home Assistant : plus lue",
               "device_relinked": "Lié de nouveau à son appareil Home Assistant",
               "equipment_added": "Équipement ajouté",
-              "equipment_removed": "Équipement retiré",
+              "equipment_removed": "Équipement supprimé",
               "equipment_moved": "Équipement déplacé",
               "tracking_changed": "Suivi modifié",
               "equipment_merged": "Fiches fusionnées",

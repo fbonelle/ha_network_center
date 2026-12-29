@@ -257,6 +257,21 @@ class JournalGuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn((yesterday, None), runtime.journal_days)
         self.assertIn(("last_24_hours", str(NODE)), runtime.journal_recent)
 
+    async def test_the_moves_of_a_client_are_gathered_for_a_browser_that_has_words_for_them(self):
+        hass, _, runtime = self.loaded()
+        moves = [{"id": str(at), "at": at, "family": "wifi", "kind": "band_changed", "node_id": str(NODE), "name": "Phone",
+                  "detail": {"before": 5, "after": 6}, "routine": False} for at in (400, 300, 200)]
+        kept = {"start": 100, "end": 500, "entries": moves, "counts": {"wifi": 3, "routine": 0}}
+        runtime.journal_days[("2026-03-01", None)] = kept
+        runtime.journal_days[("2026-03-01", str(NODE))] = kept
+        request = inspect.unwrap(report_commands.journal_day)
+        for asked, told in (({}, 3), ({"roaming": False}, 3), ({"roaming": True}, 1), ({"roaming": True, "node_id": str(NODE)}, 3)):
+            target = connection()
+            await request(hass, target, {"id": 1, "date": "2026-03-01", **asked})
+            result = target.send_result.call_args[0][1]
+            self.assertEqual((len(result["entries"]), result["counts"]["wifi"]), (told, told), asked)
+        self.assertEqual((len(kept["entries"]), kept["counts"]["wifi"]), (3, 3), "the day kept assembled is not changed")
+
     async def test_a_day_read_before_the_settings_changed_is_answered_but_not_kept(self):
         hass, _, runtime = self.loaded()
         recorder = MagicMock(keep_days=10)

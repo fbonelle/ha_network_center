@@ -118,7 +118,7 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         self.move(router, ConfigEntryState.SETUP_RETRY)
         self.assertEqual((self.read(HOLD_SECONDS / 2 - 1)["demo_router"], self.told()), ({"state": "active"}, []))
         self.assertEqual(self.read(1)["demo_router"], {"state": "failing", "reason": "setup", "since": since})
-        self.assertEqual(self.told(), [("source_failed", ["demo_router"], {"reason": "setup"})])
+        self.assertEqual(self.told(), [("source_failed", ["demo_router"], {"reason": "setup", "since": since})])
         self.runtime.request_refresh.assert_called_once_with(None)
         self.move(router, ConfigEntryState.SETUP_IN_PROGRESS)
         self.assertEqual(self.read(60)["demo_router"]["state"], "failing", "an attempt in progress does not say that it answers")
@@ -162,7 +162,7 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         row = self.read(HOLD_SECONDS)["demo_gateway"]
         self.assertEqual((row["state"], row["failing"], row["total"]), ("partial", 1, 2))
         self.assertEqual(self.runtime.failing_connections, {second.entry_id: "demo_gateway"})
-        self.assertEqual(self.told(), [("source_failed", ["demo_gateway"], {"reason": "setup", "failing": 1, "total": 2})])
+        self.assertEqual(self.told(), [("source_failed", ["demo_gateway"], {"reason": "setup", "failing": 1, "total": 2, "since": row["since"]})])
         self.move(first, ConfigEntryState.SETUP_ERROR)
         row = self.read(60)["demo_gateway"]
         self.assertEqual((row["state"], row["failing"], row["total"], self.told()), ("failing", 2, 2, []), "told once for one episode")

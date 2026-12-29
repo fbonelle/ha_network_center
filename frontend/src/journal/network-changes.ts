@@ -68,6 +68,8 @@ class NetworkChanges {
   private filtered = document.createElement("p");
   private family = "";
   private showRoutine = false;
+  // The words the list was last filtered by: a new search alone unfolds the changes a line holds.
+  private searched = "";
   private request = 0;
   private visible = false;
   private day?:string;
@@ -251,16 +253,22 @@ class NetworkChanges {
     const m=this.messages, result=this.result;
     if (!m || !result) return;
     const query=journalSearchText(this.search.value.trim());
+    // A device that reads by its present name is still found by the one it was recorded under.
+    const words=(li:HTMLElement)=>journalSearchText([li.textContent ?? "",...Array.from(li.querySelectorAll<HTMLElement>("a[title]"),link=>link.title)].join(" "));
     let shown=0, routineCount=0;
     for (const li of Array.from(this.list.children) as HTMLElement[]) {
       const routine=li.dataset.routine==="true";
       if (routine) routineCount++;
       const visible=(!this.family || li.dataset.family===this.family) && (!routine || this.showRoutine || !!query)
-        && (!query || journalSearchText(li.textContent ?? "").includes(query))
+        && (!query || words(li).includes(query))
         && (!this.equipment.value || li.dataset.node===this.equipment.value);
       li.hidden=!visible;
       if (visible) shown++;
+      // Words found in the changes a line holds unfold them; the line folds again with the search.
+      const more=li.querySelector<HTMLDetailsElement>("details.journal-more");
+      if (more && query!==this.searched) more.open=!!query && journalSearchText(more.querySelector("ul")?.textContent ?? "").includes(query);
     }
+    this.searched=query;
     for (const tile of Array.from(this.summary.children) as HTMLButtonElement[])
       tile.setAttribute("aria-pressed",String((tile.dataset.family ?? "")===this.family));
     // The filters in use: a family, an equipment. The button counts them; the line names them.
@@ -336,16 +344,25 @@ class NetworkChanges {
     this.context.append(heading,list);
   }
 
-  /** A subject opens its record; a record gone since keeps its recorded name, with a mark unless the line itself tells its removal. */
-  private subjectLink(subject:JournalSubject, label:string, historical?:Set<string>, removal=false) {
+  /**
+   * A subject opens its record; one the inventory holds no more keeps its recorded name, with a mark
+   * unless the line itself tells its removal. A device found by its address alone reads by the name
+   * it has now, the recorded one staying in its tooltip: the address says nothing to the reader.
+   */
+  private subjectLink(subject:JournalSubject, label:string, inventory?:NetworkInventoryResult, removal=false) {
     const m=this.messages!;
     const topology=this.inTopology(subject.node_id);
-    if (!topology && historical && !(subject.key && historical.has(subject.key))) {
+    const owner=!topology && inventory && subject.key ? inventoryOwner(inventory,subject.key) : undefined;
+    if (!topology && inventory && !owner) {
       const strong=document.createElement("strong");
-      strong.textContent=removal ? label : label+" · "+m.panel_tasks.retired;
+      strong.textContent=removal ? label : label+" · "+m.insights.gone.inventory;
       return strong;
     }
     const link=document.createElement("a");
+    if (owner?.name && !removal && subject.key?.startsWith("mac:") && listedName(owner.name)!==label) {
+      link.title=label;
+      label=listedName(owner.name);
+    }
     const query=new URLSearchParams({view:topology ? "topology" : "administration",
       equipment:topology ? subject.node_id! : subject.key ?? ""});
     link.href="/ha_network_center?"+query;
@@ -421,23 +438,21 @@ class NetworkChanges {
     this.quiet.textContent=this.filtered.textContent="";
     this.routine.hidden=true;
     this.result=undefined;
+    // The lines are drawn anew: the words still searched unfold them again.
+    this.searched="";
     try {
-      const result = await hass.callWS<JournalDay>({type:"ha_network_center/journal_day",date:this.displayed});
+      const result = await hass.callWS<JournalDay>({type:"ha_network_center/journal_day",date:this.displayed,roaming:true});
       await learnIntegrationNames(hass, m, journalOrigins(hass, result.entries));
       if (generation !== this.request) return;
       console.debug("[ha_network_center] Loaded journal lines:", result.entries.length, "routine:", result.counts.routine ?? 0);
       const wording=new JournalWording(m,hass,this.zone);
-      // Resolve historical inventory identities once per day, including hidden
-      // optional reports. An unavailable registry is not evidence of deletion.
-      let historical:Set<string>|undefined;
-      if (result.entries.some(entry=>wording.subject(entry).link && !this.inTopology(entry.node_id))) {
+      // The inventory is read once per day shown, hidden optional reports included, when a line names a
+      // device without a record in view. One that cannot be read is no evidence that a device is gone.
+      let inventory:NetworkInventoryResult|undefined;
+      const named=(entry:JournalEntry):{node_id?:string|null}[]=>Array.isArray(entry.detail.items) ? entry.detail.items : wording.subject(entry).link ? [entry] : [];
+      if (result.entries.some(entry=>named(entry).some(item=>!this.inTopology(item.node_id)))) {
         try {
-          const inventory=await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory",scan:false,include_optional:true});
-          historical=new Set<string>();
-          for (const owner of inventory.rows) for (const item of [owner,...(owner.reports ?? [])])
-            for (const key of [item.key,item.device,item.node]) if (key) historical.add(key);
-          for (const [alias,owner] of Object.entries(inventory.aliases ?? {}))
-            if (historical.has(owner)) historical.add(alias);
+          inventory=await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory",scan:false,include_optional:true});
         } catch { console.debug("[ha_network_center] Journal record availability unknown"); }
         if (generation!==this.request) return;
       }
@@ -454,10 +469,13 @@ class NetworkChanges {
       this.drawEquipment(m,result,hass.language);
       this.drawContext(m,result,wording);
       for (const entry of result.entries)
-        this.list.append(journalLine(entry,wording,result.end,(subject,label)=>this.subjectLink(subject,label,historical,entry.kind==="equipment_removed")));
+        this.list.append(journalLine(entry,wording,result.end,(subject,label)=>this.subjectLink(subject,label,inventory,entry.kind==="equipment_removed")));
       if (result.quiet) {
-        this.quiet.textContent=formatTopologyMessage(m.journal.quiet,hass.language,{online:result.quiet.online_all_day,
-          supervised:result.quiet.supervised})+" "+m.journal.quiet_internet[result.quiet.internet];
+        // The equipment that slept is counted apart: without a word, it would read as if something had happened to it.
+        const asleep=result.quiet.asleep ?? 0;
+        this.quiet.textContent=[formatTopologyMessage(m.journal.quiet,hass.language,{online:result.quiet.online_all_day,supervised:result.quiet.supervised}),
+          asleep ? formatTopologyMessage(pluralText(pluralForms(m.journal,"quiet_asleep"),hass.language,asleep),hass.language,{count:asleep}) : "",
+          m.journal.quiet_internet[result.quiet.internet]].filter(Boolean).join(" ");
       }
       status.textContent = result.entries.length ? "" : m.panel_tasks.no_entries+" "+fullDate+".";
       // An empty day points to the last earlier day that has changes, within a month.

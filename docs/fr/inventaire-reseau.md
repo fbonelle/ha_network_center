@@ -151,7 +151,7 @@ Les exports YAML et les sauvegardes peuvent contenir des adresses et identifiant
 
 ## Changements du réseau
 
-Ouvrez **Centre réseau → Journal**. Chaque ligne indique l’heure d’observation, l’équipement, le changement et sa source. Un changement d’adresse IP ou de borne affiche l’ancienne et la nouvelle valeur ; une nouvelle borne radio nomme son réseau et son BSSID. Cliquez sur le nom pour ouvrir la fiche de topologie ou celle de l’inventaire. Si la fiche a disparu, le journal conserve le nom et les informations du relevé.
+Ouvrez **Centre réseau → Journal**. Chaque ligne indique l’heure d’observation, l’équipement, le changement et sa source. Un changement d’adresse IP ou de borne affiche l’ancienne et la nouvelle valeur ; une nouvelle borne radio nomme son réseau et son BSSID. Cliquez sur le nom pour ouvrir la fiche de topologie ou celle de l’inventaire. Si l’inventaire ne connaît plus l’appareil, le Journal conserve le nom et les informations du relevé, avec la mention **N’est plus dans l’inventaire**.
 
 Les commandes de date et d’actualisation permettent de parcourir les journées dans le fuseau horaire choisi dans Home Assistant (serveur ou local). **Aujourd’hui** revient à la date courante. **Actualiser** conserve la journée affichée. Un bouton signale les nouveaux changements sans déplacer la lecture. Activez **History** et **Recorder** dans Home Assistant et incluez l’entité événement du journal dans Recorder. La durée de conservation dépend de vos réglages Recorder.
 

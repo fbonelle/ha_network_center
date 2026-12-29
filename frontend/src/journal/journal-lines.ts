@@ -16,7 +16,7 @@ interface JournalContextItem {
 interface JournalDay {
   start: number; end: number; date?: string | null; context: JournalContextItem[]; entries: JournalEntry[];
   counts: Record<string, number>;
-  quiet: {online_all_day: number; supervised: number; internet: "available" | "unknown" | "not_available"} | null;
+  quiet: {online_all_day: number; asleep?: number; supervised: number; internet: "available" | "unknown" | "not_available"} | null;
   malformed: number; partial: boolean; retention_start: number;
 }
 /** What a subject link opens: a configured record, or an inventory key for a record that never was one. */
@@ -83,11 +83,17 @@ function journalOrigins(hass: TopologyHass, entries: JournalEntry[]): string[] {
  */
 function unsettledRadioText(m: TopologyMessages, language: string, radio: {count?: unknown; band_ghz?: unknown; index?: unknown; channels?: unknown}) {
   const lines = m.journal.lines, count = typeof radio.count === "number" ? radio.count : 0;
+  // In the order a reader looks for them, whatever the one the radio took them in.
   const channels = (Array.isArray(radio.channels) ? radio.channels : []).filter((raw): raw is number => typeof raw === "number")
-    .map(raw => raw.toLocaleString(language));
+    .sort((a, b) => a - b).map(raw => raw.toLocaleString(language));
   const text = fillText(pluralText(pluralForms(lines, "radio_unsettled"), language, count), {count: count.toLocaleString(language),
     radio: typeof radio.band_ghz === "number" ? radioBandName(language, radio.band_ghz, typeof radio.index === "number" ? radio.index : undefined) : ""});
   return channels.length ? text + " (" + fillText(lines.radio_unsettled_channels, {channels: listText(language, channels)}) + ")" : text;
+}
+
+/** MAC addresses recorded one after the other, written as everywhere else; any other text as it is. */
+function recordedAddresses(raw: unknown) {
+  return String(raw).split(", ").map(listedName).join(", ");
 }
 
 class JournalWording {
@@ -161,15 +167,20 @@ class JournalWording {
       return snmp ? this.plural(pluralForms(this.m.journal.lines, "identities_snmp"), count)
         : this.plural(pluralForms(this.m.journal.lines, "identities_updated"), count);
     }
-    // A fault that ended because a setting changed did not end by an answer.
+    // A fault that is over is told as past; one that did not end by an answer says what ended it.
+    if (entry.kind === "fault" && typeof entry.detail.duration === "number") return lines.unanswered;
     if (entry.kind === "fault_resolved" && entry.detail.resolution === "setting_changed") return lines.fault_closed_setting;
+    if (entry.kind === "fault_resolved" && this.closing(entry)) return lines.fault_closed + " · " + this.closing(entry);
+    // A phone that follows its owner through the house: one line that holds its moves.
+    if (entry.kind === "roams") return this.plural(pluralForms(this.m.journal.lines, "roams"), count);
     if (entry.kind === "alert_rule_removed" && entry.detail.scope === "network") return lines.alert_rule_removed_network;
     // An equipment that took a new address, or only gave up a former one.
-    if (entry.kind === "mac_replaced") return after ? [this.m.known.journal_taken, [before, after].filter(Boolean).join(" → ")].join(" · ")
-      : this.m.known.journal_dropped + " · " + String(before ?? "");
+    if (entry.kind === "mac_replaced") return after
+      ? this.m.known.journal_taken + " · " + [before, after].filter(Boolean).map(recordedAddresses).join(" → ")
+      : this.m.known.journal_dropped + " · " + recordedAddresses(before ?? "");
     // The access point a router names: a record took that name or address, by itself or by an answer, or gave it up.
     if (entry.kind === "access_point_identified") {
-      const words = this.m.unknown_ap, name = String(after ?? before ?? "");
+      const words = this.m.unknown_ap, name = listedName(String(after ?? before ?? ""));
       const told = this.format(!after ? words.journal_given_up : entry.detail.by === "mac" ? words.journal_learned : words.journal_taken, {name});
       return after && count ? told + " · " + formatTopologyMessage(pluralText(pluralForms(words, "journal_clients"), this.hass.language, count),
         this.hass.language, {count}) : told;
@@ -181,14 +192,16 @@ class JournalWording {
     }
     if (entry.kind === "entities_withdrawn" && Array.isArray(entry.detail.entities)) {
       const names = entry.detail.entities.map(role => (this.m.inventory as Record<string, string>)[String(role)] ?? String(role));
-      return lines.entities_withdrawn + " · " + names.join(", ");
+      return this.agreed(pluralForms(this.m.journal.lines, "entities_withdrawn"), names.length, {names: listText(this.hass.language, names)});
     }
     if ((entry.kind === "source_relinked" || entry.kind === "source_lost") && Array.isArray(entry.detail.fields)) {
       return lines[entry.kind] + " · " + sourceFieldNames(this.hass.language, entry.detail.fields).join(", ");
     }
     if (entry.kind === "source_failed") {
-      const failing = Number(entry.detail.failing ?? 0), total = Number(entry.detail.total ?? 0);
-      return failing && failing < total ? this.agreed(pluralForms(this.m.source_map, "journal_partial"), failing, {count: failing, total}) : lines.fault;
+      const failing = Number(entry.detail.failing ?? 0), total = Number(entry.detail.total ?? 0), over = typeof entry.detail.duration === "number";
+      return failing && failing < total
+        ? this.agreed(pluralForms(this.m.source_map, over ? "journal_partial_past" : "journal_partial"), failing, {count: failing, total})
+        : over ? lines.unanswered : lines.fault;
     }
     if (entry.kind === "source_recovered") return lines.fault_resolved;
     if (entry.kind === "ha_started") return this.plural(pluralForms(this.m.journal.lines, "ha_started"), count);
@@ -241,44 +254,80 @@ class JournalWording {
     // it changed and the channels it went through.
     if (entry.kind === "radio_channel_unstable") return unsettledRadioText(this.m, this.hass.language, entry.detail);
     // A new radio of a known network: the network is its subject, the radio its new value.
-    if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + String(after) : "");
+    if (entry.kind === "infra_new_radio") return this.format(lines.infra_new_radio, {ssid: String(before ?? "")}) + (after ? " · " + listedName(String(after)) : "");
+    // An import counts what it changed ("+3 ~8 -1", as it is recorded): what it left alone is not told.
+    if (entry.kind === "topology_imported") {
+      const counted = /^\+(\d+) ~(\d+) -(\d+)$/.exec(String(after ?? "")), week = this.m.week;
+      const told = ([week.added, lines.import_updated, week.removed] as const)
+        .flatMap((text, index) => Number(counted?.[index + 1] ?? 0) ? [this.format(text, {count: Number(counted![index + 1])})] : []);
+      return [lines.topology_imported, told.join(", ")].filter(Boolean).join(" · ");
+    }
+    // A router reported many clients at once on the same value: the count, then that value.
+    if (entry.kind === "clients_reassigned") return this.burst(count, String(entry.detail.field ?? ""), after);
+    // Whether the router names it or its address tells it, an access point is one: the source says who tells.
     const label = lines[entry.kind] !== undefined ? this.format(lines[entry.kind], {count})
-      : (this.m.changes.kinds as Record<string, string>)[entry.kind] ?? entry.kind;
+      : (this.m.changes.kinds as Record<string, string>)[entry.kind === "ap_named_changed" ? "ap_changed" : entry.kind] ?? entry.kind;
     const value = (raw: unknown) => {
       if (raw === undefined || raw === null || raw === "") return "—";
       if (entry.kind === "band_changed" && typeof raw === "number") return raw.toLocaleString(this.hass.language) + " GHz";
       if (entry.kind === "medium_changed") return (this.m.link_options as Record<string, string>)[String(raw)] ?? String(raw);
       if (entry.kind === "tracking_changed") return (this.m.inventory as Record<string, string>)[String(raw)] ?? String(raw);
-      return String(raw);
+      return listedName(String(raw));
     };
-    // A router reported many clients at once on the same value: the count, then that value;
-    // the end of that report names the value its clients are no longer reported on.
-    if (entry.kind === "clients_reassigned" || entry.kind === "clients_reassigned_ended")
-      return label + " " + this.reported(String(entry.detail.field ?? ""), after);
-    // A BSSID learned for a declared network: the network and its new address.
-    if (entry.kind === "bssid_learned" && after) return label + " · " + String(after);
+    // The end of a burst names the value its clients are no longer reported on.
+    if (entry.kind === "clients_reassigned_ended") return label + " " + this.reported(String(entry.detail.field ?? ""), after);
+    // A BSSID learned for a declared network: the network, as it is written, and its new address.
+    if (entry.kind === "bssid_learned" && after) return label + " · " + String(after).replace(/(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i, macLabel);
     if (["ip_changed", "identity_updated", "announced_name_changed", "ap_changed", "band_changed", "medium_changed", "ap_named_changed", "equipment_moved", "tracking_changed"].includes(entry.kind)
         || entry.kind.startsWith("infra_")) {
       if (before !== undefined || after !== undefined) return label + " · " + value(before) + " → " + value(after);
     }
     if (typeof after === "string" && (entry.kind.startsWith("review_") || entry.kind.startsWith("recurring_") || entry.kind === "source_discovered"))
-      return label + " · " + localDates(after, this.hass.language);
+      return label + " · " + listedName(localDates(after, this.hass.language));
     // A removal says what became of the devices declared below it.
     if (entry.kind === "equipment_removed" && count && entry.detail.branch) {
       const words = this.m.removal, form = entry.detail.branch === "remove" ? "log_removed" : after ? "log_attached" : "log_loose";
       return label + " · " + formatTopologyMessage(pluralText(pluralForms(words, form), this.hass.language, count), this.hass.language,
         {count, name: String(after ?? "")});
     }
-    if (entry.kind === "equipment_merged" && typeof before === "string" && before) return label + " · " + before;
+    if (entry.kind === "equipment_merged" && typeof before === "string" && before) return label + " · " + listedName(before);
     return label;
+  }
+  /** What ended a fault when nothing answered again: a maintenance, a failure upstream, a removal; empty otherwise. */
+  private closing(entry: JournalEntry) {
+    const reason = String(entry.detail.resolution ?? "");
+    return ["", "reachable", "setting_changed"].includes(reason) ? "" : (this.m.resolutions as Record<string, string>)[reason] ?? "";
+  }
+  /** The clients a router reports at once on one value. */
+  private burst(count: number, field: string, value: unknown) {
+    return this.plural(pluralForms(this.m.journal.lines, "clients_reassigned"), count) + " " + this.reported(field, value);
   }
   /** The settings one save changed, in the order the backend lists them. */
   private settingChanges(entry: JournalEntry): JournalSettingChange[] {
     return Array.isArray(entry.detail.settings)
       ? (entry.detail.settings as JournalSettingChange[]).filter(change => change && typeof change.key === "string") : [];
   }
-  /** One changed setting: its name as Configuration shows it, then its value before and after. */
+  /**
+   * What joined a list and what left it. A list recorded in part (it counts the items it leaves
+   * out) or whose items are the same cannot be told that way: nothing is answered.
+   */
+  private listChange(change: JournalSettingChange): {added: string[]; removed: string[]} | undefined {
+    const items = (raw: unknown) => raw === null || raw === undefined ? [] : Array.isArray(raw) ? raw.map(String) : undefined;
+    const before = items(change.before), after = items(change.after);
+    if (!before || !after || !(before.length + after.length) || [...before, ...after].some(item => /^\+\d+$/.test(item))) return undefined;
+    const named = (list: string[], other: string[]) => list.filter(item => !other.includes(item)).map(item => this.settingItem(change.key, item));
+    const added = named(after, before), removed = named(before, after);
+    return added.length || removed.length ? {added, removed} : undefined;
+  }
+  /** One changed setting: its name as Configuration shows it, then its value before and after, or what a list gained and lost. */
   private settingChange(change: JournalSettingChange) {
+    const list = this.listChange(change), words = this.m.journal.system;
+    // The sources turned off are kept as a list: each reads as the switch it is in Configuration.
+    if (list && change.key === "disabled_network_sources") {
+      const turned = (names: string[], before: string, after: string) => names.map(name =>
+        this.format(words.change, {name: this.format(this.m.source_map.watch_title, {name}), before, after}));
+      return [...turned(list.added, words.on, words.off), ...turned(list.removed, words.off, words.on)].join(" · ");
+    }
     const system = this.m.journal.system, threshold = change.key.startsWith("thresholds.") ? change.key.slice(11) : "";
     // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
@@ -288,6 +337,8 @@ class JournalWording {
       : change.key.startsWith(journalAgentFunctions) ? [system.names.agent_functions, change.subject].filter(Boolean).join(" · ")
       : change.key.startsWith(journalAgentFollowed) ? [system.names.agent_followed, change.subject].filter(Boolean).join(" · ")
       : ({...this.m.network_controls, ...this.m.supervision_fields, ...system.names} as Record<string, string>)[change.key] ?? change.key;
+    if (list) return [name, ...([[system.list_added, list.added], [system.list_removed, list.removed]] as const)
+      .flatMap(([text, items]) => items.length ? [this.format(text, {items: items.join(", ")})] : [])].join(" · ");
     return this.format(system.change, {name, before: this.settingValue(change.key, change.before), after: this.settingValue(change.key, change.after)});
   }
   /** What is set in an agent, as its card and its windows name it. */
@@ -374,6 +425,10 @@ class JournalWording {
       inventory_hidden: "tracking", tracking: "tracking"};
     return [...new Set(fields.map(field => kinds[String(field)]).filter(Boolean).map(kind => names[kind]))];
   }
+  /** What unfolds the changes a line holds, for the equipment it names. */
+  unfold(entry: JournalEntry) {
+    return {text: this.m.source_map.open, label: this.m.source_map.open + " · " + listedName(entry.name)};
+  }
   /** The label of a line whose event is still in progress now: a burst that has not ended. */
   inProgress(entry: JournalEntry, dayEnd: number) {
     return entry.kind === "clients_reassigned" && entry.detail.open && dayEnd * 1000 > Date.now() ? this.m.journal.details.burst_now : "";
@@ -393,9 +448,10 @@ class JournalWording {
       const returned = Number(detail.returned ?? 0), moved = Number(detail.moved ?? 0);
       if (typeof detail.started === "number") parts.push(this.format(d.burst_lasted, {duration: journalDuration(entry.at - detail.started, this.hass.language)}));
       parts.push(this.plural(pluralForms(d, "burst_clients"), total));
-      parts.push(this.format(detail.field === "access_point" ? d.burst_back_ap : d.burst_back, {returned, moved}));
+      if (returned) parts.push(this.format(d.burst_returned, {count: returned}));
+      if (moved) parts.push(this.format(detail.field === "access_point" ? d.burst_moved_ap : d.burst_moved, {count: moved}));
       // Clients the router no longer reports, or removed since, left without a line.
-      if (total - returned - moved > 0) parts.push(this.format(d.burst_gone, {count: total - returned - moved}));
+      if (total - returned - moved > 0) parts.push(this.plural(pluralForms(d, "burst_gone"), total - returned - moved));
     }
     const system = this.m.journal.system;
     if (entry.kind === "settings_changed") {
@@ -414,12 +470,15 @@ class JournalWording {
     }
     if (detail.after_setting) parts.push(d.after_setting);
     if (entry.kind === "fault" && detail.resolution === "setting_changed") parts.push(d.closed_by_setting);
-    if (typeof detail.duration === "number") parts.push(this.format(d.for, {duration: journalDuration(detail.duration, this.hass.language)}));
+    if (entry.kind === "fault" && this.closing(entry)) parts.push(this.closing(entry));
+    // What answers again says how long it did not; anything else, how long it lasted or that it still does.
+    const lasted = typeof detail.duration === "number" ? detail.duration
+      : entry.kind === "source_recovered" && typeof detail.since === "number" ? entry.at - detail.since : undefined;
+    const back = entry.kind === "source_recovered" || (entry.kind === "fault_resolved" && !this.closing(entry) && detail.resolution !== "setting_changed");
+    if (lasted !== undefined) parts.push(this.format(back ? d.after : d.for, {duration: journalDuration(lasted, this.hass.language)}));
     else if (["fault", "offline", "unreachable", "sleeping", "maintenance", "internet_down", "internet_degraded"].includes(entry.kind)
              && dayEnd * 1000 > Date.now()) parts.push(d.ongoing);
-    // A source that answers again says how long it did not.
-    if (entry.kind === "source_recovered" && typeof detail.since === "number") parts.push(this.format(d.for, {duration: journalDuration(entry.at - detail.since, this.hass.language)}));
-    else if (typeof detail.since === "number") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
+    if (typeof detail.since === "number") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
     if (Array.isArray(detail.affected) && detail.affected.length) parts.push(this.format(d.also, {names: detail.affected.join(", ")}));
     if (typeof detail.absence_alert === "number") parts.push(this.format(d.alert_sent, {time: this.time(detail.absence_alert)}));
     if (detail.long_absence) parts.push(d.long_absence);
@@ -435,8 +494,11 @@ class JournalWording {
       parts.push(this.format(d.between, {first: when(detail.first), last: when(detail.last)}));
     }
     if (Array.isArray(detail.sources) && detail.sources.length && !["settings_changed", "source_failed", "source_recovered"].includes(entry.kind)) {
-      const names = new Set(detail.sources.map(source => evidenceLabel(this.m, this.hass, String(source))));
-      parts.push(this.format(d.by, {sources: [...names].join(", ")}));
+      // What an administrator did says from where, as a saved setting does; what was observed names who says it.
+      const only = detail.sources.length === 1 ? String(detail.sources[0]) : "";
+      const said = (system.origins as Record<string, string>)[only === "manual" ? "panel" : only];
+      const names = [...new Set(detail.sources.map(source => evidenceLabel(this.m, this.hass, String(source))))];
+      parts.push(said ?? this.agreed(pluralForms(d, "by"), names.length, {sources: names.join(", ")}));
     }
     return parts.join(" · ");
   }
@@ -454,7 +516,8 @@ class JournalWording {
     }
     if (entry.detail.mechanism === "probes") {
       for (const [probe, label] of [["mdns", "mDNS"], ["netbios", "NetBIOS"], ["snmp", "SNMP"]] as const) {
-        if (counts[probe + "_asked"] !== undefined) parts.push(this.format(system.probe, {probe: label, asked: n(probe + "_asked"), answered: n(probe + "_answered")}));
+        if (counts[probe + "_asked"] !== undefined) parts.push(this.format(system.probe, {probe: label,
+          questions: this.plural(pluralForms(system, "questions"), n(probe + "_asked")), answers: this.plural(pluralForms(system, "answers"), n(probe + "_answered"))}));
       }
     }
     if (entry.detail.mechanism === "reverse_dns" && n("asked")) {
@@ -467,9 +530,9 @@ class JournalWording {
     const j = this.m.journal;
     const subject = item.kind === "maintenance" && !item.node_id ? j.whole_network : listedName(item.name);
     if (item.kind === "clients_reassigned") {
-      const remaining = item.remaining ?? 0;
-      return {subject, text: this.agreed(pluralForms(j, "context_burst"), remaining, {count: item.count ?? 0, remaining,
-        value: this.reported(item.field ?? "", item.after), when: this.moment(item.since ?? 0)})};
+      const remaining = item.remaining ?? 0, count = item.count ?? 0;
+      return {subject, text: [this.burst(count, item.field ?? "", item.after), this.format(j.details.since, {when: this.moment(item.since ?? 0)}),
+        this.agreed(pluralForms(j.details, "burst_open"), remaining, {remaining, count})].join(" · ")};
     }
     const text = item.kind === "fault" ? this.format(j.context_fault, {when: this.moment(item.since ?? 0)})
       : item.kind === "switched_off" ? this.format(j.context_switched_off, {when: this.moment(item.since ?? 0)})
@@ -537,6 +600,24 @@ function journalLine(entry: JournalEntry, wording: JournalWording, dayEnd: numbe
     const small = document.createElement("small");
     small.textContent = details;
     li.append(small);
+  }
+  // The changes the line holds, the latest first, folded until asked.
+  if (Array.isArray(entry.detail.changes)) {
+    const more = document.createElement("details"), summary = document.createElement("summary"), list = document.createElement("ul");
+    const {text, label} = wording.unfold(entry);
+    more.className = "journal-more";
+    summary.textContent = text;
+    summary.setAttribute("aria-label", label);
+    list.append(...(entry.detail.changes as JournalEntry[]).map(change => {
+      const row = document.createElement("li"), at = document.createElement("time"), what = document.createElement("span");
+      at.dateTime = new Date(change.at * 1000).toISOString();
+      at.textContent = wording.time(change.at);
+      what.textContent = wording.action(change);
+      row.append(at, what);
+      return row;
+    }));
+    more.append(summary, list);
+    li.append(more);
   }
   return li;
 }
