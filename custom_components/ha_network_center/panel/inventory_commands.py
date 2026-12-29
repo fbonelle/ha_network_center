@@ -43,7 +43,7 @@ from ..sources.network_info import add_vendors, describe_network_identity
 from ..sources.provider_settings import DISABLED_SOURCES, source_catalog
 from ..sources.wifi import inventory
 from ..storage.journal import record_change
-from .association_commands import undoable
+from .association_commands import undoable_association
 from .websocket_api import _entry
 
 if TYPE_CHECKING:
@@ -293,7 +293,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         gathering = change["owner"] if change.get("report_action") == "attach" else change.get("target")
         if gathering in prior_records and gathering != change["key"]:
             # A device joined this equipment: what it wrote is given back when the administrator undoes it.
-            undo = undoable(entry, joined, (prior_records[gathering], prior_options),
+            undo = undoable_association(entry, joined, (prior_records[gathering], prior_options),
                             (next(row for row in records if row["node_id"] == gathering), options), joined=True)
         if "report_action" in change:
             if prior_review != options.get(REPORT_REVIEWS, {}).get(change["key"]):

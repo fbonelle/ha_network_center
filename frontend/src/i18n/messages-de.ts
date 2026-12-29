@@ -326,6 +326,7 @@ const topologyMessagesDe = {
     "until_tomorrow": "Bis morgen {time}",
     "maintenance_until": "„{name}“ ist bis {time} in Wartung.",
     "maintenance_open": "„{name}“ ist ohne Zeitlimit in Wartung.",
+    "maintenance_not_undone": "Nichts wurde rückgängig gemacht: Die Wartung hat sich seitdem geändert.",
     "switched_off_done": "„{name}“ gilt als absichtlich ausgeschaltet, bis es wieder antwortet."
   },
   "record": {

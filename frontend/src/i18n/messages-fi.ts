@@ -1172,6 +1172,7 @@ const topologyMessagesFi = {
     "until_tomorrow": "Päättyy huomenna {time}",
     "maintenance_until": "”{name}” on huollossa, päättyy {time}.",
     "maintenance_open": "”{name}” on huollossa ilman aikarajaa.",
+    "maintenance_not_undone": "Mitään ei kumottu: huolto on muuttunut sen jälkeen.",
     "switched_off_done": "”{name}” lasketaan tarkoituksella sammutetuksi, kunnes se vastaa taas."
   },
   "record": {

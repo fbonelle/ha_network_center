@@ -1278,6 +1278,7 @@ const topologyMessagesRo = {
     "until_tomorrow": "Până mâine, {time}",
     "maintenance_until": "„{name}” este în mentenanță până la {time}.",
     "maintenance_open": "„{name}” este în mentenanță fără limită de timp.",
+    "maintenance_not_undone": "Nu s-a anulat nimic: mentenanța s-a schimbat între timp.",
     "switched_off_done": "„{name}” este socotit oprit intenționat până când răspunde din nou."
   },
   "record": {

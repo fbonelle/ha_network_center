@@ -1172,6 +1172,7 @@ const topologyMessagesNb = {
     "until_tomorrow": "Til i morgen {time}",
     "maintenance_until": "«{name}» er i vedlikehold til {time}.",
     "maintenance_open": "«{name}» er i vedlikehold uten tidsgrense.",
+    "maintenance_not_undone": "Ingenting ble angret: vedlikeholdet er endret siden.",
     "switched_off_done": "«{name}» teller som slått av med vilje til den svarer igjen."
   },
   "record": {

@@ -1164,6 +1164,43 @@ async def verify_joined_reports(request, hass, entry):
                    if identifier in device.identifiers)
 
 
+async def verify_maintenance_undone(hass, entry, ws, switch):
+    """A maintenance given over another one, then undone, leaves the first one as it was, its end and its switch included."""
+    runtime, node = entry.runtime_data, entry.data["nodes"][0]["node_id"]
+    numbers = iter(range(1401, 1500))
+
+    async def ask(command, **values):
+        number = next(numbers)
+        await ws.send_json({"id": number, "type": f"ha_network_center/{command}", **values})
+        while (answer := await ws.receive_json())["id"] != number:
+            continue
+        await hass.async_block_till_done()
+        return answer
+
+    def held():
+        return {key: runtime.get_snapshot()["nodes"][0][key] for key in ("maintenance", "maintenance_until")}
+
+    assert (await ask("set_maintenance", enabled=True, node_id=node, duration_seconds=7200))["success"]
+    first, since = held(), hass.states.get(switch).last_changed
+    assert first["maintenance"] and hass.states.get(switch).state == "on"
+    second = (await ask("set_maintenance", enabled=True, node_ids=[node]))["result"]
+    assert second["nodes"][0]["maintenance_until"] is None and held() != first
+    assert (await ask("undo_maintenance", token=second["undo"]))["result"] == {}
+    assert held() == first and hass.states.get(switch).last_changed == since, (held(), first)
+    assert (await ask("undo_maintenance", token=second["undo"]))["error"]["code"] == "not_found"
+    # Somebody else ended it meanwhile, by its switch: nothing is written over that.
+    late = (await ask("set_maintenance", enabled=True, node_ids=[node], duration_seconds=3600))["result"]["undo"]
+    await hass.services.async_call("switch", "turn_off", {"entity_id": switch}, blocking=True)
+    assert (await ask("undo_maintenance", token=late))["error"]["code"] == "settings_changed" and not held()["maintenance"]
+    # The whole network, then nothing at all, as it stood.
+    whole = (await ask("set_maintenance", enabled=True, duration_seconds=900))["result"]
+    assert whole["global_maintenance"] and (await ask("undo_maintenance", token=whole["undo"]))["success"]
+    assert not runtime.get_snapshot()["global_maintenance"] and runtime.global_maintenance_until is None
+    kept = json.loads(json.dumps(runtime.maintenance_payload()))
+    assert kept["nodes"] == {} and kept["global_enabled"] is False
+    print("Maintenance undone: the former one and its end come back, a change made meanwhile is never written over")
+
+
 async def verify_maintenance_written(hass, runtime):
     """A maintenance reaches the disk at once, although every reading after it asks for a later write."""
     def stored():
@@ -1981,6 +2018,7 @@ async def main():
                                      "node_id": "00000000-0000-0000-0000-000000000001", "changes": {"sleepy": True}}),
                                 (9, {"type": "ha_network_center/tracking_preview",
                                      "node_ids": ["00000000-0000-0000-0000-000000000001"], "tracking": "observe"}),
+                                (10, {"type": "ha_network_center/undo_maintenance", "token": "0" * 32}),
                             ):
                                 await ws.send_json({"id": command_id, **command})
                                 denied = await ws.receive_json()
@@ -2191,6 +2229,7 @@ nodes:
                         await ws.send_json({"id": 965, "type": "ha_network_center/export_topology", "settings": True})
                         settings_backup = (await ws.receive_json())["result"]["yaml"]
                         assert "backup_version: 1" in settings_backup and "supervision:" in settings_backup
+                        await verify_maintenance_undone(hass, entry, ws, node_entities["maintenance"])
             maintenance = "switch.ha_network_center_maintenance"
             assert hass.states.get(maintenance).state == "off"
             await hass.services.async_call("switch", "turn_on", {"entity_id": maintenance}, blocking=True)

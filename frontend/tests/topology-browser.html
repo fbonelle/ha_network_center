@@ -424,7 +424,12 @@
         if (type === "ha_network_center/set_maintenance") {
           window.maintenanceCalls?.push(message);
           if (window.refuseMaintenance) throw {code:"not_found",message:"Synthetic refusal"};
-          return snapshot;
+          return {...snapshot, undo: "b".repeat(32)};
+        }
+        if (type === "ha_network_center/undo_maintenance") {
+          window.maintenanceCalls?.push(message);
+          if (window.refuseUndo) throw {code:window.refuseUndo,message:"Synthetic refusal"};
+          return {};
         }
         if (type === "ha_network_center/set_switched_off") {
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
@@ -1871,7 +1876,7 @@
           "Dissociating must keep the report apart");
         recordDialog.querySelector(".nc-dialog-result button").click();
         await settle();
-        assert(window.reportStatus===null && recordAction(/^Oui, le même$/),"Undo should restore the suggested match");
+        assert(window.reportStatus==="confirmed" && recordAction(/^Dissocier$/),"Undone, the report is confirmed again, as it was before it was taken apart: "+window.reportStatus);
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // Merging two configured records starts from the configured record.
@@ -2371,6 +2376,20 @@
         await settle();
         assert(!maintenanceMenu.open && window.maintenanceCalls.length===2 && window.maintenanceCalls[1].node_ids.join()===pausedIds && window.maintenanceCalls[1].duration_seconds===3600,
           "The same selection must go through in one command: "+JSON.stringify(window.maintenanceCalls));
+        // Undone, each equipment goes back to what it was: the server knows, the panel only names the change. Changed since, nothing is.
+        for (const [code, told] of [["settings_changed","Rien n’a été annulé : la maintenance a changé depuis."],["not_loaded","Impossible d’enregistrer ce réglage."],[undefined,""]]) {
+          window.refuseUndo = code;
+          barActions().find(b=>b.textContent==="Maintenance…").click();
+          maintenanceMenu.querySelectorAll(".nc-menu-item")[1].click();
+          await settle();
+          const strip = panelRoot.querySelector(".nc-toast");
+          [...strip.querySelectorAll("button")].find(b=>b.textContent==="Annuler").click();
+          await settle();
+          const said = strip.isConnected && !strip.hidden ? strip.textContent.replace(/\s/g," ") : "";
+          assert(JSON.stringify(window.maintenanceCalls.at(-1))===JSON.stringify({type:"ha_network_center/undo_maintenance", token:"b".repeat(32)}) &&
+            (told ? said.includes(told) : !/Annuler|annulé|enregistrer/.test(said)), "A maintenance must be undone by its token, a refusal told: "+code+" / "+said+" / "+JSON.stringify(window.maintenanceCalls.at(-1)));
+        }
+        delete window.refuseUndo;
         equipmentRow(1).click();
         // What is paused on purpose is a state of the list: a shortcut counts it, its line gives the end,
         // and the selection extends it, ends it or withdraws a switch-off.

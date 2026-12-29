@@ -3,9 +3,9 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 import { bundle } from "./bundle-source.mjs";
-const {inventoryAddress, inventoryEntries, inventoryMaker, inventoryProbeLine, topologyMessagesEn, NetworkInventory} = runInNewContext(
-  bundle+"\n({inventoryAddress,inventoryEntries,inventoryMaker,inventoryProbeLine,topologyMessagesEn,NetworkInventory})", {
-  HTMLElement: class {}, customElements:{get(){},define(){}}, console:{info(){},warn(){}}
+const {formerAnswer, inventoryAddress, inventoryEntries, inventoryMaker, inventoryProbeLine, topologyMessagesEn, NetworkInventory} = runInNewContext(
+  bundle+"\n({formerAnswer,inventoryAddress,inventoryEntries,inventoryMaker,inventoryProbeLine,topologyMessagesEn,NetworkInventory})", {
+  HTMLElement: class {}, customElements:{get(){},define(){}}, console:{info(){},warn(){}}, document:{createElement: () => ({})}
 });
 
 test("An inventory record shows its IP address, else a MAC address it is not already named by",()=>{
@@ -43,6 +43,38 @@ test("A manufacturer no source reports names where it comes from",()=>{
   assert.deepEqual(maker({identity:[{field:"manufacturer", value:"Synthetic Co.", source:"snmp"}]}), {name:"Synthetic Co.", origin:"SNMP"});
   assert.deepEqual(maker({vendor:"Synthetic Networks"}), {name:"Synthetic Networks", origin:"MAC prefix"});
   assert.deepEqual(maker({}), {name:"", origin:""});
+});
+
+test("An answer about a report is undone to what stood before it", () => {
+  const review = (status, auto) => ({report_review: {owner: "nas", status, ...(auto ? {auto} : {})}});
+  assert.equal(formerAnswer(review("confirmed")), "confirm", "confirmed by hand, it is confirmed again");
+  // Accepted without an answer, waiting for one, or unknown: no answer is what stood.
+  for (const report of [review("confirmed", true), {}, undefined]) assert.equal(formerAnswer(report), "clear");
+});
+
+test("The undo of the list gives back what stood before the answer, and says when it cannot", async () => {
+  const report = {key: "lan2", report_review: {owner: "nas", status: "confirmed"}}, rows = [{key: "nas", node: "nas", reports: [report]}];
+  const sent = [], status = {textContent: "", append(_space, button) { this.button = button; }};
+  let undo, refused = false;
+  const view = Object.assign(Object.create(NetworkInventory.prototype), {data: {token: "t", rows}, status, body: {}, record: {}, messages: topologyMessagesEn,
+    includeOptional: false, generation: 0, reading: 0, draw() {}, hass: () => ({callWS: async message => {
+      sent.push(message);
+      if (refused && message.token) throw {code: "settings_changed"};
+      return {token: "next", rows, undo};
+    }})});
+  const answer = async (action, key) => { await view.load({report_action: action, key, owner: "nas", token: "t"}); return status.button.onclick(); };
+  await answer("reject", "lan2");
+  assert.equal(sent.at(-1).decision.report_action, "confirm", "taken apart, a report confirmed by hand is confirmed again");
+  await answer("confirm", "dlna");
+  assert.equal(sent.at(-1).decision.report_action, "clear", "one that waited waits again");
+  // A device that joined an equipment is given back by its token, which can come too late.
+  undo = "back";
+  await answer("attach", "phone");
+  assert.deepEqual(sent.slice(-2).map(message => message.token ?? message.type.split("/")[1]), ["back", "network_inventory"]);
+  assert.equal(status.textContent, "", "and the inventory is read again");
+  refused = true;
+  await answer("attach", "phone");
+  assert.equal(status.textContent, topologyMessagesEn.record.not_undone);
 });
 
 test("An answer about a device is sent, whether or not something waits for what it gives back", async () => {

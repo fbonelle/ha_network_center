@@ -1278,6 +1278,7 @@ const topologyMessagesUk = {
     "until_tomorrow": "До завтра, {time}",
     "maintenance_until": "«{name}» на обслуговуванні до {time}.",
     "maintenance_open": "«{name}» на обслуговуванні без обмеження часу.",
+    "maintenance_not_undone": "Нічого не скасовано: обслуговування відтоді змінилося.",
     "switched_off_done": "«{name}» вважається навмисно вимкненим, доки знову не відповість."
   },
   "record": {

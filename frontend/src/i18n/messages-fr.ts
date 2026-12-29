@@ -326,6 +326,7 @@ const topologyMessagesFr = {
     "until_tomorrow": "Jusqu’à demain {time}",
     "maintenance_until": "« {name} » est en maintenance jusqu’à {time}.",
     "maintenance_open": "« {name} » est en maintenance sans limite de durée.",
+    "maintenance_not_undone": "Rien n’a été annulé : la maintenance a changé depuis.",
     "switched_off_done": "« {name} » compte comme éteint exprès jusqu’à ce qu’il réponde de nouveau."
   },
   "record": {

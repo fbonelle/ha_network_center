@@ -326,6 +326,7 @@ const topologyMessagesEs = {
     "until_tomorrow": "Hasta mañana a las {time}",
     "maintenance_until": "«{name}» está en mantenimiento hasta las {time}.",
     "maintenance_open": "«{name}» está en mantenimiento sin límite de tiempo.",
+    "maintenance_not_undone": "No se ha deshecho nada: el mantenimiento ha cambiado desde entonces.",
     "switched_off_done": "«{name}» cuenta como apagado a propósito hasta que vuelva a responder."
   },
   "record": {

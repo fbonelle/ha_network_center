@@ -1278,6 +1278,7 @@ const topologyMessagesCs = {
     "until_tomorrow": "Do zítřka, {time}",
     "maintenance_until": "„{name}“ je v údržbě do {time}.",
     "maintenance_open": "„{name}“ je v údržbě bez časového omezení.",
+    "maintenance_not_undone": "Nic nebylo vráceno zpět: údržba se od té doby změnila.",
     "switched_off_done": "„{name}“ se počítá jako záměrně vypnuté, dokud znovu neodpoví."
   },
   "record": {

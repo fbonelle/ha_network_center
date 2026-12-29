@@ -74,6 +74,12 @@ function pendingReports(item:InventoryRow) {
   return (item.reports ?? []).filter(report=>!report.report_review);
 }
 
+/** The answer that gives a report back as it stood: one confirmed by hand is confirmed again, any other goes without an answer. */
+function formerAnswer(report?: Pick<InventoryRow, "report_review">) {
+  const review = report?.report_review;
+  return review?.status === "confirmed" && !review.auto ? "confirm" : "clear";
+}
+
 // What asks for a decision: an owner with a waiting report, or a new device whose address
 // is next to one of a configured equipment and may be another interface of it, or that carries
 // the name of one that is no longer seen.
@@ -480,6 +486,7 @@ class NetworkInventory {
     const hass = this.hass();
     if (!hass) return;
     const generation = ++this.generation, revision = this.revision;
+    const former = formerAnswer(this.data?.rows.flatMap(row => [row, ...(row.reports ?? [])]).find(row => row.key === decision?.key && row.report_review));
     this.reading++;
     // The list waits for an answer, a discovery or its first reading. While it is only read again,
     // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
@@ -494,8 +501,11 @@ class NetworkInventory {
       this.lastError = "";
       this.status.textContent = decision ? this.messages!.supervision_saved : "";
       if (decision?.report_action && decision.report_action !== "clear") {
-        this.status.append(" ",inventoryButton(this.messages!.workflow.undo,()=>void this.load({
-          report_action:"clear",key:decision.key,owner:decision.owner,token:result.token})));
+        // A device that joined an equipment gave it more than an answer: its token gives everything back.
+        this.status.append(" ",inventoryButton(this.messages!.workflow.undo,async ()=>{
+          if (!result.undo) { void this.load({report_action:former,key:decision.key,owner:decision.owner,token:result.token}); return; }
+          if (await this.undoAnswer(result.undo)) this.status.textContent = this.messages!.record.not_undone;
+        }));
       }
       return result;
     } catch (error) {

@@ -326,6 +326,7 @@ const topologyMessagesEn = {
     "until_tomorrow": "Until tomorrow {time}",
     "maintenance_until": "“{name}” is in maintenance until {time}.",
     "maintenance_open": "“{name}” is in maintenance with no time limit.",
+    "maintenance_not_undone": "Nothing was undone: the maintenance has changed since.",
     "switched_off_done": "“{name}” counts as switched off on purpose until it answers again."
   },
   "record": {

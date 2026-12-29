@@ -125,7 +125,18 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
     subtitle: network ? m.workshop.whole_hint : below ? this.plural(pluralForms(a, "covers"), below) : a.covers_none,
   });
   // One command for all of them: every one is paused, or none is.
-  const ask = (change: Record<string, unknown>) => hass.callWS({type: "ha_network_center/set_maintenance", ...change, ...(network ? {} : {node_ids: ids})});
+  const ask = (change: Record<string, unknown>) => hass.callWS<{undo: string}>({type: "ha_network_center/set_maintenance", ...change, ...(network ? {} : {node_ids: ids})});
+  // Each equipment goes back to what it was, a maintenance it already had included.
+  const takeBack = async (token: string) => {
+    try {
+      await hass.callWS({type: "ha_network_center/undo_maintenance", token});
+      console.info("[ha_network_center] Took back a maintenance: scope=%s, selected=%d", network ? "network" : "device", ids.length);
+    } catch (error) {
+      const code = requestErrorCode(error);
+      console.warn("[ha_network_center] Maintenance not taken back: code=%s", code);
+      this.showToast(code === "settings_changed" || code === "not_found" ? a.maintenance_not_undone : m.setting_save_failed);
+    }
+  };
   const list = document.createElement("div");
   list.className = "nc-menu-list";
   for (const choice of maintenanceChoices(this.locale.language, m)) {
@@ -138,7 +149,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
       // The window may have stayed open for a while: what is left until a moment is counted now.
       const seconds = choice.until === undefined ? choice.seconds : Math.max(1, Math.round((choice.until - Date.now()) / 1000));
       try {
-        await ask({enabled: true, ...(seconds ? {duration_seconds: seconds} : {})});
+        const {undo} = await ask({enabled: true, ...(seconds ? {duration_seconds: seconds} : {})});
         console.info("[ha_network_center] Started maintenance from a quick action: scope=%s, duration=%s, selected=%d, covered=%d",
           network ? "network" : "device", seconds || "none", ids.length, below + ids.length);
         menu.dialog.close();
@@ -147,7 +158,7 @@ function lanTopologyQuickMaintenance(this: LanTopologyView, nodeIds?: string | s
           : "";
         const subject = !node ? m.workshop.whole : ids.length > 1 ? this.plural(pluralForms(a, "devices"), ids.length) : node.name;
         this.showToast(fillText(until ? a.maintenance_until : a.maintenance_open, {name: subject, time: until}), {
-          label: m.record.undo, onClick: () => void ask({enabled: false}).catch(() => this.showToast(m.setting_save_failed)),
+          label: m.record.undo, onClick: () => void takeBack(undo),
         });
       } catch (error) {
         console.warn("[ha_network_center] Quick maintenance request failed: code=%s", requestErrorCode(error));

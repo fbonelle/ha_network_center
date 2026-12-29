@@ -1278,6 +1278,7 @@ const topologyMessagesPl = {
     "until_tomorrow": "Do jutra, {time}",
     "maintenance_until": "„{name}” jest w konserwacji do {time}.",
     "maintenance_open": "„{name}” jest w konserwacji bez limitu czasu.",
+    "maintenance_not_undone": "Niczego nie cofnięto: konserwacja zmieniła się od tego czasu.",
     "switched_off_done": "„{name}” liczy się jako celowo wyłączone, dopóki znów nie odpowie."
   },
   "record": {

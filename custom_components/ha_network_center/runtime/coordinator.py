@@ -78,7 +78,7 @@ from .agent_watch import AgentWatch
 from .answer_history import recorded_last_answers
 from .attachment_changes import AttachmentTracker
 from .channel_watch import ChannelWatch
-from .maintenance_state import MaintenanceState
+from .maintenance_state import MaintenanceChange, MaintenanceState
 from .named_access_points import NamedAccessPoints
 from .node_entities import NodeEntities
 from .node_rows import NodeRows
@@ -316,6 +316,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.ap_answers: dict[str, dict[str, Any]] = {}
         # What the last associations wrote, and their ends, so that each can be undone (``association_commands``).
         self.inventory_answers: dict[str, dict[str, Any]] = {}
+        # What the last changes of a maintenance wrote, each with what it replaced (``undo_maintenance``).
+        self.maintenance_answers: dict[str, MaintenanceChange] = {}
         self._ap_questions_told: Counter[str] = Counter()
         self.node_entities = NodeEntities(self, entry_id)
         self.source_repairs = SourceRepairs(hass, entry_id)

@@ -1172,6 +1172,7 @@ const topologyMessagesSv = {
     "until_tomorrow": "Till i morgon {time}",
     "maintenance_until": "”{name}” är i underhåll till {time}.",
     "maintenance_open": "”{name}” är i underhåll utan tidsgräns.",
+    "maintenance_not_undone": "Inget ångrades: underhållet har ändrats sedan dess.",
     "switched_off_done": "”{name}” räknas som avsiktligt avstängd tills den svarar igen."
   },
   "record": {

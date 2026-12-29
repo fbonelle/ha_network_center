@@ -1172,6 +1172,7 @@ const topologyMessagesHu = {
     "until_tomorrow": "Holnapig: {time}",
     "maintenance_until": "„{name}” karbantartás alatt eddig: {time}.",
     "maintenance_open": "„{name}” karbantartás alatt, időkorlát nélkül.",
+    "maintenance_not_undone": "Semmi sem lett visszavonva: a karbantartás azóta megváltozott.",
     "switched_off_done": "„{name}” szándékosan kikapcsoltnak számít, amíg újra nem válaszol."
   },
   "record": {

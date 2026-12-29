@@ -7,9 +7,9 @@ operational state saved beside it. Mixed into the runtime class.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from time import monotonic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant, callback
@@ -30,6 +30,15 @@ _LOGGER = logging.getLogger(__name__)
 
 #: The longest a maintenance with an end may last, from now: seven days.
 MAX_MAINTENANCE_SECONDS = 604_800
+#: How maintenances stand, None being the one of the whole network: whether each holds, and when it ends.
+type Maintenances = dict[UUID | None, tuple[bool, float | None]]
+
+
+class MaintenanceChange(NamedTuple):
+    """What a change of maintenance wrote, and what stood before it."""
+
+    written: Maintenances
+    former: Maintenances
 
 
 class MaintenanceState:
@@ -296,12 +305,29 @@ class MaintenanceState:
         self.forget_outages(present)
         self.save_kept(1)
 
+    def _maintenances(self, keys: Iterable[UUID | None]) -> Maintenances:
+        """How the maintenance of these equipment stands now."""
+        return {key: (self.global_maintenance, self.global_maintenance_until) if key is None else
+                (key in self.maintenance, self.maintenance.get(key)) for key in keys}
+
+    def _write_maintenances(self, changed: Maintenances) -> None:
+        """Put these maintenances as they are told, in one change: one refresh and one write."""
+        for key, (held, until) in changed.items():
+            if key is None:
+                self.global_maintenance, self.global_maintenance_until = held, until
+            elif held:
+                self.maintenance[key] = until
+            else:
+                self.maintenance.pop(key, None)
+        self.save_kept(1)
+        self.refresh()
+
     @callback
-    def set_maintenance(self, enabled: bool, *node_ids: UUID, duration: int | None = None, extend: int | None = None) -> None:
+    def set_maintenance(self, enabled: bool, *node_ids: UUID, duration: int | None = None, extend: int | None = None) -> MaintenanceChange:
         """Start, extend or end the maintenance of these equipment, or of the whole network when none is named.
 
         ``duration`` counts from now; ``extend`` adds to what is left of each maintenance, and one
-        without an end keeps none. All of it is one change: one refresh and one write.
+        without an end keeps none. Returns what was written and what it replaced, for ``undo_maintenance``.
         """
         now = dt_util.utcnow().timestamp()
 
@@ -310,18 +336,28 @@ class MaintenanceState:
                 return now + duration if duration is not None else None
             return None if held and end is None else min(max(end or now, now) + extend, now + MAX_MAINTENANCE_SECONDS)
 
-        if not node_ids:
-            self.global_maintenance_until = ends(self.global_maintenance, self.global_maintenance_until) if enabled else None
-            self.global_maintenance = enabled
-        for node_id in node_ids:
-            if enabled:
-                self.maintenance[node_id] = ends(node_id in self.maintenance, self.maintenance.get(node_id))
-            else:
-                self.maintenance.pop(node_id, None)
+        former = self._maintenances(node_ids or (None,))
+        written: Maintenances = {key: (True, ends(*held)) if enabled else (False, None) for key, held in former.items()}
         _LOGGER.info("Maintenance changed: scope=%s, count=%d, enabled=%s, %s=%s", "node" if node_ids else "network", len(node_ids), enabled,
                      "duration" if extend is None else "extended", span((duration if extend is None else extend) if enabled else None))
-        self.save_kept(1)
-        self.refresh()
+        self._write_maintenances(written)
+        return MaintenanceChange(written, former)
+
+    @callback
+    def undo_maintenance(self, change: MaintenanceChange) -> bool:
+        """Give each maintenance back as it stood before a change; False, writing nothing, when one changed since.
+
+        So it is when one of the equipment left the tree. One that would have ended meanwhile
+        does not start again.
+        """
+        if self._maintenances(change.written) != change.written or any(key is not None and key not in self.topology.nodes for key in change.written):
+            return False
+        now = dt_util.utcnow().timestamp()
+        _LOGGER.info("Maintenance change undone: scope=%s, count=%d, held before=%d", "network" if None in change.written else "node",
+                     len(change.former), sum(held for held, _ in change.former.values()))
+        self._write_maintenances({key: (True, until) if held and (until is None or until > now) else (False, None)
+                                  for key, (held, until) in change.former.items()})
+        return True
 
     @callback
     def set_switched_off(self, node_id: UUID, enabled: bool) -> None:

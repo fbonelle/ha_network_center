@@ -1172,6 +1172,7 @@ const topologyMessagesPtBr = {
     "until_tomorrow": "Até amanhã {time}",
     "maintenance_until": "“{name}” está em manutenção até {time}.",
     "maintenance_open": "“{name}” está em manutenção sem limite de tempo.",
+    "maintenance_not_undone": "Nada foi desfeito: a manutenção mudou desde então.",
     "switched_off_done": "“{name}” conta como desligado de propósito até voltar a responder."
   },
   "record": {

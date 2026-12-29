@@ -64,9 +64,19 @@ class MaintenanceChangeTests(unittest.TestCase):
         moment = MagicMock(timestamp=lambda: self.NOW)
         with patch.object(maintenance_state.dt_util, "utcnow", return_value=moment), \
                 patch.object(target, "save_kept") as save, patch.object(target, "refresh") as refresh:
-            target.set_maintenance(*args, **values)
+            change = target.set_maintenance(*args, **values)
         save.assert_called_once_with(1)
         refresh.assert_called_once_with()
+        return change
+
+    def undo(self, target, change, later=5.0):
+        """Whether the change was undone; one that is refused saves and refreshes nothing."""
+        moment = MagicMock(timestamp=lambda: self.NOW + later)
+        with patch.object(maintenance_state.dt_util, "utcnow", return_value=moment), \
+                patch.object(target, "save_kept") as save, patch.object(target, "refresh") as refresh:
+            done = target.undo_maintenance(change)
+        self.assertEqual((save.call_count, refresh.call_count), (int(done), int(done)))
+        return done
 
     def test_several_equipment_are_one_change(self):
         target, other = runtime(), UUID(int=2)
@@ -86,6 +96,48 @@ class MaintenanceChangeTests(unittest.TestCase):
         self.change(target, True, NODE, ended, open_ended, long, extend=3600)
         # One that has just ended starts again from now, one without an end keeps none, and none goes beyond seven days.
         self.assertEqual(target.maintenance, {NODE: self.NOW + 4200, ended: self.NOW + 3600, open_ended: None, long: self.NOW + week})
+
+    def test_an_undo_gives_each_maintenance_back_as_it_stood(self):
+        target, timed, open_ended, ending = runtime(), UUID(int=2), UUID(int=3), UUID(int=4)
+        target.topology = Topology([Node(key, "Synthetic") for key in (NODE, timed, open_ended, ending)])
+        before = {timed: self.NOW + 14_400, open_ended: None}
+        target.maintenance = {**before, ending: self.NOW + 3}
+        change = self.change(target, True, NODE, timed, open_ended, ending, duration=900)
+        self.assertEqual(target.maintenance, dict.fromkeys((NODE, timed, open_ended, ending), self.NOW + 900))
+        with self.assertLogs(maintenance_state._LOGGER, "INFO") as logs:
+            self.assertTrue(self.undo(target, change))
+        self.assertEqual(target.maintenance, before, "the one that would have ended meanwhile does not start again")
+        self.assertIn("scope=node, count=4, held before=3", logs.output[0])
+        # The end of a maintenance is undone the same way.
+        ended = self.change(target, False, timed)
+        self.assertTrue(self.undo(target, ended))
+        self.assertEqual(target.maintenance, before)
+
+    def test_an_undo_changes_nothing_once_one_of_them_changed(self):
+        target, other = runtime(), UUID(int=2)
+        target.topology = Topology([Node(NODE, "Synthetic"), Node(other, "Synthetic")])
+        for meanwhile in (lambda: target.maintenance.pop(other), lambda: target.maintenance.update({NODE: None})):
+            target.maintenance = {NODE: self.NOW + 60}
+            change = self.change(target, True, NODE, other, duration=900)
+            meanwhile()
+            held = dict(target.maintenance)
+            self.assertFalse(self.undo(target, change))
+            self.assertEqual(target.maintenance, held)
+        # Nor for an equipment that left the tree: its maintenance ended with it, as this change had it.
+        target.maintenance = {NODE: None, other: None}
+        change = self.change(target, False, NODE, other)
+        target.topology = Topology([Node(NODE, "Synthetic")])
+        self.assertFalse(self.undo(target, change))
+        self.assertEqual(target.maintenance, {})
+
+    def test_the_maintenance_of_the_whole_network_is_undone_too(self):
+        target = runtime()
+        for former in ((False, None), (True, None), (True, self.NOW + 60)):
+            target.global_maintenance, target.global_maintenance_until = former
+            change = self.change(target, True, duration=900)
+            target.maintenance = {NODE: None}
+            self.assertTrue(self.undo(target, change))
+            self.assertEqual((target.global_maintenance, target.global_maintenance_until, target.maintenance), (*former, {NODE: None}))
 
     def test_the_whole_network_is_meant_without_equipment(self):
         target = runtime()

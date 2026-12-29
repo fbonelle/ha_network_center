@@ -1172,6 +1172,7 @@ const topologyMessagesDa = {
     "until_tomorrow": "Til i morgen {time}",
     "maintenance_until": "“{name}” er i vedligeholdelse til {time}.",
     "maintenance_open": "“{name}” er i vedligeholdelse uden tidsgrænse.",
+    "maintenance_not_undone": "Intet blev fortrudt: vedligeholdelsen er ændret siden.",
     "switched_off_done": "“{name}” tæller som slukket med vilje, indtil den svarer igen."
   },
   "record": {

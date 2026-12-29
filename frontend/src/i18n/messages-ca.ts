@@ -326,6 +326,7 @@ const topologyMessagesCa = {
     "until_tomorrow": "Fins demà a les {time}",
     "maintenance_until": "«{name}» és en manteniment fins a les {time}.",
     "maintenance_open": "«{name}» és en manteniment sense límit de temps.",
+    "maintenance_not_undone": "No s’ha desfet res: el manteniment ha canviat des d’aleshores.",
     "switched_off_done": "«{name}» compta com a apagat expressament fins que torni a respondre."
   },
   "record": {

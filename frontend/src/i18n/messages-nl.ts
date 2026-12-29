@@ -326,6 +326,7 @@ const topologyMessagesNl = {
     "until_tomorrow": "Tot morgen {time}",
     "maintenance_until": "“{name}” is in onderhoud tot {time}.",
     "maintenance_open": "“{name}” is in onderhoud zonder tijdslimiet.",
+    "maintenance_not_undone": "Er is niets ongedaan gemaakt: het onderhoud is sindsdien gewijzigd.",
     "switched_off_done": "“{name}” telt als bewust uitgeschakeld tot het weer antwoordt."
   },
   "record": {

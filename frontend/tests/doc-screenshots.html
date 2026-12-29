@@ -709,7 +709,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         if (message.node_ids) publishDelta({}, Object.fromEntries(message.node_ids.map(id => [id, message.enabled
           ? {maintenance_until: until(nodes.find(node => node.node_id === id).maintenance_until)} : {maintenance: false, effective_status: "online"}])));
         else publishDelta({global_maintenance: message.enabled, global_maintenance_until: until(now)});
-        return snapshot;
+        return {...snapshot, undo: "b".repeat(32)};
       }
       case "ha_network_center/set_switched_off":
         (window.sent ??= []).push(message);

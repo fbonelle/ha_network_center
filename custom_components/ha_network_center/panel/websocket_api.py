@@ -39,6 +39,7 @@ from ..sources.network_info import network_info
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..storage.incident_journal import encode
 from ..storage.journal import record_change
+from .undo import undoable
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api import ActiveConnection
@@ -349,7 +350,10 @@ async def open_equipment_options(hass: HomeAssistant, connection: ActiveConnecti
 @websocket_api.require_admin
 @callback
 def set_maintenance(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Start, extend or end the maintenance of the whole network or of the equipment named, all of them or none."""
+    """Start, extend or end the maintenance of the whole network or of the equipment named, all of them or none.
+
+    The answer is the snapshot, with the token ``undo_maintenance`` takes to give everything back as it stood.
+    """
     if not (entry := _entry(hass, connection, msg)):
         return
     if entry.state is not ConfigEntryState.LOADED:
@@ -361,8 +365,33 @@ def set_maintenance(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         _LOGGER.debug("Maintenance update rejected: selected=%d, absent from the current graph=%d", len(named), absent)
         connection.send_error(msg["id"], "not_found", "Node does not exist")
         return
-    runtime.set_maintenance(msg["enabled"], *named, duration=msg.get("duration_seconds"), extend=msg.get("extend_seconds"))
-    connection.send_result(msg["id"], runtime.get_snapshot())
+    change = runtime.set_maintenance(msg["enabled"], *named, duration=msg.get("duration_seconds"), extend=msg.get("extend_seconds"))
+    connection.send_result(msg["id"], {**runtime.get_snapshot(), "undo": undoable(runtime.maintenance_answers, change)})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/undo_maintenance",
+    vol.Required("token"): vol.Match(r"^[0-9a-f]{32}$"),
+})
+@websocket_api.require_admin
+@callback
+def undo_maintenance(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Give each maintenance back as it stood before the change the token names.
+
+    A change that is no longer kept is ``not_found``; one of which a maintenance changed since,
+    or ended, is ``settings_changed`` and writes nothing.
+    """
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    runtime = entry.runtime_data
+    if (change := runtime.maintenance_answers.get(msg["token"])) is None:
+        connection.send_error(msg["id"], "not_found", "Nothing to undo")
+        return
+    if not runtime.undo_maintenance(change):
+        connection.send_error(msg["id"], "settings_changed", "The maintenance changed meanwhile")
+        return
+    del runtime.maintenance_answers[msg["token"]]
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command({
@@ -676,7 +705,7 @@ def register(hass: HomeAssistant) -> None:
         set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, get_incidents, get_node, get_candidates,
-        export_topology, import_topology, set_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
+        export_topology, import_topology, set_maintenance, undo_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,
         failure_impact, wifi_advice, set_aside_wifi_advice, analyze_channels, equipment_updates, week_summary, equipment_life,
         set_agent_function, set_agent_settings, set_agent_followed, answer_agent_network, check_agent_function, remove_agent, new_agent_key, agent_broker, connect_agent,
     ):
