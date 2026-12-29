@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 878" role="img" aria-labelledby="title summary" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif">
+  <title id="title">Architecture du Centre réseau</title>
+  <desc id="summary">Ce qui est indispensable, ce qui est inclus et ce qui est optionnel, et par où passent les informations.</desc>
+  <style>
+    .page {fill:#fbfcfd;stroke:#d5dde3}
+    .zone {fill:#f0f4f6}
+    .home {fill:#eef6fb;stroke:#0f766e;stroke-width:2}
+    .box {fill:#fff;stroke-width:1.6}
+    .box.need {fill:#d3efea;stroke:#0f766e;stroke-width:2.4}
+    .box.included {stroke:#51677a}
+    .box.optional {stroke:#a06a00;stroke-dasharray:6 4}
+    .machine {fill:#fffaf0;stroke:#a06a00;stroke-width:1.6;stroke-dasharray:6 4}
+    .tag.need {fill:#0f766e}
+    .tag.included {fill:#dfe7ed}
+    .tag.optional {fill:#fdebc8}
+    text {fill:#1f2d38}
+    .tag-text {font-size:11.5px;font-weight:600}
+    .tag-text.need {fill:#fff}
+    .tag-text.included {fill:#33475a}
+    .tag-text.optional {fill:#6f4700}
+    .zone-name {font-size:15px;font-weight:700}
+    .name {font-size:15px;font-weight:600}
+    .main-name {font-size:20px;font-weight:700}
+    .line {font-size:13px;fill:#3d4f5d}
+    .note {font-size:13px;font-weight:600;fill:#0f766e}
+    .label {font-size:12px;fill:#3d4f5d}
+    .way {fill:none;stroke:#51677a;stroke-width:1.8}
+    .way.optional {stroke:#a06a00;stroke-dasharray:6 4}
+    .head {fill:#51677a}
+  </style>
+  <defs>
+    <marker id="to" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" class="head"/>
+    </marker>
+    <marker id="from" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M10 0L0 5L10 10z" class="head"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="999" height="877" rx="16" class="page"/>
+  <rect x="24" y="20" width="30" height="20" rx="6" class="box need"/>
+  <text x="63" y="35" class="line" text-anchor="start">Indispensable</text>
+  <rect x="183" y="20" width="30" height="20" rx="6" class="box included"/>
+  <text x="222" y="35" class="line" text-anchor="start">Inclus, rien à installer</text>
+  <rect x="418" y="20" width="30" height="20" rx="6" class="box optional"/>
+  <text x="457" y="35" class="line" text-anchor="start">Optionnel</text>
+  <path d="M549 30H583" class="way" marker-end="url(#to)"/>
+  <text x="592" y="35" class="line" text-anchor="start">Sens des informations</text>
+  <rect x="14" y="56" width="972" height="126" rx="14" class="zone"/>
+  <text x="30" y="78" class="zone-name" text-anchor="start">Ce que vous utilisez</text>
+  <rect x="28" y="98" width="227" height="74" rx="12" class="box included"/>
+  <rect x="40" y="88.5" width="53" height="19" rx="9.5" class="tag included"/>
+  <text x="66.5" y="102" class="tag-text included" text-anchor="middle">Inclus</text>
+  <text x="42" y="128" class="name" text-anchor="start">Panneau latéral</text>
+  <text x="42" y="147" class="line" text-anchor="start">Tout le Centre réseau, sur</text>
+  <text x="42" y="164" class="line" text-anchor="start">ordinateur et sur téléphone</text>
+  <path d="M141 206V175" class="way" marker-end="url(#to)"/>
+  <rect x="267" y="98" width="227" height="74" rx="12" class="box included"/>
+  <rect x="279" y="88.5" width="53" height="19" rx="9.5" class="tag included"/>
+  <text x="305.5" y="102" class="tag-text included" text-anchor="middle">Inclus</text>
+  <text x="281" y="128" class="name" text-anchor="start">Cartes Lovelace</text>
+  <text x="281" y="147" class="line" text-anchor="start">Les mêmes vues, dans vos</text>
+  <text x="281" y="164" class="line" text-anchor="start">tableaux de bord</text>
+  <path d="M380 206V175" class="way" marker-end="url(#to)"/>
+  <rect x="506" y="98" width="227" height="74" rx="12" class="box optional"/>
+  <rect x="518" y="88.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="553.5" y="102" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="520" y="128" class="name" text-anchor="start">Notifications</text>
+  <text x="520" y="147" class="line" text-anchor="start">Sur votre téléphone, sinon</text>
+  <text x="520" y="164" class="line" text-anchor="start">dans Home Assistant</text>
+  <path d="M619 206V175" class="way optional" marker-end="url(#to)"/>
+  <rect x="745" y="98" width="227" height="74" rx="12" class="box optional"/>
+  <rect x="757" y="88.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="792.5" y="102" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="759" y="128" class="name" text-anchor="start">Automatisations</text>
+  <text x="759" y="147" class="line" text-anchor="start">Vos règles, avec les entités</text>
+  <text x="759" y="164" class="line" text-anchor="start">et les événements</text>
+  <path d="M858 206V175" class="way optional" marker-end="url(#to)"/>
+  <path d="M512 206H141" class="way"/>
+  <path d="M512 206H858" class="way optional"/>
+  <rect x="14" y="226" width="972" height="386" rx="14" class="home"/>
+  <text x="30" y="251" class="zone-name" text-anchor="start">Home Assistant</text>
+  <rect x="156" y="237" width="95" height="19" rx="9.5" class="tag need"/>
+  <text x="203.5" y="250.5" class="tag-text need" text-anchor="middle">Indispensable</text>
+  <path d="M512 284V206" class="way"/>
+  <rect x="30" y="284" width="290" height="74" rx="12" class="box included"/>
+  <rect x="42" y="274.5" width="53" height="19" rx="9.5" class="tag included"/>
+  <text x="68.5" y="288" class="tag-text included" text-anchor="middle">Inclus</text>
+  <text x="44" y="314" class="name" text-anchor="start">Ce que Home Assistant sait déjà</text>
+  <text x="44" y="333" class="line" text-anchor="start">Appareils, adresses (DHCP, ARP),</text>
+  <text x="44" y="350" class="line" text-anchor="start">Bonjour, UPnP</text>
+  <path d="M320 321H356" class="way"/>
+  <rect x="30" y="376" width="290" height="57" rx="12" class="box included"/>
+  <rect x="42" y="366.5" width="53" height="19" rx="9.5" class="tag included"/>
+  <text x="68.5" y="380" class="tag-text included" text-anchor="middle">Inclus</text>
+  <text x="44" y="406" class="name" text-anchor="start">Recorder, l’historique</text>
+  <text x="44" y="425" class="line" text-anchor="start">Pour le Journal et la Qualité</text>
+  <path d="M322 404.5H390" class="way" marker-end="url(#to)" marker-start="url(#from)"/>
+  <rect x="30" y="451" width="290" height="57" rx="12" class="box optional"/>
+  <rect x="42" y="441.5" width="142" height="19" rx="9.5" class="tag optional"/>
+  <text x="113" y="455" class="tag-text optional" text-anchor="middle">Optionnel · conseillé</text>
+  <text x="44" y="481" class="name" text-anchor="start">Intégration de votre routeur</text>
+  <text x="44" y="500" class="line" text-anchor="start">Qui est connecté, sa borne, sa bande</text>
+  <path d="M320 479.5H356" class="way optional"/>
+  <rect x="30" y="526" width="290" height="76" rx="12" class="box optional"/>
+  <rect x="42" y="516.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="77.5" y="530" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="44" y="556" class="name" text-anchor="start">Supervision et mesures</text>
+  <text x="44" y="575" class="line" text-anchor="start">Ping, Uptime Kuma, débit Internet,</text>
+  <text x="44" y="592" class="line" text-anchor="start">consommation, onduleur</text>
+  <path d="M320 564H356" class="way optional"/>
+  <path d="M356 321V370H390" class="way" marker-end="url(#to)"/>
+  <path d="M356 564V442H390" class="way optional" marker-end="url(#to)"/>
+  <rect x="392" y="284" width="244" height="176" rx="12" class="box need"/>
+  <rect x="404" y="274.5" width="95" height="19" rx="9.5" class="tag need"/>
+  <text x="451.5" y="288" class="tag-text need" text-anchor="middle">Indispensable</text>
+  <text x="406" y="322" class="main-name" text-anchor="start">Centre réseau</text>
+  <text x="406" y="348" class="line" text-anchor="start">Arbre et inventaire</text>
+  <text x="406" y="370" class="line" text-anchor="start">Supervision, incidents, alertes</text>
+  <text x="406" y="392" class="line" text-anchor="start">Journal, qualité</text>
+  <text x="406" y="414" class="line" text-anchor="start">Conseils Wi-Fi</text>
+  <rect x="392" y="500" width="244" height="102" rx="12" class="box optional"/>
+  <rect x="404" y="490.5" width="183" height="19" rx="9.5" class="tag optional"/>
+  <text x="495.5" y="504" class="tag-text optional" text-anchor="middle">Optionnel · éteint au départ</text>
+  <text x="406" y="530" class="name" text-anchor="start">Questions au réseau</text>
+  <text x="406" y="549" class="line" text-anchor="start">Balayage des adresses,</text>
+  <text x="406" y="566" class="line" text-anchor="start">DNS inverse, mDNS,</text>
+  <text x="406" y="583" class="line" text-anchor="start">NetBIOS, SNMP</text>
+  <path d="M618 460V498" class="way optional" marker-end="url(#to)"/>
+  <rect x="724" y="284" width="246" height="82" rx="12" class="box optional"/>
+  <rect x="736" y="274.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="771.5" y="288" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="738" y="314" class="name" text-anchor="start">Serveur MQTT</text>
+  <text x="738" y="333" class="line" text-anchor="start">Pour les agents et les</text>
+  <text x="738" y="350" class="line" text-anchor="start">écouteurs qui passent par lui</text>
+  <path d="M722 325H638" class="way optional" marker-end="url(#to)" marker-start="url(#from)"/>
+  <rect x="14" y="640" width="972" height="224" rx="14" class="zone"/>
+  <text x="30" y="663" class="zone-name" text-anchor="start">Vos réseaux</text>
+  <rect x="30" y="684" width="318" height="156" rx="12" class="box included"/>
+  <text x="44" y="714" class="name" text-anchor="start">Votre réseau</text>
+  <text x="44" y="733" class="line" text-anchor="start">Box, routeurs, switches,</text>
+  <text x="44" y="750" class="line" text-anchor="start">bornes Wi-Fi et appareils</text>
+  <text x="44" y="784" class="note" text-anchor="start">Lu seulement : rien n’y est modifié</text>
+  <path d="M175 684V604" class="way" marker-end="url(#to)"/>
+  <text x="184" y="630" class="label" text-anchor="start">vos intégrations le lisent</text>
+  <path d="M410 602V626H330V682" class="way optional" marker-end="url(#to)"/>
+  <rect x="372" y="684" width="396" height="156" rx="12" class="machine"/>
+  <rect x="384" y="674.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="419.5" y="688" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="386" y="714" class="label" text-anchor="start">Une machine Linux, ici ou sur un autre réseau</text>
+  <rect x="386" y="734" width="202" height="96" rx="12" class="box optional"/>
+  <rect x="398" y="724.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="433.5" y="738" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="400" y="764" class="name" text-anchor="start">Agent</text>
+  <text x="400" y="783" class="line" text-anchor="start">Docker x86 ou ARM 64 bits</text>
+  <text x="400" y="800" class="line" text-anchor="start">Balayage, arrivées, noms,</text>
+  <text x="400" y="817" class="line" text-anchor="start">ping</text>
+  <rect x="600" y="734" width="154" height="96" rx="12" class="box optional"/>
+  <rect x="612" y="724.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="647.5" y="738" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="614" y="764" class="name" text-anchor="start">Écoute Wi-Fi</text>
+  <text x="614" y="783" class="line" text-anchor="start">Carte Wi-Fi libre,</text>
+  <text x="614" y="800" class="line" text-anchor="start">compatible avec le</text>
+  <text x="614" y="817" class="line" text-anchor="start">mode moniteur</text>
+  <rect x="792" y="684" width="180" height="156" rx="12" class="box optional"/>
+  <rect x="804" y="674.5" width="71" height="19" rx="9.5" class="tag optional"/>
+  <text x="839.5" y="688" class="tag-text optional" text-anchor="middle">Optionnel</text>
+  <text x="806" y="714" class="name" text-anchor="start">Autre écouteur Wi-Fi</text>
+  <text x="806" y="733" class="line" text-anchor="start">Par exemple un appareil</text>
+  <text x="806" y="750" class="line" text-anchor="start">ESPHome qui suit</text>
+  <text x="806" y="767" class="line" text-anchor="start">le même contrat</text>
+  <path d="M348 772H370" class="way optional" marker-end="url(#to)"/>
+  <path d="M200 840V853H882V842" class="way optional" marker-end="url(#to)"/>
+  <path d="M672 684V420H638" class="way optional" marker-end="url(#to)" marker-start="url(#from)"/>
+  <text x="680" y="440" class="label" text-anchor="start">connexion</text>
+  <text x="680" y="455" class="label" text-anchor="start">directe</text>
+  <text x="680" y="470" class="label" text-anchor="start">chiffrée</text>
+  <path d="M757 684V368" class="way optional" marker-end="url(#to)" marker-start="url(#from)"/>
+  <text x="766" y="560" class="label" text-anchor="start">MQTT</text>
+  <path d="M882 684V368" class="way optional" marker-end="url(#to)" marker-start="url(#from)"/>
+  <text x="891" y="560" class="label" text-anchor="start">MQTT</text>
+</svg>

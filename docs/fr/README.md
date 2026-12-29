@@ -130,6 +130,27 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte neuf 
 | **Administration** | **À faire**, **Appareils** (une seule liste de tous les appareils : à trier, un par un ou plusieurs à la fois, configurés, ignorés, avec la découverte, ce qui est en pause, les mises à jour et les appareils à placer) et **Import et sauvegarde**. |
 | **Configuration** | **Supervision**, **Découverte**, **Sources réseau**, **Agents**, **Notifications**, **Seuils** et **Affichage**. Ces réglages valent pour tous les utilisateurs. |
 
+## Architecture
+
+Deux choses seulement sont indispensables : Home Assistant et le Centre réseau. Tout le reste ajoute à ce qu’il voit, et peut être ajouté ou laissé de côté à tout moment.
+
+<a href="../assets/architecture-fr.svg"><img src="../assets/architecture-fr.svg" alt="Architecture du Centre réseau : Home Assistant et le Centre réseau sont indispensables, le panneau, les cartes et l’historique sont inclus, l’intégration du routeur, la supervision, les questions au réseau, le serveur MQTT, les agents et les écouteurs Wi-Fi sont optionnels" width="880"></a>
+
+| Brique | En avez-vous besoin ? | Ce qu’elle apporte |
+| --- | --- | --- |
+| **Home Assistant et le Centre réseau** | Indispensable | L’arbre de votre réseau, l’inventaire, la supervision, le panneau et les cartes. |
+| **Ce que Home Assistant sait déjà, et Recorder** | Inclus | Les appareils, les adresses qu’il voit, et l’historique que lisent le Journal et le rapport de qualité. |
+| **L’intégration de votre routeur** | Optionnel, conseillé | Qui est connecté et, quand elle le dit, la borne et la bande de chaque client. |
+| **La supervision** (Ping, Uptime Kuma ou tout capteur de connectivité) | Optionnel, conseillé pour être prévenu des pannes | Si chaque équipement répond. |
+| **Les mesures** (débit et latence Internet, trafic, consommation) | Optionnel | L’accès Internet, le rapport de qualité et les chiffres d’un équipement. |
+| **Les questions au réseau** (balayage des adresses, DNS inverse, mDNS, NetBIOS, SNMP) | Optionnel, éteint au départ | Les appareils qu’aucune source ne signale, et le nom, le fabricant et le modèle que les appareils donnent eux-mêmes. |
+| **Un agent**, une image Docker pour une machine Linux, x86 ou ARM (64 bits) | Optionnel | Un autre réseau, ou ce que votre routeur ne dit pas. Il parle par votre serveur MQTT ou par une connexion directe chiffrée. |
+| **L’écoute Wi-Fi**, par un agent qui a une carte Wi-Fi libre et compatible avec le mode moniteur, ou un autre appareil qui suit [le même contrat](../listener-contract.md) | Optionnel | Quelle borne sert vraiment chaque client, et l’occupation des canaux. |
+| **Un serveur MQTT** | Optionnel | Seulement pour les agents et les écouteurs qui passent par lui. |
+| **L’application Home Assistant** sur votre téléphone | Optionnel | Les notifications sur votre téléphone. Sans elle, Home Assistant les affiche. |
+
+[Intégrations prises en charge](#intégrations-prises-en-charge) · [Agents](user-guide.md#agents) · [Écouteurs Wi-Fi](user-guide.md#écouteurs-wi-fi)
+
 ## Prérequis
 
 - **Home Assistant Core 2026.12.4** ou plus récent. Chaque version est testée sur la version de Core désignée par ses trois premiers nombres.

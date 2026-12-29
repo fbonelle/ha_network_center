@@ -12,6 +12,8 @@ import unicodedata
 from pathlib import Path
 from unittest import TestCase
 
+from scripts.architecture_picture import WORDS, Picture
+
 ROOT = Path(__file__).resolve().parents[2]
 COMPONENT = ROOT / "custom_components/ha_network_center"
 SOURCES = ROOT / "frontend/src"
@@ -111,6 +113,13 @@ class DocumentationTest(TestCase):
         self.assertEqual({folder for folder in folders if f"| `{folder}/` |" not in page}, set())
         listed = json.loads(read("frontend/tsconfig.json"))["files"]
         self.assertEqual(sorted(listed), sorted(str(path.relative_to(ROOT / "frontend")) for path in SOURCES.rglob("*") if path.is_file()))
+
+    def test_the_architecture_pictures_are_the_ones_drawn(self):
+        self.assertEqual(set(WORDS["en"]), set(WORDS["fr"]))
+        for language, words in WORDS.items():
+            self.assertEqual(read(f"docs/assets/architecture-{language}.svg"), Picture(language).draw(), "Run scripts/architecture_picture.py")
+            # Each part has its lines in both languages, so that none loses a word of its explanation.
+            self.assertEqual({part: len(lines) for part, lines in words.items()}, {part: len(lines) for part, lines in WORDS["en"].items()})
 
     def test_every_link_leads_somewhere(self):
         known: dict[str, set[str]] = {}
