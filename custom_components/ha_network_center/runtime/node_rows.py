@@ -15,9 +15,6 @@ from uuid import UUID
 from homeassistant.core import HomeAssistant, callback
 
 from ..alerts.absence_alerts import Absence
-from ..const import (
-    CONNECTIVITY_DEFAULT_AGE,
-)
 from ..model.attachment import NETWORK_OWNERS, access_point_candidates
 from ..model.declared_radios import RADIO_NODES, reported_names
 from ..model.health import ANSWERS_THROUGH_CHILDREN
@@ -31,7 +28,6 @@ from ..probes.names import named_by_mac
 from ..sources.icons import equipment_icon
 from ..sources.link_quality import LinkSources
 from ..sources.organization import organization
-from ..sources.presence import read_services
 from ..sources.provider_settings import SourceStates
 from .agent_watch import AgentWatch
 from .node_entities import NodeEntities
@@ -75,7 +71,6 @@ class NodeRows:
     _unknown_aps: dict[UUID, str]
     _unseen: tuple[Any, frozenset[UUID]]
     source_states: SourceStates
-    supervision: dict[str, Any]
     switched_off: dict[UUID, float]
     thresholds: dict[str, float]
     topology: Topology
@@ -86,7 +81,7 @@ class NodeRows:
 
     def _node_payload(self, node: Node, entities: Any, now: float, wifi: dict[UUID, dict[str, Any]], wifi_bands: dict[UUID, tuple[Any, Any]], observed_wifi: dict[UUID, str], network_routers: dict[Any, str],
                       estimated_wifi: dict[Any, str], node_traffic: dict[UUID, float],
-                      last_wifi: Mapping[UUID, tuple[str, float]]) -> dict[str, Any]:
+                      last_wifi: Mapping[UUID, tuple[str, float]], services: Mapping[UUID, list[dict[str, Any]]]) -> dict[str, Any]:
         """Describe one equipment for the frontend from the readings of the current refresh."""
         health = self.health[node.node_id]
         return {
@@ -122,7 +117,7 @@ class NodeRows:
             "confidence": health.confidence,
             "source": health.source,
             "reason": health.reason,
-            "services": read_services(node, self.source_states, entities, now, self.supervision[CONNECTIVITY_DEFAULT_AGE]),
+            "services": services[node.node_id],
             "maintenance": node.node_id in self.maintenance,
             "maintenance_until": self.maintenance.get(node.node_id),
             "switched_off": node.node_id in self.switched_off,

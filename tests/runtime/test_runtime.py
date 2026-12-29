@@ -308,8 +308,7 @@ class SupervisionOptionTests(unittest.TestCase):
                 patch.object(coordinator, "async_track_time_interval") as timer:
             target.apply_supervision_options({"supervision_enabled": False, "supervision_changed_at": 100})
             self.assertEqual(target.paused_since, 100)
-            target.refresh()
-            refresh.assert_not_called()
+            refresh.assert_called_once_with()
             timer.assert_not_called()
             target.apply_supervision_options({"supervision_enabled": True, "supervision_changed_at": 110})
             self.assertIsNone(target.paused_since)

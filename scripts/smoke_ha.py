@@ -1778,6 +1778,72 @@ async def verify_whole_backup(hass, entry, exported, restore):
           f"{len({key for record in whole['nodes'] for key in record})} fields")
 
 
+async def verify_decided_while_paused(hass, entry, http, token):
+    """What is decided during a pause shows at once in the panel and in Home Assistant, on what was read when it began."""
+    runtime, graph = entry.runtime_data, entry.data["nodes"]
+    numbers = iter(range(1, 100))
+    node = next(record["node_id"] for record in graph if runtime.topology.nodes[UUID(record["node_id"])].importance not in ("ignored", "observe"))
+    switch = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{node}_maintenance")
+    assert runtime.paused_since is not None and hass.states.get(switch).state == "off", switch
+    opened, told = dict(runtime.incidents), []
+    stop = hass.bus.async_listen("*", lambda event: told.append(event.event_type) if event.event_type.startswith("ha_network_center_") else None)
+    async with http.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+        await ws.receive_json()
+        await ws.send_json({"type": "auth", "access_token": token})
+        assert (await ws.receive_json())["type"] == "auth_ok"
+
+        async def ask(command, **values):
+            number = next(numbers)
+            await ws.send_json({"id": number, "type": f"ha_network_center/{command}", **values})
+            while (answer := await ws.receive_json())["id"] != number:
+                published.append(answer)
+            await hass.async_block_till_done()
+            return answer
+
+        def row():
+            return next(item for item in runtime.get_snapshot()["nodes"] if item["node_id"] == node)
+
+        published = []
+        assert (await ask("subscribe_topology", removals=True))["success"]
+        read, revision = row(), runtime.get_snapshot()["revision"]
+        with patch.object(runtime, "_read_sources", side_effect=AssertionError("a source is read during the pause")):
+            # From the panel: the answer, the subscription and the Home Assistant switch say it.
+            held = (await ask("set_maintenance", enabled=True, node_ids=[node], duration_seconds=3600))["result"]
+            assert row()["maintenance"] and row()["effective_status"] == "maintenance" and hass.states.get(switch).state == "on"
+            assert held["revision"] > revision and next(item for item in held["nodes"] if item["node_id"] == node)["maintenance"]
+            assert (await ask("undo_maintenance", token=held["undo"]))["success"]
+            assert row() == read and hass.states.get(switch).state == "off"
+            assert any("event" in item for item in published), "the open panel received it"
+            # From the switches of Home Assistant, for one device then for the network.
+            for entity_id, shown in ((switch, lambda: row()["maintenance"]),
+                                     ("switch.ha_network_center_maintenance", lambda: runtime.get_snapshot()["global_maintenance"])):
+                for service, state in (("turn_on", "on"), ("turn_off", "off")):
+                    await hass.services.async_call("switch", service, {"entity_id": entity_id}, blocking=True)
+                    await hass.async_block_till_done()
+                    assert hass.states.get(entity_id).state == state and shown() is (state == "on"), (entity_id, state)
+            assert (await ask("set_switched_off", node_id=node, enabled=True))["success"]
+            assert row()["effective_status"] == "powered_off"
+            assert (await ask("set_switched_off", node_id=node, enabled=False))["success"]
+            assert row() == read
+            # It ends at its hour, although nothing is read.
+            assert (await ask("set_maintenance", enabled=True, node_ids=[node], duration_seconds=60))["success"]
+            runtime.maintenance[UUID(node)] = time() + 1
+            runtime.refresh()
+            assert row()["maintenance"]
+            for _ in range(40):
+                if not row()["maintenance"]:
+                    break
+                await asyncio.sleep(0.1)
+            await hass.async_block_till_done()
+            assert row() == read and hass.states.get(switch).state == "off" and runtime._maintenance_end is None
+    stop()
+    assert runtime.refresh_failure is None and runtime.incidents == opened and not told, (runtime.refresh_failure, told)
+    # One that lasts is still shown, and still timed, after a restart during the pause.
+    runtime.set_maintenance(True, UUID(node), duration=3600)
+    print("Pause: maintenance, its undo, its end and a declared switch-off show at once, from the panel and from Home Assistant")
+    return node, switch
+
+
 async def verify_paused_listeners(hass, entry):
     """During a pause, a listener whose source is turned off is emptied until it confirms it.
 
@@ -2870,6 +2936,8 @@ nodes:
             assert not runtime.unsubscribe and runtime.inventory_monitor.unsubscribe
             paused = runtime.paused_since
             await verify_paused_listeners(hass, entry)
+            async with aiohttp.ClientSession() as client:
+                maintained, its_switch = await verify_decided_while_paused(hass, entry, client, hass.auth.async_create_access_token(refresh))
             # An update from a version up to 2026.12.4.4: the first start moves what the records lost, and no option names a deleted entity.
             earlier = {lost_node: {"at": time(), "state_entity": {"entity_id": "binary_sensor.synthetic_gone", "id": "gone", "platform": "demo"}}}
             assert await hass.config_entries.async_unload(entry.entry_id)
@@ -2881,6 +2949,10 @@ nodes:
             assert entry.runtime_data.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["state_entity"]}]
             assert entry.title == "Network Center"
             assert entry.runtime_data.paused_since == paused and entry.runtime_data.inventory_monitor.last
+            assert hass.states.get(its_switch).state == "on" and entry.runtime_data._maintenance_end is not None
+            entry.runtime_data.set_maintenance(False, UUID(maintained))
+            await hass.async_block_till_done()
+            assert hass.states.get(its_switch).state == "off" and entry.runtime_data._maintenance_end is None
             await hass.services.async_call("switch", "turn_on", {"entity_id": control_ids["supervision_enabled"]}, blocking=True)
             await hass.async_block_till_done()
             assert entry.runtime_data.get_snapshot()["paused_since"] is None

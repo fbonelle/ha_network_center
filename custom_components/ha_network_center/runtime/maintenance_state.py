@@ -295,7 +295,7 @@ class MaintenanceState:
     def forget_removed(self) -> None:
         """Drop at once what is kept of the equipment that left the topology, and save it.
 
-        A refresh does it too, but none runs while supervision is paused.
+        A refresh does it too, but the trackers follow none while supervision is paused.
         """
         self.expire_maintenance(dt_util.utcnow().timestamp())
         self.attachments.forget(self.topology.nodes)

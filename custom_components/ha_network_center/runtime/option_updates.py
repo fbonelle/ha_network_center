@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from ..sources.provider_settings import SourceStates
     from ..storage.incident_journal import IncidentJournal
     from .attachment_changes import AttachmentTracker
+    from ..model.refresh_readings import DecidedPass
     from .channel_watch import ChannelWatch
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ class OptionUpdates:
     thresholds: dict[str, float]
     topology: Topology
     wan_settings: dict[str, Any]
+    _held: DecidedPass | None
 
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into, and by its other parts.
@@ -144,6 +146,8 @@ class OptionUpdates:
             self.source_repairs.associations_checked_at = None
             self.ssid_history.clear()
             self.network_sources = NetworkSources(self.topology)
+            # During a pause too, what the sources say is read again: one turned off says nothing any more.
+            self._held = None
             if refresh:
                 self.request_refresh(None)
 
@@ -239,7 +243,7 @@ class OptionUpdates:
                 self.start()
             _LOGGER.info("Network supervision changed: enabled=%s", enabled)
         if refresh:
-            # A refresh empties the listeners while supervision runs. None runs during a pause,
+            # A refresh empties the listeners while supervision runs. None writes to them during a pause,
             # and a listener must keep nothing to listen to once its source is off: the watch
             # empties it then, and ends as soon as the pause or the source being off does.
             self.sync_listener_clearing()
