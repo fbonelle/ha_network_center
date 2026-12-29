@@ -1929,6 +1929,7 @@ color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-
 .overview-watch-item[data-tone="critical"] .explorer-icon {--lt-tone:var(--error-color,#b94444)}
 .overview-watch-item[data-health="waiting"] .explorer-icon::after {display:none}
 .overview-watch-item[aria-haspopup] .overview-watch-action {display:flex;color:var(--secondary-text-color);--mdc-icon-size:20px}
+@container (max-width:14rem) {.overview-watch-item[aria-haspopup] :is(.explorer-icon,.overview-watch-action) {display:none}}
 .overview-watch-content {display:flex;flex-direction:column;gap:6px}
 .overview-watch-more {align-self:flex-start;min-height:36px;padding:0 12px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);font-weight:500;
 cursor:pointer;color:var(--lt-accent-ink);background:transparent}
