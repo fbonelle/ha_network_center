@@ -1057,7 +1057,7 @@ const designStyles = `
 
   /* Overview, one column: what needs attention first, then the access points, then the
      information sources, in one line where they have no room for their drawing. A wide view
-     places the blocks, with the record, in the grid of its workspace (see the panel styles). */
+     places the blocks beside the record (see the panel styles). */
   .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .overview > * {min-width:0}
   .overview-watch {order:-1}

@@ -626,48 +626,42 @@ const panelStyleSheet = `
         .inspector {margin:0}
       }
       /* Overview and infrastructure on a wide view: the blocks on the left, the record of the
-         selected equipment on the right, over the whole height. The blocks and the record are
-         the cells of one grid, so selecting never moves a block. The overview puts the information
-         sources in the panel, then the access points on one line, then what needs attention; the infrastructure is one table. Where
-         the view has a height of its own, the lower block takes what is left of it and scrolls
-         under its title, and the record scrolls under its tabs; on a short window the row keeps
-         a useful height and the view scrolls as a whole. */
+         selected equipment on the right, over the whole height, so selecting never moves a block.
+         The overview puts the information sources in the panel, then the access points on one line,
+         then what needs attention; the infrastructure is one table. Where the view has a height of
+         its own, the lower block takes what is left of it and scrolls under its title, and the
+         record scrolls under its tabs. */
       @container(min-width:740px) {
         .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) {display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,32%);
           gap:16px;align-items:start;overflow:auto;overscroll-behavior:contain}
-        .workspace:has(> .view-content > .overview-list) {grid-template-rows:auto minmax(22rem,1fr)}
-        .workspace:has(> .view-content > .infrastructure-list) {grid-template-rows:minmax(22rem,1fr)}
-        .workspace:has(> .view-content > .overview-list) :is(.view-content,.overview-list,.overview),
-        .workspace:has(> .view-content > .infrastructure-list) :is(.view-content,.infrastructure-list) {display:contents}
-        .workspace:has(> .view-content > .overview-list) .overview-list > :not(.overview) {grid-column:1 / -1}
+        /* A card without a set height: the blocks and the record are the cells of one grid, whose rows give the card its height. */
+        :host(:not([data-embedded],[data-sized])) .workspace:has(> .view-content > .overview-list) {grid-template-rows:auto minmax(22rem,1fr)}
+        :host(:not([data-embedded],[data-sized])) .workspace:has(> .view-content > .infrastructure-list) {grid-template-rows:minmax(22rem,1fr)}
+        :host(:not([data-embedded],[data-sized])) .workspace:has(> .view-content > .overview-list) :is(.view-content,.overview-list,.overview),
+        :host(:not([data-embedded],[data-sized])) .workspace:has(> .view-content > .infrastructure-list) :is(.view-content,.infrastructure-list) {display:contents}
+        :host(:not([data-embedded],[data-sized])) .workspace:has(> .view-content > .overview-list) .overview-list > :not(.overview) {grid-column:1 / -1}
         .workspace .overview-access-points {grid-area:1 / 1;align-self:stretch}
         .workspace .overview-watch {grid-area:2 / 1;align-self:stretch}
         .workspace .infrastructure {grid-area:1 / 1;align-self:stretch}
-        /* The information sources stand above the two blocks, which then come one row lower. */
-        .workspace:has(> .view-content > .overview-list .overview-sources) {grid-template-rows:auto auto minmax(14rem,1fr)}
-        .workspace .overview-sources {grid-area:1 / 1;align-self:stretch}
-        .workspace .overview-sources + .overview-access-points {grid-area:2 / 1}
-        .workspace .overview-sources ~ .overview-watch {grid-area:3 / 1}
         .workspace:has(> .view-content > .overview-list) > .inspector:not([hidden]) {grid-area:1 / 2 / 3 / 3;align-self:stretch}
-        .workspace:has(> .view-content > .overview-list .overview-sources) > .inspector:not([hidden]) {grid-area:1 / 2 / 4 / 3}
         .workspace:has(> .view-content > .infrastructure-list) > .inspector:not([hidden]) {grid-area:1 / 2;align-self:stretch}
-        /* A view with a height of its own: the list of each block scrolls inside it. */
-        :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch,.infrastructure) {max-height:100%;display:flex;flex-direction:column;min-height:0}
+        /* A view with a height of its own: the blocks are one column beside the record, each side
+           with a scroll of its own, so a record opens in view whatever the length of the list. The
+           last block takes what is left of the height, and its list scrolls inside it. */
+        :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) {grid-template-rows:minmax(0,1fr);overflow:hidden}
+        :host(:is([data-embedded],[data-sized])) .workspace > .view-content:has(> :is(.overview-list,.infrastructure-list)) {grid-area:1 / 1}
+        :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector:not([hidden]) {grid-area:1 / 2}
+        :host(:is([data-embedded],[data-sized])) .workspace :is(.overview,.infrastructure) {box-sizing:border-box;height:100%}
+        :host(:is([data-embedded],[data-sized])) .workspace .overview > * {flex:none;order:0}
+        :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch,.infrastructure) {display:flex;flex-direction:column}
+        :host(:is([data-embedded],[data-sized])) .workspace .overview > .overview-watch {flex:1 1 0;min-height:17rem}
+        :host(:is([data-embedded],[data-sized])) .workspace .infrastructure {min-height:22rem}
         :host(:is([data-embedded],[data-sized])) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
-        /* On a window too short for a list of its own, the blocks follow the scroll of the view. */
-        @media (max-height:700px) {
-          :host([data-embedded]) .workspace :is(.overview-watch,.infrastructure) {max-height:none}
-          :host([data-embedded]) .workspace :is(.overview-watch-lines,.infrastructure-rows) {flex:none;overflow:visible}
-        }
-        /* The information sources leave less height to the last block, and the clients to place less still. */
-        @media (max-height:780px) {
-          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch {max-height:none}
-          :host([data-embedded]) .workspace .overview-sources ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
-        }
-        @media (max-height:860px) {
-          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch {max-height:none}
-          :host([data-embedded]) .workspace .overview-sources ~ .overview-access-points:has(.overview-unplaced:not(.overview-unplaced-quiet)) ~ .overview-watch .overview-watch-lines {flex:none;overflow:visible}
-        }
+        /* Too little height is left for that list (see fitColumn): its block grows with its lines and the column scrolls as a whole. */
+        :host(:is([data-embedded],[data-sized])) .workspace .scroll-list[data-short] :is(.overview,.infrastructure) {height:auto;min-height:100%}
+        :host([data-sized]) .workspace .scroll-list[data-short] .overview:not(:last-child) {min-height:0}
+        :host(:is([data-embedded],[data-sized])) .workspace .scroll-list[data-short] .overview > .overview-watch {flex:1 0 auto;min-height:0}
+        :host(:is([data-embedded],[data-sized])) .workspace .scroll-list[data-short] :is(.overview-watch-lines,.infrastructure-rows) {flex:none;overflow:visible}
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector:not([hidden]) {max-height:100%;
           display:flex;flex-direction:column;overflow:hidden}
         :host(:is([data-embedded],[data-sized])) .workspace:has(> .view-content > :is(.overview-list,.infrastructure-list)) > .inspector .inspector-body {flex:1 1 auto;min-height:0;max-block-size:none}
