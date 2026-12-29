@@ -222,6 +222,40 @@ class PauseTests(unittest.TestCase):
         self.target.refresh()
         self.assertEqual((self.status(NAS), len(self.target.incidents)), (["offline"], 1))
 
+    def test_a_failure_a_maintenance_covered_before_the_pause_goes_on_as_it_was(self):
+        """Another decision neither restarts its grace nor makes its connectivity unknown at the resume."""
+        self.target.start()
+        self.says("nas", "off")
+        self.target.refresh()
+        self.now += 130
+        self.says("nas", "off")
+        self.target.set_maintenance(True, NAS)
+        since = self.target.health[NAS].pending_since
+        self.assertEqual((self.target.health[NAS].read, since), ("offline", START))
+        self.pause()
+        with self.unread():
+            self.target.set_maintenance(True, SCREEN)
+        self.assertEqual((self.target.health[NAS].read, self.target.health[NAS].pending_since), ("offline", since))
+        self.now += 3600
+        self.says("nas", "off")
+        self.resume()
+        self.assertEqual((self.status(NAS), self.target.health[NAS].read, self.target.health[NAS].pending_since), (["maintenance"], "offline", since))
+
+    def test_a_start_during_a_pause_reads_again_once_the_sources_answer(self):
+        states = dict(self.states)
+        self.states.clear()
+        self.target.paused_since = START
+        self.target.start()
+        self.assertEqual(self.status(ROUTER, NAS), ["unknown"] * 2, "nothing has given its entities back yet")
+        self.states.update(states)
+        self.target.read_once_started()
+        self.assertEqual(self.status(ROUTER, SWITCH, SCREEN, NAS), ["online"] * 4)
+        self.assertEqual((self.told, self.target.incidents), ([], {}))
+        self.resume()
+        with patch.object(self.target, "refresh") as refresh:
+            self.target.read_once_started()
+        refresh.assert_not_called()
+
     def test_a_shorter_grace_opens_nothing_during_a_pause(self):
         self.target.start()
         self.says("nas", "off")
@@ -250,11 +284,37 @@ class PauseTests(unittest.TestCase):
         self.hass.loop.call_soon.side_effect = lambda action: action()
         self.pause(**{DISABLED_SOURCES: ["mqtt"]})
         self.assertEqual(reads.call_count, 4, "a source turned off")
+        self.pause(**{DISABLED_SOURCES: ["mqtt"], "thresholds": {"signal_good_dbm": -50}})
+        self.assertEqual(reads.call_count, 5, "a threshold: the levels shown follow the ones in force")
         self.target.set_maintenance(True, NAS)
-        self.assertEqual(reads.call_count, 4)
+        self.assertEqual(reads.call_count, 5)
         self.assertEqual(self.target.incidents, {})
         self.resume()
-        self.assertGreater(reads.call_count, 4)
+        self.assertGreater(reads.call_count, 5)
+
+    def test_an_answer_in_to_do_shows_at_once(self):
+        """Every decision the snapshot tells is taken into account when it is built, not when the sources are read."""
+        self.target.start()
+        self.pause()
+        question = {"router_id": str(ROUTER), "reported": "Synthetic box", "by": "name", "integration": "Synthetic", "node_ids": [str(SCREEN)],
+                    "state": "ask", "suggestion": {"node_id": str(ROUTER), "reason": "only"}}
+        proposal = {"node_id": str(ROUTER), "ssid": "Demo", "entity": "sensor.synthetic"}
+        self.target._held.readings.ap_questions.append(question)
+        self.target._held.readings.radio_proposals.append(proposal)
+        self.hass.loop.call_soon.side_effect = lambda action: action()
+        self.target.refresh()
+        self.assertEqual((self.target.snapshot["unknown_access_points"], len(self.target.snapshot["wifi_proposals"])), ([question], 1))
+        with self.unread():
+            self.pause(access_points_left=[[str(ROUTER), "synthetic box"]], refused_wifi_proposals=[[str(ROUTER), "Demo", None]],
+                       identity_profiles={str(NAS): {"manufacturer": "Synthetic maker"}})
+            self.target.apply_lost_sources({str(NAS): ("power_sensor",)})
+        left = {key: value for key, value in question.items() if key != "suggestion"} | {"state": "left"}
+        self.assertEqual(self.target.snapshot["unknown_access_points"], [left])
+        self.assertEqual((self.target.snapshot["wifi_proposals"], self.rows()[NAS]["identity"]["manufacturer"]), ([], "Synthetic maker"))
+        self.assertEqual(self.target.snapshot["lost_sources"], [{"node_id": str(NAS), "fields": ["power_sensor"]}])
+        with self.unread():
+            self.pause()
+        self.assertEqual(self.target.snapshot["unknown_access_points"], [question], "asked again once the answer is taken back")
 
 
 if __name__ == "__main__":

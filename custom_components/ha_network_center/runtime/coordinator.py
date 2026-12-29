@@ -67,6 +67,7 @@ from ..sources.listeners import (
     listener_object,
     listeners_to_check,
 )
+from ..sources.access_points import questions_left
 from ..sources.network_sources import NetworkSources
 from ..sources.provider_settings import SourceStates
 from ..sources.wan import read_wan, wan_entities
@@ -495,7 +496,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
 
         During a pause nothing is watched: what is read now holds until it ends, or until
         something else is to be read (another tree, other sensors of the Internet access, a
-        source turned off or on).
+        source turned off or on) or is to be read otherwise (another threshold).
         """
         self._held = None
         if self.paused_since is not None:
@@ -527,6 +528,17 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         ))
         _LOGGER.debug("Started supervision: watched_entities=%d, poll=5s", len(entities))
         self.refresh()
+
+    @callback
+    def read_once_started(self) -> None:
+        """During a pause, read the sources again now that Home Assistant has started.
+
+        What a start reads before the other integrations gave their entities back says nothing
+        of the equipment, and nothing else is read until the pause ends.
+        """
+        if self.paused_since is not None:
+            self._held = None
+            self.refresh()
 
     async def seed_last_answers(self) -> None:
         """Date the last answer, or the last sighting, of equipment already silent before the integration kept one.
@@ -787,9 +799,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         """
         self.expire_maintenance(now)
         held.readings.powered_off = held.readings.cut_off | self.switched_off.keys()
-        # A failure that only shows since a maintenance ended waits for its grace from the resume.
+        # A failure that only shows since a maintenance ended waits for its grace from the resume; one
+        # a maintenance still covers goes on as it was, and so does what is read of it.
         self.health = {key: replace(state, pending_since=None, failure_key=())
-                       if state.pending_since is not None and key not in held.waiting else state
+                       if state.pending_since is not None and key not in held.waiting and not under_maintenance(state) else state
                        for key, state in self._decide_health(held).items()}
         self._summarize()
         return held.readings
@@ -880,7 +893,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             access_point_doubts=self.access_point_doubts,
-            unknown_access_points=readings.ap_questions,
+            unknown_access_points=questions_left(readings.ap_questions, self.access_points_left),
             listener_attention=listeners_to_check(
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),

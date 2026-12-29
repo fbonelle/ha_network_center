@@ -16,7 +16,7 @@ from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.model.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.runtime.coordinator import Runtime
-from custom_components.ha_network_center.sources.access_points import MAX_QUESTIONS, Naming, unknown_access_points
+from custom_components.ha_network_center.sources.access_points import MAX_QUESTIONS, Naming, questions_left, unknown_access_points
 
 BOX, UPSTAIRS, GARAGE, SECOND, PHONE, TABLET, SPEAKER, SPARE = (UUID(int=number) for number in range(1, 9))
 MAC = "02:00:5e:10:00:61"
@@ -38,8 +38,10 @@ def tree(*more, box="Box", upstairs="Upstairs", garage="Garage", **changes):
 def asked(topology, named, *, source=BY_NAME, clients=(PHONE, TABLET, SPEAKER), devices=None, heard=None, left=()):
     """What is certain and what is asked when clients name an access point; ``named`` may differ per client."""
     names = named if isinstance(named, dict) else dict.fromkeys(clients, named)
-    return unknown_access_points(topology, [Naming(topology.nodes[node], str(BOX), source, "entry", name) for node, name in names.items()],
-                                 lambda _entry: devices or {}, heard or {}, left)
+    fills, questions = unknown_access_points(
+        topology, [Naming(topology.nodes[node], str(BOX), source, "entry", name) for node, name in names.items()],
+        lambda _entry: devices or {}, heard or {})
+    return fills, questions_left(questions, left)
 
 
 class QuestionTests(TestCase):

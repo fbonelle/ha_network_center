@@ -189,6 +189,8 @@ class OptionUpdates:
             # what happened: the reports and Journal days already assembled are read again.
             self.thresholds = limits
             self.attachments.limits = limits
+            # During a pause too, the levels shown are those of the thresholds shown beside them.
+            self._held = None
             self.forget_assembled_days()
             _LOGGER.info("Thresholds applied: changed=%d", sum(limits[key] != THRESHOLD_DEFAULTS[key] for key in limits))
             if refresh:
