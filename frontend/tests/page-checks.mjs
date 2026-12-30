@@ -88,7 +88,7 @@ export function pageChecks() {
   // where it scrolls, the whole column on a window too short for it, never both; its frame
   // holds its lines and the record opens in view. In the inventory, the list alone scrolls under
   // what stands above it.
-  for (const [language,shot,height,check] of [["fr","infrastructure",480,"place"],["en","infrastructure",600,"place"],
+  for (const [language,shot,height,check] of [["fr","infrastructure",480,"place"],["en","infrastructure",545,"place"],
     ["fr","inventory",600,"onelist"],["fr","plan",900,"frame"],["en","plan",600,"frame"]]) pages.push({language,width:1300,height,shot,check});
   // At phone width every tab, and each window and screen of the declarations, holds in the window:
   // nothing beyond its right edge, no word cut in two, no target under 24 px, no text under 4.5:1
