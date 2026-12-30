@@ -792,6 +792,7 @@ const topologyMessagesFr = {
     "no_access_points": "Aucune borne Wi-Fi.",
     "unknown_ap_clients_one": "{count} sans borne connue",
     "unknown_ap_clients_other": "{count} sans borne connue",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} client Wi-Fi",
     "wifi_clients_other": "{count} clients Wi-Fi",
     "sleep_allowed": "En veille, normal pour cet appareil"

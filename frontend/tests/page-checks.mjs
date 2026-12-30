@@ -15,10 +15,10 @@ const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","wea
   "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","sorting","paused","todo","todowindow","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
   // constellation for its contrast, its stage and targets having their own check below).
-  "card","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
+  "card","points-office","points-three","points-chain","diagram-card","tree-card","explorer-card","wifi-card","conflicts-card","summary","constellation","map"];
 
 /** The languages with the longest words, on the screens where words have the least room. */
-const LONG_WORDS = [["overview",["de","fi","hu","uk"]],["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
+const LONG_WORDS = [["overview",["de","fi","hu","uk"]],["points-three",["de","hu","fi","pl"]],["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
   ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["sorting",["de","fi","hu","uk"]],["paused",["de","fi","hu","uk"]],["todo",["de","fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**
@@ -63,6 +63,8 @@ export function pageChecks() {
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});
+  // The access points of ten networks of every shape, under their routers.
+  for (const [language,width] of [["en",1300],["fr",390],["uk",360],["en",2000],["fr",820]]) pages.push({language,width,height:900,shot:"overview",check:"points"});
   // The backend tells what changed alone: every screen then shows what it would show drawn whole.
   for (const shot of ["topology","overview","diagram","explorer","infrastructure","weakpoints","wifitab","incidents","journal","week","administration","todo","transfer","alerts","display","providers","agents","pathrate","card","wifi-card"])
     pages.push({language:"en",width:1300,height:900,shot,check:"partial",limit:300_000});

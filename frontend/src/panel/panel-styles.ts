@@ -627,7 +627,7 @@ const panelStyleSheet = `
       }
       /* Overview and infrastructure on a wide view: the blocks on the left, the record of the
          selected equipment on the right, over the whole height, so selecting never moves a block.
-         The overview puts the information sources in the panel, then the access points on one line,
+         The overview puts the information sources in the panel, then the access points under their routers,
          then what needs attention; the infrastructure is one table. Where the view has a height of
          its own, the lower block takes what is left of it and scrolls under its title, and the
          record scrolls under its tabs. */

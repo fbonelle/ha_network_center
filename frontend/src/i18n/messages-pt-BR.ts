@@ -1896,6 +1896,7 @@ const topologyMessagesPtBr = {
     "no_access_points": "Nenhum ponto de acesso Wi-Fi.",
     "unknown_ap_clients_one": "{count} sem ponto de acesso conhecido",
     "unknown_ap_clients_other": "{count} sem ponto de acesso conhecido",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} cliente Wi-Fi",
     "wifi_clients_other": "{count} clientes Wi-Fi",
     "sleep_allowed": "Dormindo, esperado para este dispositivo"

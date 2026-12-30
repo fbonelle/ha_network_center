@@ -1896,6 +1896,7 @@ const topologyMessagesNb = {
     "no_access_points": "Ikke noe Wi-Fi-tilgangspunkt.",
     "unknown_ap_clients_one": "{count} uten kjent tilgangspunkt",
     "unknown_ap_clients_other": "{count} uten kjent tilgangspunkt",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} Wi-Fi-klient",
     "wifi_clients_other": "{count} Wi-Fi-klienter",
     "sleep_allowed": "I dvale, forventet for denne enheten"

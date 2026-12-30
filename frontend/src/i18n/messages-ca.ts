@@ -792,6 +792,7 @@ const topologyMessagesCa = {
     "no_access_points": "Cap punt d’accés Wi-Fi.",
     "unknown_ap_clients_one": "{count} sense punt d’accés conegut",
     "unknown_ap_clients_other": "{count} sense punt d’accés conegut",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} client Wi-Fi",
     "wifi_clients_other": "{count} clients Wi-Fi",
     "sleep_allowed": "En repòs, normal per a aquest equip"

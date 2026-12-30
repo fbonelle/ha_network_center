@@ -2042,6 +2042,7 @@ const topologyMessagesCs = {
     "unknown_ap_clients_one": "{count} bez známého přístupového bodu",
     "unknown_ap_clients_few": "{count} bez známého přístupového bodu",
     "unknown_ap_clients_other": "{count} bez známého přístupového bodu",
+    "behind_router": "přes {router}",
     "wifi_clients_one": "{count} klient Wi-Fi",
     "wifi_clients_few": "{count} klienti Wi-Fi",
     "wifi_clients_other": "{count} klientů Wi-Fi",

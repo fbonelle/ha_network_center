@@ -573,7 +573,7 @@ try {
   const explorerTab={click:()=>openMode("topology","explorer")}, mapTab={click:()=>openMode("topology","network_map")};
   await settle();
   const homeRoot=panelRoot.querySelector("network-center-home-card")?.shadowRoot;
-  // The overview on a wide view: the access points on one line, what needs attention under
+  // The overview on a wide view: the access points under their routers, what needs attention under
   // them, and the place of the record on the right over the whole height. It holds no
   // infrastructure: the backbone has its own tab.
   const box=selector=>homeRoot.querySelector(selector).getBoundingClientRect();
@@ -582,7 +582,7 @@ try {
   if (wideOverview) {
     const points=box(".overview-access-points"), watching=box(".overview-watch"), place=box(".inspector");
     check(watching.top>=points.bottom && Math.abs(watching.left-points.left)<1 && Math.abs(watching.right-points.right)<1
-      && points.height<watching.height,"overview puts the access points on one line above what needs attention");
+      && points.height<watching.height,"overview puts the access points above what needs attention");
     check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-points.top)<1 && place.left>=points.right
       && Math.abs(place.bottom-watching.bottom)<2
       && /^(Select a device|Sélectionnez un appareil)/.test(homeRoot.querySelector(".inspector-empty")?.textContent ?? ""),"overview keeps the place of the record on the right");
@@ -650,18 +650,18 @@ try {
   delta({phone1:{effective_status:"online"},phone3:{effective_status:"online"}});await settle();
   check(!homeRoot.querySelector(".overview-unplaced-quiet") && watchNames("todo").some(name=>/^(Devices to place|Appareils à placer) · 2$/.test(name)),"clients that answer again are asked for again");
   // A gateway that declares its radios is one of the access points, even without a known client;
-  // without a declared radio it is not.
+  // without a declared radio it only heads those that hang from it, and counts no client.
   const gatewayPoint=()=>homeRoot.querySelector('.overview-point[data-live-node="gateway"]');
   // A list holds items, and each item its button: a button given the role of an item is no longer told as a button.
-  const pointItems=[...homeRoot.querySelector(".overview-points").children];
+  const pointItems=[...homeRoot.querySelectorAll(".overview-points .point-list > *")];
   check(pointItems.length>=1 && pointItems.every(item=>item.getAttribute("role")==="listitem" && item.children.length===1
     && item.firstElementChild.matches("button.overview-point:not([role])")), "Each access point is a list item that holds its button");
-  check(!gatewayPoint(),"a gateway without radios nor clients is not an access point");
+  check(!gatewayPoint()?.querySelector(".overview-point-count"),"a gateway without radios nor clients is not an access point");
   delta({gateway:{wifi_radios:[{band_ghz:5,networks:[{ssid:"Demo"}]}]}});await settle();
   check(gatewayPoint()?.querySelector(".overview-point-count")?.textContent==="0" && gatewayPoint().hasAttribute("data-idle"),
     "a gateway that declares its radios is named among the access points with a count of zero");
   delta({gateway:{wifi_radios:[]}});await settle();
-  check(!gatewayPoint(),"a gateway whose radios are withdrawn leaves the access points");
+  check(!gatewayPoint()?.querySelector(".overview-point-count"),"a gateway whose radios are withdrawn leaves the access points");
   // The Wi-Fi tab, reached through the tab bar, keeps its own filter on the same clients.
   tab("wifi").click();await settle();
   const wifiRoot=panelRoot.querySelector("network-center-wifi-card")?.shadowRoot;

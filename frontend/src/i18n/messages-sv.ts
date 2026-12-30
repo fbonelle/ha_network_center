@@ -1896,6 +1896,7 @@ const topologyMessagesSv = {
     "no_access_points": "Ingen Wi-Fi-åtkomstpunkt.",
     "unknown_ap_clients_one": "{count} utan känd åtkomstpunkt",
     "unknown_ap_clients_other": "{count} utan känd åtkomstpunkt",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} Wi-Fi-klient",
     "wifi_clients_other": "{count} Wi-Fi-klienter",
     "sleep_allowed": "I viloläge, väntat för enheten"

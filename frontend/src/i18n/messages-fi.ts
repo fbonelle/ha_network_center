@@ -1896,6 +1896,7 @@ const topologyMessagesFi = {
     "no_access_points": "Ei Wi-Fi-tukiasemaa.",
     "unknown_ap_clients_one": "{count} ilman tunnettua tukiasemaa",
     "unknown_ap_clients_other": "{count} ilman tunnettua tukiasemaa",
+    "behind_router": "{router} kautta",
     "wifi_clients_one": "{count} Wi-Fi-asiakas",
     "wifi_clients_other": "{count} Wi-Fi-asiakasta",
     "sleep_allowed": "Lepotilassa, odotettua tälle laitteelle"

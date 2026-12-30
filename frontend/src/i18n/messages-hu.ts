@@ -1896,6 +1896,7 @@ const topologyMessagesHu = {
     "no_access_points": "Nincs Wi-Fi-hozzáférési pont.",
     "unknown_ap_clients_one": "{count} ismert hozzáférési pont nélkül",
     "unknown_ap_clients_other": "{count} ismert hozzáférési pont nélkül",
+    "behind_router": "{router} mögött",
     "wifi_clients_one": "{count} Wi-Fi-kliens",
     "wifi_clients_other": "{count} Wi-Fi-kliens",
     "sleep_allowed": "Alszik, ennél az eszköznél ez várható"

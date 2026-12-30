@@ -2042,6 +2042,7 @@ const topologyMessagesRo = {
     "unknown_ap_clients_one": "{count} fără punct de acces cunoscut",
     "unknown_ap_clients_few": "{count} fără punct de acces cunoscut",
     "unknown_ap_clients_other": "{count} fără punct de acces cunoscut",
+    "behind_router": "prin {router}",
     "wifi_clients_one": "{count} client Wi-Fi",
     "wifi_clients_few": "{count} clienți Wi-Fi",
     "wifi_clients_other": "{count} de clienți Wi-Fi",

@@ -1896,6 +1896,7 @@ const topologyMessagesDa = {
     "no_access_points": "Intet Wi-Fi-adgangspunkt.",
     "unknown_ap_clients_one": "{count} uden kendt adgangspunkt",
     "unknown_ap_clients_other": "{count} uden kendt adgangspunkt",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} Wi-Fi-klient",
     "wifi_clients_other": "{count} Wi-Fi-klienter",
     "sleep_allowed": "I dvale, forventet for denne enhed"
