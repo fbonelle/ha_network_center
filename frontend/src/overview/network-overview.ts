@@ -15,9 +15,13 @@
 // Selecting a device hands it to the host, which shows its record beside the blocks; the
 // selected device is marked wherever it shows.
 
+/** The blocks of the overview, as their classes name them, in the order of a wide view. */
+const overviewBlocks = ["watch", "sources", "access-points"] as const;
+type OverviewBlock = typeof overviewBlocks[number];
+
 interface OverviewHandlers {
-  // Opens a device's record beside the overview.
-  inspect(id: string): void;
+  // Opens a device's record beside the overview, from one of its blocks: the same one may be named in two of them.
+  inspect(id: string, block?: OverviewBlock): void;
   // Opens the access point question for these clients, over the overview.
   place(ids: string[]): void;
   // Link label of an equipment's uplink (medium and speed).
@@ -80,6 +84,29 @@ function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
 function adviceOption(advice: AccessPointAdvice, language: string): string {
   const names = (advice as Partial<AccessPointAdvice>).option;
   return names?.[language] ?? names?.en ?? advice.integration ?? "";
+}
+
+/**
+ * What needs attention comes and goes above the other blocks: a reader further down the page keeps
+ * the block in view where it was, and one who was reading what needed attention goes back to the top
+ * of the page once it left. Called before a drawing; what it returns is called after it.
+ */
+function holdOverviewBlock(scroller: HTMLElement): () => void {
+  if (!scroller.scrollTop) return () => {};
+  const edge = scroller.getBoundingClientRect().top;
+  let held: {name: OverviewBlock; place: number} | undefined;
+  // The first one in view as the page shows them: on a narrow view the sources stand last, wherever they are read.
+  for (const name of overviewBlocks) {
+    const box = scroller.querySelector(".overview-" + name)?.getBoundingClientRect();
+    if (box && box.bottom > edge && !(held && held.place < box.top)) held = {name, place: box.top};
+  }
+  if (!held) return () => {};
+  const {name, place} = held;
+  return () => {
+    const drawn = scroller.querySelector(".overview-" + name);
+    if (!drawn) scroller.scrollTop = 0;
+    else if (name !== "watch") scroller.scrollTop += drawn.getBoundingClientRect().top - place;
+  };
 }
 
 class NetworkOverview {
@@ -147,7 +174,7 @@ class NetworkOverview {
     const equipment = (key: keyof typeof explain, label: string, heading: string, members: TopologyNode[]): WatchGroup => ({key, label, heading, size: members.length,
       lines: () => members.map(node => {
         // What is to do is not a fault: its line keeps the equipment's own state.
-        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id));
+        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id, "watch"));
         item.dataset.group = key;
         item.dataset.liveNode = node.node_id;
         if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
@@ -161,7 +188,9 @@ class NetworkOverview {
       ...(waiting ? this.waitingGroups(m, locale.language, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
       equipment("intended", a.watch_intended, home.intended, intended)];
     const filled = groups.filter(group => group.size);
-    if (this.group !== "all" && !filled.some(({key}) => key === this.group)) this.group = "all";
+    // Equipment asleep, under maintenance or off on purpose asks for nothing: alone, it does not bring this block to the page.
+    const asks = filled.some(({key}) => key !== "intended");
+    if (!asks || (this.group !== "all" && !filled.some(({key}) => key === this.group))) this.group = "all";
     // The filter is offered once two groups have something to show.
     if (filled.length > 1) {
       const chips = document.createElement("div");
@@ -190,12 +219,6 @@ class NetworkOverview {
       if (this.group !== "all" && this.group !== group.key) continue;
       lines.append(this.watchGroup(locale.language, group));
     }
-    if (!filled.length) {
-      const calm = document.createElement("p");
-      calm.className = "overview-empty";
-      calm.textContent = home.nothing_to_watch;
-      lines.append(calm);
-    }
     watch.append(lines);
 
     // Access points, each under its router (see access-point-groups.ts). The clients known only as
@@ -203,7 +226,7 @@ class NetworkOverview {
     const points = document.createElement("section");
     points.className = "overview-block overview-access-points";
     const pointGroups = accessPointGroups(nodes, locale.language);
-    const map = new AccessPointMap(locale, {inspect: handlers.inspect, link: handlers.link, bands: handlers.bands, selected: handlers.selected,
+    const map = new AccessPointMap(locale, {inspect: id => handlers.inspect(id, "access-points"), link: handlers.link, bands: handlers.bands, selected: handlers.selected,
       unfolded: this.unfoldedPoints, unfold: (key, open) => {
         if (open) this.unfoldedPoints.add(key);
         else this.unfoldedPoints.delete(key);
@@ -321,11 +344,12 @@ class NetworkOverview {
       points.append(none);
     }
     points.append(...quiet);
-    // The access points, then what needs attention. On a narrow view what needs attention
-    // comes first (see the styles), then the access points, and the sources hold in one line.
-    if (handlers.sources.length) page.append(this.sourceMap.draw(m, locale.language, handlers.sources, handlers.selected, handlers.inspect));
-    page.append(points, watch);
-    replaceInPlace(host, page, ".overview-watch-lines");
+    // What needs attention comes first, and only when something does; then the information sources and
+    // the access points. On a narrow view the sources, which hold in one line there, come last (see the styles).
+    if (asks) page.append(watch);
+    if (handlers.sources.length) page.append(this.sourceMap.draw(m, locale.language, handlers.sources, handlers.selected, id => handlers.inspect(id, "sources")));
+    page.append(points);
+    replaceShown(host, [page]);
   }
 
   /** One group: its title with its count, then its lines. On a phone the title of a group that folds is what opens it. */
@@ -402,7 +426,7 @@ class NetworkOverview {
     const words = m.source_map, count = sourceVictims(nodes, source.key).length;
     const counted = (key: "affected" | "watch_action") => formatTopologyMessage(pluralText(pluralForms(words, key), language, count), language, {count});
     const item = this.watchItem("device", "mdi:alert", "unassigned", formatTopologyMessage(words.watch_title, language, {name: source.name}),
-      [sourceTrouble(m, language, source), count ? counted("affected") : ""].filter(Boolean).join(" "), () => handlers.inspect(selection));
+      [sourceTrouble(m, language, source), count ? counted("affected") : ""].filter(Boolean).join(" "), () => handlers.inspect(selection, "watch"));
     item.dataset.group = "sources";
     item.dataset.liveNode = selection;
     if (count) item.querySelector(".overview-watch-action")!.textContent = counted("watch_action");

@@ -785,7 +785,6 @@ const topologyMessagesFr = {
     "wired_clients_other": "{count} appareils filaires",
     "intended": "En veille ou en maintenance",
     "watch": "À surveiller",
-    "nothing_to_watch": "Rien à signaler.",
     "unassigned_one": "{count} client sans borne identifiée",
     "unassigned_other": "{count} clients sans borne identifiée",
     "access_points": "Bornes Wi-Fi",

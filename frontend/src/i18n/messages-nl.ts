@@ -785,7 +785,6 @@ const topologyMessagesNl = {
     "wired_clients_other": "{count} bekabelde apparaten",
     "intended": "In slaapstand of onderhoud",
     "watch": "In de gaten houden",
-    "nothing_to_watch": "Niets te melden.",
     "unassigned_one": "{count} client zonder herkend toegangspunt",
     "unassigned_other": "{count} clients zonder herkend toegangspunt",
     "access_points": "Wifi-toegangspunten",

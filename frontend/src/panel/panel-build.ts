@@ -240,12 +240,13 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     }
     this.render();
     const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
-    // The first command in sight that opens it: the overview names a source in its drawing and in what
-    // needs attention, and a device a failing source leaves without news is named in the detail of that source.
+    // The command in sight that opened it: the overview names a source, or an access point, in its own block and in
+    // what needs attention, and a device a failing source leaves without news is named in the detail of that source.
     const named = (id: string | undefined) => {
       const key = CSS.escape(id ?? "");
-      return [...this.workspace.querySelectorAll<HTMLButtonElement>(
-        `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`)].find(item => item.getClientRects().length);
+      const commands = [...this.workspace.querySelectorAll<HTMLButtonElement>(
+        `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`)].filter(item => item.getClientRects().length);
+      return commands.find(item => item.closest(".overview-" + this.openedIn)) ?? commands[0];
     };
     const trigger = this.view === "conflicts"
       ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)

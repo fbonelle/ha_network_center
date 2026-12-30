@@ -6,7 +6,7 @@ const workshopStyles = `
     font:inherit;font-size:var(--nc-font-m);color:var(--secondary-text-color);background:transparent;cursor:pointer}
   .nc-workshop-nav button[aria-selected=true] {color:var(--primary-text-color);
     background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
-  .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
   .nc-workshop-count {min-width:20px;padding:0 6px;border-radius:10px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;
     text-align:center;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
   .nc-workshop-count[data-alert] {color:var(--primary-text-color);background:color-mix(in srgb,var(--topology-warning,#f0a020) 18%,transparent)}

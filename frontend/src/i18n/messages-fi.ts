@@ -1889,7 +1889,6 @@ const topologyMessagesFi = {
     "wired_clients_other": "{count} langallista laitetta",
     "intended": "Lepotilassa tai huollossa",
     "watch": "Seurattavaa",
-    "nothing_to_watch": "Ei ilmoitettavaa.",
     "unassigned_one": "{count} asiakas ilman tunnistettua tukiasemaa",
     "unassigned_other": "{count} asiakasta ilman tunnistettua tukiasemaa",
     "access_points": "Wi-Fi-tukiasemat",

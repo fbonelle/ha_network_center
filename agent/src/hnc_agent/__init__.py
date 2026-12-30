@@ -8,7 +8,7 @@ answers a few orders. It never changes any equipment.
 
 # The agent is versioned with the integration it serves; the image build checks that this
 # value matches the integration manifest.
-__version__ = "2026.12.4.7"
+__version__ = "2026.12.4.8"
 
 # The version of the messages between an agent and Network Center (docs/agent-contract.md).
 AGENT_CONTRACT_VERSION = 1

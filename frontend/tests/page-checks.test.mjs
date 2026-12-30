@@ -100,5 +100,5 @@ test("the pages of the bench cover each tab, each screen and no page twice", () 
   const screens = new Map();
   for (const item of of("layout")) screens.set(item.shot,(screens.get(item.shot) ?? 0) + (["fr","en"].includes(item.language) ? 1 : 0));
   assert.ok(screens.size > 50 && [...screens.values()].every(count => count === 5),JSON.stringify([...screens]));
-  for (const check of ["charts","catalog","tracking","alerting","answers","impact","advice","channels","networkfile","updates","week","life","sources","place","onelist","phone"]) assert.ok(of(check).length,check);
+  for (const check of ["charts","catalog","tracking","alerting","answers","impact","advice","channels","networkfile","updates","week","life","sources","attention","place","onelist","phone"]) assert.ok(of(check).length,check);
 });

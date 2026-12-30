@@ -1889,7 +1889,6 @@ const topologyMessagesSv = {
     "wired_clients_other": "{count} kabelanslutna enheter",
     "intended": "I viloläge eller under underhåll",
     "watch": "Att hålla koll på",
-    "nothing_to_watch": "Inget att rapportera.",
     "unassigned_one": "{count} klient utan identifierad åtkomstpunkt",
     "unassigned_other": "{count} klienter utan identifierad åtkomstpunkt",
     "access_points": "Wi-Fi-åtkomstpunkter",

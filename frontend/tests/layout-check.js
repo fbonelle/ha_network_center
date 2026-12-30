@@ -1,6 +1,6 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Seven rules, each named in its report:
+// otherwise. Nine rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map, a
 //   file whose lines are kept whole);
@@ -11,7 +11,10 @@
 // - a window that says why its action waits (the note of its footer) shows that sentence;
 // - text reads at a contrast of 4.5:1 against what stands behind it (3:1 for large text),
 //   disabled controls excepted, as WCAG 1.4.3 asks;
-// - no zone scrolls inside another one, but the few listed below with their reason.
+// - no zone scrolls inside another one, but the few listed below with their reason;
+// - what a control draws around itself when it is chosen, under the pointer or reached by the
+//   keyboard (a frame, a tint) keeps clear of what the control holds, and nothing cuts it;
+// - whatever stands below the bottom edge of the window, or of a zone, can be scrolled to.
 const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend, .agent-file';
 
 /**
@@ -128,6 +131,152 @@ function heavierChoices(scope) {
   }));
 }
 
+/** The room a frame leaves around a word, and the room a tint leaves, in pixels. */
+const FRAME_ROOM = 2, TINT_ROOM = 4;
+/** The equipment of a drawing: its name stands by its icon, and the frame goes around the one or the other by design. */
+const DRAWN = ".diagram-node, .constellation-node, .graph-node";
+/** Drawn for the pointer and for the keyboard: a page cannot put its controls in these states, so a mark stands for them. */
+const TRIED = [[/:hover(?![\w-])/g, '[data-tried="hover"]'], [/:focus-visible(?![\w-])/g, '[data-tried="focus"]']];
+
+/** Make the rules of the pointer and of the keyboard follow a mark, with the same weight; the answer gives them back. */
+function markStates(roots) {
+  const changed = [], read = rules => {
+    for (const rule of rules) {
+      if (rule.selectorText) {
+        const marked = TRIED.reduce((text, [state, mark]) => text.replace(state, mark), rule.selectorText);
+        if (marked !== rule.selectorText) {
+          changed.push([rule, rule.selectorText]);
+          rule.selectorText = marked;
+        }
+      }
+      if (rule.cssRules?.length) read(rule.cssRules);
+    }
+  };
+  for (const sheet of new Set(roots.flatMap(root => [...root.styleSheets, ...root.adoptedStyleSheets]))) read(sheet.cssRules);
+  return () => changed.forEach(([rule, text]) => { rule.selectorText = text; });
+}
+
+/** Where the words, the dots and the boxes of a control start and end, from side to side; nothing for a control that only holds a picture. */
+function heldBetween(control) {
+  let left = Infinity, right = -Infinity, says = false;
+  const box = control.getBoundingClientRect(), take = (from, to) => {
+    if (to <= from || to <= box.left || from >= box.right) return;
+    left = Math.min(left, from);
+    right = Math.max(right, to);
+  };
+  const walk = element => {
+    const style = getComputedStyle(element), dot = getComputedStyle(element, "::before"), start = element.getBoundingClientRect().left;
+    if (!["none", "normal"].includes(dot.content) && dot.position === "static" && parseFloat(dot.width) > 0) {
+      const from = start + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      take(from, from + parseFloat(dot.width));
+    }
+    for (const node of element.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && node.data.trim() && parseFloat(style.fontSize)) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        // What a line cuts for want of room is not drawn: the line ends with its own box.
+        const line = style.overflowX === "visible" ? {left: -Infinity, right: Infinity} : element.getBoundingClientRect();
+        for (const rect of range.getClientRects()) take(Math.max(rect.left, line.left), Math.min(rect.right, line.right));
+        says = true;
+      } else if (node.nodeType === Node.ELEMENT_NODE && node.checkVisibility() && !node.matches("svg, img, ha-icon")) {
+        const inner = node.getBoundingClientRect();
+        if (node.matches("input, select") || rgba(getComputedStyle(node).backgroundColor)?.[3]) {
+          take(inner.left, inner.right);
+          says = true;
+        } else walk(node);
+      }
+    }
+  };
+  walk(control);
+  return says && left < Infinity ? [left - box.left, box.right - right] : null;
+}
+
+/** What cuts the frame of a control that stands whole itself; a side that can still be scrolled cuts nothing for good. */
+function cutFrame(control, reach) {
+  const box = control.getBoundingClientRect();
+  for (let at = parentOf(control); at && at !== document.documentElement; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+    if (!/auto|scroll|hidden|clip/.test(style.overflowX + style.overflowY)) continue;
+    const outer = at.getBoundingClientRect(), left = outer.left + at.clientLeft, top = outer.top + at.clientTop;
+    const moves = /auto|scroll/.test(style.overflowX + style.overflowY);
+    // The room on each side, and how much further that side can be scrolled.
+    const sides = [[box.left - left, at.scrollLeft], [left + at.clientWidth - box.right, at.scrollWidth - at.clientWidth - at.scrollLeft],
+      [box.top - top, at.scrollTop], [top + at.clientHeight - box.bottom, at.scrollHeight - at.clientHeight - at.scrollTop]];
+    return sides.every(([room]) => room > -0.5) && sides.some(([room, further]) => room < reach - 1 && !(moves && further > 1)) ? named(at) : "";
+  }
+  return "";
+}
+
+/**
+ * What the controls draw around themselves, when chosen, under the pointer or reached by the
+ * keyboard, that touches what they hold or is cut; and the lines a bar that stays leaves beside it.
+ */
+export function frameProblems(scope = deepAll(document).filter(shown)) {
+  const problems = new Set(), restore = markStates([document, ...new Set(scope.map(element => element.getRootNode()).filter(root => root instanceof ShadowRoot))]);
+  for (const control of scope.filter(element => element.matches("button, a[href], summary, select, input, textarea, tr, [role=button]") && !element.disabled)) {
+    const before = {tried: control.getAttribute("data-tried"), current: control.getAttribute("aria-current"), transition: control.style.transition};
+    control.style.transition = "none";
+    const rest = getComputedStyle(control).backgroundColor, held = control.matches(DRAWN) ? null : heldBetween(control);
+    for (const state of ["hover", "focus", "chosen"]) {
+      if (state === "chosen") control.setAttribute("aria-current", "true");
+      else control.dataset.tried = state;
+      const style = getComputedStyle(control), offset = parseFloat(style.outlineOffset), width = style.outlineStyle === "none" ? 0 : parseFloat(style.outlineWidth);
+      const said = named(control) + " (" + state + ", “" + control.textContent.trim().slice(0, 24) + "”)";
+      if (held && width && Math.min(...held) + offset < FRAME_ROOM) problems.add("frame on what it holds: " + said);
+      if (held && style.backgroundColor !== rest && rgba(style.backgroundColor)?.[3] && Math.min(...held) < TINT_ROOM) problems.add("tint cut close to what it holds: " + said);
+      const cut = width && offset + width > 0 && cutFrame(control, offset + width);
+      if (cut) problems.add("frame cut by " + cut + ": " + said);
+      if (before.tried === null) control.removeAttribute("data-tried");
+      if (before.current === null) control.removeAttribute("aria-current");
+      else control.setAttribute("aria-current", before.current);
+    }
+    control.style.transition = before.transition;
+  }
+  restore();
+  for (const bar of scope.filter(element => getComputedStyle(element).position === "sticky")) {
+    const style = getComputedStyle(bar);
+    let at = parentOf(bar);
+    while (at && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = parentOf(at);
+    if (!at) continue;
+    const around = getComputedStyle(at);
+    // The browser keeps a bar inside the padding of what scrolls: the lines would pass beside it. A
+    // bar given a distance of its own floats over them on purpose.
+    if (parseFloat(style.top) === 0 && parseFloat(around.paddingTop) > 1) problems.add("lines show above a bar that stays: " + named(bar) + " in " + named(at));
+    if (parseFloat(style.bottom) === 0 && parseFloat(around.paddingBottom) > 1) problems.add("lines show under a bar that stays: " + named(bar) + " in " + named(at));
+  }
+  return [...problems];
+}
+
+/** A drawing is moved by its own gestures and says itself what goes on past its edges; the names of the sources that have no room are counted beside their line. */
+const TOLD_OTHERWISE = ".constellation-view, .diagram-viewport, .graph-stage, .stage-edge, .source-names";
+
+/** The words below the bottom edge of what shows them that nothing brings into view: no zone around them scrolls. */
+export function outOfReach(scope = deepAll(document).filter(shown)) {
+  const found = new Set();
+  for (const element of scope) {
+    if (![...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.data.trim())) continue;
+    const top = element.getBoundingClientRect().top;
+    for (let zone = element; ; zone = parentOf(zone)) {
+      // A window stands over the page: what is around it in the document cuts nothing of it.
+      const over = !!zone && (zone.matches(":modal, :popover-open") || getComputedStyle(zone).position === "fixed");
+      const overflow = zone ? getComputedStyle(zone).overflowY : "visible", scrolls = /auto|scroll/.test(overflow);
+      if (!zone || (over && !scrolls)) {
+        const edge = overflow === "visible" ? innerHeight : Math.min(innerHeight, zone.getBoundingClientRect().bottom);
+        if (top >= edge && (over || document.scrollingElement.scrollHeight <= innerHeight + 1)) found.add("out of reach: “" + element.textContent.trim().slice(0, 40) + "” stands below the window");
+        break;
+      }
+      if (zone.matches(TOLD_OTHERWISE)) break;
+      if (overflow === "visible") continue;
+      if (over || (scrolls && zone.scrollHeight > zone.clientHeight + 1)) break;
+      if (top >= zone.getBoundingClientRect().bottom) {
+        found.add("out of reach: “" + element.textContent.trim().slice(0, 40) + "” stands below " + named(zone));
+        break;
+      }
+    }
+  }
+  return [...found];
+}
+
 /** Bring to its end what plays once, a view that comes in for instance: a busy machine may still be at its first image. */
 function finishEntrances(all) {
   for (const root of [document, ...all.map(element => element.shadowRoot).filter(Boolean)]) {
@@ -177,6 +326,8 @@ export function layoutProblems({contrastOnly = false} = {}) {
   }
   if (!contrastOnly) for (const choice of heavierChoices(scope)) problems.add("chosen in another weight: " + choice);
   if (!contrastOnly) for (const nested of nestedScrollers(scope)) problems.add("scrolls inside a scrolling zone: " + nested);
+  if (!contrastOnly) for (const frame of frameProblems(scope)) problems.add(frame);
+  if (!contrastOnly) for (const lost of outOfReach(scope)) problems.add(lost);
   // The note of a window's footer says why a button stays greyed: it must be read, at any width.
   if (dialog) {
     for (const note of deepAll(dialog).filter(element => element.classList?.contains("nc-dialog-note"))) {

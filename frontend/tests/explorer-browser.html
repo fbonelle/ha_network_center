@@ -573,18 +573,17 @@ try {
   const explorerTab={click:()=>openMode("topology","explorer")}, mapTab={click:()=>openMode("topology","network_map")};
   await settle();
   const homeRoot=panelRoot.querySelector("network-center-home-card")?.shadowRoot;
-  // The overview on a wide view: the access points under their routers, what needs attention under
-  // them, and the place of the record on the right over the whole height. It holds no
+  // The overview: what needs attention first, then the access points under their routers and, on a wide
+  // view, the place of the record on the right over the whole height. It holds no
   // infrastructure: the backbone has its own tab.
   const box=selector=>homeRoot.querySelector(selector).getBoundingClientRect();
   const wideOverview=homeRoot.host.getBoundingClientRect().width>=740;
   check(!homeRoot.querySelector(".infrastructure-table,.overview-infrastructure,.overview-search"),"the overview holds no infrastructure");
   if (wideOverview) {
     const points=box(".overview-access-points"), watching=box(".overview-watch"), place=box(".inspector");
-    check(watching.top>=points.bottom && Math.abs(watching.left-points.left)<1 && Math.abs(watching.right-points.right)<1
-      && points.height<watching.height,"overview puts the access points above what needs attention");
-    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-points.top)<1 && place.left>=points.right
-      && Math.abs(place.bottom-watching.bottom)<2
+    check(watching.bottom<=points.top && Math.abs(watching.left-points.left)<1 && Math.abs(watching.right-points.right)<1,
+      "overview puts what needs attention above the access points");
+    check(homeRoot.querySelector(".inspector").hasAttribute("data-empty") && Math.abs(place.top-watching.top)<1 && place.left>=points.right
       && /^(Select a device|Sélectionnez un appareil)/.test(homeRoot.querySelector(".inspector-empty")?.textContent ?? ""),"overview keeps the place of the record on the right");
   } else {
     const points=box(".overview-access-points"), watching=box(".overview-watch");
@@ -630,7 +629,7 @@ try {
     const after=box(".overview-access-points"), afterWatch=box(".overview-watch");
     const terms=[...record.querySelectorAll(".inspector-facts dt")].map(term=>term.textContent);
     check(!!homeRoot.querySelector('.overview-watch-item[aria-current="true"]') && !record.hasAttribute("data-empty") && tab("overview").getAttribute("aria-pressed")==="true"
-      && Math.abs(shown.top-after.top)<1 && shown.left>=after.right
+      && Math.abs(shown.top-afterWatch.top)<1 && shown.left>=after.right
       && Math.abs(after.top-before.top)<1 && Math.abs(after.height-before.height)<1 && Math.abs(after.width-before.width)<1
       && Math.abs(afterWatch.top-beforeWatch.top)<1 && Math.abs(afterWatch.width-beforeWatch.width)<1,
       "a device opens its record on the right without moving the blocks");

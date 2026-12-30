@@ -42,6 +42,7 @@ class NetworkInfrastructure {
     const order = topologyOrder(children, locale.language, "name");
     const names = new Map(nodes.map(node => [node.node_id, node.name]));
 
+    const top = host.querySelector(".infrastructure-rows")?.scrollTop ?? 0;
     const page = document.createElement("section");
     page.className = "overview-block infrastructure";
     const head = document.createElement("div");
@@ -85,7 +86,7 @@ class NetworkInfrastructure {
       page.append(head);
       page.classList.add("weak-points");
       drawWeakPoints(page, handlers.weakPoints(), nodes, locale, {inspect: id => handlers.inspectImpact?.(id), selected: handlers.selected});
-      replaceInPlace(host, page, ".infrastructure-rows");
+      replaceInPlace(host, page, ".infrastructure-rows", top);
       return;
     }
     head.append(this.search);
@@ -168,7 +169,7 @@ class NetworkInfrastructure {
       rows = fresh;
     };
     page.append(rows);
-    replaceInPlace(host, page, ".infrastructure-rows");
+    replaceInPlace(host, page, ".infrastructure-rows", top);
     if (typing) this.search.focus({preventScroll: true});
   }
 

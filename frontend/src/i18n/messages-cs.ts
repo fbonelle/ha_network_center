@@ -2033,7 +2033,6 @@ const topologyMessagesCs = {
     "wired_clients_other": "{count} kabelových zařízení",
     "intended": "Spí nebo v údržbě",
     "watch": "Ke sledování",
-    "nothing_to_watch": "Není co hlásit.",
     "unassigned_one": "{count} klient bez určeného přístupového bodu",
     "unassigned_few": "{count} klienti bez určeného přístupového bodu",
     "unassigned_other": "{count} klientů bez určeného přístupového bodu",

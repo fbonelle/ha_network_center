@@ -559,14 +559,16 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
   if (key !== undefined && !(active && host.contains(active))) {
     const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
     const alike = controls.filter(control => controlKey(control) === key);
-    (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
+    // Nothing stands for it any more: the control now at its place, of those in sight, else the nearest one before.
+    const shown = (control: HTMLElement) => control.getClientRects().length > 0;
+    (alike[place] ?? alike[alike.length - 1] ?? controls.slice(position).find(shown) ?? controls.slice(0, position).reverse().find(shown))?.focus({preventScroll: true});
   }
 }
 
 /**
- * One zone of the overview and of the infrastructure scrolls beside the record: the list of their
- * last block, under its title. Where what they hold leaves that block less than its least height,
- * or has no such list, the column of blocks scrolls as a whole instead, and no list scrolls inside it.
+ * One zone of the infrastructure scrolls beside the record: its list, under its title. Where the
+ * view leaves that list less than its least height, or has no such list, the column scrolls as a
+ * whole instead, and no list scrolls inside it.
  */
 function fitColumn(column: HTMLElement) {
   const place = column.scrollTop;
@@ -575,9 +577,12 @@ function fitColumn(column: HTMLElement) {
   if (column.scrollTop !== place) column.scrollTop = place;
 }
 
-/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
-function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
-  const top = host.querySelector(list)?.scrollTop ?? 0;
+/**
+ * Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and
+ * the control in use the focus. `top` is that place, read before the new page takes a field from the
+ * one in view, which leaves that list more room and moves it.
+ */
+function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string, top: number) {
   replaceShown(host, [page]);
   fitColumn(host);
   const drawn = page.querySelector(list);

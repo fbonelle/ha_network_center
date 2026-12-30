@@ -1889,7 +1889,6 @@ const topologyMessagesPtBr = {
     "wired_clients_other": "{count} dispositivos com fio",
     "intended": "Dormindo ou em manutenção",
     "watch": "A observar",
-    "nothing_to_watch": "Nada a informar.",
     "unassigned_one": "{count} cliente sem ponto de acesso identificado",
     "unassigned_other": "{count} clientes sem ponto de acesso identificado",
     "access_points": "Pontos de acesso Wi-Fi",

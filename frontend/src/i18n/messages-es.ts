@@ -785,7 +785,6 @@ const topologyMessagesEs = {
     "wired_clients_other": "{count} dispositivos con cable",
     "intended": "En reposo o en mantenimiento",
     "watch": "A vigilar",
-    "nothing_to_watch": "Nada que señalar.",
     "unassigned_one": "{count} cliente sin punto de acceso identificado",
     "unassigned_other": "{count} clientes sin punto de acceso identificado",
     "access_points": "Puntos de acceso Wi-Fi",

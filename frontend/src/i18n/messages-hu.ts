@@ -1889,7 +1889,6 @@ const topologyMessagesHu = {
     "wired_clients_other": "{count} vezetékes eszköz",
     "intended": "Alszik vagy karbantartás alatt",
     "watch": "Figyelendő",
-    "nothing_to_watch": "Nincs mit jelenteni.",
     "unassigned_one": "{count} kliens azonosított hozzáférési pont nélkül",
     "unassigned_other": "{count} kliens azonosított hozzáférési pont nélkül",
     "access_points": "Wi-Fi-hozzáférési pontok",
