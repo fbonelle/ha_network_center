@@ -284,25 +284,24 @@ class AlertQueue:
         The same equipment is told, to the same recipients. One under maintenance, switched off on
         purpose, no longer covered or no longer declared on a cable is told nobody, nor its return.
         """
+        def followed(node_id: UUID) -> bool:
+            state = self.health[node_id]
+            return node_id in self.covered and not under_maintenance(state) and state.effective != Status.POWERED_OFF
+
         lost = self.uplinks.lost()
+        for outage in [item for item in self.outages if item.what == "uplink" and item.until is None]:
+            node_id = UUID(outage.node or "")
+            if node_id not in self.uplinks.known or not followed(node_id):
+                self.outages.remove(outage)
+            elif node_id not in lost:
+                outage.end(now)
+                # The time it was found is not kept over a restart: a stop in between leaves the one of now.
+                outage.until = self.uplinks.found.get(node_id, now)
+                self._sooner(now)
         for node_id, since in lost.items():
-            state, told = self.health[node_id], self._open(str(node_id), "uplink")
-            followed = node_id in self.covered and not under_maintenance(state) and state.effective != Status.POWERED_OFF
-            if followed and told is None:
+            if followed(node_id) and self._open(str(node_id), "uplink") is None:
                 self._news(Outage(str(node_id), self._origin(node_id), since, now, "router", what="uplink"))
                 _LOGGER.info("Lost cable of an access point to tell")
-            elif told is not None and not followed:
-                self.outages.remove(told)
-        for outage in [item for item in self.outages if item.what == "uplink" and item.until is None]:
-            if (node_id := UUID(outage.node or "")) in lost:
-                continue
-            if node_id not in self.uplinks.known:
-                self.outages.remove(outage)
-                continue
-            outage.end(now)
-            # The time it was found is not kept over a restart: a stop in between leaves the one of now.
-            outage.until = self.uplinks.found.get(node_id, now)
-            self._sooner(now)
         self.uplinks.found.clear()
 
     @callback

@@ -630,6 +630,21 @@ class CableTests(Bench):
         await self.through(60)
         self.assertEqual((len(self.sent), self.runtime.outages), (1, []))
 
+    async def test_a_cable_found_as_its_maintenance_begins_ends_without_a_return(self):
+        """Both come in the same refresh, as when the alert of the important equipment is turned off then."""
+        for ending in ({"maintenance": {POINT}}, {}):
+            self.sent.clear()
+            self.options(alert_targets=[MOBILE])
+            await self.lose()
+            await self.through(60)
+            self.assertEqual(len(self.sent), 1)
+            if not ending:
+                self.options(alert_targets=[MOBILE], outage_alert=False)
+            await self.find()
+            await self.through(120, **ending)
+            await self.through(120)
+            self.assertEqual((len(self.sent), self.runtime.outages), (1, []))
+
     async def test_a_cable_that_is_no_longer_declared_ends_without_a_return(self):
         self.options(alert_targets=[MOBILE])
         await self.lose()
