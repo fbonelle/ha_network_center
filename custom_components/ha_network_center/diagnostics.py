@@ -28,7 +28,7 @@ ROW_FIELDS = (
     "maintenance_inherited", "switched_off", "last_answer", "checkin_due", "link", "speed_mbps", "link_unknown", "link_to_specify",
     "detected_link", "detected_link_source", "detected_link_at", "detected_band_ghz", "reported_medium", "wifi_band_ghz",
     "wifi_band_source", "wifi_standard", "wifi_rate_mbps", "wifi_capabilities", "estimated_wifi_source", "wifi_issues",
-    "access_point_unknown", "mesh_role", "backhaul", "ip_source", "ip_assignment", "unmanaged", "address_missing", "mac_off_link",
+    "access_point_unknown", "mesh_role", "backhaul", "uplink_lost_at", "ip_source", "ip_assignment", "ip_assignment_source", "unmanaged", "address_missing", "mac_off_link",
     "suggested_name_source")
 QUALITY_FIELDS = ("signal_dbm", "signal_level", "signal_source", "signal_stale", "signal_at", "rate_down_mbps", "rate_up_mbps",
                   "response_ms", "response_level")

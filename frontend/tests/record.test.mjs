@@ -51,6 +51,9 @@ test("a declared link wins; without one the views use the detected link, the las
     "a client away for a moment stays on the Wi-Fi ring");
   assert.equal(link({link: "unknown", detected_link: "wired"}), "wired");
   assert.equal(link({link: "unknown"}), "unknown");
+  // An access point that goes on without its cable hangs by a radio, at no speed of a cable, until it is back.
+  const cableless = displayNode({node_id: "n", parent_id: "p", link: "wired", speed_mbps: 2500, uplink_lost_at: 5});
+  assert.deepEqual([cableless.link, cableless.speed_mbps, cableless.parent_id], ["mesh", null, "p"]);
   // A client the router sees on a cable is still to place under its switch: the drawn link is not declared.
   assert.equal(seenWired(displayNode({node_id: "n", parent_id: null, link: "unknown", detected_link: "wired", reported_medium: "wired"})), true);
   assert.equal(seenWired(displayNode({node_id: "n", parent_id: null, link: "wired", detected_link: "wired", reported_medium: "wired"})), false);
@@ -73,6 +76,9 @@ test("the record names the link and where it comes from", () => {
   assert.deepEqual(row({link: "wired"}), ["Liaison", "Filaire", "déclarée"]);
   assert.deepEqual(row({link: "wired", wifi_issues: ["medium_difference"]}),
     ["Liaison", "Filaire", "déclarée · le routeur la voit en Wi-Fi"]);
+  const lost = row({link: "wired", uplink_lost_at: Date.now() / 1000 - 2 * 86400});
+  assert.deepEqual([lost[0], lost[1]], ["Liaison", "Wi-Fi au lieu du câble"]);
+  assert.match(lost[2], /^déclarée en filaire · depuis .*\d\d:\d\d$/);
   assert.deepEqual(row({link: "unknown", detected_link: "wifi", detected_link_source: "radio", wifi_band_ghz: 5}),
     ["Liaison", "Wi-Fi · 5 GHz", "détectée par la radio"]);
   const [, value, note] = row({link: "unknown", detected_link: "wifi", detected_link_source: "last_known",

@@ -35,6 +35,7 @@ from ..model.access_point_names import left_access_points
 from ..model.topology import parse_nodes
 from ..sources.registry import is_own_device
 from ..sources.wan import WAN_FIELDS, WAN_LINE
+from ..sources.withdrawn import Withdrawn, withdrawn
 from ..storage.journal import record_change
 from .discovery import EXCLUDED_DEVICES
 from .lost_sources import remembered as remembered_losses
@@ -241,6 +242,8 @@ class _Sources:
         self.restoring = restoring
         self.registry = er.async_get(hass)
         self.known: Mapping[str, str] = entry.data.get(IDENTITIES, {})
+        # What an integration that still runs took out while its device is away: the record keeps naming it.
+        self.withdrawn = withdrawn(hass, entry.data.get("nodes", ()), self.known)
         self.identities: dict[str, str] = {}
         self.changes: dict[str, str | None] = {}
         self.deleted: dict[str, Any] | None = None
@@ -269,6 +272,9 @@ class _Sources:
         if current:
             replacement = current.entity_id
             self.identities[replacement] = current.id
+        elif (taken := self.withdrawn.trackers.get(name)) is not None:
+            replacement = name
+            self.identities[name] = taken.identity
         elif previous_id or self._tombstone(name) is not None or (self.restoring and self.hass.states.get(name) is None):
             # Deleted: the entity that certainly took its place is followed, else the reference goes.
             gone = self._tombstone(name, previous_id)
@@ -394,7 +400,9 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
     what it lost: the next reconciliations give it back as soon as the entity or the device
     that replaces it exists, for ``lost_sources.LOST_KEEP_SECONDS``. ``notes`` receives what the Journal
     tells of it: a record linked again to its device, a source entity replaced by the one
-    that took its place or lost, an alert rule removed with its record.
+    that took its place or lost, an alert rule removed with its record. A client's tracker its
+    integration took out while the client is away is no loss (``sources/withdrawn.py``): the
+    record keeps it, with its router and its device, and nothing is told.
 
     A record also takes the name and the room a user chose on the page of its own device.
     ``given`` is what the devices last received from the records, by equipment; nothing is
@@ -417,7 +425,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         "label": lr.async_get(hass).async_get_label}
 
     def exists(kind: str, key: str) -> bool:
-        if methods[kind](key) is not None:
+        if methods[kind](key) is not None or (kind == "device" and key in sources.withdrawn.devices):
             objects.setdefault(kind, set()).add(key)
             return True
         if missing is not None and kind != "device":
@@ -434,7 +442,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         memory = remembered.get(record.get("node_id", ""), {})
         told = bool(record.get("node_id")) and not record.get("inventory_hidden")
         # The device comes first: it tells apart two entities that could replace a deleted one.
-        if (found := _followed_device(devices, record, memory, linked)) is not None:
+        if (found := _followed_device(devices, record, memory, linked, sources.withdrawn)) is not None:
             record["device_id"] = found
             linked.add(found)
             if notes is not None and told:
@@ -446,8 +454,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
                           "facts": {"fields": fields}}
                          for kind, fields in (("source_relinked", relinked), ("source_lost", lost)) if fields)
         if lost:
-            # A new loss is to review again, and is kept from now.
-            memory.pop("seen", None)
+            # A new loss is kept from now.
             memory["at"] = now
         if (key := record.get("device_id")) and not exists("device", key):
             # Known and gone: the link goes, and comes back with the device that replaces it.
@@ -458,7 +465,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         if "label_ids" in record:
             record["label_ids"] = [key for key in record["label_ids"] if exists("label", key)]
         adopt_user_changes(hass, entry.entry_id, record, last_given.get(record.get("node_id", "")))
-        if record.get("node_id") and memory.keys() - {"at", "seen"}:
+        if record.get("node_id") and memory.keys() - {"at"}:
             remembered[record["node_id"]] = memory
         else:
             remembered.pop(record.get("node_id", ""), None)
@@ -489,16 +496,16 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
 
 
 def _followed_device(devices: dr.DeviceRegistry, record: Mapping[str, Any], memory: dict[str, Any],
-                     linked: Collection[str | None]) -> str | None:
+                     linked: Collection[str | None], taken_out: Withdrawn) -> str | None:
     """The device a record follows when Home Assistant no longer holds the one it was linked to.
 
     Home Assistant gives its identifier back to a device its integration creates again:
     that one is the same device. Else the record follows the single device that carries one
     of its MAC addresses. A record the administrator linked to another device since forgets
-    the one it lost.
+    the one it lost. A device that went with the tracker its integration took out is waited for.
     """
     current = record.get("device_id")
-    if current and devices.async_get(current) is not None:
+    if current and (devices.async_get(current) is not None or current in taken_out.devices):
         memory.pop("device_id", None)
         return None
     former = current or memory.get("device_id")
@@ -592,6 +599,7 @@ class RegistryLifecycle:
         async with runtime.import_lock:
             notes: list[dict[str, Any]] = []
             data, options = reconcile(self.hass, self.entry, notes, given=runtime.node_entities.given)
+            runtime.source_states.withdrawn = withdrawn(self.hass, data.get("nodes", ()), data.get(IDENTITIES, {}))
             previous = self.entry.data.get("nodes", [])
             if data == self.entry.data and options == self.entry.options:
                 # A name typed again as it was, or a room the record already follows: the device is put back in step.

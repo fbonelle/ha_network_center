@@ -279,7 +279,12 @@
               "interrogation_requested": "Interrogazione avviata a mano",
               "discovery_failed": "Passaggio di rilevamento non riuscito",
               "source_failed": "Una fonte non risponde più",
-              "source_recovered": "Una fonte risponde di nuovo"
+              "source_recovered": "Una fonte risponde di nuovo",
+              "uplink_lost": "Access point senza il suo cavo",
+              "uplink_restored": "Access point di nuovo collegato con il suo cavo",
+              "radio_channel_changed": "Canale di una radio cambiato",
+              "network_security_changed": "Sicurezza di una rete cambiata",
+              "mac_replaced": "Nuovo indirizzo MAC, il precedente è stato tolto"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} ha perso il suo cavo"
+    },
+    "alert_uplink_since": {
+      "message": "Collegato in Wi-Fi dalle {time}. Funziona, ma spesso più lentamente."
+    },
+    "alert_uplink_back": {
+      "message": "{name} è di nuovo collegato con il suo cavo"
+    },
+    "alert_uplink_without": {
+      "message": "Senza il suo cavo per {duration}, dalle {start} alle {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} è rimasto senza il suo cavo per {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} continua in Wi-Fi, senza il suo cavo, dalle {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} è di nuovo collegato con il suo cavo dalle {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} è rimasto senza il suo cavo per {duration}, dalle {start} alle {end}."
     },
     "remove_device_network": {
       "message": "Questo dispositivo raccoglie ciò che riguarda tutta la rete. Viene rimosso con l’integrazione."

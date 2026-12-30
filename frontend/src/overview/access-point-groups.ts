@@ -127,7 +127,7 @@ function foldedLines(lines: AccessPointLine[], fold: PointFold): AccessPointLine
   if (lines.length <= limit + 1) return lines;
   const kept = new Set<number>();
   lines.forEach((line, index) => {
-    if (!pointIsDown(line.node) && !line.loaded.length) return;
+    if (!pointIsDown(line.node) && !line.loaded.length && !line.node.uplink_lost_at) return;
     kept.add(index);
     for (let depth = line.depth, before = index - 1; depth > 0 && before >= 0; before--) if (lines[before].depth < depth) {
       kept.add(before);
@@ -295,16 +295,18 @@ class AccessPointMap {
     const behind = group?.behind ? formatTopologyMessage(m.home.behind_router, language, {router: group.behind.name}) : "";
     // A link nobody knows says nothing. Where the state is not the usual one, it comes first.
     const link = node.link && node.link !== "unknown" || node.is_root ? this.handlers.link(node) : "";
-    const said = node.effective_status === "online" || down ? behind || link : status;
+    // One that goes on without its cable says it in the warning tone, in the place of its link.
+    const cableless = node.effective_status === "online" && !!node.uplink_lost_at;
+    const said = cableless ? "" : node.effective_status === "online" || down ? behind || link : status;
     if (said && !down) {
       const text = document.createElement("small");
       text.textContent = said;
       named.append(text);
     }
     const busy = line.loaded.map(band => bandText(language, band)), loaded = busy.length ? formatTopologyMessage(m.radios.loaded, language, {load: listText(language, busy)}) : "";
-    if (loaded) {
+    if (loaded || cableless) {
       const words = document.createElement("em"), mark = shellIcon("mdi:alert-outline");
-      words.textContent = loaded;
+      words.textContent = cableless ? link : loaded;
       mark.classList.add("point-mark");
       named.dataset.loaded = "";
       named.append(words, mark);

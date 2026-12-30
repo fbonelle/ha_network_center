@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
     from ..model.models import Node
     from ..model.topology import Topology
+    from ..sources.withdrawn import Withdrawn
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,8 +49,12 @@ class SourceRepairs:
         self.associations_checked_at: float | None = None
         self.reported_associations: tuple[frozenset[str], ...] | None = None
 
-    def refresh(self, topology: Topology, wan_settings: Mapping[str, Any], now: float) -> None:
-        """Distinguish missing references from registered sources that are unavailable."""
+    def refresh(self, topology: Topology, wan_settings: Mapping[str, Any], now: float, taken_out: Withdrawn) -> None:
+        """Distinguish missing references from registered sources that are unavailable.
+
+        A tracker its integration took out while the client is away, and the device that went
+        with it, are no missing source (``taken_out``).
+        """
         entities = er.async_get(self.hass)
         devices = dr.async_get(self.hass)
         if (self.association_topology is not topology or self.associations_checked_at is None
@@ -65,10 +70,10 @@ class SourceRepairs:
         references.update(wan_entities(wan_settings))
         missing = {
             ("entity", entity_id) for entity_id in references
-            if self.hass.states.get(entity_id) is None and entities.async_get(entity_id) is None
+            if self.hass.states.get(entity_id) is None and entities.async_get(entity_id) is None and entity_id not in taken_out.trackers
         }
         missing.update(("device", node.device_id) for node in topology.nodes.values()
-                       if node.device_id and devices.async_get(node.device_id) is None)
+                       if node.device_id and devices.async_get(node.device_id) is None and node.device_id not in taken_out.devices)
         self.missing_since = {item: self.missing_since.get(item, now) for item in missing}
         matured = frozenset(item for item, since in self.missing_since.items()
                             if now - since >= SOURCE_GRACE_SECONDS)

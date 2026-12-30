@@ -23,16 +23,18 @@ from homeassistant.util import dt as dt_util
 
 from ..const import VERSION
 from ..model.alert_rules import DEFAULT_SCOPE, DailyDigests, effective_rule, quiet_now
-from ..model.models import Node
+from ..model.health import under_maintenance
+from ..model.models import Node, Status
 from ..model.spans import span
 from ..model.topology import Topology
+from ..model.uplinks import Uplinks
 from ..sources.listener_versions import ListenerVersion
 from ..sources.organization import organization
 from ..storage.journal import has_started, journal_committed, record_change
 from ..storage.stored_records import Notice
 from .absence_alerts import Absence, checkpoint, due_alerts
 from .alert_messages import Item, Writer, escaped
-from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach
+from .alert_outages import DEFAULT_ORIGIN, GIVE_UP_SECONDS, INTERNET_ORIGIN, LOCAL, Outage, Reach, What
 from .alert_settings import AlertSettings, allowed_absence, important_nodes
 from .notifications import send_alert
 from .version_notice import VersionNotices, version_message
@@ -70,6 +72,8 @@ class AlertQueue:
     version_notices: VersionNotices
     version_text: dict[str, str]
     digests: DailyDigests
+    # The access points on a cable, and since when each has gone on without it.
+    uplinks: Uplinks
     absences: dict[UUID, Absence]
     absence_store: Any
     absence_boot: float
@@ -211,12 +215,14 @@ class AlertQueue:
             self._deliver_group(scope, f"ha_network_center_{self.entry_id}_{scope}_{stamp}",
                 self.rule_text["digest"] + " · " + self.scope_name(scope),
                 stamp + " · " + " · ".join(f"{self.rule_text[key]}: {count}" for key, count in counts.items()))
-        alerts = due_alerts(self.absences, self.topology, self.health, now, recovered, fresh, self._alert_nodes(networks))
+        effective = self._alert_nodes(networks)
+        alerts = due_alerts(self.absences, self.topology, self.health, now, recovered, fresh, effective)
         for node in alerts:
             self._absence_started(node, now)
         for node, started in recovered:
             self._absence_ended(node, started, now)
         self._drop_orphans()
+        self._advance_uplinks(now, effective)
         self._advance_internet(now)
         signature = {key: episode.snapshot() for key, episode in self.absences.items()}
         # The time an absence has lasted is saved each minute, for a restart, while it still counts towards its alert.
@@ -228,8 +234,8 @@ class AlertQueue:
             self.absence_store.async_delay_save(self.absence_payload, 1)
         self.schedule_delivery(now)
 
-    def _open(self, node_id: str | None) -> Outage | None:
-        return next((outage for outage in self.outages if outage.node == node_id and outage.until is None), None)
+    def _open(self, node_id: str | None, what: What = "absence") -> Outage | None:
+        return next((outage for outage in self.outages if outage.node == node_id and outage.what == what and outage.until is None), None)
 
     def _absence_started(self, node: Node, now: float) -> None:
         episode, origin = self.absences[node.node_id], self._origin(node.node_id)
@@ -270,14 +276,48 @@ class AlertQueue:
 
     def _drop_orphans(self) -> None:
         """An absence that ended without a return is told nobody: maintenance, a setting, an equipment removed or no longer covered."""
-        self.outages = [outage for outage in self.outages if outage.until is not None or outage.node is None
+        self.outages = [outage for outage in self.outages if outage.until is not None or outage.node is None or outage.what != "absence"
                         or (UUID(outage.node) in self.absences and self.absences[UUID(outage.node)].notified_at is not None)]
+
+    def _advance_uplinks(self, now: float, effective: Mapping[UUID, Node]) -> None:
+        """Tell of the access points that go on by Wi-Fi without their cable, like an important equipment that no longer answers.
+
+        The same equipment is told, to the same recipients. One under maintenance, switched off on
+        purpose, no longer covered or no longer declared on a cable is told nobody, nor its return.
+        The return is told where that of an absence would be (``effective``).
+        """
+        def followed(node_id: UUID) -> bool:
+            state = self.health[node_id]
+            return node_id in self.covered and not under_maintenance(state) and state.effective != Status.POWERED_OFF
+
+        lost = self.uplinks.lost()
+        for outage in [item for item in self.outages if item.what == "uplink" and item.node and item.until is None]:
+            node_id = UUID(outage.node)
+            if node_id not in self.uplinks.known or not followed(node_id):
+                self.outages.remove(outage)
+            elif node_id not in lost:
+                outage.recovery = effective[node_id].absence_notify_recovery
+                outage.end(now)
+                # The time it was found is not kept over a restart: a stop in between leaves the one of now.
+                outage.until = self.uplinks.found.get(node_id, now)
+                self._sooner(now)
+        for node_id, since in lost.items():
+            if followed(node_id) and self._open(str(node_id), "uplink") is None:
+                self._news(Outage(str(node_id), self._origin(node_id), since, now, "router",
+                                  what="uplink", recovery=effective[node_id].absence_notify_recovery))
+                _LOGGER.info("Lost cable of an access point to tell")
+        self.uplinks.found.clear()
 
     @callback
     def drop_open_outages(self) -> None:
         """Supervision is suspended: what was going on is no longer followed, and Home Assistant stops showing it."""
         self.outages = [outage for outage in self.outages if outage.until is not None]
         self.internet_since = None
+        self._show_open(())
+
+    @callback
+    def hide_outages(self) -> None:
+        """Unloaded: nobody follows what is down any more, so Home Assistant stops showing it. The next start shows what still is."""
         self._show_open(())
 
     def forget_outages(self, present: Collection[str]) -> None:
@@ -343,6 +383,8 @@ class AlertQueue:
     def _item(self, outage: Outage, node: Node | None, kind: Any) -> Item:
         if node is None:
             return Item(kind, None, outage.since, outage.until)
+        if outage.what == "uplink":
+            return Item(kind, node.name, outage.since, outage.until, what="uplink")
         parent = self.topology.nodes.get(node.parent_id) if node.parent_id else None
         return Item(kind, node.name, outage.since, outage.until, parent.name if parent else None, self._behind(node.node_id) if kind == "down" else 0)
 

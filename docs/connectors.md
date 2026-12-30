@@ -101,6 +101,7 @@ CONNECTOR = Connector(
 | `monitor` | How to read the monitors of a supervision tool: the translation keys of their sensors and the meaning of their states | Uptime Kuma |
 | `measures` | The device classes of the sensors that describe the Internet access, or that measure one equipment | UPnP/IGD, Glances, Network UPS Tools |
 | `radio` | Another 2.4 GHz radio of the home, Zigbee or Thread, and how to read the channels of its networks (see [A home radio](#a-home-radio)) | Zigbee Home Automation, Thread, Zigbee2MQTT |
+| `reservations` | Where the integration lists the addresses the router keeps for given devices (see [The reservations of a router](#the-reservations-of-a-router)) | `ReservationList("dhcp_reservations", "reservations", name="hostname")` for TP-Link Router |
 | `advice` | The option of the integration to turn on when none of its Wi-Fi clients names its access point, with its label by language | TP-Link Router |
 
 An access point found by its name is looked for among the **Access point name reported by the
@@ -145,6 +146,22 @@ a reading, which a radio that hears the client corrects.
 
 `knows` in [`tests/connectors/examples.py`](../tests/connectors/examples.py) holds how an
 integration tells the second fact, and a check of `test_connectors.py` holds the contract.
+
+### The reservations of a router
+
+Some integrations give the addresses their router keeps for given devices, in an attribute of a
+sensor. `ReservationList(sensor, attribute, mac, ip, name, enabled)` says where: the translation key
+of that sensor, the attribute that holds the list, and the keys of one item (`mac`, `ip`, `name` and
+`enabled` unless said otherwise). The address plan then compares that list with the equipment, and
+nothing has to be declared. The sensor is found by its translation key among the entities of the
+integration, never by its name; the router is the configured one of the same Home Assistant device,
+else the only router behind that integration entry. An item is read alone: one that is turned off, or
+without a MAC address or a private IPv4 address, is left out. `RESERVATIONS` in
+[`tests/connectors/examples.py`](../tests/connectors/examples.py) holds one invented list for each
+connector that has one.
+
+An integration that gives its reservations another way (a service, an entity each) needs a field of
+its own in `base.py`, that answers the same list.
 
 ### A home radio
 

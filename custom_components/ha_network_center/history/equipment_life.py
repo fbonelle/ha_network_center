@@ -54,7 +54,7 @@ _ROAMING = _MOVES | {"band_changed"}
 _KEPT = frozenset({"faults", "availability", "interventions", "wifi", "discovery"})
 _DATING = frozenset({"switched_off_ended", "setting_applied"})
 # What the radios of an access point were heard doing: of equipment that is only observed, it says nothing of anybody.
-_RADIOS = frozenset({"radio_channel_changed", "radio_channel_unstable", "network_security_changed"})
+_RADIOS = frozenset({"radio_channel_changed", "radio_channel_unstable", "network_security_changed", "uplink_lost", "uplink_restored"})
 
 type Span = tuple[float, float]
 

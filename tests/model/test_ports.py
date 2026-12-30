@@ -16,6 +16,7 @@ from custom_components.ha_network_center.model.ports import (
     applied, declared, path_rates, port_errors, port_facts, validated_ports, without_switch_ports,
 )
 from custom_components.ha_network_center.model.document import NODE, export_yaml, parse_import_yaml
+from custom_components.ha_network_center.model.uplinks import Uplinks
 
 GATEWAY, ROUTER, OFFICE, HALL, AP, LAPTOP, NAS, PRINTER, PHONE = (str(UUID(int=n)) for n in range(1, 10))
 
@@ -142,6 +143,9 @@ class FactTests(TestCase):
         self.assertEqual(rates[UUID(PRINTER)]["hops"][0], {"node_id": PRINTER}, "a link without a declared capacity is named and left out")
         self.assertEqual(rates[UUID(PRINTER)]["mbps"], 10000)
         self.assertNotIn(UUID(GATEWAY), rates, "the top of the network has no path")
+        cableless = path_rates(graph, {UUID(PHONE): AP}, {UUID(LAPTOP): 2402, UUID(PHONE): 574}, {UUID(AP)})
+        self.assertEqual([hop.get("mbps") for hop in cableless[UUID(LAPTOP)]["hops"]], [2402, None, 10000, 10000, 10000],
+                         "an access point that goes on without its cable has no capacity to tell")
         bare = path_rates(topology(ROUTER={"speed_mbps": None}, OFFICE={"speed_mbps": None}, HALL={"speed_mbps": None},
                                    AP={"speed_mbps": None}, NAS={"speed_mbps": None}), {}, {})
         self.assertEqual(bare, {}, "a path that declares no capacity gets no rate")
@@ -154,7 +158,7 @@ class FactTests(TestCase):
         readings = RefreshReadings(network_routers={}, estimated_wifi={UUID(PHONE): AP}, sources=None,
                                    wifi={key: dict(empty) for key in graph.nodes},
                                    wifi_links={UUID(LAPTOP): {"wifi_rate_mbps": 2402}, UUID(PHONE): {"wifi_standard": "wifi6"}})
-        runtime = SimpleNamespace(topology=graph, _port_facts=(None, {}, {}), _path_cache=(None, None, {}))
+        runtime = SimpleNamespace(topology=graph, _port_facts=(None, {}, {}), _path_cache=(None, None, {}), uplinks=Uplinks())
         Runtime._read_ports(runtime, readings)
         self.assertEqual(readings.ports[UUID(HALL)]["plugged"], 4)
         self.assertEqual(readings.wifi[UUID(HALL)]["wifi_issues"], ["medium_difference", "ports_overflow"])
@@ -170,6 +174,9 @@ class FactTests(TestCase):
         Runtime._read_ports(runtime, readings)
         self.assertEqual(readings.path_rates[UUID(LAPTOP)]["mbps"], 1201)
         self.assertEqual(readings.wifi[UUID(HALL)]["wifi_issues"].count("ports_overflow"), 4)
+        runtime.uplinks.known[UUID(AP)] = 5.0
+        Runtime._read_ports(runtime, readings)
+        self.assertNotIn("mbps", next(hop for hop in readings.path_rates[UUID(LAPTOP)]["hops"] if hop["node_id"] == AP), "a lost cable is read at once")
 
 
 class YamlTests(TestCase):

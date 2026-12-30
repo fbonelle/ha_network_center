@@ -279,7 +279,12 @@
               "interrogation_requested": "Interrogació llançada a mà",
               "discovery_failed": "Passada de descobriment fallida",
               "source_failed": "Una font ja no respon",
-              "source_recovered": "Una font torna a respondre"
+              "source_recovered": "Una font torna a respondre",
+              "uplink_lost": "Punt d’accés sense el seu cable",
+              "uplink_restored": "Punt d’accés connectat de nou pel seu cable",
+              "radio_channel_changed": "Canal d’una ràdio canviat",
+              "network_security_changed": "Seguretat d’una xarxa canviada",
+              "mac_replaced": "Nova adreça MAC, se’n treu l’anterior"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} ha perdut el seu cable"
+    },
+    "alert_uplink_since": {
+      "message": "Connectat per Wi-Fi des de les {time}. Funciona, però sovint més a poc a poc."
+    },
+    "alert_uplink_back": {
+      "message": "{name} torna a estar connectat pel seu cable"
+    },
+    "alert_uplink_without": {
+      "message": "Sense el seu cable durant {duration}, de {start} a {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} ha estat sense el seu cable durant {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} continua per Wi-Fi, sense el seu cable, des de les {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} torna a estar connectat pel seu cable des de les {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} ha estat sense el seu cable durant {duration}, de {start} a {end}."
     },
     "remove_device_network": {
       "message": "Aquest dispositiu reuneix el que afecta tota la xarxa. S’elimina amb la integració."

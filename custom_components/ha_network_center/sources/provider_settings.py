@@ -19,6 +19,7 @@ from .listener_versions import listener_versions
 from .listeners import LISTENER_RADIOS, LISTENER_SOURCE, ListenerIndex, chosen_radios, direct_listeners, listener_object, listener_rows
 from .wan import wan_entities
 from .wifi import identity_sensor
+from .withdrawn import Withdrawn
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -211,6 +212,8 @@ class SourceStates:
         # since before then may only be waiting for their device to announce itself.
         # None until it has started; 0 when the integration is set up on a running instance.
         self.started_at: float | None = 0.0 if hass.state is CoreState.running else None
+        # The trackers the records name and their integration took out while the devices are away.
+        self.withdrawn = Withdrawn()
         self._push: dict[str, str | None] = {}
         # Whether an integration names the clients it sees, as last asked (see lists_clients).
         self._listing: dict[tuple[str, float], tuple[float, bool]] = {}

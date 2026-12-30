@@ -246,6 +246,7 @@ function lanTopologyWaitingNodeIds(this: LanTopologyView) {
 // Medium and, for a wired link, its speed: "Filaire · 10 Gbit/s", "5 GHz", "Wi-Fi".
 function lanTopologyLinkLabel(this: LanTopologyView, node: TopologyNode) {
   if (node.node_id === "wan") return "";
+  if (node.uplink_lost_at) return this.messages.uplink.short;
   const band = this.bandLabel(node);
   const medium = node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
   if (medium === "wifi") return this.config.show_wifi_band === false ? "Wi-Fi" : band || "Wi-Fi";
@@ -260,7 +261,8 @@ function lanTopologyAppendBand(this: LanTopologyView, target: HTMLElement, node:
   const badge = document.createElement("span");
   badge.className = "radio-band";
   badge.dataset.band = String(node.wifi_band_ghz ?? "unknown");
-  const medium = node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
+  // An access point that goes on without its cable is on Wi-Fi, whatever it is declared on.
+  const medium = node.uplink_lost_at ? "wifi" : node.link === "wired" ? "wired" : band || node.observed_wifi_parent_id ? "wifi" : this.linkMedium(node);
   // A wireless link whose band no source reports reads as such in every view, rather than
   // as a bare "Wi-Fi" that looks like an answer; a card hiding bands keeps the medium alone.
   // A client away for now keeps the band last read on its link, which says it is the last one known.
@@ -272,6 +274,7 @@ function lanTopologyAppendBand(this: LanTopologyView, target: HTMLElement, node:
   // A declared medium the router contradicts reads as a link to check.
   const contradicted = node.wifi_issues?.some(issue => issue === "medium_difference" || issue === "reported_wired");
   if (contradicted) badge.textContent = this.messages.review_link;
+  if (node.uplink_lost_at) badge.textContent = this.messages.uplink.short;
   if (medium === "wired" && !node.wifi_issues?.includes("medium_difference")) {
     const speed = this.linkSpeed(node);
     if ((this.config.show_link_speed ?? this.view !== "diagram") && speed) {
@@ -448,7 +451,7 @@ function lanTopologyDeclareReserved(this: LanTopologyView, nodeIds: string[], pr
   if (!this.current || !this.snapshot) return;
   const wanted = new Set(nodeIds);
   showAssignmentWindow(this.shadowRoot!, this.current, this.snapshot.nodes.filter(node => wanted.has(node.node_id)), this.locale,
-    preset, text => this.showToast(text));
+    this.snapshot.address_plans, preset, text => this.showToast(text));
 }
 
 /**
@@ -482,6 +485,7 @@ function lanTopologyOpenPlanFindings(this: LanTopologyView) {
   if (!this.snapshot?.address_plans) return;
   showPlanFindingsWindow(this.shadowRoot!, this.snapshot.address_plans, this.snapshot.nodes, this.locale, {
     inspect: id => { this.showRecord(id); },
+    source: key => providerTitle(this.current, key),
     openRanges: id => this.openRanges(id),
     declareReserved: ids => this.declareReserved(ids, "reserved"),
     acknowledgeFixed: ids => void this.acknowledgeFixed(ids),

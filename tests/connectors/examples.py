@@ -10,6 +10,19 @@ via") names none in its attributes: the tests give each client a device connecte
 A new connector adds its row here, and every check of ``test_connectors.py`` runs on it.
 """
 
+# The addresses a router keeps, for each connector that says where its integration lists them: the
+# sensor's translation key, its attributes, and what they mean by MAC address.
+RESERVATIONS = {
+    "tplink_router": {
+        "sensor": "dhcp_reservations",
+        "attributes": {"reservations": [
+            {"mac": "02-00-5E-10-00-21", "ip": "192.168.1.57", "hostname": "nas", "enabled": True},
+            {"mac": "02-00-5E-10-00-22", "ip": "192.168.1.58", "hostname": "printer", "enabled": False},
+        ]},
+        "means": {"02:00:5e:10:00:21": ("192.168.1.57", "nas")},
+    },
+}
+
 AP_NAME, AP_MAC = "Hall access point", "02:00:5e:10:00:01"
 
 TRACKERS = {

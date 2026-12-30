@@ -15,8 +15,9 @@ from homeassistant.core import CoreState, State
 from homeassistant.util.dt import utc_from_timestamp
 
 from custom_components.ha_network_center.connectors import CONNECTORS, PLAIN, connector
-from custom_components.ha_network_center.connectors.base import BY_MAC, WIFI, WIRED, ByDevice, Connector, Infrastructure, Tracker, Words
+from custom_components.ha_network_center.connectors.base import BY_MAC, WIFI, WIRED, ByDevice, Connector, Infrastructure, ReservationList, Tracker, Words
 from custom_components.ha_network_center.model.models import Node, Source
+from custom_components.ha_network_center.model.reservations import MAX_RESERVATIONS
 from custom_components.ha_network_center.model.topology import Topology
 from custom_components.ha_network_center.sources.access_points import Naming, unknown_access_points
 from custom_components.ha_network_center.sources.link_quality import tracker_reading
@@ -25,7 +26,7 @@ from custom_components.ha_network_center.sources.provider_settings import Source
 from custom_components.ha_network_center.sources.registry import follows_connection, names_by_mac
 from custom_components.ha_network_center.sources.wifi import tracker_medium, wifi_report
 
-from .examples import AP_MAC, AP_NAME, TRACKERS
+from .examples import AP_MAC, AP_NAME, RESERVATIONS, TRACKERS
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "custom_components" / "ha_network_center"
@@ -287,6 +288,28 @@ class WordTests(TestCase):
 
     def test_a_scan_of_the_network_ranks_below_the_list_of_a_router(self):
         self.assertEqual({domain for domain, found in CONNECTORS.items() if found.tracker.scan}, {"nmap_tracker", "ping"})
+
+
+class ReservationTests(TestCase):
+    def test_the_addresses_a_router_keeps_are_read_whole(self):
+        self.assertEqual({domain for domain, found in CONNECTORS.items() if found.reservations}, set(RESERVATIONS))
+        for domain, example in RESERVATIONS.items():
+            with self.subTest(domain=domain):
+                rule = connector(domain).reservations
+                self.assertEqual((rule.sensor, rule.read(example["attributes"])), (example["sensor"], example["means"]))
+
+    def test_an_item_that_cannot_be_read_is_left_out_alone(self):
+        rule = ReservationList("kept", "items")
+        good = {"mac": "02:00:5e:10:00:21", "ip": "192.168.1.57", "name": " a\n\u202eb "}
+        broken = [None, 3, "x", {}, {"mac": 5, "ip": "192.168.1.1"}, {"mac": "02:00:5e:10:00:22"}, {"mac": "02:00:5e:10:00:22", "ip": "8.8.8.8"},
+                  {"mac": "02:00:5e:10:00:22", "ip": 10 ** 400}, {"mac": "ff:ff:ff:ff:ff:ff", "ip": "192.168.1.2"},
+                  {"mac": "02:00:5e:10:00:22", "ip": "192.168.1.58", "enabled": "yes"}]
+        self.assertEqual(rule.read({"items": [*broken, good, {**good, "ip": "192.168.1.99"}]}), {"02:00:5e:10:00:21": ("192.168.1.57", "a b")})
+        self.assertEqual(rule.read({"items": [{**good, "name": 5}]}), {"02:00:5e:10:00:21": ("192.168.1.57", "")})
+        for absent in ({}, {"items": None}, {"items": "x"}, {"items": {"a": 1}}):
+            self.assertIsNone(rule.read(absent), absent)
+        many = [{"mac": f"02:00:5e:{index >> 16:02x}:{index >> 8 & 255:02x}:{index & 255:02x}", "ip": "192.168.1.9"} for index in range(MAX_RESERVATIONS + 5)]
+        self.assertEqual(len(rule.read({"items": many})), MAX_RESERVATIONS)
 
 
 class CatalogueTests(TestCase):

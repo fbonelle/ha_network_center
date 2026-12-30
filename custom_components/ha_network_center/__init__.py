@@ -28,7 +28,7 @@ from .alerts.notifications import delivery_store
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .history.quality_monitor import pattern_store, schedule_quality
 from .history.week_report import schedule_week_report, week_store
-from .inventory.lifecycle import RegistryLifecycle, reconcile, tell
+from .inventory.lifecycle import IDENTITIES, RegistryLifecycle, reconcile, tell
 from .inventory.lost_sources import to_review
 from .inventory.own_devices import register_network_device
 from .inventory.source_repairs import SourceRepairs
@@ -45,6 +45,7 @@ from .runtime.source_watch import SourceWatch
 from .runtime.setting_changes import AGENT_SETTINGS, LISTENER_RADIO, OBSERVER, current_origin, setting_changes, watched
 from .sources.listeners import listener_name, told_radio
 from .sources.wan import wan_settings
+from .sources.withdrawn import withdrawn
 from .storage.journal import record_change
 from .storage.run_log import run_store
 from .storage.storage_check import StorageCheck
@@ -98,6 +99,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error("Cannot load Network Center: invalid stored configuration (%s)", type(err).__name__)
         raise ConfigEntryError(translation_domain=DOMAIN, translation_key="invalid_stored_configuration") from None
     entry.runtime_data = Runtime(hass, topology, entry.entry_id, observer_id)
+    entry.runtime_data.source_states.withdrawn = withdrawn(hass, records, entry.data.get(IDENTITIES, {}))
     entry.runtime_data.wan_settings = wan_settings(entry.options)
     entry.runtime_data.animations = entry.options.get(STATUS_ANIMATIONS, True)
     # Before restoring the journal, so its history is pruned with the configured retention.
@@ -281,6 +283,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.delivery_closing = True
     if runtime.delivery_task:
         await runtime.delivery_task
+    runtime.hide_outages()
     runtime.close_subscriptions()
     runtime.clear_refresh_issue()
     runtime.source_repairs.clear()

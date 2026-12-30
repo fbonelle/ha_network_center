@@ -130,7 +130,7 @@ async def drop_address(hass: HomeAssistant, connection: ActiveConnection, msg: d
     if len(record["mac_addresses"]) < 2:
         connection.send_error(msg["id"], "in_use", "It is the only address of the equipment")
         return
-    if not write_record(hass, entry, without_addresses(hass, record, {msg["mac"]}), entry.options):
+    if not write_record(hass, entry, without_addresses(hass, entry, record, {msg["mac"]}), entry.options):
         connection.send_error(msg["id"], "invalid_topology", "The address cannot be taken out")
         return
     record_change(hass, entry.entry_id, "mac_replaced", key=msg["node_id"], node=msg["node_id"], name=record["name"], sources=["panel"],

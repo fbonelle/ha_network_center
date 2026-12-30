@@ -393,6 +393,15 @@ test("an action says from where it was made, an observation who observed it",()=
   assert.equal(details(line("ip_changed",{sources:["arp","arp"]})),"source : ARP","one source named twice is one source");
 });
 
+test("an access point that lost its cable, then found it again, says for how long",()=>{
+  const {line,action,details}=worded("fr");
+  assert.match(action(line("uplink_lost",{before:"wired",after:"wifi"})),/^A perdu son câble\s: continue par le Wi-Fi, souvent moins vite$/);
+  const back=line("uplink_restored",{before:"wifi",after:"wired",sources:["device_tracker.demo"]});
+  back.detail.since=back.at-7200;
+  assert.equal(action(back),"De nouveau reliée par son câble, après 2 h par le Wi-Fi");
+  assert.doesNotMatch(details(back),/début/,"the line has said when it began");
+});
+
 test("the channels a radio went through read in order",()=>{
   const {line,action}=worded("fr");
   assert.match(action(line("radio_channel_unstable",{count:37,band_ghz:2.4,channels:[11,1,6]})),/1, 6 et 11/);

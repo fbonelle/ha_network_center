@@ -1,26 +1,31 @@
 """The address plan of each network: declared ranges, how each address is assigned, who occupies what.
 
-Everything declared here is the administrator's word, never read from a router and never
-written to one: the range a router's DHCP server hands out (which may cover the whole
-network), optional static ranges, and for each equipment whether its address is dynamic,
-reserved (fixed by DHCP on the router) or set on the equipment itself. The occupancy comes
-from the address readings: the address each record follows, and the devices the inventory
-sees without a record.
+What is declared here is the administrator's word, never written to a router: the range a
+router's DHCP server hands out (which may cover the whole network), optional static ranges,
+and for each equipment whether its address is dynamic, reserved (fixed by DHCP on the
+router) or set on the equipment itself. Where the integration of the router gives the
+addresses it keeps (see ``reservations``), that list says which ones are reserved, not the
+declaration. The occupancy comes from the address readings: the address each record follows,
+and the devices the inventory sees without a record.
 
-The plan compares the two: a supervised equipment whose address may change at any lease, a
+The plan compares them: a supervised equipment whose address may change at any lease, a
 fixed address inside the range DHCP hands out, an address in use outside every declared
-range, a device nobody knows. It also bounds the address sweep: once ranges are declared
-for a network the sweep asks only those ranges and the addresses already known outside them.
+range, a device nobody knows, an address kept for an equipment that uses another one, a
+reservation the router no longer holds, or holds for nobody known. It also bounds the
+address sweep: once ranges are declared for a network the sweep asks only those ranges and
+the addresses already known outside them.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from ipaddress import IPv4Address, IPv4Network
 from types import MappingProxyType
 from typing import Any
 
 import probatio as vol
+
+from .reservations import Reservations, assignment
 
 ASSIGNMENTS = ("dynamic", "reserved", "static")
 # The records that own a network: its ranges are declared on them.
@@ -210,12 +215,11 @@ def _covers(span: tuple[int, int], low: int, high: int, own: Any) -> bool:
     return span[0] <= (low + 1 if router == low else low) and span[1] >= (high - 1 if router == high else high)
 
 
-def _kind(record: Mapping[str, Any], owner: str, tracking: str) -> str:
+def _kind(record: Mapping[str, Any], owner: str, tracking: str, listed: Reservations | None) -> str:
     if record["node_id"] == owner:
         return "router"
-    assignment = record.get("ip_assignment", "dynamic")
-    if assignment in ("reserved", "static"):
-        return str(assignment)
+    if (word := assignment(record, listed)) in ("reserved", "static"):
+        return word
     return "unreserved" if tracking == "supervise" else "dynamic"
 
 
@@ -246,13 +250,18 @@ def _address(value: Any) -> int | None:
 
 def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Sequence[Mapping[str, Any]],
                   unknown: Sequence[Mapping[str, Any]], changes: Mapping[str, Mapping[str, Any]],
-                  tracking: Mapping[str, str]) -> dict[str, Any]:
-    """The plan of one network: who holds which address, and what the declarations contradict."""
+                  tracking: Mapping[str, str], listed: Reservations | None, carriers: Mapping[str, str],
+                  to_sort: Collection[str]) -> dict[str, Any]:
+    """The plan of one network: who holds which address, and what the declarations contradict.
+
+    ``listed`` is what its router says it keeps, ``carriers`` the record of each MAC address of
+    the tree, and ``to_sort`` the MAC addresses of the devices the inventory holds without one.
+    """
     dhcp, static = _spans(owner)
     low, high = int(network.network_address) + 1, int(network.broadcast_address) - 1
     ranged = dhcp is not None or bool(static)
     findings: dict[str, list[Any]] = {"unreserved": [], "changed": [], "static_in_dhcp": [], "outside": [], "shared": [],
-                                      "unknown": []}
+                                      "unknown": [], "reserved_elsewhere": [], "reservation_missing": [], "reservation_unknown": []}
     # The first holder of an address has its cell; the others are named with it.
     taken: dict[int, dict[str, Any]] = {}
     for record in records:
@@ -264,9 +273,16 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
             taken[value].setdefault("shared", []).append({"node_id": key})
             continue
         state = tracking.get(key, "supervise")
-        kind = "ignored" if state == "ignore" else _kind(record, owner["node_id"], state)
+        kind = "ignored" if state == "ignore" else _kind(record, owner["node_id"], state, listed)
         taken[value] = {"ip": str(IPv4Address(value)), "kind": kind, "node_id": key}
-        if kind == "unreserved":
+        if listed is not None and kind not in ("router", "static", "ignored"):
+            kept_for = listed.addresses(record.get("mac_addresses", ()))
+            if kind == "reserved" and taken[value]["ip"] not in kept_for:
+                findings["reserved_elsewhere"].append({"node_id": key, "reserved": kept_for[0]})
+            elif kind != "reserved" and record.get("ip_assignment") == "reserved":
+                # Declared reserved while its router does not keep that address: said once, not among those that never had one.
+                findings["reservation_missing"].append(key)
+        if kind == "unreserved" and key not in findings["reservation_missing"]:
             findings["unreserved"].append(key)
         if kind == "static" and _inside(value, dhcp):
             findings["static_in_dhcp"].append(key)
@@ -292,6 +308,18 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
     addresses = [{key: value for key, value in entry.items() if key != "shared"} for _, entry in sorted(taken.items())]
     kinds = [item["kind"] for item in addresses]
     size = max(high - low + 1, 0)
+    here = {} if listed is None else {
+        mac: item for mac, item in listed.kept.items() if IPv4Address(item[0]) in network and _inside(int(IPv4Address(item[0])), (low, high))}
+    # The addresses kept that nobody uses now. The free ones count them, as before there was a list:
+    # a page of an earlier version draws them free, and the panel takes them off itself.
+    kept: dict[int, dict[str, Any]] = {}
+    for mac, (ip, name) in here.items():
+        carrier = carriers.get(mac)
+        if carrier is None and mac not in to_sort:
+            findings["reservation_unknown"].append({"ip": ip, "mac": mac, **({"name": name} if name else {})})
+        if (value := int(IPv4Address(ip))) not in taken:
+            kept.setdefault(value, {"ip": ip, **({"node_id": carrier} if carrier else {"name": name} if name else {})})
+    findings["reservation_unknown"].sort(key=lambda item: int(IPv4Address(item["ip"])))
     return {
         "node_id": owner["node_id"], "network": str(network), "first": str(IPv4Address(low)), "size": size,
         "grid": size <= GRID_LIMIT,
@@ -302,6 +330,11 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
                    **{kind: kinds.count(kind) for kind in ("reserved", "static", "dynamic", "unreserved", "unknown", "ignored")
                       if kind in kinds}},
         "addresses": addresses,
+        **({} if listed is None else {
+            "kept": [entry for _, entry in sorted(kept.items())],
+            # The time of the reading is told once the list is no longer given: it would move at each one until then.
+            "reservations": {"source": listed.source, "count": len(here), "matched": sum(mac in carriers for mac in here),
+                             **({} if listed.current else {"at": listed.at})}}),
         "findings": {name: found for name, found in findings.items() if found},
     }
 
@@ -309,7 +342,8 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
 def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network],
                   unknown: Sequence[Mapping[str, Any]], changes: Mapping[str, Mapping[str, Any]],
                   tracking: Mapping[str, str], elsewhere: Mapping[str, IPv4Network] = MappingProxyType({}),
-                  routers: Mapping[str, str] = MappingProxyType({})) -> list[dict[str, Any]]:
+                  routers: Mapping[str, str] = MappingProxyType({}), listed: Mapping[str, Reservations] = MappingProxyType({}),
+                  to_sort: Collection[str] = frozenset()) -> list[dict[str, Any]]:
     """The plan of each network: its ranges, who occupies which address, and what the declarations contradict.
 
     `unknown` lists the devices the inventory sees without a record (`ip`, `name`),
@@ -318,14 +352,40 @@ def address_plans(records: Sequence[Mapping[str, Any]], host_networks: Sequence[
     being asked for anything. An address is the last one each record follows: whether its
     equipment answers now is the record's status, which the panel reads beside the plan.
     `elsewhere` is described by ``owners`` and `routers` gives the router whose network each
-    record is on: two networks of the same addresses each keep their own devices.
+    record is on: two networks of the same addresses each keep their own devices. `listed`
+    gives the reservations of the routers whose integration reads them, and `to_sort` the MAC
+    addresses the inventory holds without a record.
     """
-    found, plans = owners(records, host_networks, elsewhere), []
+    carriers = {mac: record["node_id"] for record in records for mac in record.get("mac_addresses", ())} if listed else {}
+    return [_network_plan(owner, network, list(filter(stands, records)), list(filter(stands, unknown)), changes, tracking,
+                          listed.get(owner["node_id"]), carriers, to_sort)
+            for owner, network, stands in _networks(records, host_networks, elsewhere, routers)]
+
+
+def _networks(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network], elsewhere: Mapping[str, IPv4Network],
+              routers: Mapping[str, str]) -> Iterator[tuple[Mapping[str, Any], IPv4Network, Callable[[Mapping[str, Any]], bool]]]:
+    """Each network with its owner, and which records can stand on it."""
+    found = owners(records, host_networks, elsewhere)
     for owner, network in found:
         shared = any(other is not owner and network.overlaps(theirs) for other, theirs in found)
-        stands = _on_network(owner["node_id"], elsewhere, routers) if shared else lambda _item: True
-        plans.append(_network_plan(owner, network, list(filter(stands, records)), list(filter(stands, unknown)), changes, tracking))
-    return plans
+        yield owner, network, _on_network(owner["node_id"], elsewhere, routers) if shared else lambda _item: True
+
+
+def listed_for(records: Sequence[Mapping[str, Any]], host_networks: Sequence[IPv4Network], listed: Mapping[str, Reservations],
+               elsewhere: Mapping[str, IPv4Network] = MappingProxyType({}),
+               routers: Mapping[str, str] = MappingProxyType({})) -> dict[str, Reservations]:
+    """The list that says how each record gets its address: the one of the router whose network it is on, when it is read."""
+    if not listed:
+        return {}
+    found: dict[str, Reservations] = {}
+    for owner, network, stands in _networks(records, host_networks, elsewhere, routers):
+        if (own := listed.get(owner["node_id"])) is None:
+            continue
+        for record in records:
+            value = _address(record.get("ip"))
+            if record is not owner and value is not None and IPv4Address(value) in network and stands(record):
+                found[record["node_id"]] = own
+    return found
 
 
 def private_ipv4(value: Any) -> str | None:

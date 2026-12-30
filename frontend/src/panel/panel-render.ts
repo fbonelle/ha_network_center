@@ -209,6 +209,7 @@ function lanTopologyRender(this: LanTopologyView) {
         plans: this.snapshot?.address_plans ?? null,
         planHandlers: {
           inspect: (id: string) => void this.selectNode(id),
+          source: (key: string) => providerTitle(this.current, key),
           openRanges: (id: string) => this.openRanges(id),
           declareReserved: (ids: string[]) => this.declareReserved(ids, "reserved"),
           acknowledgeFixed: (ids: string[]) => void this.acknowledgeFixed(ids),

@@ -380,6 +380,15 @@ async def verify_associations(request, hass, entry):
     # Undone, the two are one again; then nothing of this is left.
     assert (await request("undo_inventory_answer", token=apart["result"]["undo"]))["success"]
     assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"]
+    # A probable interface only the neighbour table saw, without a Home Assistant device, is attached by its owner's name.
+    port, kept = "02:00:00:00:02:03", record()
+    with patch("custom_components.ha_network_center.panel.inventory_commands.neighbor_reader", return_value=lambda: [(port, "192.0.2.93")]):
+        read = await listed()
+        assert next(row for row in read["rows"] if row["key"] == "mac:" + port)["device"] is None, read["rows"]
+        attached = await listed(decision={"key": "mac:" + port, "token": read["token"], "owner": tablet["node_id"], "report_action": "attach"})
+        assert "mac:" + port not in {row["key"] for row in attached["rows"]}
+    assert record() == {**kept, "mac_addresses": [*kept["mac_addresses"], port]}, record()
+    assert (await request("undo_inventory_answer", token=attached["undo"]))["success"] and record() == kept, record()
     for device, tracker in zip((own, other), trackers, strict=True):
         entities.async_remove(tracker)
         registry.async_remove_device(device.id)
@@ -430,6 +439,162 @@ async def verify_known_device(request, hass, entry):
     hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
     entry.runtime_data.update_topology(parse_nodes(before), entry.runtime_data.observer_id)
     await hass.async_block_till_done()
+
+
+async def verify_cleaned_client(request, hass, entry):
+    """A router's integration tidies up a phone that is away: its record keeps everything, is told nothing, and finds it again."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    registry, entities, runtime = dr.async_get(hass), er.async_get(hass), entry.runtime_data
+    before = [dict(record) for record in entry.data["nodes"]]
+    box = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="asuswrt", entry_id="synthetic_box", minor_version=1, options={}, source="user",
+                      subentries_data=None, title="Synthetic box", unique_id=None, version=1)
+    hass.config_entries._entries[box.entry_id] = box
+
+    def listed(name, mac, home=True):
+        device = registry.async_get_or_create(config_entry_id=box.entry_id, name=name, connections={("mac", mac)})
+        tracker = entities.async_get_or_create("device_tracker", "asuswrt", mac, config_entry=box, device_id=device.id, suggested_object_id=name)
+        hass.states.async_set(tracker.entity_id, "home" if home else "not_home", {"source_type": "router", "mac": mac})
+        return device.id, tracker.entity_id
+
+    def tidied(device, tracker):
+        entities.async_remove(tracker)
+        hass.states.async_remove(tracker)
+        registry.async_remove_device(device)
+
+    async def settled():
+        while runtime.registry_lifecycle.pending is not None and not runtime.registry_lifecycle.pending.done():
+            await runtime.registry_lifecycle.pending
+        await hass.async_block_till_done()
+        runtime.refresh()
+
+    router, key = "00000000-0000-4000-8000-0000000000ba", "00000000-0000-4000-8000-0000000000bb"
+    device, tracker = listed("phone_away", "02:00:00:00:0b:01", home=False)
+    other = listed("laptop_there", "02:00:00:00:0b:02")
+    phone = {"node_id": key, "name": "Phone away", "mac_addresses": ["02:00:00:00:0b:01"], "device_id": device, "inventory_tracker": tracker,
+             "router_tracker": tracker, "tracker_router_id": router, "importance": "observe_only"}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": router, "name": "Synthetic box", "node_type": "router", "is_root": True}, phone]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+    await settled()
+
+    def record():
+        return {field: value for field, value in next(item for item in entry.data["nodes"] if item["node_id"] == key).items() if field != "yaml_key"}
+
+    def told():
+        snapshot = runtime.get_snapshot()
+        row = next(node for node in snapshot["nodes"] if node["node_id"] == key)
+        return row["network_router_id"], row["silent"]["cause"], snapshot["lost_sources"], snapshot["address_findings"].get("dead_links", [])
+
+    kept, said = record(), told()
+    assert said == (router, "away", [], []), said
+    tidied(device, tracker)
+    await settled()
+    assert record() == kept and told() == said, (record(), told())
+    # It comes back with the identifiers Home Assistant kept for it, and is read again at once.
+    assert listed("phone_away", "02:00:00:00:0b:01") == (device, tracker)
+    await settled()
+    row = next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == key)
+    assert record() == kept and row["effective_status"] == "online" and "silent" not in row, row
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    for client in ((device, tracker), other):
+        tidied(*client)
+    del hass.config_entries._entries[box.entry_id]
+    await settled()
+    print("Clients a router's integration tidied up verified: nothing lost, nothing told, found again", flush=True)
+
+
+async def verify_router_says(request, hass, entry):
+    """What a router's integration says of itself: the addresses it keeps, and the cable its access point lost."""
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigEntry
+
+    from custom_components.ha_network_center.model.topology import parse_nodes
+    registry, entities, runtime = dr.async_get(hass), er.async_get(hass), entry.runtime_data
+    before = [dict(record) for record in entry.data["nodes"]]
+    mesh = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="tplink_router", entry_id="synthetic_mesh", minor_version=1, options={}, source="user",
+                       subentries_data=None, title="Synthetic mesh", unique_id=None, version=1)
+    hass.config_entries._entries[mesh.entry_id] = mesh
+    device = registry.async_get_or_create(config_entry_id=mesh.entry_id, name="Synthetic mesh router", identifiers={("tplink_router", "synthetic")}).id
+    sensor = entities.async_get_or_create("sensor", "tplink_router", "synthetic_reservations", config_entry=mesh, device_id=device, translation_key="dhcp_reservations").entity_id
+    tracker = entities.async_get_or_create("device_tracker", "tplink_router", "synthetic_hall", config_entry=mesh, suggested_object_id="synthetic_hall").entity_id
+    router, hall, nas, lamp = (f"00000000-0000-4000-8000-0000000000d{number}" for number in range(1, 5))
+    macs = {nas: "02:00:00:00:0d:03", lamp: "02:00:00:00:0d:04"}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": [
+        *before, {"node_id": router, "name": "Synthetic mesh router", "node_type": "router", "is_root": True, "device_id": device, "ip": "10.77.0.1", "lan_subnets": "10.77.0.0/24"},
+        {"node_id": hall, "name": "Synthetic mesh hall", "node_type": "access_point", "parent_id": router, "link": "wired", "speed_mbps": 1000,
+         "router_tracker": tracker, "tracker_router_id": router},
+        {"node_id": nas, "name": "Synthetic mesh NAS", "parent_id": router, "link": "wired", "ip": "10.77.0.20", "mac_addresses": [macs[nas]]},
+        {"node_id": lamp, "name": "Synthetic mesh lamp", "parent_id": router, "link": "wired", "ip": "10.77.0.30", "mac_addresses": [macs[lamp]], "ip_assignment": "reserved"}]})
+    runtime.update_topology(parse_nodes(entry.data["nodes"]), runtime.observer_id)
+
+    def plan():
+        return next(item for item in runtime.get_snapshot()["address_plans"] if item["node_id"] == router)
+
+    async def read_addresses():
+        await runtime.address_monitor.run()
+        runtime.refresh()
+
+    def row(key):
+        return next(node for node in runtime.get_snapshot()["nodes"] if node["node_id"] == key)
+    # Declared, as long as the integration gives no list.
+    runtime.refresh()
+    assert "reservations" not in plan() and row(lamp)["ip_assignment"] == "reserved" and "ip_assignment" not in row(nas), plan()
+    hass.states.async_set(sensor, "2", {"reservations": [
+        {"mac": macs[nas].upper().replace(":", "-"), "ip": "10.77.0.20", "hostname": "nas", "enabled": True},
+        {"mac": "02-00-00-00-0D-99", "ip": "10.77.0.40", "hostname": "gone", "enabled": True}]})
+    await read_addresses()
+    found = plan()
+    assert found["reservations"] == {"source": "tplink_router", "count": 2, "matched": 1} and found["kept"] == [{"ip": "10.77.0.40", "name": "gone"}], found
+    assert found["findings"]["reservation_unknown"] == [{"ip": "10.77.0.40", "mac": "02:00:00:00:0d:99", "name": "gone"}], found
+    assert found["findings"]["reservation_missing"] == [lamp] and "ip_assignment" not in row(lamp), found
+    assert (row(nas)["ip_assignment"], row(nas)["ip_assignment_source"]) == ("reserved", "tplink_router"), row(nas)
+    # The integration no longer answers: the list it gave stands, with its time, over a restart included.
+    hass.states.async_set(sensor, "unavailable")
+    await read_addresses()
+    assert plan()["reservations"].keys() == {"source", "count", "matched", "at"} and row(nas)["ip_assignment"] == "reserved", plan()
+    kept = dict(runtime.address_monitor.reservations)
+    stored = json.loads(json.dumps(runtime.address_monitor.payload()))["reservations"]
+    from custom_components.ha_network_center.addresses.router_reservations import decode_reservations
+    assert {key: decode_reservations(raw) for key, raw in stored.items()} == kept, stored
+
+    def seen(how, lived=0.0):
+        """The router says how it sees its access point, ``lived`` seconds after the last time."""
+        runtime.uplinks.candidate = {key: at - lived for key, at in runtime.uplinks.candidate.items()}
+        hass.states.async_set(tracker, "home", {"source_type": "router", "is_main_router": False, "connection_type": how}, force_update=True)
+        runtime.refresh()
+        return row(hall)
+    changes = er.async_get(hass).async_get_entity_id("event", "ha_network_center", f"{entry.entry_id}_network_changes")
+    assert "uplink_lost_at" not in seen("wired") and "uplink_lost_at" not in seen("wireless")
+    lost = seen("wireless", 601)
+    assert "uplink_lost_at" in lost and "path_rate" not in seen("wireless"), lost
+    await hass.async_block_till_done()
+    told = hass.states.get(changes).attributes
+    assert (told["event_type"], told["equipment_name"], told["sources"]) == ("uplink_lost", "Synthetic mesh hall", [tracker]), told
+    assert [outage.what for outage in runtime.outages if outage.node == hall] == ["uplink"], runtime.outages
+    seen("wired")
+    assert "uplink_lost_at" not in seen("wired", 601) and seen("wired")["path_rate"]["mbps"] == 1000, row(hall)
+    await hass.async_block_till_done()
+    told = hass.states.get(changes).attributes
+    assert told["event_type"] == "uplink_restored" and told["facts"]["since"] < dt_util.utcnow().timestamp(), told
+    assert not [outage for outage in runtime.outages if outage.node == hall and outage.until is None], runtime.outages
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": before})
+    runtime.update_topology(parse_nodes(before), runtime.observer_id)
+    for entity_id in (sensor, tracker):
+        entities.async_remove(entity_id)
+        hass.states.async_remove(entity_id)
+    registry.async_remove_device(device)
+    del hass.config_entries._entries[mesh.entry_id]
+    await runtime.address_monitor.run()
+    assert runtime.address_monitor.reservations == {}
+    await hass.async_block_till_done()
+    await runtime.node_entities.wait()
+    print("The addresses a router keeps and the cable its access point lost are read, told and forgotten", flush=True)
 
 
 async def verify_addresses(request, entry, client):
@@ -658,6 +823,8 @@ async def verify_addresses(request, entry, client):
     await verify_known_device(request, hass, entry)
     await verify_associations(request, hass, entry)
     await verify_joined_reports(request, hass, entry)
+    await verify_cleaned_client(request, hass, entry)
+    await verify_router_says(request, hass, entry)
     await verify_connected_through(hass, entry)
     await verify_contradicted_router(hass, entry)
     await verify_device_pages(hass, entry)
@@ -2712,6 +2879,7 @@ nodes:
             assert hass.states.get(ping.entity_id) is None
             from custom_components.ha_network_center.inventory.discovery import suggested_sources
             from custom_components.ha_network_center.inventory.network_inventory import preview as inventory_preview
+            from custom_components.ha_network_center.sources.withdrawn import Withdrawn
             assert ping_device.id not in {r["device_id"] for r in registry_candidates(hass, runtime.topology)}
             assert ping_device.id not in {r["device"] for r in inventory_preview(hass, entry)["rows"]}
             assert suggested_sources(hass, ping_device.id) == {
@@ -2746,22 +2914,22 @@ nodes:
             corrected_topology = parse_nodes(records)
             duplicate = {**adopted, "node_id": "00000000-0000-0000-0000-000000000099"}
             duplicated_topology = parse_nodes([*records, duplicate])
-            repairs.refresh(duplicated_topology, {}, now)
+            repairs.refresh(duplicated_topology, {}, now, Withdrawn())
             conflict = issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id)
             counts = {key: value for key, value in conflict.translation_placeholders.items() if key != "references"}
             assert counts == {"duplicate_devices": "1", "shared_sources": "1", "ambiguous_devices": "0"}, counts
             assert discovered_connectivity.entity_id in conflict.translation_placeholders["references"]
             assert candidate.id in conflict.translation_placeholders["references"]
-            repairs.refresh(duplicated_topology, {}, now + 31)
+            repairs.refresh(duplicated_topology, {}, now + 31, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is conflict
             unconfigured = {key: value for key, value in adopted.items() if key != "state_entity"}
-            repairs.refresh(parse_nodes([*records[:-1], unconfigured]), {}, now + 32)
+            repairs.refresh(parse_nodes([*records[:-1], unconfigured]), {}, now + 32, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id).translation_placeholders[
                 "ambiguous_devices"
             ] == "1"
-            repairs.refresh(corrected_topology, {}, now + 33)
+            repairs.refresh(corrected_topology, {}, now + 33, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.association_issue_id) is None
-            repairs.refresh(runtime.topology, runtime.wan_settings, now + 34)
+            repairs.refresh(runtime.topology, runtime.wan_settings, now + 34, Withdrawn())
             repair = await repair_manager.async_init(DOMAIN, context={"issue_id": repairs.association_issue_id})
             handoff = await repair_manager.async_configure(repair["flow_id"], {"target": added["node_id"]})
             kind, flow_id = handoff["next_flow"]
@@ -2784,15 +2952,15 @@ nodes:
             settings = {"wan_connectivity_entity": missing_entity}
             runtime.apply_wan_options(settings)
             now = time()
-            repairs.refresh(runtime.topology, settings, now)
-            repairs.refresh(runtime.topology, settings, now + 29)
+            repairs.refresh(runtime.topology, settings, now, Withdrawn())
+            repairs.refresh(runtime.topology, settings, now + 29, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is None
-            repairs.refresh(runtime.topology, settings, now + 30)
+            repairs.refresh(runtime.topology, settings, now + 30, Withdrawn())
             issue = issue_registry.async_get_issue(DOMAIN, repairs.issue_id)
             assert issue.translation_key == "missing_sources"
             assert issue.translation_placeholders["count"] == "1"
             assert missing_entity in issue.translation_placeholders["references"]
-            repairs.refresh(runtime.topology, settings, now + 31)
+            repairs.refresh(runtime.topology, settings, now + 31, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is issue
             repair = await repair_manager.async_init(DOMAIN, context={"issue_id": repairs.issue_id})
             handoff = await repair_manager.async_configure(repair["flow_id"], {"target": "wan"})
@@ -2800,8 +2968,8 @@ nodes:
             assert kind == "options_flow" and manager.async_get(flow_id)["step_id"] == "wan"
             assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is issue
             hass.states.async_set(missing_entity, "unavailable", {"device_class": "connectivity"})
-            repairs.refresh(runtime.topology, settings, now + 32)
-            repairs.refresh(runtime.topology, settings, now + 65)
+            repairs.refresh(runtime.topology, settings, now + 32, Withdrawn())
+            repairs.refresh(runtime.topology, settings, now + 65, Withdrawn())
             assert issue_registry.async_get_issue(DOMAIN, repairs.issue_id) is None
 
             kuma = entity_registry.async_get_or_create(
@@ -2908,8 +3076,14 @@ nodes:
                                                   connections={(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:11:01")})
             registry.async_update_device(tracked.id, area_id=area.id)
             # A client offline since before the start: only the registry says that its tracker follows a connection.
+            from types import MappingProxyType
+
+            from homeassistant.config_entries import ConfigEntry
+            box = ConfigEntry(data={}, discovery_keys=MappingProxyType({}), domain="tplink_router", entry_id="synthetic_router", minor_version=1,
+                              options={}, source="user", subentries_data=None, title="Synthetic router", unique_id=None, version=1)
+            hass.config_entries._entries[box.entry_id] = box
             tracker = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
-                                                          device_id=tracked.id, config_entry=entry,
+                                                          device_id=tracked.id, config_entry=box,
                                                           capabilities={"tracking_type": "connection"})
             start = await open_options("detect_trackers")
             target = await manager.async_configure(start["flow_id"], {"router_tracker": tracker.entity_id})
@@ -2934,6 +3108,8 @@ nodes:
             hass.states.async_set(renamed.entity_id, "unavailable")
             await hass.async_block_till_done()
             assert entry.data["nodes"][-1]["router_tracker"] == renamed.entity_id
+            # Its integration is removed: nobody will give the tracker back by itself.
+            del hass.config_entries._entries[box.entry_id]
             entity_registry.async_remove(renamed.entity_id)
             await hass.async_block_till_done()
             assert "router_tracker" not in entry.data["nodes"][-1] and "tracker_router_id" not in entry.data["nodes"][-1]
@@ -2948,17 +3124,9 @@ nodes:
             assert (told["event_type"], told["node_id"], told["facts"]) == ("source_lost", lost_node, {"fields": ["router_tracker"]}), told
             assert entry.data["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id and "lost_sources" not in entry.options
             assert runtime.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["router_tracker"]}]
-            async with aiohttp.ClientSession() as client:
-                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
-                    assert (await ws.receive_json())["type"] == "auth_required"
-                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
-                    assert (await ws.receive_json())["type"] == "auth_ok"
-                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
-                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
-            await hass.async_block_till_done()
-            assert runtime.get_snapshot()["lost_sources"] == []
+            hass.config_entries._entries[box.entry_id] = box
             again = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
-                                                        device_id=tracked.id, config_entry=entry)
+                                                        device_id=tracked.id, config_entry=box)
             assert again.id == tracker.id
             await hass.async_block_till_done()
             assert entry.data["nodes"][-1]["router_tracker"] == again.entity_id
@@ -2967,6 +3135,7 @@ nodes:
             told = hass.states.get(changes).attributes
             assert (told["event_type"], told["facts"]) == ("source_relinked", {"fields": ["router_tracker"]}), told
             assert runtime.topology.nodes[UUID(lost_node)].router_tracker == again.entity_id
+            del hass.config_entries._entries[box.entry_id]
             # Real HA switches share the options flow and survive unloading/reloading.
             from custom_components.ha_network_center.const import NETWORK_CONTROLS
             control_ids = {key: entity_registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{key}")
@@ -2991,6 +3160,21 @@ nodes:
             await hass.async_block_till_done()
             assert entry.data["lost_sources"] == earlier and "synthetic_gone" not in str(dict(entry.options)), entry.options
             assert entry.runtime_data.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["state_entity"]}]
+            # Acknowledged, a loss is given up: nothing of the entry names the deleted entity any more, whichever version it was told by.
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
+                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
+            await hass.async_block_till_done()
+            assert entry.runtime_data.get_snapshot()["lost_sources"] == [] and "synthetic_gone" not in str(dict(entry.data)), entry.data["lost_sources"]
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            hass.config_entries.async_update_entry(entry, data={**entry.data, "lost_sources": {lost_node: {**earlier[lost_node], "seen": True}}})
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.data["lost_sources"] == {}, entry.data["lost_sources"]
             assert entry.title == "Network Center"
             assert entry.runtime_data.paused_since == paused and entry.runtime_data.inventory_monitor.last
             assert hass.states.get(its_switch).state == "on" and entry.runtime_data._maintenance_end is not None

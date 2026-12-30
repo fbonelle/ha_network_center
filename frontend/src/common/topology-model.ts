@@ -149,6 +149,8 @@ interface TopologyNode {
   // The link detected for an equipment that declares none: the link, where it comes from and,
   // for the last known one, its time and band.
   detected_link?: "wired" | "wifi";
+  // Since when an access point declared on a cable, and seen on it, goes on by Wi-Fi without it.
+  uplink_lost_at?: number;
   detected_link_source?: "router" | "radio" | "last_known";
   detected_link_at?: number;
   detected_band_ghz?: number;
@@ -197,6 +199,8 @@ interface TopologyNode {
     source?: string};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
+  // The integration that read the reservation on the router; absent when it is declared.
+  ip_assignment_source?: string;
   suggested_name?: string;
   /** The probe that obtained the proposed name, when no source reports it: an identification probe or reverse DNS. */
   suggested_name_source?: ProbeName | "reverse_dns";
@@ -312,7 +316,7 @@ interface NodeDetails {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
     // Every tracker read for the equipment's presence; the one that decides is marked.
     /** Each tracker read, or an agent that looks for the equipment around it: it has no entity. */
-    trackers?: {entity_id?: string; agent?: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
+    trackers?: {entity_id?: string; /** The integration of a tracker it took out while the equipment is away. */ integration?: string; agent?: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
       /** A Wi-Fi listener's tracker that holds now, whatever the age of its report. */
       current?: boolean; decides?: boolean}[];
     power?: string;
@@ -508,10 +512,12 @@ function suggestedNameNote(messages: TopologyMessages, source: TopologyNode["sug
 }
 
 /** What a presence was read from, by its name: a tracker by its entity, an agent by the name it was given. */
-function presenceSourceName(messages: TopologyMessages, hass: TopologyHass | undefined, snapshot: Snapshot | undefined, item: {entity_id?: string; agent?: string}): string {
+function presenceSourceName(messages: TopologyMessages, hass: TopologyHass | undefined, snapshot: Snapshot | undefined,
+    item: {entity_id?: string; integration?: string; agent?: string}): string {
   if (!item.entity_id) return snapshot?.agents?.find(agent => agent.id === item.agent)?.name ?? sentenceStart(messages.addresses.sources.agent, hass?.language ?? "en");
   const friendly = hass?.states?.[item.entity_id]?.attributes?.friendly_name;
-  return typeof friendly === "string" ? friendly : item.entity_id;
+  // An entity its integration took out while the equipment is away has no name left: its integration has one.
+  return typeof friendly === "string" ? friendly : item.integration ? providerTitle(hass, item.integration) : item.entity_id;
 }
 
 function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {

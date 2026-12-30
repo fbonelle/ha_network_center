@@ -26,6 +26,7 @@ from ..const import KNOWN_REFUSED, MAX_KNOWN_REFUSED, REPORT_REVIEWS, SOURCE_FIE
 from ..model.declared_radios import bssid as parse_mac
 from ..model.models import meaningful_hostname
 from ..sources.registry import device_macs
+from ..sources.withdrawn import Withdrawn
 from .lifecycle import follow_fields
 from .network_inventory import INFRASTRUCTURE_TYPES, fill_from_evidence, inventory_rows
 from .removed_devices import identifiers, seen_by, trace
@@ -117,14 +118,16 @@ def given_up(record: Mapping[str, Any], new: Collection[str]) -> set[str]:
     return {mac for mac in own if private([mac])} or (own if len(own) == 1 else set())
 
 
-def without_addresses(hass: HomeAssistant, record: Mapping[str, Any], macs: Collection[str]) -> dict[str, Any]:
+def without_addresses(hass: HomeAssistant, entry: ConfigEntry, record: Mapping[str, Any], macs: Collection[str]) -> dict[str, Any]:
     """A record without these addresses, nor the Home Assistant device and the entities that were theirs alone.
 
     A device that Home Assistant knows by another address too, or by none (the companion app
     of a phone), stays the one of the equipment. An entity without a device, as the tracker many
-    routers give a client, is theirs when it follows one of them.
+    routers give a client, is theirs when it follows one of them. So is a tracker its integration
+    took out, which followed one of them, with the device that went with it.
     """
     registry, entities = dr.async_get(hass), er.async_get(hass)
+    taken_out: Withdrawn = entry.runtime_data.source_states.withdrawn
     left = {**record, "mac_addresses": sorted(set(record.get("mac_addresses", ())) - set(macs))}
 
     def leaves(device_id: str | None) -> bool:
@@ -133,15 +136,17 @@ def without_addresses(hass: HomeAssistant, record: Mapping[str, Any], macs: Coll
         return bool(own) and own <= set(macs)
 
     def kept(entity_id: str) -> str | None:
+        if (taken := taken_out.trackers.get(entity_id)) is not None:
+            return None if taken.follows(macs) else entity_id
         entity = entities.async_get(entity_id)
         if entity is not None and entity.device_id:
             return None if leaves(entity.device_id) else entity_id
         followed = state.attributes.get("mac") if (state := hass.states.get(entity_id)) is not None else None
         return None if isinstance(followed, str) and parse_mac(followed) in macs else entity_id
 
-    if leaves(record.get("device_id")):
-        left.pop("device_id", None)
     follow_fields(left, SOURCE_FIELDS, kept)
+    if leaves(device_id := record.get("device_id")) or (device_id in taken_out.devices and "inventory_tracker" not in left):
+        left.pop("device_id", None)
     if services := left.get("service_entities"):
         left["service_entities"] = [service for service in services if kept(service)]
     return left
@@ -150,7 +155,7 @@ def without_addresses(hass: HomeAssistant, record: Mapping[str, Any], macs: Coll
 def taking(hass: HomeAssistant, entry: ConfigEntry, record: Mapping[str, Any], row: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any], set[str]]:
     """The record and the options once the equipment took the address of ``row``, and the addresses it gave up."""
     dropped = given_up(record, row["macs"])
-    left = without_addresses(hass, record, dropped)
+    left = without_addresses(hass, entry, record, dropped)
     options = dict(entry.options)
     if left.get("device_id"):
         if row["device"]:
@@ -171,15 +176,15 @@ def refusing(options: Mapping[str, Any], node: str, macs: Collection[str]) -> di
     return {**options, KNOWN_REFUSED: refused}
 
 
-def separated(hass: HomeAssistant, options: Mapping[str, Any], record: Mapping[str, Any], macs: Collection[str], keys: Collection[str]
+def separated(hass: HomeAssistant, entry: ConfigEntry, record: Mapping[str, Any], macs: Collection[str], keys: Collection[str]
               ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The record without a device it gathered, and the options once that device stands alone.
 
     ``keys`` are the reports that name the device: none is attached to the equipment any more, nor
     said to be apart from it. The inventory does not ask again whether the two are one.
     """
-    left = without_addresses(hass, record, macs)
-    changed = refusing(options, record["node_id"], macs)
+    left = without_addresses(hass, entry, record, macs)
+    changed = refusing(entry.options, record["node_id"], macs)
     if reviews := changed.get(REPORT_REVIEWS):
         changed[REPORT_REVIEWS] = {key: review for key, review in reviews.items() if key not in keys}
     return left, changed

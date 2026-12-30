@@ -14,6 +14,8 @@ from typing import Literal
 
 from homeassistant.util import dt as dt_util
 
+from .alert_outages import What
+
 # The equipment one message describes; the others are counted. A push service cuts a longer text.
 MOST_ITEMS = 10
 _LONGEST_NAME = 80
@@ -31,6 +33,12 @@ WORDS: dict[str, str] = {
     "absent": "Away for {duration}, from {start} to {end}", "from_to": "From {start} to {end}",
     "down_line": "{name} has not answered since {time}.", "back_line": "{name} has answered again since {time}.",
     "was_line": "{name} was away for {duration}, from {start} to {end}.",
+    "uplink_down": "{name} lost its cable", "uplink_since": "On Wi-Fi since {time}. It works, often more slowly.",
+    "uplink_back": "{name} is on its cable again", "uplink_without": "Without its cable for {duration}, from {start} to {end}",
+    "uplink_was": "{name} was without its cable for {duration}",
+    "uplink_down_line": "{name} has gone on by Wi-Fi without its cable since {time}.",
+    "uplink_back_line": "{name} has been on its cable again since {time}.",
+    "uplink_was_line": "{name} was without its cable for {duration}, from {start} to {end}.",
     "internet_down": "Internet is down", "internet_back": "Internet is back",
     "internet_lan": "The home network works.", "internet_was": "Down for {duration}, from {start} to {end}.",
     "internet_was_line": "Internet was down for {duration}, from {start} to {end}.",
@@ -51,6 +59,8 @@ class Item:
     until: float | None = None
     parent: str | None = None
     behind: int = 0
+    # An equipment that does not answer, or an access point that goes on without its cable.
+    what: What = "absence"
 
 
 def band_text(band: str, language: str) -> str:
@@ -135,6 +145,12 @@ class Writer:
         if item.name is None:
             return self._internet(item, (), now, False)
         name = plain(item.name)
+        if item.what == "uplink":
+            if item.kind == "down":
+                return self.say("uplink_down", name=name), self.say("uplink_since", time=self.moment(item.since, now))
+            without = self._span(item, now)
+            return (self.say("uplink_was", name=name, **without), self.say("from_to", **without)) if item.kind == "was" else (
+                self.say("uplink_back", name=name), self.say("uplink_without", **without))
         if item.kind == "down":
             parts = [self.say("since", time=self.moment(item.since, now))]
             if item.parent:
@@ -149,10 +165,11 @@ class Writer:
 
     def _many(self, items: Sequence[Item], now: float) -> tuple[str, str]:
         kinds = {item.kind for item in items if item.name is not None}
-        downs = [item for item in items if item.kind == "down" and item.name is not None]
+        absences = all(item.what == "absence" for item in items)
+        downs = [item for item in items if item.kind == "down" and item.name is not None and item.what == "absence"]
         if downs:
             title = self.say("down", name=plain(downs[0].name or "")) if len(downs) == 1 else self.say("downs", count=len(downs))
-        elif kinds == {"back"} and all(item.name is not None for item in items):
+        elif kinds == {"back"} and absences and all(item.name is not None for item in items):
             title = self.say("backs", count=len(items))
         else:
             title = self.say("changes", count=len(items))
@@ -162,7 +179,7 @@ class Writer:
         """The names behind the one time they share, when they all went, or all came back, within the same minute."""
         kinds = {item.kind for item in items}
         spans = {(self.moment(item.since, now), self.moment(item.until, now) if item.until is not None else None) for item in items}
-        if len(spans) != 1 or kinds not in ({"down"}, {"back"}) or any(item.name is None for item in items):
+        if len(spans) != 1 or kinds not in ({"down"}, {"back"}) or any(item.name is None or item.what != "absence" for item in items):
             return None
         start, end = next(iter(spans))
         names = ", ".join(plain(item.name or "") for item in items[:MOST_ITEMS])
@@ -189,6 +206,11 @@ class Writer:
                 return self.say("internet_down_line", time=self.moment(item.since, now))
             return self.say("internet_was_line", **self._span(item, now))
         name = plain(item.name)
+        if item.what == "uplink":
+            if item.kind == "was":
+                return self.say("uplink_was_line", name=name, **self._span(item, now))
+            since = item.since if item.kind == "down" else item.until if item.until is not None else now
+            return self.say(f"uplink_{item.kind}_line", name=name, time=self.moment(since, now))
         if item.kind == "down":
             return self.say("down_line", name=name, time=self.moment(item.since, now))
         if item.kind == "back":

@@ -40,7 +40,7 @@ async function enlargeText() {
 }
 /** On a wide window too, what a control draws around itself keeps clear of what it holds and is never cut, and nothing stands out of reach. */
 async function checkFrames() {
-  const {frameProblems, outOfReach} = await import("./layout-check.js"), problems = [...frameProblems(), ...outOfReach()];
+  const {frameProblems, iconShifts, outOfReach} = await import("./layout-check.js"), problems = [...frameProblems(), ...outOfReach(), ...iconShifts()];
   document.body.dataset.problems = String(problems.length);
   if (problems.length) throw new Error("At " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
 }
@@ -638,7 +638,8 @@ const checkPartialRevisions = async (scope, places = [["", async () => {}]]) => 
     reverse_dns: {reverse_dns: {state: "ok", proposed: 0, unnamed: 1, asked: 7, named: 2, at: old}},
     identity_probes: {identity_probes: {...snapshot.identity_probes, mdns: {state: "ok", asked: 5, answered: 1, at: old}}},
     probe_cycle: {probe_cycle: {interval_hours: 12, start_hour: 3, next: now + 7200, requested: true}},
-    address_plans: {address_plans: (snapshot.address_plans ?? []).slice(0, 1).map(plan => ({...plan, dhcp_range: null, all_dhcp: false, findings: {}}))},
+    address_plans: {address_plans: (snapshot.address_plans ?? []).slice(0, 1).map(plan => ({...plan, dhcp_range: null, all_dhcp: false, findings: {},
+      kept: [{ip: "192.168.50.180", name: "Demo box"}], reservations: {source: "tplink_router", count: 3, matched: 2, at: old}}))},
     address_findings: {address_findings: {address_gaps: [{source: "tplink_router", node_ids: ["client1"], lost: 1}], stale_ignored: [], backbone_changes: [{node_id: "ap", at: old, before: "192.0.2.10", after: "192.0.2.11"}], dead_links: [{node_id: "nas"}]}},
     access_point_detail_missing: {access_point_detail_missing: [{router_id: "router", cause: "option_off", domain: "tplink_router", integration: "TP-Link Router", option: {en: "Demo option", fr: "Option de démo"}}]},
     access_point_doubts: {access_point_doubts: [{router_id: "router", access_point_id: "router", clients: 4, domain: "tplink_router"}]},
@@ -689,6 +690,8 @@ const checkPartialRevisions = async (scope, places = [["", async () => {}]]) => 
     radio_ap: {client1: {radio_ap: "ap"}},
     confidence: {client1: {confidence: "estimated", source: "sensor.demo", reason: "stale"}},
     address: {client1: {ip: "192.0.2.199"}},
+    uplink_lost_at: {ap: {uplink_lost_at: old}},
+    ip_assignment_source: {client1: {ip_assignment: "reserved", ip_assignment_source: "tplink_router"}},
   };
   const failed = [];
   const compare = async (name, change, rows, again = false) => {
@@ -2575,6 +2578,82 @@ if (cardViews[view]) {
     publishDelta({}, {client2: {parent_id: "cellar-ap", observed_wifi_parent_id: "cellar-ap"}});
     await settle(400);
     if (!record().querySelector(".impact-figures")) throw new Error("The impact was not read again after a refusal");
+  }
+  // The record in view: each view keeps one, and a hidden view keeps its own.
+  const everyView = (within = document.body) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? everyView(element.shadowRoot) : [])];
+  const shownRecord = () => everyView().flatMap(scope => [...scope.querySelectorAll(".inspector:not([data-empty])")]).find(record => record.getClientRects().length);
+  if (params.get("check") === "reserved") {
+    // The plan of a network whose router gives the addresses it keeps: where they were read, the
+    // one nobody uses, what does not match, and nothing left to declare but an address set on the equipment.
+    const words = panel.messages.plan, card = () => deep(".plan-card"), say = text => { throw new Error("The reservations read on the router: " + text); };
+    const lines = () => Object.fromEntries([...card().querySelectorAll(".plan-ranges li")].map(item => [item.dataset.range, item.querySelector("span").textContent]));
+    const free = () => +/(\d+)\D*$/.exec(lines().dhcp)[1];
+    if (lines().reservations || !card().querySelector(".plan-finding .nc-button")) say("a network whose reservations are declared is not told so");
+    // The figure of the whole network, whose plan counts the addresses kept among the free ones.
+    const whole = () => +/(\d+)/.exec(card().querySelector(".plan-figures div dd, .plan-figures dd").textContent)[1];
+    const before = free(), beforeWhole = whole(), plan = structuredClone(snapshot.address_plans[0]);
+    Object.assign(plan, {kept: [{ip: "192.168.50.180", name: "Demo box"}, {ip: "192.168.50.103", node_id: "printer"}], reservations: {source: "tplink_router", count: 4, matched: 3},
+      findings: {...plan.findings, changed: undefined, reserved_elsewhere: [{node_id: "printer", reserved: "192.168.50.103"}], reservation_missing: ["nas"],
+        reservation_unknown: [{ip: "192.168.50.180", mac: "02:00:5e:20:00:77", name: "Demo box"}]}});
+    publish({address_plans: [plan], nodes: snapshot.nodes.map(node => node.node_id === "printer" ? {...node, ip_assignment: "reserved", ip_assignment_source: "tplink_router"} : node)});
+    await settle(300);
+    if (!lines().reservations.includes("4") || !lines().reservations.includes("TP-Link Router") || !lines().reservations.includes("3")) say("their line reads " + lines().reservations);
+    if (free() !== before - 2) say(free() + " free addresses instead of " + (before - 2));
+    if (whole() !== beforeWhole - 2) say(whole() + " free addresses on the network instead of " + (beforeWhole - 2));
+    const kept = [...card().querySelectorAll('.plan-grid [data-kind="kept"]')], narrow = !card().querySelector(".plan-grid").getClientRects().length;
+    if (kept.length !== 2 || !kept[1].title.includes("Demo box") || kept[0].localName !== "button" || kept[0].hasAttribute("data-silent")) say("the cells of the addresses kept read " + kept.map(cell => cell.title).join(" / "));
+    if (narrow && [...card().querySelectorAll('.plan-list [data-kind="kept"]')].length !== 2) say("the list of a narrow card leaves them out");
+    if (![...card().querySelectorAll(".plan-legend li")].some(item => item.textContent === words.kind_kept)) say("the legend does not name them");
+    const cards = [...card().querySelectorAll(".plan-finding")].map(finding => finding.querySelector("h4").lastChild.textContent);
+    if (cards.slice(0, 3).join() !== [words.f_elsewhere_title, words.f_missing_title, words.f_unreserved_title].join() || !cards.includes(words.f_orphan_title)) say("the findings are " + cards.join(", "));
+    if (card().querySelector(".plan-finding .nc-button") || !card().textContent.includes(words.f_unreserved_read)) say("an address is still to declare");
+    if (!card().textContent.includes("02:00:5E:20:00:77")) say("the device nobody knows is not told by its MAC address");
+    // The list no longer given: the last one stands, with its time.
+    publish({address_plans: [{...plan, reservations: {...plan.reservations, at: now - 7200}}]});
+    await settle(200);
+    if (!/\d\d?[:.]\d\d/.test(lines().reservations)) say("the time of the last reading is not told: " + lines().reservations);
+    // The record of the equipment says where its reservation was read, and its window asks one thing only.
+    card().querySelector('.plan-finding button[class="nc-link"]').click();
+    await settle(400);
+    if (!shownRecord()?.textContent.includes(words.assignment_read.replace("{source}", "TP-Link Router"))) say("the record does not say where the reservation was read");
+    everyView().map(scope => scope.host).find(host => host?.declareReserved).declareReserved(["printer"]);
+    await settle(300);
+    const asked = deep("dialog.nc-assign-window[open]"), choices = [...asked.querySelectorAll('input[type="radio"]')].map(radio => radio.value);
+    if (choices.join() !== "dynamic,static" || !asked.textContent.includes(words.assign_read) || !asked.textContent.includes(words.assign_router)) say("the window asks " + choices.join());
+  }
+  if (params.get("check") === "uplink") {
+    // An access point that goes on by Wi-Fi without its cable: first in what needs attention, told
+    // on its line, in the backbone and in its record, and gone from all of them once the cable is back.
+    const words = panel.messages.uplink, say = text => { throw new Error("The access point without its cable: " + text); };
+    const calm = snapshot.nodes, lost = now - 3600, watched = () => deep('.overview-watch-group[data-group="uplink"]');
+    const point = () => deep('.overview-point[data-live-node="ap"]'), text = () => point().querySelector("em");
+    if (watched() || text()) say("it is told before anything happened");
+    publishDelta({}, {ap: {uplink_lost_at: lost}});
+    Object.assign(snapshot, {nodes: calm.map(node => node.node_id === "ap" ? {...node, uplink_lost_at: lost} : node)});
+    await settle(300);
+    const item = watched()?.querySelector(".overview-watch-item");
+    if (!item || !watched().textContent.includes(words.group)) say("no group tells it");
+    const time = new Date(lost * 1000).toLocaleTimeString(language, {timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit"}).replace(/^0/, "");
+    if (!item.querySelector(".overview-meta").textContent.replace(/\b0(\d)/, "$1").includes(time.slice(0, 4))) say("its line reads " + item.textContent + " at " + time);
+    if (getComputedStyle(item.querySelector(".explorer-icon"), "::after").display !== "none") say("its line shows the dot of an equipment that is fine");
+    if (![...deep(".overview-watch-chips").children].some(chip => chip.dataset.group === "uplink" && chip.textContent.startsWith(words.filter))) say("no filter keeps it");
+    // Told on the line of the access point: in words where they fit, by a mark elsewhere.
+    const shown = [text(), point().querySelector(".point-mark")].filter(part => part?.getClientRects().length);
+    if (text()?.textContent !== words.short || !shown.length || !point().getAttribute("aria-label").includes(words.short) || point().querySelector(".point-named > small")) say("the line of the access point reads " + point().getAttribute("aria-label"));
+    // Its record says it in the place of its link, and no speed of a cable it no longer uses.
+    item.click();
+    await settle(400);
+    const link = [...shownRecord().querySelectorAll("[data-contradicted]")].find(row => row.textContent.includes(words.short));
+    if (!link || !shownRecord().querySelector(".radio-band").textContent.includes(words.short)) say("its record does not tell it");
+    if (deep(".inspector-close")?.getClientRects().length) deep(".inspector-close").click();
+    await settle(200);
+    // One that does not answer is told for that alone.
+    publish({nodes: snapshot.nodes.map(node => node.node_id === "ap" ? {...node, effective_status: "offline", own_status: "offline"} : node)});
+    await settle(200);
+    if (watched() || text()) say("one that does not answer is told twice");
+    publish({nodes: calm});
+    await settle(200);
+    if (watched() || text()) say("the cable is back and it is still told");
   }
   if (params.get("check") === "life") {
     // The last days of an equipment in its record: read when its tab is shown, for the period

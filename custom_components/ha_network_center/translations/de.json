@@ -279,7 +279,12 @@
               "interrogation_requested": "Abfrage von Hand gestartet",
               "discovery_failed": "Erkennungsdurchlauf fehlgeschlagen",
               "source_failed": "Quelle antwortet nicht mehr",
-              "source_recovered": "Quelle antwortet wieder"
+              "source_recovered": "Quelle antwortet wieder",
+              "uplink_lost": "Access Point ohne sein Kabel",
+              "uplink_restored": "Access Point wieder über sein Kabel verbunden",
+              "radio_channel_changed": "Kanal eines Funkmoduls gewechselt",
+              "network_security_changed": "Sicherheit eines Netzes geändert",
+              "mac_replaced": "Neue MAC-Adresse, die frühere entfernt"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month}. {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} hat sein Kabel verloren"
+    },
+    "alert_uplink_since": {
+      "message": "Seit {time} per WLAN verbunden. Er funktioniert, aber oft langsamer."
+    },
+    "alert_uplink_back": {
+      "message": "{name} ist wieder über sein Kabel verbunden"
+    },
+    "alert_uplink_without": {
+      "message": "{duration} ohne sein Kabel, von {start} bis {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} war {duration} ohne sein Kabel"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} läuft seit {time} per WLAN weiter, ohne sein Kabel."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} ist seit {time} wieder über sein Kabel verbunden."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} war {duration} ohne sein Kabel, von {start} bis {end}."
     },
     "remove_device_network": {
       "message": "Dieses Gerät enthält, was das ganze Netzwerk betrifft. Es wird mit der Integration entfernt."

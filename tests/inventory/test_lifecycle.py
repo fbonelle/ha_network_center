@@ -324,11 +324,11 @@ class LifecycleTests(TestCase):
 
     def test_what_an_earlier_version_kept_in_the_options_moves_to_the_data(self):
         """Nothing is lost on the way, and no setting names a deleted entity any more."""
-        def memory(name, at=1000.0, **more):
-            return {"at": at, "service_entities": [{"entity_id": name, "id": name, "platform": "demo"}], **more}
+        def memory(name, at=1000.0):
+            return {"at": at, "service_entities": [{"entity_id": name, "id": name, "platform": "demo"}]}
 
         records = [{"node_id": key, "name": "Synthetic"} for key in ("nas", "camera", "plug")]
-        latest = {"nas": memory("sensor.nas", seen=True), "camera": memory("sensor.camera", 1500.0), "gone": memory("sensor.gone")}
+        latest = {"nas": memory("sensor.nas"), "camera": memory("sensor.camera", 1500.0), "gone": memory("sensor.gone")}
         self.registered()
         entry = SimpleNamespace(entry_id="entry", options={"thresholds": {}, lifecycle.LOST_SOURCES: latest}, data={"nodes": records})
         notes: list[dict] = []
@@ -452,30 +452,36 @@ class LostSourceReviewTests(TestCase):
                          [{"node_id": self.CAMERA, "fields": ["state_entity", "service_entities"]}])
         # Acknowledged, it leaves the list at the next refresh, asked once.
         for _ in range(2):
-            runtime.apply_lost_sources(lost_sources.to_review({lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}}}))
+            runtime.apply_lost_sources(lost_sources.to_review(lost_sources.acknowledged({lifecycle.LOST_SOURCES: {self.CAMERA: memory}}, [self.CAMERA])))
             self.assertEqual(lost_source_rows(runtime.lost_sources, runtime.topology), [])
         runtime.request_refresh.assert_called_once()
         self.assertEqual(lost_sources.to_review({}), {})
 
-    def test_an_acknowledgement_ends_the_review_and_keeps_what_was_lost(self):
+    def test_a_loss_an_earlier_version_kept_as_acknowledged_is_given_up(self):
+        lost = {"entity_id": "sensor.old_monitor", "platform": "demo"}
+        memory = {"at": 1000.0, "service_entities": [lost], "state_entity": lost, "seen": True}
+        self.assertEqual(lost_sources.remembered({"a": memory, "b": {**memory, "device_id": "device"}}, 1001.0),
+                         {"a": {"at": 1000.0}, "b": {"at": 1000.0, "device_id": "device"}})
+
+    def test_an_acknowledgement_gives_up_the_entities_and_keeps_a_lost_device(self):
         from homeassistant.config_entries import ConfigEntryState
 
         from custom_components.ha_network_center.panel import equipment_commands as commands
 
-        other = "00000000-0000-0000-0000-000000000022"
+        other, third = "00000000-0000-0000-0000-000000000022", "00000000-0000-0000-0000-000000000024"
         memory = {"at": 1000.0, "state_entity": {"entity_id": "binary_sensor.old", "platform": "demo"}}
         entry = SimpleNamespace(state=ConfigEntryState.LOADED, runtime_data=SimpleNamespace(), entry_id="entry",
-                                options={}, data={"nodes": [], lifecycle.LOST_SOURCES: {self.CAMERA: memory, other: memory}})
+                                options={}, data={"nodes": [], lifecycle.LOST_SOURCES: {self.CAMERA: memory, other: memory, third: {**memory, "device_id": "device"}}})
         hass = MagicMock()
         hass.config_entries.async_entries.return_value = [entry]
         hass.config_entries.async_update_entry.side_effect = lambda target, data: setattr(target, "data", data)
         connection = MagicMock()
         connection.user.is_admin = True
         unknown = "00000000-0000-0000-0000-000000000023"
-        commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 1, "node_ids": [self.CAMERA, unknown]})
-        connection.send_result.assert_called_once_with(1, {"acknowledged": 1})
-        self.assertEqual(entry.data, {"nodes": [], lifecycle.LOST_SOURCES: {self.CAMERA: {**memory, "seen": True}, other: memory}})
+        commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 1, "node_ids": [self.CAMERA, third, unknown]})
+        connection.send_result.assert_called_once_with(1, {"acknowledged": 2})
+        self.assertEqual(entry.data, {"nodes": [], lifecycle.LOST_SOURCES: {other: memory, third: {"at": 1000.0, "device_id": "device"}}})
         # Acknowledged once: a second answer writes nothing.
-        commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 2, "node_ids": [self.CAMERA]})
+        commands.acknowledge_lost_sources.__wrapped__(hass, connection, {"id": 2, "node_ids": [self.CAMERA, third]})
         hass.config_entries.async_update_entry.assert_called_once()
         connection.send_result.assert_called_with(2, {"acknowledged": 0})

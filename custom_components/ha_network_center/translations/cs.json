@@ -279,7 +279,12 @@
               "interrogation_requested": "Dotazování vyžádáno z panelu",
               "discovery_failed": "Průchod objevování selhal",
               "source_failed": "Zdroj přestal odpovídat",
-              "source_recovered": "Zdroj opět odpovídá"
+              "source_recovered": "Zdroj opět odpovídá",
+              "uplink_lost": "Přístupový bod bez svého kabelu",
+              "uplink_restored": "Přístupový bod znovu připojen svým kabelem",
+              "radio_channel_changed": "Změnil se kanál rádia",
+              "network_security_changed": "Změnilo se zabezpečení sítě",
+              "mac_replaced": "Nová MAC adresa, dřívější odebrána"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}. {month}. {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name}: ztraceno připojení kabelem"
+    },
+    "alert_uplink_since": {
+      "message": "Připojen přes Wi-Fi od {time}. Funguje, ale často pomaleji."
+    },
+    "alert_uplink_back": {
+      "message": "{name}: znovu připojen svým kabelem"
+    },
+    "alert_uplink_without": {
+      "message": "Bez kabelu {duration}, od {start} do {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name}: bez kabelu {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name}: pokračuje přes Wi-Fi, bez kabelu, od {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name}: znovu připojen svým kabelem od {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name}: bez kabelu {duration}, od {start} do {end}."
     },
     "remove_device_network": {
       "message": "Toto zařízení obsahuje vše, co se týká celé sítě. Zmizí spolu s integrací."

@@ -85,7 +85,7 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
         for entry in (self.other, self.entry):
             hass.config_entries._entries[entry.entry_id] = entry
         self.runtime = SimpleNamespace(hass=hass, listeners=set(), last_delta=None, snapshot={}, observer_id=None, import_lock=asyncio.Lock(),
-                                       apply_wan_options=MagicMock(), topology=self.topology())
+                                       apply_wan_options=MagicMock(), topology=self.topology(), source_states=SimpleNamespace())
         self.target = self.runtime.node_entities = NodeEntities(self.runtime, self.entry.entry_id)
         self.runtime.update_topology = self.update_topology
         self.entry.runtime_data = self.runtime

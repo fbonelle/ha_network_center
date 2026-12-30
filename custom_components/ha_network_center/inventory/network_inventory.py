@@ -827,9 +827,24 @@ def _suggest_interfaces(rows: Sequence[dict[str, Any]]) -> None:
             r["suggested_owner"] = next(iter(owners))
 
 
-def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mapping[str, dict[str, Any]],
-                     item: dict[str, Any], request: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Confirm, reject, attach or clear one secondary report, against the inventory just read."""
+def as_association(request: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Read a device attached to equipment as the association it is, whichever window asks.
+
+    A probable interface and a device compared with a record are attached by naming their owner.
+    A device joins equipment in one way only: the equipment takes its addresses and keeps all it
+    has, whether Home Assistant holds a device for the newcomer or an agent, a Wi-Fi listener or
+    the neighbour table alone saw it.
+    """
+    if request.get("report_action") != "attach":
+        return request
+    if not request["owner"]:
+        raise ValueError("invalid_association")
+    return {"key": request["key"], "token": request["token"], "target": request["owner"], "policy": "observe", "publish": []}
+
+
+def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], item: dict[str, Any],
+                     request: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Confirm, reject or clear one secondary report, against the inventory just read."""
     action = request["report_action"]
     owner = request["owner"]
     saved = item.get("report_review")
@@ -841,12 +856,6 @@ def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mappi
             r["node"] == owner and any(report["key"] == item["key"] for report in r["reports"])
             for r in view["rows"]
         )
-    if action == "attach":
-        existing = rows.get(owner)
-        allowed = bool(existing and existing["node"] and item["policy"] == "review"
-                       and not item["conflict"] and not saved
-                       and not any(r["node"] and r["key"] != owner and set(r["macs"]) & set(item["macs"])
-                                   for r in rows.values()))
     if not allowed or not item["device"] or item["node"]:
         raise ValueError("invalid_association")
     options = dict(entry.options)
@@ -854,7 +863,7 @@ def _report_decision(entry: ConfigEntry, current: Mapping[str, Any], rows: Mappi
     if action == "clear":
         reviews.pop(item["key"], None)
     else:
-        reviews[item["key"]] = {"owner": owner, "status": "confirmed" if action in ("confirm", "attach") else "rejected"}
+        reviews[item["key"]] = {"owner": owner, "status": "confirmed" if action == "confirm" else "rejected"}
     options[REPORT_REVIEWS] = reviews
     return entry.data.get("nodes", []), options
 
@@ -968,7 +977,7 @@ def decision(hass: HomeAssistant, entry: ConfigEntry, request: Mapping[str, Any]
     if not item:
         raise ValueError("inventory_changed")
     if "report_action" in request:
-        return _report_decision(entry, current, rows, item, request)
+        return _report_decision(entry, current, item, request)
     if main := item.get("same_as"):
         # One of the reports of a new device: the answer is for the device.
         item = rows[main]

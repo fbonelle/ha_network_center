@@ -60,6 +60,9 @@ export function pageChecks() {
     ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["comparison","compare",["en","fr","uk"]],["life","life",["en","fr","uk"]],["sorting","sorting",["en","fr","uk"]],["paused","paused",["en","fr","uk"]]]) {
     for (const language of languages) pages.push({language,width:{en:1300,fr:390,uk:360}[language],height:900,shot,check});
   }
+  // The reservations read on the router in the address plan, and an access point that lost its cable.
+  for (const [shot,check] of [["plan","reserved"],["overview","uplink"]]) for (const language of ["en","fr","uk"])
+    pages.push({language,width:{en:1300,fr:390,uk:360}[language],height:900,shot,check});
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});

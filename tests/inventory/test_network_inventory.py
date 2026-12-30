@@ -15,11 +15,12 @@ from custom_components.ha_network_center.runtime.inventory_monitor import sighti
 from custom_components.ha_network_center.inventory.discovery import routers_by_entry
 from custom_components.ha_network_center.inventory.known_devices import separated
 from custom_components.ha_network_center.inventory.network_inventory import (
-    adopt_router_tracker, arp_neighbors, decision, inventory_rows, listed_tracker, presentation, preview, readable,
+    adopt_router_tracker, arp_neighbors, as_association, decision, inventory_rows, listed_tracker, presentation, preview, readable,
 )
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.sources.presence import read_trackers, silence, tracker_silence
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
+from custom_components.ha_network_center.sources.withdrawn import Withdrawn
 
 
 class InventoryTests(TestCase):
@@ -316,7 +317,8 @@ class InventoryTests(TestCase):
         devices = {device.id: device for device in self.devices}
         with patch("custom_components.ha_network_center.inventory.known_devices.dr.async_get", return_value=Obj(async_get=devices.get)), \
                 patch("custom_components.ha_network_center.inventory.known_devices.er.async_get", return_value=Obj(async_get={}.get)):
-            record, self.entry.options = separated(self.hass, self.entry.options, self.entry.data["nodes"][0], macs, keys)
+            entry = Obj(options=self.entry.options, runtime_data=Obj(source_states=Obj(withdrawn=Withdrawn())))
+            record, self.entry.options = separated(self.hass, entry, self.entry.data["nodes"][0], macs, keys)
         self.entry.data["nodes"][0] = record
 
     def view(self):
@@ -358,6 +360,30 @@ class InventoryTests(TestCase):
         self.entry.data["nodes"][0]["inventory_entities"] = ["band"]
         self.decide("lamp", target=self.node, publish=["presence"])
         self.assertEqual(self.entry.data["nodes"][0]["inventory_entities"], ["band", "presence"], "none is withdrawn")
+
+    def test_an_interface_without_a_home_assistant_device_is_attached_like_any_other(self):
+        # The neighbour table, an agent or a Wi-Fi listener alone saw it: Home Assistant holds no device for it.
+        point, near = "00:00:5e:00:53:41", "00:00:5e:00:53:43"
+        record = {"node_id": self.node, "name": "Cellar access point", "node_type": "access_point", "mac_addresses": [point],
+                  "ip": "192.0.2.5", "importance": "critical", "state_entity": "binary_sensor.cellar", "state_source": "ping_entity"}
+        self.entry.data["nodes"] = [record]
+        neighbors = [(point, "192.0.2.5"), (near, "192.0.2.9")]
+        def answer(**change):
+            token = preview(self.hass, self.entry, neighbors)["token"]
+            return decision(self.hass, self.entry, as_association({"key": "mac:" + near, "token": token, **change}), neighbors)
+        rows = {row["key"]: row for row in presentation(preview(self.hass, self.entry, neighbors))["rows"]}
+        self.assertEqual((rows["mac:" + near]["device"], rows["mac:" + near]["suggested_owner"]), (None, self.node))
+        attached = answer(owner=self.node, report_action="attach")
+        self.assertEqual(attached, answer(target=self.node, policy="supervise", publish=[]), "the one answer, whichever window gives it")
+        self.assertEqual({key: value for key, value in attached[0][0].items() if key != "yaml_key"}, {**record, "mac_addresses": [point, near]},
+                         "it gains the address and keeps its own, its tracking and its sources")
+        self.assertEqual(attached[1], {}, "nothing is left to review")
+        for owner in ("", str(UUID(int=9)), "mac:" + near):
+            with self.subTest(owner=owner), self.assertRaisesRegex(ValueError, "invalid_association"):
+                answer(owner=owner, report_action="attach")
+        self.entry.data["nodes"] = attached[0]
+        row, = presentation(preview(self.hass, self.entry, neighbors))["rows"]
+        self.assertEqual((row["key"], row["macs"]), (self.node, [point, near]))
 
     def test_a_device_joins_an_equipment_in_the_tree_only(self):
         self.phone()

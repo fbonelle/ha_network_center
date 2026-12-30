@@ -49,7 +49,7 @@ interface OverviewHandlers {
 const overviewAttention = ["offline", "unreachable"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-type OverviewGroup = "all" | "sources" | "down" | "silent" | "todo" | "sorting" | "intended";
+type OverviewGroup = "all" | "sources" | "down" | "uplink" | "silent" | "todo" | "sorting" | "intended";
 
 /** One group of what needs attention: its filter, its title, how much it holds and its lines. */
 interface WatchGroup {
@@ -58,12 +58,9 @@ interface WatchGroup {
   heading: string;
   size: number;
   lines(): HTMLElement[];
-  /** On a phone the group is folded under its title, so that a long one leaves the others in sight. */
-  folds?: boolean;
+  /** Folded under its title, so that a long group leaves the others in sight: at every width, or where the overview is one column. */
+  folds?: "always" | "narrow";
 }
-
-/** How many devices to sort show before the others are asked for. */
-const sortingShown = 3;
 
 /** What an equipment without news lacks: since when its source is silent, or why it says nothing. */
 function silentText(m: TopologyMessages, language: string, node: TopologyNode) {
@@ -111,9 +108,8 @@ function holdOverviewBlock(scroller: HTMLElement): () => void {
 
 class NetworkOverview {
   private group: OverviewGroup = "all";
-  // The groups unfolded on a phone, and whether every device to sort shows.
+  // The groups the reader unfolded.
   private unfolded = new Set<OverviewGroup>();
-  private allSorting = false;
   // The routers whose access points all show.
   private unfoldedPoints = new Set<string>();
   // Draws the same overview again, for a control of its own.
@@ -160,8 +156,11 @@ class NetworkOverview {
     // To do on an equipment: an address it lacks while it answers, a name a source now gives.
     const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
-    const explain: Record<"down" | "silent" | "todo" | "intended", (node: TopologyNode) => string> = {
+    // The access points that answer and go on by Wi-Fi without their cable: nothing fails, everything behind them is slower.
+    const cableless = nodes.filter(node => node.uplink_lost_at && node.effective_status === "online").sort(order);
+    const explain: Record<"down" | "uplink" | "silent" | "todo" | "intended", (node: TopologyNode) => string> = {
       down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
+      uplink: node => formatTopologyMessage(m.uplink.text, locale.language, {when: formatTopologyMoment(locale.language, node.uplink_lost_at! * 1000)}),
       silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
       todo: node => [missingAddressLabel(m, node),
         node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
@@ -173,8 +172,9 @@ class NetworkOverview {
     // The lines of a group of equipment, each opening its record.
     const equipment = (key: keyof typeof explain, label: string, heading: string, members: TopologyNode[]): WatchGroup => ({key, label, heading, size: members.length,
       lines: () => members.map(node => {
-        // What is to do is not a fault: its line keeps the equipment's own state.
-        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id, "watch"));
+        // What is to do is not a fault: its line keeps the equipment's own state. The dot of an equipment that
+        // answers would say that all is well on the line of a lost cable: it has none.
+        const item = this.watchItem(node.node_type ?? "device", node.icon, key === "uplink" ? "waiting" : node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id, "watch"));
         item.dataset.group = key;
         item.dataset.liveNode = node.node_id;
         if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
@@ -184,8 +184,8 @@ class NetworkOverview {
     const groups: WatchGroup[] = [
       {key: "sources", label: m.source_map.watch_group, heading: m.source_map.watch_group, size: failing.length,
         lines: () => failing.map(({item, group}) => this.sourceLine(m, locale.language, nodes, item, sourceSelection(group), handlers))},
-      equipment("down", a.watch_down, a.watch_down, down), equipment("silent", m.silent.group, m.silent.group, silent),
-      ...(waiting ? this.waitingGroups(m, locale.language, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
+      equipment("down", a.watch_down, a.watch_down, down), equipment("uplink", m.uplink.filter, m.uplink.group, cableless), equipment("silent", m.silent.group, m.silent.group, silent),
+      ...(waiting ? this.waitingGroups(m, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
       equipment("intended", a.watch_intended, home.intended, intended)];
     const filled = groups.filter(group => group.size);
     // Equipment asleep, under maintenance or off on purpose asks for nothing: alone, it does not bring this block to the page.
@@ -352,7 +352,7 @@ class NetworkOverview {
     replaceShown(host, [page]);
   }
 
-  /** One group: its title with its count, then its lines. On a phone the title of a group that folds is what opens it. */
+  /** One group: its title with its count, then its lines. The title of a group that folds is what opens it. */
   private watchGroup(language: string, {key, heading, size, lines, folds}: WatchGroup) {
     const section = document.createElement("div"), title = document.createElement("h4"), name = document.createElement("span");
     section.className = "overview-watch-group";
@@ -363,11 +363,14 @@ class NetworkOverview {
     section.append(title);
     const content = document.createElement("div");
     content.className = "overview-watch-content";
-    content.append(...lines());
+    // Its own filter shows it whole: there is nothing left to fold it for.
+    const open = !folds || this.unfolded.has(key) || this.group === key;
+    // Folded at every width, its lines wait to be asked for: a long list costs nothing meanwhile.
+    if (open || folds === "narrow") content.append(...lines());
     if (folds) {
-      // Its own filter shows it whole: there is nothing left to fold it for.
-      const open = this.unfolded.has(key) || this.group === key, fold = document.createElement("button");
+      const fold = document.createElement("button");
       section.dataset.folds = open ? "open" : "closed";
+      section.dataset.foldsAt = folds;
       content.id = "overview-watch-" + key;
       fold.type = "button";
       fold.className = "overview-watch-fold";
@@ -387,8 +390,8 @@ class NetworkOverview {
     return section;
   }
 
-  /** What waits for somebody, in the panel: the problems to settle, then the devices to sort, the first ones only until the others are asked for. */
-  private waitingGroups(m: TopologyMessages, language: string, waiting: WaitingLines): WatchGroup[] {
+  /** What waits for somebody, in the panel: the problems to settle, then the devices to sort, which hold in their title once they are several. */
+  private waitingGroups(m: TopologyMessages, waiting: WaitingLines): WatchGroup[] {
     const line = (key: "todo" | "sorting", {key: name, icon, tone, title, text, open}: WaitingLine) => {
       const item = this.watchItem("device", icon, tone === "info" ? "waiting" : "unassigned", title, text, open);
       item.dataset.group = key;
@@ -400,24 +403,9 @@ class NetworkOverview {
     };
     const {todo, sorting} = waiting, count = (lines: WaitingLine[]) => lines.reduce((sum, item) => sum + item.devices, 0);
     return [
-      {key: "todo", label: m.addresses.watch_todo, heading: m.addresses.watch_todo, size: todo.length, lines: () => todo.map(item => line("todo", item)), folds: true},
-      {key: "sorting", label: m.workflow.to_sort, heading: m.waiting_lines.sorting, size: count(sorting), folds: true, lines: () => {
-        // One line more than those shown takes the place of the command that would ask for it.
-        const whole = this.group === "sorting" || sorting.length <= sortingShown + 1, open = whole || this.allSorting;
-        const shown = open ? sorting : sorting.slice(0, sortingShown), items: HTMLElement[] = shown.map(item => line("sorting", item));
-        if (!whole) {
-          const rest = count(sorting.slice(sortingShown)), more = document.createElement("button");
-          more.type = "button";
-          more.className = "overview-watch-more";
-          more.dataset.kept = "watch-more";
-          more.textContent = open ? m.waiting_lines.less
-            : fillText(pluralText(pluralForms(m.waiting_lines, "more"), language, rest), {count: rest.toLocaleString(language)});
-          more.setAttribute("aria-expanded", String(open));
-          more.onclick = () => { this.allSorting = !open; this.redraw?.(); };
-          items.push(more);
-        }
-        return items;
-      }},
+      {key: "todo", label: m.addresses.watch_todo, heading: m.addresses.watch_todo, size: todo.length, lines: () => todo.map(item => line("todo", item)), folds: "narrow"},
+      {key: "sorting", label: m.workflow.to_sort, heading: m.waiting_lines.sorting, size: count(sorting), lines: () => sorting.map(item => line("sorting", item)),
+        folds: sorting.length > 1 ? "always" : "narrow"},
     ];
   }
 

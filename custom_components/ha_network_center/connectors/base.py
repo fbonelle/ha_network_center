@@ -16,9 +16,12 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..model.address_plan import private_ipv4
+from ..model.declared_radios import bssid as parse_mac
 from ..model.declared_radios import ssid
 from ..model.finite import is_finite
 from ..model.models import Source
+from ..model.reservations import MAX_RESERVATIONS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -230,6 +233,42 @@ class Advice:
 
 
 @dataclass(frozen=True, slots=True)
+class ReservationList:
+    """The addresses a router keeps for given devices: a sensor, found by its translation key, whose attribute lists them.
+
+    Each item of the list holds the MAC address of the device, the address kept for it, its name
+    and whether the reservation is on, under these keys.
+    """
+
+    sensor: str
+    attribute: str
+    mac: str = "mac"
+    ip: str = "ip"
+    name: str = "name"
+    enabled: str = "enabled"
+
+    def read(self, attributes: Mapping[str, Any]) -> dict[str, tuple[str, str]] | None:
+        """The address and the name kept for each MAC address, or None when there is no list. An item that cannot be read is left out alone."""
+        items = attributes.get(self.attribute)
+        if not isinstance(items, list | tuple):
+            return None
+        found: dict[str, tuple[str, str]] = {}
+        for item in items[:MAX_RESERVATIONS]:
+            if not isinstance(item, Mapping) or item.get(self.enabled, True) is not True:
+                # Kept by the router and turned off: it gives that address to nobody.
+                continue
+            mac, name = parse_mac(str(item.get(self.mac) or "")), item.get(self.name)
+            if mac is not None and (ip := private_ipv4(item.get(self.ip))) is not None:
+                found.setdefault(mac, (ip, _one_line(name)))
+        return found
+
+
+def _one_line(name: Any) -> str:
+    """A name written on the router as one printable line."""
+    return " ".join("".join(char if char.isprintable() else " " for char in name).split())[:80] if isinstance(name, str) else ""
+
+
+@dataclass(frozen=True, slots=True)
 class HomeRadio:
     """Another radio of the home on 2.4 GHz, beside Wi-Fi: how to read the channels its networks use.
 
@@ -257,3 +296,5 @@ class Connector:
     measures: Measures = Measures()
     advice: Advice | None = None
     radio: HomeRadio | None = None
+    # The addresses its router keeps, when a sensor lists them.
+    reservations: ReservationList | None = None

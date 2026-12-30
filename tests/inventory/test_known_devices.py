@@ -23,6 +23,7 @@ from custom_components.ha_network_center.inventory.known_devices import (
     refusing,
     suggest_known,
 )
+from custom_components.ha_network_center.sources.withdrawn import Withdrawn
 from custom_components.ha_network_center.storage.stored_records import decode_address_state
 
 PHONE, TABLET, POINT = (str(UUID(int=number)) for number in range(1, 4))
@@ -167,6 +168,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.journal = self.enterContext(patch.object(known_commands, "record_change"))
         self.runtime = MagicMock(health={})
         self.runtime.import_lock.locked.return_value = False
+        self.runtime.source_states.withdrawn = Withdrawn()
         self.runtime.address_monitor.nodes = {PHONE: {"seen_at": 5.0}}
         self.runtime.address_monitor.forget = AsyncMock()
         self.runtime.address_monitor.leave_out = AsyncMock()

@@ -11,7 +11,7 @@ import yaml
 
 from custom_components.ha_network_center.addresses import monitor as addresses
 from custom_components.ha_network_center.model.address_plan import (
-    SCOPE_LISTED, address_plans, declared, handed_out, in_another_network, owners, plan_network, sweep_scope,
+    SCOPE_LISTED, address_plans, declared, handed_out, in_another_network, listed_for, owners, plan_network, sweep_scope,
     validated_ranges, without_ranges,
 )
 from custom_components.ha_network_center.addresses.address_sweep import sweep_plan, sweep_status, unknown_devices
@@ -20,6 +20,7 @@ from custom_components.ha_network_center.inventory.network_inventory import NETW
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.equipment_edits import edited_record
+from custom_components.ha_network_center.model.reservations import Reservations, assignment
 from custom_components.ha_network_center.model.document import NODE, export_yaml, parse_import_yaml
 
 ROUTER, GATEWAY, NAS, PRINTER, PHONE, CAMERA, OLD, SWITCH = (str(UUID(int=n)) for n in range(1, 9))
@@ -54,6 +55,93 @@ def tracking_of(nodes):
 def plan(nodes=None, unknown=(), changes=None, networks=(LAN,)):
     nodes = nodes if nodes is not None else records()
     return address_plans(nodes, networks, list(unknown), changes or {}, tracking_of(nodes))
+
+
+def mac(last):
+    return f"02:00:00:00:00:{last:02x}"
+
+
+class ReservationTests(TestCase):
+    """A router whose integration gives the addresses it keeps: that list says what is fixed, not the declarations."""
+
+    def setUp(self):
+        self.nodes = records(NAS={"mac_addresses": [mac(1), mac(2)], "ip_assignment": None}, PRINTER={"mac_addresses": [mac(3)]},
+                             CAMERA={"mac_addresses": [mac(4)]}, SWITCH={"mac_addresses": [mac(5)], "ip_assignment": "reserved"},
+                             PHONE={"mac_addresses": [mac(6)]})
+        self.nas = next(record for record in self.nodes if record["node_id"] == NAS)
+
+    def plan(self, kept, to_sort=(), nodes=None, **more):
+        nodes = nodes or self.nodes
+        listed = Reservations("tplink_router", 10.0, kept, **more)
+        return address_plans(nodes, (LAN,), [], {}, tracking_of(nodes), listed={ROUTER: listed}, to_sort=to_sort)[0]
+
+    @staticmethod
+    def kinds(found):
+        return {item["node_id"]: item["kind"] for item in found["addresses"]}
+
+    def test_the_list_of_the_router_says_what_is_reserved(self):
+        found = self.plan({mac(2): ("192.168.1.57", "nas"), mac(4): ("192.168.1.120", "camera")})
+        self.assertEqual(self.kinds(found), {ROUTER: "router", SWITCH: "unreserved", NAS: "reserved", PRINTER: "unreserved", PHONE: "dynamic",
+                                             CAMERA: "static", OLD: "ignored"}, "an address set on the equipment stays the administrator's word")
+        self.assertEqual(found["reservations"], {"source": "tplink_router", "count": 2, "matched": 2})
+        self.assertEqual((found["findings"]["unreserved"], found["findings"]["reservation_missing"]), ([PRINTER], [SWITCH]),
+                         "declared reserved, unknown to its router: told once, for what it is")
+        self.assertEqual(found["kept"], [])
+
+    def test_an_address_kept_for_an_equipment_that_uses_another_one(self):
+        self.nas["mac_addresses"] = [mac(1)]
+        found = self.plan({mac(1): ("192.168.1.60", "nas"), mac(3): ("192.168.1.60", "printer")})
+        self.assertEqual(found["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}, {"node_id": PRINTER, "reserved": "192.168.1.60"}])
+        self.assertEqual((self.kinds(found)[NAS], found["kept"]), ("reserved", [{"ip": "192.168.1.60", "node_id": NAS}]))
+        self.assertEqual(found["counts"]["free"], self.plan({})["counts"]["free"], "a page of an earlier version draws the address kept as a free one")
+        self.nas["mac_addresses"] = [mac(1), mac(2)]
+        both = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.61", "nas wifi")})
+        self.assertEqual(both["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}], "an address is kept for each of its interfaces")
+
+    def test_an_equipment_with_two_interfaces(self):
+        """One address is kept, for one of them: the other takes the address it is given."""
+        used = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.57", "nas wifi")})
+        self.assertNotIn("reserved_elsewhere", used["findings"], "one of its interfaces uses the address kept for the other")
+        self.assertEqual(self.kinds(self.plan({mac(2): ("192.168.1.57", "nas")}))[NAS], "reserved")
+        other = self.plan({mac(2): ("192.168.1.60", "nas")})
+        self.assertNotIn("reserved_elsewhere", other["findings"], "it is on its other interface")
+        self.assertEqual((self.kinds(other)[NAS], NAS in other["findings"]["unreserved"]), ("unreserved", True), "that address can change")
+        self.assertEqual(other["kept"], [{"ip": "192.168.1.60", "node_id": NAS}])
+        self.nas["ip_assignment"] = "reserved"
+        self.assertIn(NAS, self.plan({mac(2): ("192.168.1.60", "nas")})["findings"]["reservation_missing"], "declared reserved, at an address its router does not keep")
+
+    def test_a_reservation_for_nobody_known(self):
+        found = self.plan({mac(9): ("192.168.1.200", "old box"), mac(8): ("192.168.1.61", ""), mac(7): ("192.168.1.62", "to sort"),
+                           mac(10): ("192.168.9.9", "another network"), mac(11): ("192.168.1.255", "broadcast")}, {mac(7)})
+        self.assertEqual(found["findings"]["reservation_unknown"], [{"ip": "192.168.1.61", "mac": mac(8)}, {"ip": "192.168.1.200", "mac": mac(9), "name": "old box"}])
+        self.assertEqual(found["kept"], [{"ip": "192.168.1.61"}, {"ip": "192.168.1.62", "name": "to sort"}, {"ip": "192.168.1.200", "name": "old box"}])
+        self.assertEqual(found["reservations"], {"source": "tplink_router", "count": 3, "matched": 0})
+
+    def test_a_list_no_longer_given_says_when_it_was_read(self):
+        found = self.plan({}, current=False)
+        self.assertEqual(found["reservations"], {"source": "tplink_router", "count": 0, "matched": 0, "at": 10.0})
+
+    def test_without_a_list_nothing_changes(self):
+        found = plan(self.nodes)[0]
+        self.assertFalse({"kept", "reservations"} & set(found))
+        self.assertEqual(self.kinds(found)[SWITCH], "reserved")
+
+    def test_each_record_reads_the_list_of_its_own_router(self):
+        listed = Reservations("tplink_router", 10.0, {})
+        own = listed_for(self.nodes, (LAN,), {ROUTER: listed})
+        self.assertEqual(set(own), {SWITCH, NAS, PRINTER, PHONE, CAMERA, OLD}, "neither the router nor the gateway of another network")
+        self.assertEqual(listed_for(self.nodes, (LAN,), {GATEWAY: listed}), {}, "a router whose network is not known")
+        self.assertEqual(listed_for(self.nodes, (LAN,), {}), {})
+        # Two networks of the same addresses: the list of one says nothing of the devices of the other.
+        nodes = [*self.nodes, {"node_id": AWAY, "name": "Second router", "node_type": "router", "ip": "192.168.1.1"},
+                 {"node_id": AWAY_TV, "name": "Away TV", "ip": "192.168.1.88", "assigned_router_id": AWAY}]
+        self.assertEqual(set(listed_for(nodes, (LAN,), {AWAY: listed}, {AWAY: LAN})), {AWAY_TV})
+
+    def test_how_an_address_is_assigned(self):
+        listed = Reservations("tplink_router", 1.0, {mac(1): ("192.168.1.57", "")})
+        for record, there, expected in (({}, None, "dynamic"), ({"ip_assignment": "reserved"}, None, "reserved"), ({"ip_assignment": "reserved"}, listed, "dynamic"),
+                                        ({"mac_addresses": [mac(1)]}, listed, "reserved"), ({"mac_addresses": [mac(1)], "ip_assignment": "static"}, listed, "static")):
+            self.assertEqual(assignment(record, there), expected, record)
 
 
 class TwoNetworksOfTheSameAddressesTests(TestCase):
@@ -304,9 +392,36 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.monitor = AddressMonitor(MagicMock(), self.entry)
         self.monitor.networks = (LAN,)
 
-    def change(self, key, before, after, state):
+    def change(self, key, before, after, state, listed=None):
         record = next(record for record in self.entry.data["nodes"] if record["node_id"] == key)
-        return self.monitor._address_change(record, state, before, after, ["dhcp"], {SWITCH: 3}, 100.0, "stamp")
+        return self.monitor._address_change(record, state, before, after, ["dhcp"], {SWITCH: 3}, 100.0, "stamp", listed)
+
+    async def test_where_the_list_of_the_router_is_read_the_plan_says_it_and_no_change_is_kept(self):
+        for listed in (Reservations("tplink_router", 1.0, {}), Reservations("tplink_router", 1.0, {mac(1): ("192.168.1.61", "")})):
+            state = {}
+            self.change(NAS, "192.168.1.57", "192.168.1.61", state, listed)
+            self.assertNotIn("fixed_change", state)
+        state = {}
+        self.change(CAMERA, "192.168.1.120", "192.168.1.61", state, Reservations("tplink_router", 1.0, {}))
+        self.assertIn("fixed_change", state, "an address set on the equipment is known to no router")
+
+    async def test_a_reading_uses_the_list_of_the_router_for_every_record(self):
+        """The trackers of one record say nothing of how the next one gets its address."""
+        nodes = [{**record, "device_id": None} for record in self.entry.data["nodes"]]
+        self.entry.data = {"nodes": nodes}
+        kept = Reservations("tplink_router", 1.0, {mac(1): ("192.168.1.57", "")})
+        self.monitor.reservations = {ROUTER: kept}
+        self.runtime.listed_reservations.side_effect = lambda records: {record["node_id"]: kept for record in records}
+        change = {"at": 1.0, "before": "a", "after": "b"}
+        self.monitor.nodes = {key: {"fixed_change": dict(change)} for key in (PRINTER, NAS, CAMERA)}
+        rows = [{"node": key, "key": key, "policy": "supervise", "trackers": ["device_tracker.synthetic"], "macs": [], "ips": [], "reports": [], "sources": []}
+                for key in (PRINTER, NAS, CAMERA)]
+        with patch.object(addresses, "listed_tracker", return_value={}) as listed, patch.object(self.monitor, "_identity", return_value=None), \
+                patch.object(self.monitor, "_announced", return_value=[]), patch.object(self.monitor, "_findings", return_value=self.monitor.findings):
+            self.monitor._apply(rows, {}, 100.0, "stamp")
+            self.assertEqual(listed.call_count, 3)
+        self.assertEqual([key for key, state in self.monitor.nodes.items() if "fixed_change" in state], [CAMERA],
+                         "the router says the others itself; an address set on the equipment is the administrator's word")
 
     async def test_a_fixed_address_that_changes_stays_to_review_until_it_comes_back_or_is_acknowledged(self):
         state = {}
@@ -336,31 +451,35 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.runtime.alert_address_change.call_args.args[5])
         self.change(SWITCH, "192.168.1.3", "192.168.1.20", {})
         self.assertFalse(self.runtime.alert_address_change.call_args.args[5], "outside the DHCP range nothing hands it out")
+        self.entry.data = {"nodes": records(SWITCH={"ip_assignment": None, "mac_addresses": [mac(5), mac(6)]})}
+        for address, movable in (("192.168.1.60", False), ("192.168.1.61", True)):
+            self.change(SWITCH, "192.168.1.60", address, {}, Reservations("tplink_router", 1.0, {mac(5): ("192.168.1.60", "")}))
+            self.assertEqual(self.runtime.alert_address_change.call_args.args[5], movable, "the new address is the one that counts")
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     def runtime(self, nodes):
         with patch("custom_components.ha_network_center.storage.incident_journal.Store"):
             runtime = Runtime(MagicMock(), parse_nodes(nodes), "synthetic-entry", None)
-        runtime.address_monitor = SimpleNamespace(entry=SimpleNamespace(data={"nodes": nodes}), networks=(LAN,), readings=1,
+        runtime.address_monitor = SimpleNamespace(entry=SimpleNamespace(data={"nodes": nodes}), networks=(LAN,), readings=1, reservations={}, to_sort=frozenset(),
                                                   unknown=[{"ip": "192.168.1.37", "name": "Tablet"}],
                                                   nodes={NAS: {"fixed_change": {"at": 5.0, "before": "a", "after": "b"}}})
         return runtime
 
     async def test_the_plans_follow_the_records_and_the_readings(self):
         runtime = self.runtime(records())
-        first = runtime._address_plans()
+        first = runtime._address_plans({})
         self.assertEqual((len(first), first[0]["counts"]["unknown"], first[0]["findings"]["changed"][0]["node_id"]), (1, 1, NAS))
-        self.assertIs(runtime._address_plans(), first, "an unchanged tree and reading are not computed again")
+        self.assertIs(runtime._address_plans({}), first, "an unchanged tree and reading are not computed again")
         runtime.address_monitor.readings = 2
         runtime.address_monitor.unknown = []
-        self.assertNotIn("unknown", runtime._address_plans()[0]["counts"])
+        self.assertNotIn("unknown", runtime._address_plans({})[0]["counts"])
         runtime.address_monitor.entry.data = {"nodes": records(NAS={"ip_assignment": None})}
-        self.assertEqual(runtime._address_plans()[0]["findings"]["unreserved"], [NAS, PRINTER])
+        self.assertEqual(runtime._address_plans({})[0]["findings"]["unreserved"], [NAS, PRINTER])
         runtime.address_monitor.readings = 0
-        self.assertIsNone(runtime._address_plans(), "before the first reading nothing is known of the networks")
+        self.assertIsNone(runtime._address_plans({}), "before the first reading nothing is known of the networks")
         runtime.address_monitor = None
-        self.assertIsNone(runtime._address_plans())
+        self.assertIsNone(runtime._address_plans({}))
 
     async def test_the_alert_says_how_to_keep_the_address(self):
         runtime = self.runtime(records())

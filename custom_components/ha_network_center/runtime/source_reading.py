@@ -388,8 +388,10 @@ class SourceReading:
         for node in self.topology.nodes.values():
             if not node.router_tracker or self._seen_by(node, node.router_tracker, now) is not None:
                 continue
+            # A tracker its integration took out, for an address the client gave up, still names that integration.
             declared = entities.async_get(node.router_tracker)
-            source = getattr(declared, "config_entry_id", None)
+            taken = self.source_states.withdrawn.trackers.get(node.router_tracker)
+            source = declared.config_entry_id if declared is not None else taken.entry_id if taken else None
             if source is None or not (reported := self._reported_trackers(node)):
                 continue
             seen = [(state.last_changed, tracker) for tracker in reported if tracker != node.router_tracker

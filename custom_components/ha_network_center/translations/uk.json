@@ -279,7 +279,12 @@
               "interrogation_requested": "Опитування, запитане з панелі",
               "discovery_failed": "Не вдалося виконати прохід виявлення",
               "source_failed": "Джерело більше не відповідає",
-              "source_recovered": "Джерело знову відповідає"
+              "source_recovered": "Джерело знову відповідає",
+              "uplink_lost": "Точка доступу без свого кабелю",
+              "uplink_restored": "Точка доступу знову підключена своїм кабелем",
+              "radio_channel_changed": "Канал радіо змінився",
+              "network_security_changed": "Захист мережі змінився",
+              "mac_replaced": "Нова MAC-адреса, попередню вилучено"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name}: втрачено кабельне підключення"
+    },
+    "alert_uplink_since": {
+      "message": "Підключена через Wi-Fi з {time}. Працює, але часто повільніше."
+    },
+    "alert_uplink_back": {
+      "message": "{name}: знову підключена своїм кабелем"
+    },
+    "alert_uplink_without": {
+      "message": "Без кабелю {duration}, з {start} до {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name}: без кабелю {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name}: працює через Wi-Fi, без кабелю, з {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name}: знову підключена своїм кабелем з {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name}: без кабелю {duration}, з {start} до {end}."
     },
     "remove_device_network": {
       "message": "Цей пристрій містить те, що стосується всієї мережі. Він зникне разом з інтеграцією."
