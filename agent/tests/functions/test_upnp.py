@@ -100,9 +100,14 @@ class Announced(Bench):
                       "a.xml": page("WFADevice", "Wi-Fi Protected Setup Router"), "d.xml": page("Basic", "")}
 
         async def read(function: Upnp, listener: Listener, name: str) -> dict[str, Any]:
-            before = self.read
+            def heard() -> object:
+                known = function._finds._devices.get("127.0.0.1")
+                return known and known.voices.get(self.url(name))
+
+            # A page read again is there already: what it says now is awaited, not what it said the time before.
+            before, former = self.read, heard()
             listener.announce(self.url(name))
-            await until(lambda: self.read == before + 1 and self.url(name) in function._finds._devices["127.0.0.1"].voices, "the page")
+            await until(lambda: self.read == before + 1 and heard() not in (None, former), "the page")
             return {key: value for key, value in self.devices(function)[0].items() if key not in ("ip", "at")}
 
         box = {"type": "InternetGatewayDevice", "manufacturer": "Acme", "model": "Box 7", "name": "InternetGatewayDevice"}

@@ -1,9 +1,8 @@
-// Inspector: the details of the selected equipment or of the Internet access, and links to the other views.
+// Inspector: the details of the selected equipment or of the Internet access.
 
 interface LanTopologyView {
   renderDetails: typeof lanTopologyRenderDetails;
   renderInternetDetails: typeof lanTopologyRenderInternetDetails;
-  renderViewLinks: typeof lanTopologyRenderViewLinks;
   recordReadingFacts: typeof lanTopologyRecordReadingFacts;
   recordAddressFacts: typeof lanTopologyRecordAddressFacts;
   recordFormerAddress: typeof lanTopologyRecordFormerAddress;
@@ -20,7 +19,6 @@ interface LanTopologyView {
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
 LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
-LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.recordReadingFacts = lanTopologyRecordReadingFacts;
 LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
 LanTopologyView.prototype.recordFormerAddress = lanTopologyRecordFormerAddress;
@@ -36,10 +34,10 @@ LanTopologyView.prototype.recordWifiIssues = lanTopologyRecordWifiIssues;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
   // The footer names the command in one word; its full name is its accessible name.
-  this.editEquipment.textContent = this.messages.record.edit_short;
+  writeText(this.editEquipment, this.messages.record.edit_short);
   this.editEquipment.setAttribute("aria-label", this.messages.discovery.edit);
   this.editEquipment.title = this.messages.discovery.edit;
-  this.moreButton.textContent = "⋯ " + this.messages.record.more;
+  writeText(this.moreButton, "⋯ " + this.messages.record.more);
   this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
   this.editEquipment.hidden = !selectsEquipment(this.selection) || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
@@ -53,7 +51,6 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     return;
   }
   const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
-  this.renderViewLinks(node);
   // In the panel, the explorer keeps the details column even when nothing is selected, so opening
   // details never resizes it; a drawing keeps the whole width, the record opening over it. The
   // overview and the infrastructure keep the place of the record beside their blocks, in the
@@ -84,15 +81,15 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     return;
   }
   // The ellipsis says that a choice of duration follows.
-  this.deviceMaintenance.textContent = this.messages.maintenance + "…";
+  writeText(this.deviceMaintenance, this.messages.maintenance + "…");
   // Maintenance is offered where it pauses something: not on observed equipment alone.
   this.deviceMaintenance.hidden = !maintenancePauses(this.snapshot?.nodes ?? [], node.node_id);
-  this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
+  writeText(this.deviceSwitchedOff, this.messages.withdraw_switched_off);
   this.deviceSwitchedOff.hidden = !node.switched_off;
   this.deviceSwitchedOff.disabled = this.busy;
   this.moveButton.hidden = !!node.is_root || (!this.manage && !this.hasAttribute("data-embedded") && !this.config.editable);
-  this.moveButton.textContent = this.messages.placement.edit;
-  this.detailTitle.textContent = node.name;
+  writeText(this.moveButton, this.messages.placement.edit);
+  writeText(this.detailTitle, node.name);
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
   const parent = this.snapshot?.nodes.find((item) => item.node_id === node.parent_id);
@@ -763,29 +760,4 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   this.diagnosticFold.hidden = true;
   this.detailActions.querySelector("a")?.remove();
   console.debug("[ha_network_center] Internet details rendered: line_entities=%d", lines.length);
-}
-
-function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | undefined) {
-  const targets: [TopologyView, string][] = [
-    ["explorer", this.messages.view_in_explorer],
-    ["diagram", this.messages.view_on_diagram],
-    ["network_map", this.messages.view_in_constellation],
-    ["network_graph", this.messages.view_on_map],
-  ];
-  // Offered between the views of the Network tab only: from another tab or from a record
-  // shown as a window, such a link would leave the tab in view.
-  const navigate = !this.recordWindow && panelViewGroup(this.view) ? this.navigateTo : undefined;
-  const links = node && navigate ? targets.filter(([view]) => view !== this.view).map(([view, label]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.viewLink = view;
-    button.textContent = label;
-    button.onclick = () => {
-      console.debug("[ha_network_center] Opened the selection in another view", view);
-      navigate(view, node.node_id);
-    };
-    return button;
-  }) : [];
-  this.viewLinks.replaceChildren(...links);
-  this.viewLinks.hidden = !links.length;
 }

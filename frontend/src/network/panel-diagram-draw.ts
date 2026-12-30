@@ -242,8 +242,6 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     return;
   }
   this.diagramKey = key;
-  const focused = (this.shadowRoot?.activeElement as HTMLElement | null)?.dataset.diagramNode;
-  let restoreFocus: HTMLButtonElement | undefined;
   const fragment = document.createDocumentFragment();
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("aria-hidden", "true");
@@ -387,6 +385,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       handle.type = "button";
       handle.className = "diagram-node diagram-group";
       handle.dataset.diagramNode = node.node_id;
+      handle.dataset.kept = "group:" + node.node_id;
       handle.dataset.medium = info.group.medium;
       handle.toggleAttribute("data-attention", info.silent > 0);
       handle.style.left = `${point.x - 21}px`;
@@ -429,7 +428,6 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
           next.focus({preventScroll: true});
         }
       };
-      if (node.node_id === focused) restoreFocus = handle;
       fragment.append(handle);
       continue;
     }
@@ -437,6 +435,8 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     button.type = "button";
     button.className = chips.has(node.node_id) ? "diagram-node diagram-chip" : "diagram-node";
     button.dataset.liveNode = button.dataset.diagramNode = node.node_id;
+    // Its state is part of its name: drawn again, a device is known by what it is.
+    button.dataset.kept = "device:" + node.node_id;
     button.dataset.name = node.name;
     // A chip shortens long names: the pointer tooltip shows the whole name.
     if (chips.has(node.node_id)) button.title = node.name;
@@ -474,8 +474,6 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
     else if (node.mapAssociation === "last_known") annotation = this.messages.wifi_last_known;
     else if (node.mapAssociation === "network") annotation = node.link === "wired" ? this.messages.link_options.wired : this.messages.network_only;
     else if (!node.parent_id && node.is_root === false) annotation = this.messages.unattached;
-    button.dataset.bandDescription = bandDescription;
-    button.dataset.statusSuffix = annotation ? " · " + annotation : "";
     if (annotation) status.textContent = status.textContent ? `${status.textContent} · ${annotation}` : annotation;
     button.setAttribute("aria-label", [node.name, statusWord, annotation, bandDescription].filter(Boolean).join(" · "));
     if (labels === "hidden") {
@@ -510,7 +508,6 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
         void this.selectNode(node.node_id);
       };
     } else button.addEventListener("click", () => void this.selectNode(node.node_id));
-    if (node.node_id === focused) restoreFocus = button;
     fragment.append(button);
     const count = branches.descendants.get(node.node_id) ?? 0;
     if (count && !matching && (mobileBranches || node.node_type === "switch")) {
@@ -519,6 +516,7 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       toggle.className = "diagram-toggle";
       toggle.type = "button";
       toggle.dataset.branch = node.node_id;
+      toggle.dataset.kept = "branch:" + node.node_id;
       if (rows) toggle.style.right = "4px";
       else toggle.style.left = `${point.x + 24}px`;
       toggle.style.top = `${point.y + (rows ? 6 : 18)}px`;
@@ -547,14 +545,13 @@ function lanTopologyRenderDiagram(this: LanTopologyView, statuses: Record<string
       fragment.append(toggle);
     }
   }
-  this.diagramSurface.replaceChildren(fragment);
+  replaceShown(this.diagramSurface, [...fragment.childNodes]);
   // The legend covers every drawn device, those of folded groups included.
   this.renderDiagramLegend(drawnDevices);
   // Badges can extend beyond the last column, depending on language and theme.
   // The frame of a packed block extends 8 px beyond its last chips.
   this.diagramContentWidth = this.diagramSurface.scrollWidth + (rows ? 0 : clusterFrames.size ? 12 : 4);
   const scale = positionFrame();
-  if (restoreFocus) restoreFocus.focus({ preventScroll: true });
   if (queryChanged && firstMatch) {
     this.diagramViewport.scrollTo(
       firstMatch.x * scale - this.diagramViewport.clientWidth / 2,

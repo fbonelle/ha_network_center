@@ -42,17 +42,20 @@ interface ImpactReading<Answer> {
   failed?: boolean;
 }
 
+/** What places an equipment, and what says which access points could take a client: an answer rests on these fields of the rows. */
+const attachmentFields = ["node_type", "parent_id", "link", "detected_link", "observed_wifi_parent_id", "estimated_wifi_parent_id",
+  "last_wifi_parent_id", "network_router_id", "wifi_band_ghz", "observed_ssid", "usual_ssid", "wifi_capabilities", "wifi_radios"] as const;
+
 // What an answer depends on: a state, a name or a measure that moves asks for nothing again.
 function impactSignature(snapshot: Snapshot): string {
-  return JSON.stringify([snapshot.observer_node_id, snapshot.nodes.map(node => [node.node_id, node.node_type, node.parent_id, node.link,
-    node.detected_link, node.observed_wifi_parent_id, node.estimated_wifi_parent_id, node.last_wifi_parent_id, node.network_router_id,
-    node.wifi_band_ghz, node.observed_ssid, node.usual_ssid, node.wifi_capabilities?.bands, node.wifi_radios])]);
+  return JSON.stringify([snapshot.observer_node_id, snapshot.nodes.map(node => [node.node_id,
+    // Of what a client announced, the bands alone count, not the time it was heard.
+    ...attachmentFields.map(field => field === "wifi_capabilities" ? node.wifi_capabilities?.bands : node[field])])]);
 }
 
-/** Whether the fields a row changed place an equipment, or a client, elsewhere. */
+/** Whether a row changed one of the fields an answer rests on. */
 function movesAttachment(fields: Partial<TopologyNode>): boolean {
-  return ["parent_id", "link", "detected_link", "observed_wifi_parent_id", "estimated_wifi_parent_id", "last_wifi_parent_id", "network_router_id"]
-    .some(field => field in fields);
+  return attachmentFields.some(field => field in fields);
 }
 
 type ImpactLevel = "silences" | "cut" | "spared";

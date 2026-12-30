@@ -22,6 +22,7 @@ interface LanTopologyView {
   labelIncidentsTab: typeof lanTopologyLabelIncidentsTab;
   renderPanel: typeof lanTopologyRenderPanel;
   renderNotices: typeof lanTopologyRenderNotices;
+  followSettingsWindow: typeof lanTopologyFollowSettingsWindow;
   sourcesSummary: typeof lanTopologySourcesSummary;
   sourcesNeedAttention: typeof lanTopologySourcesNeedAttention;
   agentsNeedAttention: typeof lanTopologyAgentsNeedAttention;
@@ -52,6 +53,7 @@ LanTopologyView.prototype.revealPanelTab = lanTopologyRevealPanelTab;
 LanTopologyView.prototype.labelIncidentsTab = lanTopologyLabelIncidentsTab;
 LanTopologyView.prototype.renderPanel = lanTopologyRenderPanel;
 LanTopologyView.prototype.renderNotices = lanTopologyRenderNotices;
+LanTopologyView.prototype.followSettingsWindow = lanTopologyFollowSettingsWindow;
 LanTopologyView.prototype.sourcesSummary = lanTopologySourcesSummary;
 LanTopologyView.prototype.sourcesNeedAttention = lanTopologySourcesNeedAttention;
 LanTopologyView.prototype.agentsNeedAttention = lanTopologyAgentsNeedAttention;
@@ -174,9 +176,17 @@ function lanTopologyRenderNotices(this: LanTopologyView) {
   this.notices.hidden = !notices.length;
 }
 
+/** The settings a window shows over the tab in view follow the network as those of Configuration do. */
+function lanTopologyFollowSettingsWindow(this: LanTopologyView) {
+  if (!this.settingsWindow?.open) return;
+  this.renderNetworkControls();
+  this.alertSettings.update();
+}
+
 function lanTopologyRenderPanel(this: LanTopologyView) {
   this.syncPanelAddress();
   this.renderNotices();
+  this.followSettingsWindow();
   // The notice waits for Home Assistant's language, known once the panel has its state.
   if (this.current && this.navigation.takeNotice()) {
     this.showToast(this.messages.unknown_view);
@@ -299,14 +309,11 @@ function lanTopologyRenderPanel(this: LanTopologyView) {
     this.networkQuality.update(this.locale, this.snapshot.nodes, id => { this.showRecord(id); }, this.snapshot.thresholds);
     if (!this.networkQuality.element.open) this.networkQuality.element.open = true;
   }
-  if (this.settingsWindow?.open) this.alertSettings.update();
   if (settings) this.settingsLayout.update();
   this.readSources(settings && (this.settingsLayout.current === "sources" || this.settingsLayout.current === "agents"));
   this.renderMaintenance();
   this.networkInventory.localize(this.messages);
   this.wifiInventory.localize(this.messages);
-  this.yamlTransfer.update(this.messages, this.snapshot, this.locale.language,
-    profileTimeZone(this.current));
 }
 
 /** What a router that names no access point for its clients is missing, by the integration that reads it; undefined when it names them. */

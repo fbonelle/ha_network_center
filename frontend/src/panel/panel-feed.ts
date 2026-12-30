@@ -44,7 +44,6 @@ function lanTopologyForgetConnection(this: LanTopologyView) {
 // the record its address names.
 function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, previous: Snapshot | undefined, delta?: SnapshotDelta) {
   const configurationChanged = snapshot.configuration_revision !== previous?.configuration_revision;
-  if ((this.view === "configuration" || this.settingsWindow?.open) && (previous?.network_controls !== snapshot.network_controls || previous?.discovery_settings !== snapshot.discovery_settings)) this.renderNetworkControls();
   this.applyMotion();
   this.inconsistencyList?.();
   if (!previous && this.manage) this.openAddressedEquipment(snapshot);
@@ -87,6 +86,17 @@ function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snap
   }
 }
 
+/** What the first page says besides the equipment: the information sources, and what a router leaves out about its access points. */
+const overviewFields = ["sources", "network_controls", "address_sweep", "reverse_dns", "identity_probes", "agents", "access_point_detail_missing"];
+/** What the header says: the health of the network, its open incidents, a pause and the Internet access. */
+const headerFields = ["lan", "wan", "incidents", "paused_since"];
+
+/**
+ * Draws what a partial revision changed. The backend tells the fields that changed and nothing else,
+ * the whole snapshot being for a new connection or another configuration: what the view shows
+ * afterwards is what it would show drawn as a whole (the ``partial`` check of the Chrome bench
+ * compares the two, field by field, on every screen).
+ */
 function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delta: SnapshotDelta) {
   if (this.hidden) return;
   const snapshot = this.snapshot!;
@@ -103,18 +113,22 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
   const constellationHealthChanged = this.view === "network_map" && updates.some(([,fields]) =>
     "effective_status" in fields || "reason" in fields);
   if (constellationHealthChanged) console.debug("[ha_network_center] Updating constellation health and ring membership");
+  // A state changes the wire that leads to a device, what the group that folds it says and the legend.
+  const diagramHealthChanged = this.view === "diagram" && updates.some(([,fields]) => "effective_status" in fields);
   // The map keeps what it drew and changes only what differs: states, rooms and its legend.
   const mapChanged = this.view === "network_graph" && updates.some(([,fields]) =>
     "effective_status" in fields || "reason" in fields || "organization" in fields);
   const overviewChanged = (this.view === "overview" || this.view === "infrastructure") && updates.some(([,fields]) =>
     "effective_status" in fields || "mapAssociation" in fields || "silent" in fields)
-    // What the drawing of the information sources is made of.
-    || (this.view === "overview" && ["sources", "network_controls", "address_sweep", "reverse_dns", "identity_probes"].some(key => key in delta.changes));
-  if (full || constellationHealthChanged || mapChanged || overviewChanged || (this.view === "incidents" && "incidents" in delta.changes) ||
+    || (this.view === "overview" && overviewFields.some(key => key in delta.changes));
+  // An incident says the state of its cause, its last answer and whether the equipment above it answers.
+  const incidentsChanged = this.view === "incidents" && ("incidents" in delta.changes || updates.some(([,fields]) =>
+    "effective_status" in fields || "last_answer" in fields));
+  if (full || constellationHealthChanged || diagramHealthChanged || mapChanged || overviewChanged || incidentsChanged ||
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||
       (this.view === "infrastructure" && ("address_plans" in delta.changes || updates.some(([, fields]) => movesAttachment(fields)))) ||
-      (this.view === "wifi" && this.wifiMode === "advice" && "channel_analysis" in delta.changes) ||
+      (this.view === "wifi" && ("thresholds" in delta.changes || (this.wifiMode === "advice" && "channel_analysis" in delta.changes))) ||
       (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields || (this.wifiMode === "advice" && "heard_radios" in fields))) ||
       ((this.view === "diagram" || this.view === "network_map" || this.view === "network_graph") && previous.wan?.status !== snapshot.wan?.status)) {
     this.render();
@@ -127,16 +141,19 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       return;
     }
   }
-  if ("lan" in delta.changes || "wan" in delta.changes) this.renderOverview();
-  if (this.manage) this.renderNotices();
+  if (headerFields.some(key => key in delta.changes)) this.renderOverview();
+  if ("incidents" in delta.changes) this.labelIncidentsTab(this.manage ? this.navigationButtons.get("incidents")! : this.incidentsButton);
+  if (this.manage) {
+    this.renderNotices();
+    this.followSettingsWindow();
+  }
   if (this.selection === "wan" && "wan" in delta.changes) this.renderInternetDetails();
   if (isPanelPage(this.view)) this.renderMaintenance();
   if (this.manage) return;
   const statuses: Record<string, string> = this.messages.statuses;
-  if (this.selection && (Object.hasOwn(delta.node_changes, this.selection) || "incidents" in delta.changes ||
-      // What stops with an equipment depends on where the others are attached.
-      (this.record.tab === "impact" && updates.some(([, fields]) => movesAttachment(fields)))))
-    this.renderDetails(statuses);
+  // A record speaks of its own equipment, of those on its path, of the incidents and of the settings
+  // in force. It compares what it would say with what it says, and draws only what differs.
+  if (selectsEquipment(this.selection)) this.renderDetails(statuses);
   for (const [id, fields] of updates) {
     if (this.view === "network_map" && "traffic_mbps" in fields) {
       const node = snapshot.nodes.find(item => item.node_id === id);
@@ -149,10 +166,6 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
     if (this.view === "explorer" && "traffic_mbps" in fields)
       this.list.querySelector(`[data-explorer-node="${CSS.escape(id)}"]`)?.toggleAttribute("data-active-link",(fields.traffic_mbps ?? 0)>0);
     if (!fields.effective_status) continue;
-    if (this.view === "diagram") {
-      this.diagramKey = "";
-      this.detachedKey = "";
-    }
     const escaped = CSS.escape(id);
     const status = fields.effective_status;
     const label = statuses[status] ?? this.messages.unknown;
@@ -179,28 +192,17 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
         button.setAttribute("aria-label", `${button.dataset.name ?? button.textContent} · ${label}`);
         row.querySelector(".status-pill")?.replaceWith(statusPill(status, label));
       }
-    } else if (this.view === "wifi" || this.view === "diagram") {
-      const container = this.view === "wifi" ? this.list : this.detached;
-      const pill = container.querySelector<HTMLElement>(`[data-live-node="${escaped}"] .status-pill`);
-      if (pill) {
-        pill.dataset.health = status;
-        pill.textContent = label;
-        pill.closest("button")!.dataset.health = status;
-        this.flashChange(pill.closest("button")!);
-        continue;
-      }
-      if (this.view !== "diagram") continue;
-      const button = this.diagramSurface.querySelector<HTMLButtonElement>(`[data-live-node="${escaped}"]`);
-      if (button) {
-        button.dataset.state = button.dataset.health = status;
-        const text = label + (button.dataset.statusSuffix ?? "");
-        const caption = button.querySelector("small");
-        if (caption) caption.textContent = text;
-        if (!caption || button.dataset.bandDescription) button.setAttribute("aria-label",
-          [button.dataset.name, text, button.dataset.bandDescription].filter(Boolean).join(" · "));
-      }
+    } else if (this.view === "wifi") {
+      const pill = this.list.querySelector<HTMLElement>(`[data-live-node="${escaped}"] .status-pill`);
+      if (!pill) continue;
+      pill.dataset.health = status;
+      pill.textContent = label;
+      pill.closest("button")!.dataset.health = status;
+      this.flashChange(pill.closest("button")!);
     }
   }
+  // The chips count the equipment by state: a state that changes alone changes their counts.
+  if (updates.some(([, fields]) => "effective_status" in fields)) this.renderFilterChips(statuses, this.messages.link_options, this.shownNodes().nodes);
 }
 
 // Briefly highlights an element whose status just changed. Restarting the

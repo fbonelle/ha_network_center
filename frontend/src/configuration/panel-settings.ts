@@ -422,12 +422,16 @@ async function lanTopologyTakeReportedName(this: LanTopologyView, nodeId: string
   }
 }
 
-// Administration follows the published snapshot: its sections redraw with each change.
+// The pages of the panel follow the published snapshot: what they show is drawn again with each change.
 function lanTopologyRenderMaintenance(this: LanTopologyView) {
   this.renderDisplaySettings();
   if (this.view === "configuration") {
-    this.settingsLayout.summarizeSections();
+    this.settingsLayout.follow();
     this.readSources(this.settingsLayout.current === "sources" || this.settingsLayout.current === "agents");
   }
-  if (this.view === "administration") this.adminWorkshop.update();
+  if (this.view === "administration") {
+    this.yamlTransfer.update(this.messages, this.snapshot, this.locale.language, profileTimeZone(this.current));
+    this.adminWorkshop.update();
+  }
+  if (this.view === "journal") this.networkChanges.observe();
 }
