@@ -203,17 +203,23 @@ class InventoryDecisionTests(unittest.IsolatedAsyncioTestCase):
         record = {"node_id": str(NODE), "name": "Phone", "device_id": "known"}
         entry.data = {"nodes": [record]}
         registry = SimpleNamespace(async_get=lambda key: SimpleNamespace(name_by_user=None, name="phone-of-lea") if key == "router" else None)
-        for key, told in (("router", "phone-of-lea"), ("mac:02:00:00:00:00:01", "02:00:00:00:00:01")):
+        joins = {"policy": "supervise", "publish": [], "target": str(NODE)}
+        attached = {"report_action": "attach", "owner": str(NODE)}
+        for key, told, answer in (("router", "phone-of-lea", joins), ("mac:02:00:00:00:00:01", "02:00:00:00:00:01", joins),
+                                  ("mac:02:00:00:00:00:01", "02:00:00:00:00:01", attached)):
+            runtime.update_topology.reset_mock()
+            replies = connection()
             with patch.object(inventory_commands, "inventory_decision", return_value=([record], {})), \
                     patch.object(inventory_commands, "parse_nodes"), patch.object(inventory_commands.dr, "async_get", return_value=registry), \
                     patch.object(inventory_commands, "record_change") as line, patch.object(inventory_commands, "inventory_preview"), \
                     patch.object(inventory_commands, "presentation", return_value={"rows": []}), patch.object(inventory_commands, "add_vendors", AsyncMock()), \
                     patch.object(inventory_commands, "annotate_known"):
-                await inspect.unwrap(inventory_commands.network_inventory)(hass, connection(), {
-                    "id": 3, "scan": False, "include_optional": False,
-                    "decision": {"key": key, "token": "t", "policy": "supervise", "publish": [], "target": str(NODE)}})
+                await inspect.unwrap(inventory_commands.network_inventory)(hass, replies, {
+                    "id": 3, "scan": False, "include_optional": False, "decision": {"key": key, "token": "t", **answer}})
             line.assert_called_once_with(hass, entry.entry_id, "review_confirmed", key=str(NODE), node=str(NODE), name="Phone",
                                          device="known", sources=["manual"], after=told)
+            runtime.update_topology.assert_called_once()
+            self.assertIn("undo", replies.send_result.call_args.args[1], "one way to join, undone the same way")
 
 
 class QualityGuardTests(unittest.IsolatedAsyncioTestCase):

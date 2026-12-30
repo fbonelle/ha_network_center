@@ -40,7 +40,7 @@ async function enlargeText() {
 }
 /** On a wide window too, what a control draws around itself keeps clear of what it holds and is never cut, and nothing stands out of reach. */
 async function checkFrames() {
-  const {frameProblems, outOfReach} = await import("./layout-check.js"), problems = [...frameProblems(), ...outOfReach()];
+  const {frameProblems, iconShifts, outOfReach} = await import("./layout-check.js"), problems = [...frameProblems(), ...outOfReach(), ...iconShifts()];
   document.body.dataset.problems = String(problems.length);
   if (problems.length) throw new Error("At " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
 }

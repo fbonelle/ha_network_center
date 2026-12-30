@@ -30,7 +30,7 @@ from ..inventory.inventory_insights import (
 )
 from ..inventory.known_devices import annotate_known
 from ..inventory.lost_sources import with_tree
-from ..inventory.network_inventory import neighbor_reader, presentation
+from ..inventory.network_inventory import as_association, neighbor_reader, presentation
 from ..inventory.network_inventory import decision as inventory_decision
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.document import _uuid, fingerprint
@@ -275,6 +275,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
             connection.send_error(msg["id"], "inventory_changed", "Inventory changed")
             return
         try:
+            change = as_association(change)
             records, options = inventory_decision(hass, entry, change, neighbors)
             topology = parse_nodes(records)
         except (ValueError, vol.Invalid) as err:
@@ -290,7 +291,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         hass.config_entries.async_update_entry(entry, data={**entry.data, "nodes": records}, options=options)
         subject = dr.async_get(hass).async_get(change["key"])
         joined = (subject.name_by_user or subject.name) if subject else change["key"].removeprefix("mac:")
-        gathering = change["owner"] if change.get("report_action") == "attach" else change.get("target")
+        gathering = change.get("target")
         if gathering in prior_records and gathering != change["key"]:
             # A device joined this equipment: what it wrote is given back when the administrator undoes it.
             undo = undoable_association(entry, joined, (prior_records[gathering], prior_options),
@@ -298,7 +299,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
         if "report_action" in change:
             if prior_review != options.get(REPORT_REVIEWS, {}).get(change["key"]):
                 owner = next(row for row in records if row["node_id"] == change["owner"])
-                kind = {"confirm": "review_confirmed", "attach":"review_confirmed", "reject": "review_rejected", "clear": "review_cleared"}[change["report_action"]]
+                kind = {"confirm": "review_confirmed", "reject": "review_rejected", "clear": "review_cleared"}[change["report_action"]]
                 record_change(hass, entry.entry_id, kind, key=change["owner"], node=change["owner"],
                               name=owner["name"], device=owner.get("device_id"), sources=["manual"],
                               after=(subject.name_by_user or subject.name) if subject else None)
@@ -315,7 +316,7 @@ async def network_inventory(hass: HomeAssistant, connection: ActiveConnection, m
                     record_change(hass, entry.entry_id, "tracking_changed", key=record["node_id"], name=record["name"],
                                   sources=["panel"], node=record["node_id"], before=tracking_of(prior), after=tracking_of(record))
             if (target := change.get("target")) and target in prior_records and target != change["key"]:
-                # A new device joined this equipment: told like the report an administrator attaches.
+                # A new device joined this equipment: told like a report an administrator confirms.
                 owner = next(row for row in records if row["node_id"] == target)
                 record_change(hass, entry.entry_id, "review_confirmed", key=target, node=target, name=owner["name"],
                               device=owner.get("device_id"), sources=["manual"],

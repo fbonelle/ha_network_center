@@ -380,6 +380,15 @@ async def verify_associations(request, hass, entry):
     # Undone, the two are one again; then nothing of this is left.
     assert (await request("undo_inventory_answer", token=apart["result"]["undo"]))["success"]
     assert record()["mac_addresses"] == ["02:00:00:00:02:01", "02:00:00:00:02:02"]
+    # A probable interface only the neighbour table saw, without a Home Assistant device, is attached by its owner's name.
+    port, kept = "02:00:00:00:02:03", record()
+    with patch("custom_components.ha_network_center.panel.inventory_commands.neighbor_reader", return_value=lambda: [(port, "192.0.2.93")]):
+        read = await listed()
+        assert next(row for row in read["rows"] if row["key"] == "mac:" + port)["device"] is None, read["rows"]
+        attached = await listed(decision={"key": "mac:" + port, "token": read["token"], "owner": tablet["node_id"], "report_action": "attach"})
+        assert "mac:" + port not in {row["key"] for row in attached["rows"]}
+    assert record() == {**kept, "mac_addresses": [*kept["mac_addresses"], port]}, record()
+    assert (await request("undo_inventory_answer", token=attached["undo"]))["success"] and record() == kept, record()
     for device, tracker in zip((own, other), trackers, strict=True):
         entities.async_remove(tracker)
         registry.async_remove_device(device.id)

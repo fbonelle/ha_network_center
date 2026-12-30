@@ -1,6 +1,6 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Nine rules, each named in its report:
+// otherwise. Ten rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map, a
 //   file whose lines are kept whole);
@@ -14,7 +14,8 @@
 // - no zone scrolls inside another one, but the few listed below with their reason;
 // - what a control draws around itself when it is chosen, under the pointer or reached by the
 //   keyboard (a frame, a tint) keeps clear of what the control holds, and nothing cuts it;
-// - whatever stands below the bottom edge of the window, or of a zone, can be scrolled to.
+// - whatever stands below the bottom edge of the window, or of a zone, can be scrolled to;
+// - an icon has its place before it is drawn: nothing changes height once it is.
 const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend, .agent-file';
 
 /**
@@ -289,6 +290,20 @@ function finishEntrances(all) {
  * `contrastOnly` keeps the contrast of text alone, for a drawing made to scroll in its stage
  * and whose targets are checked by its own rules (the constellation).
  */
+/**
+ * What changes height while the icons are not drawn. Home Assistant draws an icon a moment after
+ * it is asked: a place it does not hold yet moves the page under its reader once it is there.
+ */
+export function iconShifts(scope = deepAll(document).filter(shown)) {
+  const icons = scope.filter(element => element.localName === "ha-icon" && element.shadowRoot);
+  const others = scope.filter(element => element.localName !== "ha-icon" && element.getRootNode().host?.localName !== "ha-icon" && !(element instanceof SVGElement));
+  const heights = others.map(element => element.getBoundingClientRect().height), drawings = icons.map(icon => [...icon.shadowRoot.childNodes]);
+  for (const icon of icons) icon.shadowRoot.replaceChildren();
+  const moved = others.filter((element, index) => Math.abs(element.getBoundingClientRect().height - heights[index]) > 0.6);
+  icons.forEach((icon, index) => icon.shadowRoot.replaceChildren(...drawings[index]));
+  return [...new Set(moved.map(element => "changes height once its icon is drawn: " + named(element)))];
+}
+
 export function layoutProblems({contrastOnly = false} = {}) {
   const all = deepAll(document);
   finishEntrances(all);
@@ -327,7 +342,7 @@ export function layoutProblems({contrastOnly = false} = {}) {
   if (!contrastOnly) for (const choice of heavierChoices(scope)) problems.add("chosen in another weight: " + choice);
   if (!contrastOnly) for (const nested of nestedScrollers(scope)) problems.add("scrolls inside a scrolling zone: " + nested);
   if (!contrastOnly) for (const frame of frameProblems(scope)) problems.add(frame);
-  if (!contrastOnly) for (const lost of outOfReach(scope)) problems.add(lost);
+  if (!contrastOnly) for (const lost of [...outOfReach(scope), ...iconShifts(scope)]) problems.add(lost);
   // The note of a window's footer says why a button stays greyed: it must be read, at any width.
   if (dialog) {
     for (const note of deepAll(dialog).filter(element => element.classList?.contains("nc-dialog-note"))) {

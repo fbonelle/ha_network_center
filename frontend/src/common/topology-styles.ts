@@ -127,6 +127,9 @@ function statusPill(state: string, text: string) {
 // device needs attention. Loaded last, it refines the structural rules above
 // without changing any behaviour.
 const designStyles = `
+  /* Home Assistant draws an icon a moment after it is asked: it has its place before, so that a page
+     keeps its heights, and what a reader has in view its place, from one drawing to the next. */
+  ha-icon {min-width:var(--mdc-icon-size,24px);min-height:var(--mdc-icon-size,24px)}
   :host {
     /* One type scale, taken from Home Assistant's own sizes: secondary text, body, titles, headline. */
     --nc-font-s:var(--ha-font-size-s,12px);
@@ -1401,7 +1404,16 @@ const designStyles = `
   .overview-watch-more {align-self:flex-start;min-height:36px;padding:0 12px;border:0;border-radius:18px;font:inherit;font-size:var(--nc-font-s);font-weight:500;
     cursor:pointer;color:var(--lt-accent-ink);background:transparent}
   .overview-watch-more:hover {background:var(--lt-raised-hover)}
-  .overview-watch-fold {display:none}
+  /* A group that folds holds in its title, with its count, until it is pressed: at every width, or
+     only where the overview is one column (below). */
+  .overview-watch-fold {display:none;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:0 12px;box-sizing:border-box;
+    border:0;border-radius:12px;font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;cursor:pointer;color:var(--primary-text-color);
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
+  .overview-watch-fold:hover {background:var(--lt-raised-hover)}
+  .overview-watch-fold::after {content:"";flex:none;width:8px;height:8px;margin-inline-end:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+  .overview-watch-fold[aria-expanded="true"]::after {transform:rotate(-135deg) translate(-2px,-2px)}
+  .overview-watch-group[data-folds-at="always"] .overview-watch-fold {display:flex}
+  .overview-watch-group[data-folds-at="always"] .overview-watch-name,.overview-watch-group[data-folds-at="always"][data-folds="closed"] .overview-watch-content {display:none}
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
   .infrastructure-search {flex:0 1 260px}
@@ -1864,15 +1876,10 @@ const designStyles = `
     :host(ha-network-center-panel) .card-header .card-signal {width:28px;height:28px}
     .card-header .header-tile:not(:first-child) {display:none}
   }
-  /* Where the overview is one column, what is to do and the devices to sort hold in their title until it is pressed. */
+  /* Where the overview is one column, what is to do holds in its title too. */
   @container (max-width:739px) {
-    .overview-watch-group[data-folds] .overview-watch-name {display:none}
-    .overview-watch-group[data-folds="closed"] .overview-watch-content {display:none}
-    .overview-watch-fold {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:0 12px;box-sizing:border-box;
-      border:0;border-radius:12px;font:inherit;font-size:var(--nc-font-m);font-weight:500;text-align:start;cursor:pointer;color:var(--primary-text-color);
-      background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface))}
-    .overview-watch-fold::after {content:"";flex:none;width:8px;height:8px;margin-inline-end:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
-    .overview-watch-fold[aria-expanded="true"]::after {transform:rotate(-135deg) translate(-2px,-2px)}
+    .overview-watch-group[data-folds] .overview-watch-fold {display:flex}
+    .overview-watch-group[data-folds] .overview-watch-name,.overview-watch-group[data-folds="closed"] .overview-watch-content {display:none}
   }
   @container (max-width:560px) {
     .overview-block {padding:12px 8px}
