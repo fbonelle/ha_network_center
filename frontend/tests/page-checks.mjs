@@ -63,8 +63,13 @@ export function pageChecks() {
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});
+  // The backend tells what changed alone: every screen then shows what it would show drawn whole.
+  for (const shot of ["topology","overview","diagram","explorer","infrastructure","weakpoints","wifitab","incidents","journal","week","administration","todo","transfer","alerts","display","providers","agents","pathrate","card","wifi-card"])
+    pages.push({language:"en",width:1300,height:900,shot,check:"partial",limit:300_000});
+  // Who is told: recipients added and taken out one after the other, in the section and in its window.
+  for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"alerts",check:"recipients"});
   // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.
-  for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"],["fr","topology"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
+  for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"],["fr","topology"],["en","diagram"],["en","incidents"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
   // The red texts no screen of the bench shows by itself, in the light and in the dark theme.
   for (const [language,scheme] of [["en","light"],["fr","dark"]]) pages.push({language,width:1300,height:900,scheme,shot:"diagram",check:"redtext"});
   // Alert rules that cannot be read, read again when their section comes into view.

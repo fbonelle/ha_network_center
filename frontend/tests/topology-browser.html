@@ -364,8 +364,9 @@
         if (type === "ha_network_center/set_alerts") {
           window.alertWrites = [...(window.alertWrites ?? []), message];
           if (window.alertRefusal) throw {code:"unknown_recipient"};
-          const {quiet, ...changed} = message, current = {...snapshot.alert_settings};
-          for (const key of ["targets", "outage", "outage_minutes", "internet", "internet_minutes", "accepted", "week", "week_day", "week_hour"]) if (key in changed) current[key] = changed[key];
+          const {quiet, recipient, ...changed} = message, current = {...snapshot.alert_settings};
+          if (recipient) current.targets = [...current.targets.filter(id => id !== recipient.entity_id), ...(recipient.chosen ? [recipient.entity_id] : [])];
+          for (const key of ["outage", "outage_minutes", "internet", "internet_minutes", "accepted", "week", "week_day", "week_hour"]) if (key in changed) current[key] = changed[key];
           if (quiet !== undefined) [current.quiet_start, current.quiet_end] = quiet ?? [null, null];
           snapshot.alert_settings = current;
           publishAll({...snapshot, revision:++snapshot.revision});
@@ -1316,7 +1317,7 @@
       assert(pill?.dataset.health === "offline" && parseFloat(getComputedStyle(pill, "::before").width) > 0,
         "Detached Wi-Fi status dot is missing");
       publish({base_revision:5, revision:6, changes:{}, node_changes:{w23:{effective_status:"online"}}});
-      assert(pill.dataset.health === "online", "Detached Wi-Fi status dot did not update");
+      assert(detached.open && detached.querySelector(".status-pill").dataset.health === "online", "Detached Wi-Fi status dot did not update");
       buttons().find(button => button.textContent === "Wi-Fi").click();
       const wifiPill = root.querySelector(".wifi-tile .status-pill");
       assert(wifiPill?.dataset.health === "online", "Wi-Fi tile lacks its status badge");
@@ -1402,11 +1403,13 @@
       assert(root.querySelector('.wifi-tile[data-live-node="w0"] .radio-band[data-band="6"]').textContent.includes("6 GHz"), "Band did not update");
       buttons().find(button => /^(Schematic|Schéma)$/.test(button.textContent)).click();
       publish({...snapshot, revision:9});
-      const unchanged = root.querySelector('[data-diagram-node="0"]');
-      const updated = root.querySelector('[data-diagram-node="3"]');
+      // A state told alone moves what the drawing says of the device, its cable included, and leaves the drawing where it was.
+      const device = () => root.querySelector('[data-diagram-node="3"]'), stage = card.diagramViewport;
+      device().focus();
+      const stood = [stage.scrollLeft, stage.scrollTop, device().style.left, device().style.top].join();
       publish({base_revision:9, revision:10, changes:{}, node_changes:{"3":{effective_status:"online"}}});
-      assert(updated.dataset.state === "online" && unchanged === root.querySelector('[data-diagram-node="0"]') &&
-        updated === root.querySelector('[data-diagram-node="3"]'), "A live status update replaced diagram equipment");
+      assert(device().dataset.state === "online" && root.activeElement === device() && stood === [stage.scrollLeft, stage.scrollTop, device().style.left, device().style.top].join(),
+        "A live status update must show, the drawing keeping its place and the device its focus");
       publish({base_revision:12, revision:13, changes:{}, node_changes:{}});
       await settle();
       assert(root.querySelector('[data-diagram-node="3"]').dataset.state === "offline", "Revision gap failed to resynchronize");
@@ -4985,7 +4988,7 @@
         control("internet").click();
         await settle();
         assert(panelRoot.activeElement===control("internet") && control("internet-minutes").disabled, "The switch just used must keep the focus, and its delay wait for it");
-        assert(JSON.stringify(window.alertWrites.map(({type, ...change}) => change))===JSON.stringify([{targets:["notify.demo"]}, {quiet:["22:00","07:00"]},
+        assert(JSON.stringify(window.alertWrites.map(({type, ...change}) => change))===JSON.stringify([{recipient:{entity_id:"notify.demo", chosen:true}}, {quiet:["22:00","07:00"]},
           {outage_minutes:8}, {internet:false}]) && settingsTab("alerts").querySelector("small").textContent==="Demo · silence 22:00–07:00",
           "Each alert setting must be saved on its own: "+JSON.stringify(window.alertWrites)+" / "+settingsTab("alerts").textContent);
         control("important").click();
@@ -5017,7 +5020,8 @@
           "The address alert must be saved on its own and give up its own recipient: "+JSON.stringify(window.addressAlertWrites));
         alertsPage.querySelector(".recipient-chip button").click();
         await settle();
-        assert(window.alertWrites.at(-1).targets.length===0 && !alertsPage.querySelector(".recipient-chip"), "A recipient must be removable");
+        assert(JSON.stringify(window.alertWrites.at(-1).recipient)==='{"entity_id":"notify.demo","chosen":false}' && !snapshot.alert_settings.targets.length
+          && !alertsPage.querySelector(".recipient-chip"), "A recipient must be removable");
         // Configuration › Display stores the animation switch for the whole integration.
         settingsTab("display").click();
         const display = settingsPanel("display").querySelector(":scope > details");

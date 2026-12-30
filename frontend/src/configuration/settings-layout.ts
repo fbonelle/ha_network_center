@@ -55,6 +55,8 @@ class SettingsLayout {
   private integration = document.createElement("button");
   private section: SettingsSection = "supervision";
   private colours = document.createElement("div");
+  /** The choice of colours in force when it was last drawn, and the language it was written in. */
+  private coloursShown = "";
 
   constructor(private host: SettingsLayoutHost) {
     this.element.className = "nc-settings";
@@ -167,7 +169,6 @@ class SettingsLayout {
     this.inView = inView;
     const m = this.host.messages();
     const s = m.settings;
-    const snapshot = this.host.snapshot();
     this.search.placeholder = s.search;
     this.search.setAttribute("aria-label", s.search);
     this.noMatch.textContent = s.no_match;
@@ -181,7 +182,6 @@ class SettingsLayout {
       button.tabIndex = selected ? 0 : -1;
       this.panels.get(section)!.hidden = !selected;
     }
-    this.summarizeSections();
     const title = document.createElement("h3");
     title.textContent = s.sections[this.section];
     const scope = document.createElement("small");
@@ -190,17 +190,25 @@ class SettingsLayout {
     this.integration.textContent = s.integration;
     this.integration.title = this.host.messages().opens_in_home_assistant;
     this.renderDevice();
-    if (snapshot) this.renderColours(snapshot);
+    this.follow();
+  }
+
+  /** What the settings in force say, drawn at every revision; the words around them are written when the tab is drawn. */
+  follow() {
+    this.summarizeSections();
+    const snapshot = this.host.snapshot();
+    const colours = JSON.stringify([snapshot?.display?.appearance, this.host.language()]);
+    if (snapshot && colours !== this.coloursShown) this.renderColours(snapshot);
+    this.coloursShown = colours;
     this.host.drawAlerts();
   }
 
-  /** Writes what each section holds now beside its name: done at every revision, the rest when the tab is drawn. */
-  summarizeSections() {
+  /** Writes what each section holds now beside its name. */
+  private summarizeSections() {
     for (const [section, button] of this.buttons) {
       const line = button.querySelector("small");
       if (!line) continue;
-      const text = this.host.summary(section);
-      if (line.textContent !== text) line.textContent = text;
+      writeText(line, this.host.summary(section));
       line.toggleAttribute("data-attention", this.host.attention(section));
     }
   }

@@ -30,6 +30,8 @@ function lanTopologyFilterChip(this: LanTopologyView, name: string, count: numbe
   chip.type = "button";
   chip.className = "filter-chip";
   chip.dataset.filter = filter;
+  // Its count moves with the network: drawn again, the chip is known by what it filters.
+  chip.dataset.kept = "filter:" + filter;
   chip.setAttribute("aria-pressed", String(pressed));
   const label = document.createElement("span");
   label.textContent = name;
@@ -120,7 +122,7 @@ function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<st
     rendered.push(link);
   }
   // A group with nothing to choose besides "All" is left out.
-  this.filterChips.replaceChildren(...rendered.filter(group => group.querySelectorAll(".filter-chip").length > 2
+  replaceShown(this.filterChips, rendered.filter(group => group.querySelectorAll(".filter-chip").length > 2
     || "choice" in group.dataset || group.querySelector(".filter-chip[aria-pressed=true]:not([data-filter=all])")));
 }
 
@@ -144,5 +146,5 @@ function lanTopologyRenderSeverityChips(this: LanTopologyView, resolved: boolean
       this.incidentSeverity.dispatchEvent(new Event("change"));
     });
   });
-  this.incidentChips.replaceChildren(caption, ...chips);
+  replaceShown(this.incidentChips, [caption, ...chips]);
 }

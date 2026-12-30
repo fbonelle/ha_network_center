@@ -99,6 +99,7 @@ function lanTopologyRenderDetached(this: LanTopologyView, nodes: TopologyNode[],
       button.type = "button";
       const status = statusPill(node.effective_status, statuses[node.effective_status] ?? this.messages.unknown);
       button.dataset.liveNode = node.node_id;
+      button.dataset.kept = "device:" + node.node_id;
       button.append(node.name);
       this.appendBand(button, node);
       button.append(status);
@@ -108,7 +109,7 @@ function lanTopologyRenderDetached(this: LanTopologyView, nodes: TopologyNode[],
     }
     fragment.append(heading, row);
   }
-  this.detached.replaceChildren(fragment);
+  replaceShown(this.detached, [...fragment.childNodes]);
 }
 
 // Path to the selection, as in the other graph views. A step outside the drawn
@@ -119,7 +120,7 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
   for (let node = byId.get(this.selection ?? ""); node && !lineage.includes(node); node = byId.get(node.parent_id ?? "")) lineage.unshift(node);
   const scoped = !!(this.diagramBranch ?? this.diagramRoot) && (this.diagramBranch ?? this.diagramRoot) !== this.config.root;
   this.diagramTrail.setAttribute("aria-label", this.messages.selection_path);
-  this.diagramTrail.replaceChildren();
+  const steps: HTMLButtonElement[] = [];
   const step = (text: string, run: () => void, current: boolean, outside: boolean) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -129,7 +130,7 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
     if (outside) button.setAttribute("aria-label", text + " · " + this.messages.outside_view);
     if (current) button.setAttribute("aria-current", "page");
     button.onclick = run;
-    this.diagramTrail.append(button);
+    steps.push(button);
   };
   if (scoped) step(this.messages.local_network, () => {
     this.diagramRoot = this.config.root;
@@ -151,7 +152,8 @@ function lanTopologyRenderDiagramTrail(this: LanTopologyView, snapshot: Snapshot
       void this.selectNode(node.node_id);
     }, node.node_id === this.selection, outside);
   }
-  this.diagramTrail.hidden = this.diagramViewport.hidden || !this.diagramTrail.childElementCount;
+  replaceShown(this.diagramTrail, steps);
+  this.diagramTrail.hidden = this.diagramViewport.hidden || !steps.length;
   keepChildren(this.drawingPlaces().path, this.diagramTrail.hidden ? [] : [this.diagramTrail]);
   // A path longer than its row scrolls sideways; it opens on its last step, the selection.
   this.diagramTrail.scrollLeft = this.diagramTrail.scrollWidth;

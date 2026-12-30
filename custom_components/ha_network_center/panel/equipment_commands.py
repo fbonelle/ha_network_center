@@ -26,6 +26,7 @@ from ..alerts.alert_settings import (
     ALERTS_LOCAL_ACCEPTED,
     INTERNET_ALERT,
     INTERNET_ALERT_MINUTES,
+    MAX_TARGETS,
     OUTAGE_ALERT,
     OUTAGE_ALERT_MINUTES,
     WEEK_REPORT,
@@ -117,6 +118,8 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/set_alerts",
     vol.Optional("targets"): ALERT_SCHEMA[ALERT_TARGETS],
+    # One recipient added or taken out, whatever the others are now.
+    vol.Optional("recipient"): {vol.Required("entity_id"): vol.Match(r"^notify\.[a-z0-9_]+$"), vol.Required("chosen"): bool},
     # Both hours, or null for no silent hours.
     vol.Optional("quiet"): vol.Any(None, vol.All([ALERT_SCHEMA[ALERT_QUIET_START]], vol.Length(min=2, max=2))),
     vol.Optional("outage"): bool,
@@ -134,15 +137,27 @@ async def remove_ignored(hass: HomeAssistant, connection: ActiveConnection, msg:
 def set_alerts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Change the common alert settings: who is told, the silent hours, and what is told without a rule.
 
-    Only the settings named are written. A recipient Home Assistant does not hold is refused as
-    ``unknown_recipient``, unless it was already chosen; two equal hours as ``invalid_format``.
+    Only the settings named are written. A ``recipient`` is added to the list in force, or taken out
+    of it, so that two changes made one after the other never undo each other. A recipient Home
+    Assistant does not hold is refused as ``unknown_recipient``, unless it was already chosen; one
+    more than a list may hold, and two equal hours, as ``invalid_format``.
     """
     if not (entry := _entry(hass, connection, msg)):
         return
     options = dict(entry.options)
-    if any(target not in entry.options.get(ALERT_TARGETS, ()) and not hass.states.get(target) for target in msg.get("targets", ())):
+    chosen = AlertSettings.read(entry.options).targets
+    targets = list(msg.get("targets", chosen))
+    if one := msg.get("recipient"):
+        named = one["entity_id"]
+        targets = list(dict.fromkeys([*targets, named])) if one["chosen"] else [target for target in targets if target != named]
+    if any(target not in chosen and not hass.states.get(target) for target in targets):
         connection.send_error(msg["id"], "unknown_recipient", "Unknown notification recipient")
         return
+    if len(targets) > MAX_TARGETS:
+        connection.send_error(msg["id"], "invalid_format", "Too many notification recipients")
+        return
+    if targets != list(chosen):
+        options[ALERT_TARGETS] = targets
     if "quiet" in msg:
         if msg["quiet"] and msg["quiet"][0] == msg["quiet"][1]:
             connection.send_error(msg["id"], "invalid_format", "Silent hours start and end at the same time")
@@ -150,7 +165,7 @@ def set_alerts(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
         for key, hour in zip((ALERT_QUIET_START, ALERT_QUIET_END), msg["quiet"] or (None, None), strict=True):
             options[key] = hour
     options.update({key: msg[name] for name, key in (
-        ("targets", ALERT_TARGETS), ("outage", OUTAGE_ALERT), ("outage_minutes", OUTAGE_ALERT_MINUTES), ("internet", INTERNET_ALERT),
+        ("outage", OUTAGE_ALERT), ("outage_minutes", OUTAGE_ALERT_MINUTES), ("internet", INTERNET_ALERT),
         ("internet_minutes", INTERNET_ALERT_MINUTES), ("week", WEEK_REPORT), ("week_day", WEEK_REPORT_DAY), ("week_hour", WEEK_REPORT_HOUR),
         ("accepted", ALERTS_LOCAL_ACCEPTED)) if name in msg})
     # What equals its default is not stored: a later version may change the default for whoever never touched it.

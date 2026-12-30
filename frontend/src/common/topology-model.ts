@@ -530,6 +530,11 @@ function controlKey(control: Element): string {
   return [control.tagName, control.getAttribute("type") ?? "", control.getAttribute("role") ?? "", name.trim().replace(/\s+/g, " ").slice(0, 80)].join("|");
 }
 
+/** Writes a text only when it is another one: writing the same words again makes the browser lay out the page around them. */
+function writeText(element: Element, text: string) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
 /**
  * Shows a new drawing of what `host` holds without taking the control in use from under the reader.
  *

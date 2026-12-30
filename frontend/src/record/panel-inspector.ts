@@ -36,10 +36,10 @@ LanTopologyView.prototype.recordWifiIssues = lanTopologyRecordWifiIssues;
 
 function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string, string>) {
   // The footer names the command in one word; its full name is its accessible name.
-  this.editEquipment.textContent = this.messages.record.edit_short;
+  writeText(this.editEquipment, this.messages.record.edit_short);
   this.editEquipment.setAttribute("aria-label", this.messages.discovery.edit);
   this.editEquipment.title = this.messages.discovery.edit;
-  this.moreButton.textContent = "⋯ " + this.messages.record.more;
+  writeText(this.moreButton, "⋯ " + this.messages.record.more);
   this.moreButton.setAttribute("aria-label", this.messages.record.more_title);
   this.editEquipment.hidden = !selectsEquipment(this.selection) || !(this.manage || this.hasAttribute("data-embedded") || this.config?.editable);
   if (this.selection === "wan" && this.snapshot) {
@@ -84,15 +84,15 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     return;
   }
   // The ellipsis says that a choice of duration follows.
-  this.deviceMaintenance.textContent = this.messages.maintenance + "…";
+  writeText(this.deviceMaintenance, this.messages.maintenance + "…");
   // Maintenance is offered where it pauses something: not on observed equipment alone.
   this.deviceMaintenance.hidden = !maintenancePauses(this.snapshot?.nodes ?? [], node.node_id);
-  this.deviceSwitchedOff.textContent = this.messages.withdraw_switched_off;
+  writeText(this.deviceSwitchedOff, this.messages.withdraw_switched_off);
   this.deviceSwitchedOff.hidden = !node.switched_off;
   this.deviceSwitchedOff.disabled = this.busy;
   this.moveButton.hidden = !!node.is_root || (!this.manage && !this.hasAttribute("data-embedded") && !this.config.editable);
-  this.moveButton.textContent = this.messages.placement.edit;
-  this.detailTitle.textContent = node.name;
+  writeText(this.moveButton, this.messages.placement.edit);
+  writeText(this.detailTitle, node.name);
   this.detailClose.title = this.messages.close_details;
   this.detailClose.setAttribute("aria-label", this.messages.close_details);
   const parent = this.snapshot?.nodes.find((item) => item.node_id === node.parent_id);

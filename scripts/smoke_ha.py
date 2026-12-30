@@ -328,6 +328,14 @@ async def verify_alert_settings(request, hass, entry):
     assert saved["result"]["targets"] == ["notify.synthetic_phone"] and saved["result"]["outage_minutes"] == 7, saved
     await hass.async_block_till_done()
     assert runtime.get_snapshot()["alert_settings"]["quiet_end"] == "07:00"
+    # One recipient added, another one taken out before the first change was even published: both hold.
+    hass.states.async_set("notify.synthetic_mail", "unknown")
+    await request("set_alerts", recipient={"entity_id": "notify.synthetic_mail", "chosen": True})
+    saved = await request("set_alerts", recipient={"entity_id": "notify.synthetic_phone", "chosen": False})
+    assert saved["result"]["targets"] == ["notify.synthetic_mail"], saved
+    await hass.async_block_till_done()
+    assert runtime.get_snapshot()["alert_settings"]["targets"] == ["notify.synthetic_mail"]
+    hass.states.async_remove("notify.synthetic_mail")
     await request("set_alerts", targets=[], quiet=None, outage_minutes=5)
     await hass.async_block_till_done()
     assert not any(key.startswith(("alert_", "outage_")) and key != "alert_rules" for key in entry.options), entry.options

@@ -8,7 +8,7 @@ from uuid import UUID
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.ha_network_center.history import readings
-from custom_components.ha_network_center.panel import inventory_commands, report_commands, settings_commands, websocket_api
+from custom_components.ha_network_center.panel import equipment_commands, inventory_commands, report_commands, settings_commands, websocket_api
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.thresholds import DEFAULTS as THRESHOLDS
 
@@ -374,6 +374,58 @@ class AlertRuleListTests(unittest.TestCase):
         rules = target.send_result.call_args.args[1]["rules"]
         self.assertEqual([(rule["scope"], rule["name"]) for rule in rules], [("device:n1", "NAS"), ("area:cellar", "Cellar")])
 
+
+
+class AlertRecipientTests(unittest.TestCase):
+    """The recipients of the alerts are changed one at a time, on the list in force."""
+
+    PHONE, TABLET, MAIL = "notify.demo_phone", "notify.demo_tablet", "notify.demo_mail"
+
+    def change(self, targets, *changes, known=(PHONE, TABLET, MAIL), **more):
+        """Play the changes one after the other; answers the options as they end and the connection."""
+        _, entry = loaded_runtime()
+        entry.options = {"alert_targets": list(targets)} if targets else {}
+        hass, target = hass_with(entry), connection()
+        hass.states = SimpleNamespace(get=lambda entity_id: entity_id in known or None)
+        hass.config_entries.async_update_entry = MagicMock(side_effect=lambda item, options: setattr(item, "options", options))
+        for number, (entity_id, chosen) in enumerate(changes, 1):
+            equipment_commands.set_alerts(hass, target, {"id": number, "recipient": {"entity_id": entity_id, "chosen": chosen}, **more})
+        return entry.options, target, hass.config_entries.async_update_entry
+
+    def test_two_changes_made_before_the_first_one_shows_never_undo_each_other(self):
+        options, target, _ = self.change((self.PHONE, self.TABLET), (self.PHONE, False), (self.TABLET, False))
+        self.assertEqual(options, {})
+        self.assertEqual(target.send_result.call_args.args[1]["targets"], [])
+        options, _, _ = self.change((self.PHONE,), (self.TABLET, True), (self.MAIL, True), (self.PHONE, False))
+        self.assertEqual(options, {"alert_targets": [self.TABLET, self.MAIL]})
+
+    def test_a_recipient_already_as_asked_writes_nothing(self):
+        for asked in ((self.PHONE, True), (self.TABLET, False)):
+            with self.subTest(asked=asked):
+                options, target, written = self.change((self.PHONE,), asked)
+                written.assert_not_called()
+                self.assertEqual(options, {"alert_targets": [self.PHONE]})
+                self.assertEqual(target.send_result.call_args.args[1]["targets"], [self.PHONE])
+
+    def test_a_recipient_that_left_home_assistant_can_be_taken_out_but_not_chosen(self):
+        gone = "notify.demo_gone"
+        options, target, _ = self.change((gone, self.PHONE), (self.TABLET, True), (gone, False))
+        self.assertEqual(options, {"alert_targets": [self.PHONE, self.TABLET]})
+        target.send_error.assert_not_called()
+        options, target, written = self.change((self.PHONE,), (gone, True))
+        self.assertEqual(target.send_error.call_args.args[:2], (1, "unknown_recipient"))
+        written.assert_not_called()
+
+    def test_a_list_holds_ten_recipients_at_most(self):
+        full = [f"notify.demo_{number}" for number in range(10)]
+        _, target, written = self.change(full, (self.PHONE, True))
+        self.assertEqual(target.send_error.call_args.args[:2], (1, "invalid_format"))
+        written.assert_not_called()
+
+    def test_the_other_settings_of_the_same_message_are_saved_with_it(self):
+        options, _, written = self.change((), (self.PHONE, True), quiet=["22:00", "07:00"])
+        self.assertEqual(options, {"alert_targets": [self.PHONE], "alert_quiet_start": "22:00", "alert_quiet_end": "07:00"})
+        written.assert_called_once()
 
 
 class EquipmentCommandTests(unittest.TestCase):

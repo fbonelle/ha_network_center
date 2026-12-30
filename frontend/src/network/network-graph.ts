@@ -198,8 +198,7 @@ class NetworkGraph {
         };
       }
       button.setAttribute("aria-pressed", String(!this.hidden.has(group)));
-      const text = label + " · " + counts.get(group)!.toLocaleString(language);
-      if (button.lastElementChild!.textContent !== text) button.lastElementChild!.textContent = text;
+      writeText(button.lastElementChild!, label + " · " + counts.get(group)!.toLocaleString(language));
       if (this.legend.children[index] !== button) this.legend.insertBefore(button, this.legend.children[index] ?? null);
     });
     for (const button of known.values()) button.remove();

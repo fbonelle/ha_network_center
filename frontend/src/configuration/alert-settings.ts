@@ -94,9 +94,10 @@ class AlertSettingsSection {
     this.drawWho(alerts);
     this.drawWhat(alerts);
     // The control just used keeps the focus through the redraw its own answer causes; a recipient
-    // that was just taken out leaves it to the next one, else to the list that adds one.
-    if (kept) (this.element.querySelector<HTMLElement>(`[data-control="${kept}"]`)
-      ?? this.element.querySelector<HTMLElement>(`[data-control="${kept.replace(/-remove$/, "")}"]`))?.focus({preventScroll: true});
+    // that was just taken out leaves it to the next one, else to the list that adds one, and that
+    // list to a recipient once it has nobody left to offer.
+    if (kept) [kept, kept.replace(/-remove$/, ""), kept + "-remove"].map(name => this.element.querySelector<HTMLElement>(`[data-control="${name}"]:not([hidden])`))
+      .find(control => control)?.focus({preventScroll: true});
   }
 
   private redraw() {
@@ -112,7 +113,7 @@ class AlertSettingsSection {
   }
 
   /** Saves what changed; a refusal is told and the section shows the values in force again. */
-  async save(change: Partial<{targets: string[]; quiet: string[] | null; outage: boolean; outage_minutes: number;
+  async save(change: Partial<{recipient: {entity_id: string; chosen: boolean}; quiet: string[] | null; outage: boolean; outage_minutes: number;
     internet: boolean; internet_minutes: number; week: boolean; week_day: number; week_hour: number}>, command = "set_alerts") {
     const hass = this.host.hass();
     if (!hass) return;
@@ -196,9 +197,10 @@ class AlertSettingsSection {
 
   private drawWho(alerts: AlertValues) {
     const a = this.host.messages().alerts;
-    const [chosen, add] = this.picker(alerts.targets, "add", (id, added) =>
-      void this.save({targets: added ? [...alerts.targets, id] : alerts.targets.filter(other => other !== id)}));
+    // One recipient at a time, on the list in force: a second change made before the first shows never undoes it.
+    const [chosen, add] = this.picker(alerts.targets, "add", (id, added) => void this.save({recipient: {entity_id: id, chosen: added}}));
     const recipients = this.row(a.recipients, a.recipients_hint, chosen, add).row;
+    recipients.classList.add("nc-alert-recipients");
 
     this.who.replaceChildren(this.title(a.who_title), recipients, this.quietRow(alerts), this.deliveryRow(alerts));
     if (add.hidden && !alerts.targets.length) {
@@ -446,6 +448,10 @@ const alertStyles = `
   .nc-alert-word {color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .nc-alerts :is(select,input[type=number]) {box-sizing:border-box;width:auto;min-height:40px;min-width:0;max-width:100%;padding:0 10px;margin:0;
     border:1px solid var(--divider-color);border-radius:10px;font:inherit;color:inherit;background:transparent}
+  /* The recipients stand under their title, however many they are: one more, or one less, moves nothing
+     else, and the list that adds one keeps its width whatever the names it holds. */
+  .nc-alert-recipients > .nc-alert-controls {flex:1 1 100%}
+  .nc-alerts .recipient-chips + select {width:min(100%,20rem)}
   .nc-alerts input[type=number] {width:9ch}
   .nc-alerts input:disabled {opacity:1;color:var(--secondary-text-color);border-style:dashed}
   .nc-alerts .nc-switch-text > .nc-link {justify-self:start;margin-top:2px}

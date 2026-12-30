@@ -68,6 +68,8 @@ function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot
       cause.type = "button";
       cause.textContent = silent ? this.format(this.messages.incident_text.not_answering, {name}) : name;
       cause.dataset.cause = incident.cause;
+      // What it says follows the state of the cause: drawn again, it is known by its incident.
+      cause.dataset.kept = "incident:" + incident.incident_id;
       cause.addEventListener("click", openCause);
       item.append(cause);
     } else {
@@ -140,14 +142,15 @@ function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot
     list.append(item);
   }
   if (list.childElementCount) {
-    this.list.replaceChildren(list);
+    const drawn: HTMLElement[] = [list];
     // One sentence tells the two actions apart, under the incidents that offer them.
     if (offersActions) {
       const hint = document.createElement("p");
       hint.className = "incident-actions-hint";
       hint.textContent = this.messages.incident_text.actions_hint;
-      this.list.append(hint);
+      drawn.push(hint);
     }
+    replaceShown(this.list, drawn);
   }
   else if (filter) this.list.textContent = this.messages.no_matching_incidents;
   else if (resolved) this.list.textContent = this.messages.no_resolved_incidents;

@@ -3,10 +3,12 @@
 interface LanTopologyView {
   render: typeof lanTopologyRender;
   renderFullView: typeof lanTopologyRenderFullView;
+  shownNodes: typeof lanTopologyShownNodes;
 }
 
 LanTopologyView.prototype.render = lanTopologyRender;
 LanTopologyView.prototype.renderFullView = lanTopologyRenderFullView;
+LanTopologyView.prototype.shownNodes = lanTopologyShownNodes;
 
 /**
  * The button that takes the view to the whole screen, and back. The drawings of the panel
@@ -38,6 +40,22 @@ function lanTopologyRenderFullView(this: LanTopologyView) {
   // The bar of a drawing holds the button after the zoom.
   const place = drawing ? null : this.workspace.firstElementChild;
   if (place && button.parentElement !== place) place.prepend(button);
+}
+
+/** The equipment the scope of a card keeps (`projected`), and among them those of the branch the view shows (`nodes`). */
+function lanTopologyShownNodes(this: LanTopologyView) {
+  let projected = displayNodes(this.snapshot?.nodes ?? []);
+  const {areas,ha_labels,include_nodes,exclude_nodes} = this.config;
+  if (areas?.length || ha_labels?.length || include_nodes?.length || exclude_nodes?.length) {
+    const matches = new Set(projected.filter(n => (!areas?.length || areas.includes(n.organization?.area ?? "")) &&
+      (!ha_labels?.length || n.organization?.labels?.some(label=>ha_labels.includes(label))) &&
+      (!include_nodes?.length || include_nodes.includes(n.node_id)) && !exclude_nodes?.includes(n.node_id)).map(n=>n.node_id));
+    const visible = topologyContext(projected,matches);
+    projected = projected.filter(n=>visible.has(n.node_id) && !exclude_nodes?.includes(n.node_id));
+  }
+  const navigable = this.view === "explorer" || this.view === "network_map";
+  const nodes = navigable ? projected : branchNodes(projected,this.view==="diagram" ? this.diagramRoot : this.config.root, this.view === "diagram");
+  return {projected, nodes};
 }
 
 function lanTopologyRender(this: LanTopologyView) {
@@ -84,18 +102,8 @@ function lanTopologyRender(this: LanTopologyView) {
   for (const option of this.statusFilter.options) option.text = statuses[option.value] ?? this.messages.all_device_statuses;
   for (const option of this.linkFilter.options) option.text = links[option.value] ?? this.messages.all_device_links;
   const query = this.normalized(this.search.value.trim());
-  let projected = displayNodes(this.snapshot?.nodes ?? []);
-  const {areas,ha_labels,include_nodes,exclude_nodes} = this.config;
-  if (areas?.length || ha_labels?.length || include_nodes?.length || exclude_nodes?.length) {
-    const matches = new Set(projected.filter(n => (!areas?.length || areas.includes(n.organization?.area ?? "")) &&
-      (!ha_labels?.length || n.organization?.labels?.some(label=>ha_labels.includes(label))) &&
-      (!include_nodes?.length || include_nodes.includes(n.node_id)) && !exclude_nodes?.includes(n.node_id)).map(n=>n.node_id));
-    const visible = topologyContext(projected,matches);
-    projected = projected.filter(n=>visible.has(n.node_id) && !exclude_nodes?.includes(n.node_id));
-  }
   this.list.onscroll = null;
-  const navigable = this.view === "explorer" || this.view === "network_map";
-  const nodes = navigable ? projected : branchNodes(projected,this.view==="diagram" ? this.diagramRoot : this.config.root, this.view === "diagram");
+  const {projected, nodes} = this.shownNodes();
   // The chips count the equipment the view shows: the branch and the scope of a card, not the whole network.
   this.renderFilterChips(statuses, links, nodes);
   const statusFilter = this.statusFilter.value;

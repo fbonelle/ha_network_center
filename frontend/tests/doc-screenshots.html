@@ -481,6 +481,149 @@ const feeds = new Set();
 const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
+// The backend tells what changed and nothing else, the whole snapshot being for a new connection or
+// another configuration. What a view shows after a change told alone is what it shows once drawn whole.
+// `scope` is what is looked at, and `places` opens each view to check in it, one after the other.
+const checkPartialRevisions = async (scope, places = [["", async () => {}]]) => {
+  const told = ["aria-checked", "aria-expanded", "aria-selected", "aria-pressed", "aria-label", "title", "placeholder", "data-health", "data-alert", "data-attention", "data-state", "data-tone", "data-severity",
+    "data-warning", "data-level", "data-medium", "data-wire-health", "data-traffic", "d", "points"];
+  const seen = () => {
+    const lines = [];
+    const read = parent => {
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) { if (node.data.trim()) lines.push(node.data.trim().replace(/\s+/g, " ")); continue; }
+        if (node.nodeType !== Node.ELEMENT_NODE || node.matches("style, script, .nc-toast, .nc-toast *")) continue;
+        if (!node.getClientRects().length && !node.shadowRoot && getComputedStyle(node).display !== "contents") continue;
+        const words = told.filter(name => node.hasAttribute(name)).map(name => name + "=" + node.getAttribute(name));
+        if (node.matches("input, select, textarea")) words.push("value=" + (node.type === "checkbox" ? node.checked : node.value), "disabled=" + node.disabled);
+        else if (node.matches("button")) words.push("disabled=" + node.disabled);
+        if (words.length) lines.push(node.localName + "[" + words.join(" ") + "]");
+        if (node.shadowRoot) read(node.shadowRoot);
+        read(node);
+      }
+    };
+    read(scope);
+    return lines;
+  };
+  const old = now - 1200, demo = snapshot.nodes;
+  const flipped = key => ({network_controls: {...snapshot.network_controls, [key]: !snapshot.network_controls[key]}});
+  const changes = {
+    alert_settings: {alert_settings: {...snapshot.alert_settings, targets: ["notify.mobile_demo", "notify.tablet_demo"].filter(id => !snapshot.alert_settings.targets.includes(id)), quiet_start: "21:00", quiet_end: "06:30", outage: false, outage_minutes: 9, internet: false, week: true}},
+    address_alert: {address_alert: {enabled: true, target: "notify.tablet_demo"}},
+    discovery_settings: {discovery_settings: {targets: ["notify.tablet_demo"], virtual_neighbors: true}},
+    ...Object.fromEntries(Object.keys(snapshot.network_controls).filter(key => key !== "supervision_enabled").map(key => ["network_controls." + key, flipped(key)])),
+    paused_since: {...flipped("supervision_enabled"), paused_since: old},
+    display: {display: {animations: false, appearance: "home_assistant"}},
+    last_export: {last_export: old},
+    alerts_unreached: {alerts_unreached: [{target: "notify.mobile_demo", since: old, count: 3}]},
+    storage_failed_at: {storage_failed_at: old},
+    address_sweep: {address_sweep: {state: "ok", addresses: 200, answered: 11, unknown: 1}},
+    reverse_dns: {reverse_dns: {state: "ok", proposed: 0, unnamed: 1, asked: 7, named: 2, at: old}},
+    identity_probes: {identity_probes: {...snapshot.identity_probes, mdns: {state: "ok", asked: 5, answered: 1, at: old}}},
+    probe_cycle: {probe_cycle: {interval_hours: 12, start_hour: 3, next: now + 7200, requested: true}},
+    address_plans: {address_plans: (snapshot.address_plans ?? []).slice(0, 1).map(plan => ({...plan, dhcp_range: null, all_dhcp: false, findings: {}}))},
+    address_findings: {address_findings: {address_gaps: [{source: "tplink_router", node_ids: ["client1"], lost: 1}], stale_ignored: [], backbone_changes: [{node_id: "ap", at: old, before: "192.0.2.10", after: "192.0.2.11"}], dead_links: [{node_id: "nas"}]}},
+    access_point_detail_missing: {access_point_detail_missing: [{router_id: "router", cause: "option_off", domain: "tplink_router", integration: "TP-Link Router", option: {en: "Demo option", fr: "Option de démo"}}]},
+    access_point_doubts: {access_point_doubts: [{router_id: "router", access_point_id: "router", clients: 4, domain: "tplink_router"}]},
+    unknown_access_points: {unknown_access_points: [{router_id: "router", reported: "Demo-Attic", by: "name", integration: "TP-Link Router", node_ids: ["client1", "client2"], state: "ask"}]},
+    listener_attention: {listener_attention: [{id: "demo", name: "Demo listener", state: "offline"}]},
+    agents: {agents: (snapshot.agents ?? []).map((agent, place) => place ? agent : {...agent, online: false, gone_at: old})},
+    listener_versions: {listener_versions: [{id: "demo", name: "Demo listener", version: "2026.1.1.1", gap: "older"}]},
+    channel_analysis: {channel_analysis: {hourly: true, ready: true, ends: now + 90, at: old, passes: 3}},
+    sources: {sources: (snapshot.sources ?? []).map((source, place) => place === 1 ? {...source, state: "failing", reason: "setup", since: old} : source)},
+    wifi_proposals: {wifi_proposals: [{node_id: "cellar-ap", ssid: "Demo-Other", bssid: "02:00:5e:20:00:99", band_ghz: 5, client_id: "client2", ambiguous: false}]},
+    wifi_refusals: {wifi_refusals: [{node_id: "ap", ssid: "Demo-Refused"}]},
+    wifi_security: {wifi_security: [{kind: "open", ssid: "Demo-Open", node_ids: ["ap"], token: "00000000000000aa", seen: false}]},
+    lost_sources: {lost_sources: [{node_id: "nas", fields: ["state_entity"]}]},
+    supervision: {supervision: {...snapshot.supervision, failure_grace_seconds: 240, stale_fault_days: 1, address_sweep_minutes: 10, probe_interval_hours: 48}},
+    thresholds: {thresholds: {...snapshot.thresholds, signal_good_dbm: -50, response_fast_ms: 2, address_gap_hours: 48}},
+    global_maintenance: {global_maintenance: true, global_maintenance_until: now + 7200},
+    incidents: {incidents: [...snapshot.incidents, {incident_id: "i2", cause: "nas", severity: "critical", opened_at: old, affected: ["nas"]}]},
+    lan: {lan: {status: "degraded", counts: {...snapshot.lan.counts, online: 18, offline: 3}}},
+    wan: {wan: {...snapshot.wan, status: "offline", metrics: {latency: {value: 44, unit: "ms"}}, quality: {connectivity: "observed", latency: "observed"}}},
+  };
+  const known = id => demo.find(node => node.node_id === id);
+  const fields = {
+    offline: {client1: {effective_status: "offline", own_status: "offline", reason: "unreachable", last_answer: old}},
+    online: {printer: {effective_status: "online", own_status: "online", last_answer: null}},
+    maintenance: {ap: {effective_status: "maintenance", maintenance: true, maintenance_until: now + 3600, maintenance_inherited: false}},
+    maintenance_until: {nas: {maintenance: true, maintenance_until: now + 7200}},
+    switched_off: {printer: {effective_status: "powered_off", switched_off: true, switched_off_since: old}},
+    silent: {client1: {effective_status: "unknown", silent: {cause: "unavailable", provider: "ping"}}},
+    silent_cause: {phone1: {silent: {cause: "stale", provider: "ping", since: old}}},
+    link_quality: {client1: {link_quality: {signal_dbm: -84, signal_level: "weak", signal_source: "router", response_ms: 220, response_level: "slow"}}},
+    power_watts: {nas: {power_watts: 87}},
+    traffic_mbps: {nas: {traffic_mbps: 42}},
+    services: {nas: {services: [{entity_id: "sensor.demo_new", name: "Demo new service", quality: "offline"}]}},
+    last_checkin: {sensor: {last_checkin: old, checkin_due: now + 3600}},
+    last_answer: {printer: {last_answer: old}},
+    last_wifi_at: {client1: {last_wifi_at: old}},
+    organization: {nas: {organization: {area: "Demo attic", labels: ["Demo label"]}}},
+    alert: {nas: {alert: {minutes: 7, targets: ["notify.tablet_demo"], reason: "rule"}}},
+    setup: {nas: {setup: {...known("nas").setup, critical: true, tracking: "observe"}}},
+    snmp_description: {nas: {snmp_description: "Demo SNMP description"}},
+    assigned_router_id: {client1: {assigned_router_id: "router"}},
+    access_point_excluded: {client1: {access_point_excluded: ["ap"]}},
+    wifi_capabilities: {client1: {wifi_capabilities: {standard: "wifi7", bands: [2.4, 5, 6], at: old}}},
+    heard_radios: {ap: {heard_radios: [{bssid: "02:00:5e:20:00:10", band_ghz: 5, channel: 60, channel_width_mhz: 80, stations: 9, utilization: 81, loaded: true}]}},
+    branch: {router: {branch: {status: "degraded", counts: {online: 3, offline: 2, known: 5, supervised: 6}}}},
+    observed_ssid: {client1: {observed_ssid: "Demo-Elsewhere", usual_ssid: "Demo-Elsewhere"}},
+    observed_bssid: {client1: {observed_bssid: "02:00:5e:20:00:55"}},
+    radio_ap: {client1: {radio_ap: "ap"}},
+    confidence: {client1: {confidence: "estimated", source: "sensor.demo", reason: "stale"}},
+    address: {client1: {ip: "192.0.2.199"}},
+  };
+  const failed = [];
+  const compare = async (name, change, rows, again = false) => {
+    const before = Object.fromEntries(Object.keys(change).map(key => [key, snapshot[key]]));
+    let differs = "";
+    // Told again, a change is given more time: a view that asks the backend first is waited for.
+    const pause = again ? 200 : 60;
+    publishDelta(change, rows);
+    if (Object.keys(rows).length) Object.assign(snapshot, {nodes: snapshot.nodes.map(node => rows[node.node_id] ? {...node, ...rows[node.node_id]} : node)});
+    await settle(pause);
+    const partial = seen();
+    publish({});
+    await settle(pause);
+    const whole = seen();
+    if (partial.join("\n") !== whole.join("\n")) {
+      const place = whole.findIndex((line, index) => line !== partial[index]);
+      differs = (name + ": “" + (partial.slice(place, place + 2).join(" / ") || "nothing").slice(0, 150) + "” instead of “" + (whole.slice(place, place + 2).join(" / ") || "nothing").slice(0, 150) + "”");
+    }
+    publish({...before, ...(Object.keys(rows).length ? {nodes: demo} : {})});
+    await settle(pause);
+    if (!differs) return;
+    // “10 minutes ago” may have become 11 between the two: what a view does not follow differs twice.
+    if (again) failed.push(differs);
+    else await compare(name, change, rows, true);
+  };
+  const compareAll = async place => {
+    const before = failed.length;
+    await compare(place + "nothing", {}, {});
+    if (failed.length > before) throw new Error("A revision that says nothing changed what the view shows: " + failed.at(-1));
+    // An open record follows every revision: one that does not concern it writes nothing in it, the same
+    // words written again making the browser lay out the whole page around them.
+    const records = [], look = parent => { for (const node of parent.querySelectorAll("*")) {
+      if (node.matches(".inspector") && node.getClientRects().length) records.push(node);
+      if (node.shadowRoot) look(node.shadowRoot);
+    } };
+    look(scope);
+    let written = [];
+    const watch = new MutationObserver(list => written.push(...list.map(change => change.target.className || change.target.localName)));
+    for (const record of records) watch.observe(record, {childList: true, characterData: true, subtree: true});
+    publishDelta({}, {});
+    await settle(60);
+    watch.disconnect();
+    if (written.length) throw new Error(place + "A revision that says nothing wrote the open record again: " + [...new Set(written)].join(", "));
+    for (const [name, change] of Object.entries(changes)) await compare(place + name, change, {});
+    for (const [name, rows] of Object.entries(fields)) await compare(place + "row." + name, {}, rows);
+  };
+  for (const [name, open] of places) {
+    await open();
+    await compareAll(name);
+  }
+  if (failed.length) throw new Error(failed.length + " partial changes are not shown: " + failed.join(" ¦ "));
+};
 // The 12 or 24 hours of the reader's profile, as Home Assistant gives it ("language" by default).
 const hass = {language, locale: {time_zone: "server", time_format: params.get("hours") || "language"}, config: {time_zone: "Europe/Paris", ...(addsAgent ? {components: ["mqtt"]} : {})},
   states: {"notify.mobile_demo": {state: "unknown", attributes: {friendly_name: fr ? "Mobile de démo" : "Demo phone"}},
@@ -558,9 +701,11 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/set_alerts": {
         (window.sent ??= []).push(message);
         if (window.refuseAlerts) throw {code: "unavailable"};
-        const {type, quiet, ...changed} = message;
-        snapshot.alert_settings = {...snapshot.alert_settings, ...changed, ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})};
-        publish({});
+        // A distant server answers after the reader has pressed something else.
+        if (window.slowAlerts) await settle(window.slowAlerts);
+        const {type, quiet, recipient, ...changed} = message, others = snapshot.alert_settings.targets.filter(id => id !== recipient?.entity_id);
+        publishDelta({alert_settings: {...snapshot.alert_settings, ...changed, ...(recipient ? {targets: recipient.chosen ? [...others, recipient.entity_id] : others} : {}),
+          ...(quiet !== undefined ? {quiet_start: quiet?.[0] ?? null, quiet_end: quiet?.[1] ?? null} : {})}});
         return snapshot.alert_settings;
       }
       case "ha_network_center/drop_address": (window.sent ??= []).push(message); window.addressDropped = true; return {};
@@ -875,6 +1020,8 @@ if (cardViews[view]) {
         if (!rows.length || squeezed.length) throw new Error("A status takes the place of " + squeezed.length + " names out of " + rows.length);
       }
     }
+    // The cards follow a change told alone as the panel does.
+    if (params.get("check") === "partial") await checkPartialRevisions(gallery);
     const box = gallery.getBoundingClientRect();
     document.body.dataset.clip = JSON.stringify({x: 0, y: 0, width: Math.ceil(box.width), height: Math.ceil(box.height)});
     document.body.dataset.result = "passed";
@@ -1317,7 +1464,7 @@ if (cardViews[view]) {
     add.value = "notify.mobile_demo";
     add.dispatchEvent(new Event("change"));
     await settle(200);
-    must(JSON.stringify(window.sent.at(-1)) === JSON.stringify({type: "ha_network_center/set_alerts", targets: ["notify.mobile_demo"]})
+    must(JSON.stringify(window.sent.at(-1)) === JSON.stringify({type: "ha_network_center/set_alerts", recipient: {entity_id: "notify.mobile_demo", chosen: true}})
       && dialog.querySelector(".recipient-chip"), "A recipient chosen in the window must be saved: " + JSON.stringify(window.sent));
     dialog.querySelector(".nc-dialog-close").click();
     await settle(200);
@@ -2437,6 +2584,72 @@ if (cardViews[view]) {
     const left = [legend().join(), !!deep('.overview-watch-item[data-group="sources"]'), !!deep(".source-group[data-alert]"),
       deep(".overview-watch").querySelectorAll('.overview-watch-item[data-group="silent"]').length].join(" ");
     if (left !== "active 28,silent 1,off 1 false false 4") throw new Error("A source that answers again still reads as failing: " + left);
+  }
+  if (params.get("check") === "partial") {
+    // The List, then the two views of the Network tab that have no screen of their own on the bench.
+    await checkPartialRevisions(root, view !== "topology" ? undefined : ["topology", "network_map", "network_graph"].map(mode => [mode + " ", async () => {
+      panel.viewModeButtons.get(mode).click();
+      await settle(700);
+    }]));
+  }
+  if (params.get("check") === "recipients") {
+    // Who is told, chosen one after the other: each answer comes back alone, as from the backend, and shows at once.
+    const demo = {"notify.demo_mail": "Demo mail with a rather long name", "notify.demo_speaker": "Demo speaker"};
+    for (const [id, name] of Object.entries(demo)) hass.states[id] = {state: "unknown", attributes: {friendly_name: name}};
+    panel.hass = {...hass};
+    const page = () => root.querySelector(".nc-alerts"), control = name => page().querySelector('[data-control="' + name + '"]');
+    const chosen = (scope = page().querySelector(".nc-alert-recipients")) => [...scope.querySelectorAll(".recipient-chip")].map(chip => chip.title).join();
+    const choose = async (id, name = "add") => {
+      const list = control(name);
+      list.focus();
+      list.value = id;
+      if (list.value !== id) throw new Error("The list does not offer " + id);
+      list.dispatchEvent(new Event("change"));
+      await settle(120);
+    };
+    const expect = (said, found, wanted) => { if (found !== wanted) throw new Error(said + ": “" + found + "” instead of “" + wanted + "”"); };
+    publishDelta({alert_settings: {...snapshot.alert_settings, targets: ["notify.mobile_demo"]}});
+    await settle(120);
+    const list = () => control("add").getBoundingClientRect(), width = list().width, next = page().querySelectorAll(".nc-alert-row")[1];
+    if (!next || next.classList.contains("nc-alert-recipients")) throw new Error("The recipients must be the first line of the section");
+    await choose("notify.tablet_demo");
+    expect("A recipient just added is not shown", chosen(), "notify.mobile_demo,notify.tablet_demo");
+    if (root.activeElement !== control("add") || control("add").value) throw new Error("The list that adds a recipient must keep the focus and be ready for the next one");
+    if (Math.abs(list().width - width) > 1) throw new Error("The list that adds a recipient changed its width from " + width + " to " + list().width);
+    await choose("notify.demo_mail");
+    if (innerWidth >= 1000 && Math.abs(list().width - width) > 1) throw new Error("The list follows the longest name it holds");
+    // The last one leaves nobody to add: the focus goes to a recipient rather than nowhere.
+    await choose("notify.demo_speaker");
+    expect("The recipients are not all shown", chosen(), "notify.mobile_demo,notify.tablet_demo,notify.demo_mail,notify.demo_speaker");
+    if (!control("add").hidden || !root.activeElement?.closest(".recipient-chip")) throw new Error("With nobody left to add, the focus must go to a recipient");
+    // Two taken out before the first answer came back: neither returns.
+    window.slowAlerts = 150;
+    const remove = id => [...page().querySelectorAll(".nc-alert-recipients .recipient-chip")].find(chip => chip.title === id).querySelector("button").click();
+    remove("notify.tablet_demo");
+    remove("notify.demo_mail");
+    await settle(400);
+    expect("A recipient taken out came back", chosen(), "notify.mobile_demo,notify.demo_speaker");
+    window.slowAlerts = 0;
+    // A refusal says so and shows who is told.
+    window.refuseAlerts = true;
+    await choose("notify.demo_mail");
+    window.refuseAlerts = false;
+    expect("A refused recipient is shown", chosen(), "notify.mobile_demo,notify.demo_speaker");
+    if (control("add").value || !root.querySelector(".nc-toast")?.textContent) throw new Error("A refused recipient must be told, and the list ready again");
+    // The same recipients, in the line of the section and in the window opened over another tab.
+    const line = () => root.querySelector('.nc-settings-list [data-section="alerts"] small').textContent;
+    if (!line().includes("Demo speaker")) throw new Error("The line of the section does not name the recipients: " + line());
+    root.querySelector('nav button[data-view="overview"]').click();
+    await settle(400);
+    panel.showAlertsWindow();
+    await settle(200);
+    remove("notify.demo_speaker");
+    await settle(200);
+    expect("The window over another tab does not follow its own answer", chosen(), "notify.mobile_demo");
+    publishDelta({alert_settings: {...snapshot.alert_settings, targets: ["notify.tablet_demo"]}});
+    await settle(120);
+    expect("The window over another tab does not follow the network", chosen(), "notify.tablet_demo");
+    if (panel.view !== "overview") throw new Error("The window left its tab");
   }
   if (params.get("check") === "keepfocus") {
     // A page is drawn again at each revision of the network: the control in use keeps the focus, in every

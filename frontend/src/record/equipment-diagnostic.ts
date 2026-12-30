@@ -43,10 +43,10 @@ class EquipmentDiagnostic {
       this.run.disabled=false;
       this.results.replaceChildren();
     }
-    this.run.textContent=m.on_demand.run;
+    writeText(this.run,m.on_demand.run);
     this.context={node,detail,event:snapshot.change_entity_id,messages:m};
-    this.label.textContent=m.diagnosis.title;
-    this.heading.textContent=m.diagnosis.history;
+    writeText(this.label,m.diagnosis.title);
+    writeText(this.heading,m.diagnosis.history);
     const sources = detail.diagnostic_sources ?? {};
     // Facts read in three groups: the state, the path and its sources, the alerts.
     type Group="state"|"path"|"alerts";
