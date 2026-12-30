@@ -2625,7 +2625,8 @@ if (cardViews[view]) {
     // An access point that goes on by Wi-Fi without its cable: first in what needs attention, told
     // on its line, in the backbone and in its record, and gone from all of them once the cable is back.
     const words = panel.messages.uplink, say = text => { throw new Error("The access point without its cable: " + text); };
-    const calm = snapshot.nodes, lost = now - 3600, watched = () => deep('.overview-watch-group[data-group="uplink"]');
+    // Lost on the hour, whose minutes are the zeros a clock can lose.
+    const calm = snapshot.nodes, lost = Math.floor(now / 3600) * 3600 - 3600, watched = () => deep('.overview-watch-group[data-group="uplink"]');
     const point = () => deep('.overview-point[data-live-node="ap"]'), text = () => point().querySelector("em");
     if (watched() || text()) say("it is told before anything happened");
     publishDelta({}, {ap: {uplink_lost_at: lost}});
@@ -2633,8 +2634,9 @@ if (cardViews[view]) {
     await settle(300);
     const item = watched()?.querySelector(".overview-watch-item");
     if (!item || !watched().textContent.includes(words.group)) say("no group tells it");
-    const time = new Date(lost * 1000).toLocaleTimeString(language, {timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit"}).replace(/^0/, "");
-    if (!item.querySelector(".overview-meta").textContent.replace(/\b0(\d)/, "$1").includes(time.slice(0, 4))) say("its line reads " + item.textContent + " at " + time);
+    const plain = clock => clock.replace(/(^|[^\d:.])0(\d[:.])/g, "$1$2");
+    const time = plain(new Date(lost * 1000).toLocaleTimeString(language, {timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit"}));
+    if (!plain(item.querySelector(".overview-meta").textContent).includes(time)) say("its line reads " + item.textContent + " at " + time);
     if (getComputedStyle(item.querySelector(".explorer-icon"), "::after").display !== "none") say("its line shows the dot of an equipment that is fine");
     if (![...deep(".overview-watch-chips").children].some(chip => chip.dataset.group === "uplink" && chip.textContent.startsWith(words.filter))) say("no filter keeps it");
     // Told on the line of the access point: in words where they fit, by a mark elsewhere.
