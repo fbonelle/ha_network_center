@@ -423,6 +423,21 @@ class ReachTests(Bench):
         self.runtime.schedule_delivery()
         self.assertEqual(self.jobs, [], "nothing new is started once the unload began")
 
+    async def test_what_home_assistant_shows_leaves_at_an_unload_and_comes_back_if_it_still_holds(self):
+        self.options(alert_targets=[])
+        await self.through(400, down={SWITCH, NAS})
+        shown = self.open_text
+        self.assertIsNotNone(shown)
+        self.runtime.hide_outages()
+        self.assertIsNone(self.open_text, "nobody follows it any more")
+        saved = json.loads(json.dumps(self.runtime.absence_payload()))
+        for down, expected in (((SWITCH, NAS), shown), ((), None)):
+            self.runtime = self.start(saved)
+            self.runtime.absences = restore_episodes(saved, self.runtime.topology, self.runtime._alert_nodes())
+            await self.through(60, down=down)
+            self.assertEqual(self.open_text, expected)
+            self.runtime.hide_outages()
+
     async def test_nothing_is_delivered_before_home_assistant_has_started(self):
         """A line waits for Recorder, which waits for the start: written during it, it would hold the whole start."""
         for state in (CoreState.not_running, CoreState.starting):
@@ -446,7 +461,7 @@ class HistoryTests(Bench):
                    **({"alert_quiet_start": "13:00", "alert_quiet_end": "14:00"} if chance.random() < .6 else {})}
         self.observer = chance.choice([None, ROUTER])
         self.options(**options)
-        down, wan = set(), "online"
+        down, wan, known = set(), "online", self.runtime.uplinks.known
         for _ in range(40):
             event = chance.random()
             if event < .3:
@@ -456,16 +471,28 @@ class HistoryTests(Bench):
             elif event < .5:
                 self.away ^= {chance.choice([MOBILE, TABLET])}
             elif event < .6:
+                # The integration is reloaded: what Home Assistant shows meanwhile is not lost with a restart.
+                self.runtime.hide_outages()
                 saved = json.loads(json.dumps(self.runtime.absence_payload()))
                 self.runtime = self.start(saved, **options)
                 self.runtime.absences = restore_episodes(saved, self.runtime.topology, self.runtime._alert_nodes())
+                # A stop can come before the time a cable was found is read: only what is known of each cable is kept.
+                self.runtime.uplinks.known = known
+            elif event < .75:
+                point = chance.choice([POINT, ROUTER])
+                known[point] = None if known.get(point) else self.clock - 600
+                if known[point] is None and chance.random() < .7:
+                    self.runtime.uplinks.found[point] = self.clock - 60
             await self.through(chance.choice([30, 120, 600]), step=30, down=down, wan=wan)
         self.away.clear()
+        known.update(dict.fromkeys(known))
         await self.through(3 * 3600, step=60, wan="online")
 
     async def test_every_beginning_told_is_followed_by_its_end(self):
         name = "|".join(map(re.escape, NAMES.values()))
-        told = re.compile(rf"(?P<down>({name})(?= no longer answers| has not answered))|(?P<up>({name})(?= answers again| has answered again| was away))")
+        told = re.compile(rf"(?P<down>({name})(?= no longer answers| has not answered))|(?P<up>({name})(?= answers again| has answered again| was away))"
+                          rf"|(?P<lost>({name})(?= lost its cable| has gone on by Wi-Fi))|(?P<found>({name})(?= is on its cable| has been on its cable| was without its cable))")
+        cables = 0
         for seed in range(12):
             with self.subTest(seed=seed):
                 self.sent.clear()
@@ -478,9 +505,12 @@ class HistoryTests(Bench):
                     # Names behind one time they share, under a title that counts them.
                     if (together := re.match(r"(Since|From) .* · (.*)", text)) and re.match(r"(?:.*: )?\d+ devices", title):
                         believed |= {(target, each): together[1] == "Since" for each in together[2].split(", ")}
-                    believed |= {(target, match["down"] or match["up"]): bool(match["down"]) for match in told.finditer(f"{title}\n{text}")}
+                    believed |= {(target, match["down"] or match["up"]): bool(match["down"]) for match in told.finditer(f"{title}\n{text}") if match["down"] or match["up"]}
+                    believed |= {(target, match["lost"] or match["found"], "cable"): bool(match["lost"]) for match in told.finditer(f"{title}\n{text}") if match["lost"] or match["found"]}
                 self.assertTrue(believed)
+                cables += sum(len(key) == 3 for key in believed)
                 self.assertFalse([key for key, is_down in believed.items() if is_down])
+        self.assertGreater(cables, 12, "the lost cables are told in these histories too")
 
 
 class InternetTests(Bench):
@@ -597,6 +627,14 @@ class CableTests(Bench):
         # Under maintenance meanwhile, then back on its cable: nobody waits for a return.
         await self.through(60, maintenance={POINT})
         await self.find()
+        await self.through(60)
+        self.assertEqual((len(self.sent), self.runtime.outages), (1, []))
+
+    async def test_a_cable_that_is_no_longer_declared_ends_without_a_return(self):
+        self.options(alert_targets=[MOBILE])
+        await self.lose()
+        await self.through(60)
+        self.runtime.uplinks.keep(())
         await self.through(60)
         self.assertEqual((len(self.sent), self.runtime.outages), (1, []))
 

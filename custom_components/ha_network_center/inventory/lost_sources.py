@@ -23,12 +23,16 @@ def _entity(value: Any) -> dict[str, Any] | None:
 
 
 def _memory(stored: Mapping[str, Any]) -> dict[str, Any]:
-    """What one record lost, read field by field: a damaged field is left out alone."""
+    """What one record lost, read field by field: a damaged field is left out alone.
+
+    Up to version 2026.12.4.8 an administrator who acknowledged a loss left it here, marked as
+    seen: it is given up like one acknowledged now.
+    """
     memory: dict[str, Any] = {"at": stored["at"]}
-    if stored.get("seen") is True:
-        memory["seen"] = True
     if isinstance(device := stored.get("device_id"), str):
         memory["device_id"] = device
+    if stored.get("seen") is True:
+        return memory
     memory |= {field: entity for field in SOURCE_FIELDS if (entity := _entity(stored.get(field))) is not None}
     if isinstance(services := stored.get(SERVICES), list) and (named := [entity for item in services if (entity := _entity(item)) is not None]):
         memory[SERVICES] = named
@@ -45,17 +49,22 @@ def remembered(stored: Any, now: float) -> dict[str, dict[str, Any]]:
 
 
 def to_review(data: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
-    """The fields each record lost and that nobody acknowledged yet."""
+    """The fields each record lost, until an administrator acknowledges them."""
     stored = data.get(LOST_SOURCES)
-    return {key: tuple(field for field in (*SOURCE_FIELDS, SERVICES) if field in memory)
-            for key, memory in (stored.items() if isinstance(stored, Mapping) else ())
-            if isinstance(key, str) and isinstance(memory, Mapping) and not memory.get("seen")}
+    return {key: fields for key, memory in (stored.items() if isinstance(stored, Mapping) else ())
+            if isinstance(key, str) and isinstance(memory, Mapping) and (fields := tuple(field for field in (*SOURCE_FIELDS, SERVICES) if field in memory))}
 
 
 def acknowledged(data: Mapping[str, Any], node_ids: Collection[str]) -> dict[str, Any]:
-    """The data once these records were reviewed: they still get back what they lost."""
-    return {**data, LOST_SOURCES: {key: {**memory, "seen": True} if key in node_ids else memory
-                                   for key, memory in data.get(LOST_SOURCES, {}).items()}}
+    """The data once these records were reviewed: the entities they lost are given up.
+
+    An administrator who knows of the loss expects nothing back, and a deleted entity named
+    here would go on reading as a broken setting for the tools that check configuration
+    entries. A lost device stays: nobody was asked about it.
+    """
+    kept = {key: {field: value for field, value in memory.items() if field in ("at", "device_id")} if key in node_ids else memory
+            for key, memory in data.get(LOST_SOURCES, {}).items()}
+    return {**data, LOST_SOURCES: {key: memory for key, memory in kept.items() if key not in node_ids or "device_id" in memory}}
 
 
 def with_tree(data: Mapping[str, Any], records: Sequence[Mapping[str, Any]], observer: str | None) -> dict[str, Any]:

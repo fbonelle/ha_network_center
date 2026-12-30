@@ -277,10 +277,10 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
         taken[value] = {"ip": str(IPv4Address(value)), "kind": kind, "node_id": key}
         if listed is not None and kind not in ("router", "static", "ignored"):
             kept_for = listed.addresses(record.get("mac_addresses", ()))
-            if kept_for and taken[value]["ip"] not in kept_for:
+            if kind == "reserved" and taken[value]["ip"] not in kept_for:
                 findings["reserved_elsewhere"].append({"node_id": key, "reserved": kept_for[0]})
-            elif not kept_for and record.get("ip_assignment") == "reserved":
-                # Declared reserved while its router keeps it no address: said once, not among those that never had one.
+            elif kind != "reserved" and record.get("ip_assignment") == "reserved":
+                # Declared reserved while its router does not keep that address: said once, not among those that never had one.
                 findings["reservation_missing"].append(key)
         if kind == "unreserved" and key not in findings["reservation_missing"]:
             findings["unreserved"].append(key)

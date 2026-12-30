@@ -311,10 +311,10 @@ def tracking_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dic
 @websocket_api.require_admin
 @callback
 def acknowledge_lost_sources(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Take the sources records lost out of review.
+    """Take the sources records lost out of review, and give them up.
 
-    The Journal keeps its lines, and the records still get back what they lost when the
-    entity that replaces it exists: only the reminder goes.
+    The Journal keeps its lines. The records no longer get these entities back by themselves:
+    an administrator chooses them again.
     """
     if not (entry := _entry(hass, connection, msg)):
         return

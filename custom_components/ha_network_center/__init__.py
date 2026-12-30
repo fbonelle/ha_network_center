@@ -283,6 +283,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.delivery_closing = True
     if runtime.delivery_task:
         await runtime.delivery_task
+    runtime.hide_outages()
     runtime.close_subscriptions()
     runtime.clear_refresh_issue()
     runtime.source_repairs.clear()

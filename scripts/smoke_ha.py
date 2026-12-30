@@ -3124,15 +3124,6 @@ nodes:
             assert (told["event_type"], told["node_id"], told["facts"]) == ("source_lost", lost_node, {"fields": ["router_tracker"]}), told
             assert entry.data["lost_sources"][lost_node]["router_tracker"]["id"] == tracker.id and "lost_sources" not in entry.options
             assert runtime.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["router_tracker"]}]
-            async with aiohttp.ClientSession() as client:
-                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
-                    assert (await ws.receive_json())["type"] == "auth_required"
-                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
-                    assert (await ws.receive_json())["type"] == "auth_ok"
-                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
-                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
-            await hass.async_block_till_done()
-            assert runtime.get_snapshot()["lost_sources"] == []
             hass.config_entries._entries[box.entry_id] = box
             again = entity_registry.async_get_or_create("device_tracker", "tplink_router", "synthetic_tracker",
                                                         device_id=tracked.id, config_entry=box)
@@ -3169,6 +3160,21 @@ nodes:
             await hass.async_block_till_done()
             assert entry.data["lost_sources"] == earlier and "synthetic_gone" not in str(dict(entry.options)), entry.options
             assert entry.runtime_data.get_snapshot()["lost_sources"] == [{"node_id": lost_node, "fields": ["state_entity"]}]
+            # Acknowledged, a loss is given up: nothing of the entry names the deleted entity any more, whichever version it was told by.
+            async with aiohttp.ClientSession() as client:
+                async with client.ws_connect("http://127.0.0.1:18123/api/websocket") as ws:
+                    assert (await ws.receive_json())["type"] == "auth_required"
+                    await ws.send_json({"type": "auth", "access_token": hass.auth.async_create_access_token(refresh)})
+                    assert (await ws.receive_json())["type"] == "auth_ok"
+                    await ws.send_json({"id": 1, "type": "ha_network_center/acknowledge_lost_sources", "node_ids": [lost_node]})
+                    assert (await ws.receive_json())["result"] == {"acknowledged": 1}
+            await hass.async_block_till_done()
+            assert entry.runtime_data.get_snapshot()["lost_sources"] == [] and "synthetic_gone" not in str(dict(entry.data)), entry.data["lost_sources"]
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            hass.config_entries.async_update_entry(entry, data={**entry.data, "lost_sources": {lost_node: {**earlier[lost_node], "seen": True}}})
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.data["lost_sources"] == {}, entry.data["lost_sources"]
             assert entry.title == "Network Center"
             assert entry.runtime_data.paused_since == paused and entry.runtime_data.inventory_monitor.last
             assert hass.states.get(its_switch).state == "on" and entry.runtime_data._maintenance_end is not None

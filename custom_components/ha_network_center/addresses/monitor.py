@@ -661,7 +661,7 @@ class AddressMonitor(Interruptible):
         changed: dict[str, dict[str, Any]] = defaultdict(dict)
         carried = dependents(records)
         routers = routers_by_entry(self.hass, records.values())
-        listed = runtime.listed_reservations(list(records.values())) if self.reservations else {}
+        reservations: dict[str, Reservations] = runtime.listed_reservations(list(records.values())) if self.reservations else {}
         for state in nodes.values():
             # A backbone change nobody acknowledged leaves the review list after a week.
             if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= self.limits[BACKBONE_REVIEW_DAYS] * 86400:
@@ -672,7 +672,7 @@ class AddressMonitor(Interruptible):
                 continue
             record = records[key]
             state = nodes.setdefault(key, {})
-            if "fixed_change" in state and not _declared_fixed(record, listed.get(key)):
+            if "fixed_change" in state and not _declared_fixed(record, reservations.get(key)):
                 # Declared dynamic again, or told by the router itself: nothing is left to compare with a declaration.
                 del state["fixed_change"]
             self._note_presence(state, row, now)
@@ -690,7 +690,7 @@ class AddressMonitor(Interruptible):
             if macs := self._note_macs(state, row, record, now):
                 changed[key]["mac_addresses"] = macs
             if key in wanted:
-                if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp, listed.get(key)):
+                if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp, reservations.get(key)):
                     changed[key]["ip"] = follow
             elif key in released and state.get("ip_source") and state.get("ip") == released[key]:
                 # A source gave this address, and another device holds it now: the record lets it
@@ -870,7 +870,7 @@ class AddressMonitor(Interruptible):
             item["flags"] = ["backbone"]
             alert = getattr(self.entry.runtime_data, "alert_address_change", None)
             # A dynamic address inside a declared DHCP range can move again: the alert says how to fix it.
-            movable = assignment(record, listed) == "dynamic" and handed_out(
+            movable = assignment({**record, "ip": after}, listed) == "dynamic" and handed_out(
                 self.entry.data.get("nodes", []), after, self.networks)
             if alert and alert(key, record["name"], before, after, carried.get(key, 0), movable):
                 item["flags"].append("alerted")

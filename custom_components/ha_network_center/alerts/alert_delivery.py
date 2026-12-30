@@ -293,12 +293,15 @@ class AlertQueue:
                 _LOGGER.info("Lost cable of an access point to tell")
             elif told is not None and not followed:
                 self.outages.remove(told)
-        for outage in [item for item in self.outages if item.what == "uplink" and item.until is None and item.node and UUID(item.node) not in lost]:
-            if (found := self.uplinks.found.get(UUID(outage.node or ""))) is None:
+        for outage in [item for item in self.outages if item.what == "uplink" and item.until is None]:
+            if (node_id := UUID(outage.node or "")) in lost:
+                continue
+            if node_id not in self.uplinks.known:
                 self.outages.remove(outage)
                 continue
             outage.end(now)
-            outage.until = found
+            # The time it was found is not kept over a restart: a stop in between leaves the one of now.
+            outage.until = self.uplinks.found.get(node_id, now)
             self._sooner(now)
         self.uplinks.found.clear()
 
@@ -307,6 +310,11 @@ class AlertQueue:
         """Supervision is suspended: what was going on is no longer followed, and Home Assistant stops showing it."""
         self.outages = [outage for outage in self.outages if outage.until is not None]
         self.internet_since = None
+        self._show_open(())
+
+    @callback
+    def hide_outages(self) -> None:
+        """Unloaded: nobody follows what is down any more, so Home Assistant stops showing it. The next start shows what still is."""
         self._show_open(())
 
     def forget_outages(self, present: Collection[str]) -> None:

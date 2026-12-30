@@ -68,6 +68,7 @@ class ReservationTests(TestCase):
         self.nodes = records(NAS={"mac_addresses": [mac(1), mac(2)], "ip_assignment": None}, PRINTER={"mac_addresses": [mac(3)]},
                              CAMERA={"mac_addresses": [mac(4)]}, SWITCH={"mac_addresses": [mac(5)], "ip_assignment": "reserved"},
                              PHONE={"mac_addresses": [mac(6)]})
+        self.nas = next(record for record in self.nodes if record["node_id"] == NAS)
 
     def plan(self, kept, to_sort=(), nodes=None, **more):
         nodes = nodes or self.nodes
@@ -88,13 +89,27 @@ class ReservationTests(TestCase):
         self.assertEqual(found["kept"], [])
 
     def test_an_address_kept_for_an_equipment_that_uses_another_one(self):
+        self.nas["mac_addresses"] = [mac(1)]
         found = self.plan({mac(1): ("192.168.1.60", "nas"), mac(3): ("192.168.1.60", "printer")})
         self.assertEqual(found["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}, {"node_id": PRINTER, "reserved": "192.168.1.60"}])
         self.assertEqual((self.kinds(found)[NAS], found["kept"]), ("reserved", [{"ip": "192.168.1.60", "node_id": NAS}]))
         free = self.plan({})["counts"]["free"]
         self.assertEqual(found["counts"]["free"], free - 1, "an address kept for somebody is not free")
-        two = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.57", "nas wifi")})
-        self.assertNotIn("reserved_elsewhere", two["findings"], "one of its interfaces uses the address kept for the other")
+        self.nas["mac_addresses"] = [mac(1), mac(2)]
+        both = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.61", "nas wifi")})
+        self.assertEqual(both["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}], "an address is kept for each of its interfaces")
+
+    def test_an_equipment_with_two_interfaces(self):
+        """One address is kept, for one of them: the other takes the address it is given."""
+        used = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.57", "nas wifi")})
+        self.assertNotIn("reserved_elsewhere", used["findings"], "one of its interfaces uses the address kept for the other")
+        self.assertEqual(self.kinds(self.plan({mac(2): ("192.168.1.57", "nas")}))[NAS], "reserved")
+        other = self.plan({mac(2): ("192.168.1.60", "nas")})
+        self.assertNotIn("reserved_elsewhere", other["findings"], "it is on its other interface")
+        self.assertEqual((self.kinds(other)[NAS], NAS in other["findings"]["unreserved"]), ("unreserved", True), "that address can change")
+        self.assertEqual(other["kept"], [{"ip": "192.168.1.60", "node_id": NAS}])
+        self.nas["ip_assignment"] = "reserved"
+        self.assertIn(NAS, self.plan({mac(2): ("192.168.1.60", "nas")})["findings"]["reservation_missing"], "declared reserved, at an address its router does not keep")
 
     def test_a_reservation_for_nobody_known(self):
         found = self.plan({mac(9): ("192.168.1.200", "old box"), mac(8): ("192.168.1.61", ""), mac(7): ("192.168.1.62", "to sort"),
@@ -391,6 +406,24 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.change(CAMERA, "192.168.1.120", "192.168.1.61", state, Reservations("tplink_router", 1.0, {}))
         self.assertIn("fixed_change", state, "an address set on the equipment is known to no router")
 
+    async def test_a_reading_uses_the_list_of_the_router_for_every_record(self):
+        """The trackers of one record say nothing of how the next one gets its address."""
+        nodes = [{**record, "device_id": None} for record in self.entry.data["nodes"]]
+        self.entry.data = {"nodes": nodes}
+        kept = Reservations("tplink_router", 1.0, {mac(1): ("192.168.1.57", "")})
+        self.monitor.reservations = {ROUTER: kept}
+        self.runtime.listed_reservations.side_effect = lambda records: {record["node_id"]: kept for record in records}
+        change = {"at": 1.0, "before": "a", "after": "b"}
+        self.monitor.nodes = {key: {"fixed_change": dict(change)} for key in (PRINTER, NAS, CAMERA)}
+        rows = [{"node": key, "key": key, "policy": "supervise", "trackers": ["device_tracker.synthetic"], "macs": [], "ips": [], "reports": [], "sources": []}
+                for key in (PRINTER, NAS, CAMERA)]
+        with patch.object(addresses, "listed_tracker", return_value={}) as listed, patch.object(self.monitor, "_identity", return_value=None), \
+                patch.object(self.monitor, "_announced", return_value=[]), patch.object(self.monitor, "_findings", return_value=self.monitor.findings):
+            self.monitor._apply(rows, {}, 100.0, "stamp")
+            self.assertEqual(listed.call_count, 3)
+        self.assertEqual([key for key, state in self.monitor.nodes.items() if "fixed_change" in state], [CAMERA],
+                         "the router says the others itself; an address set on the equipment is the administrator's word")
+
     async def test_a_fixed_address_that_changes_stays_to_review_until_it_comes_back_or_is_acknowledged(self):
         state = {}
         self.change(NAS, "192.168.1.57", "192.168.1.61", state)
@@ -419,6 +452,10 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.runtime.alert_address_change.call_args.args[5])
         self.change(SWITCH, "192.168.1.3", "192.168.1.20", {})
         self.assertFalse(self.runtime.alert_address_change.call_args.args[5], "outside the DHCP range nothing hands it out")
+        self.entry.data = {"nodes": records(SWITCH={"ip_assignment": None, "mac_addresses": [mac(5), mac(6)]})}
+        for address, movable in (("192.168.1.60", False), ("192.168.1.61", True)):
+            self.change(SWITCH, "192.168.1.60", address, {}, Reservations("tplink_router", 1.0, {mac(5): ("192.168.1.60", "")}))
+            self.assertEqual(self.runtime.alert_address_change.call_args.args[5], movable, "the new address is the one that counts")
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):

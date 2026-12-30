@@ -39,8 +39,12 @@ def assignment(record: Mapping[str, Any], listed: Reservations | None) -> str:
     """How an equipment gets its address: as its router says, where its list is read, else as declared.
 
     An address set on the equipment itself is declared everywhere: a router knows nothing of it.
+    An equipment of several interfaces that uses another address than the one kept is on an
+    interface the router keeps none for, when it has one: that address can change.
     """
     declared = str(record.get("ip_assignment") or "dynamic")
     if listed is None or declared == "static":
         return declared
-    return "reserved" if listed.addresses(record.get("mac_addresses", ())) else "dynamic"
+    macs = record.get("mac_addresses", ())
+    kept = listed.addresses(macs)
+    return "reserved" if kept and (record.get("ip") in kept or len(kept) == len(macs)) else "dynamic"

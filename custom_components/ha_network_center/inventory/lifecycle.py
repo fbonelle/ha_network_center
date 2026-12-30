@@ -454,8 +454,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
                           "facts": {"fields": fields}}
                          for kind, fields in (("source_relinked", relinked), ("source_lost", lost)) if fields)
         if lost:
-            # A new loss is to review again, and is kept from now.
-            memory.pop("seen", None)
+            # A new loss is kept from now.
             memory["at"] = now
         if (key := record.get("device_id")) and not exists("device", key):
             # Known and gone: the link goes, and comes back with the device that replaces it.
@@ -466,7 +465,7 @@ def reconcile(hass: HomeAssistant, entry: Configured, notes: list[dict[str, Any]
         if "label_ids" in record:
             record["label_ids"] = [key for key in record["label_ids"] if exists("label", key)]
         adopt_user_changes(hass, entry.entry_id, record, last_given.get(record.get("node_id", "")))
-        if record.get("node_id") and memory.keys() - {"at", "seen"}:
+        if record.get("node_id") and memory.keys() - {"at"}:
             remembered[record["node_id"]] = memory
         else:
             remembered.pop(record.get("node_id", ""), None)
