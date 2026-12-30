@@ -39,8 +39,16 @@ function lanTopologyRecordCommands(this: LanTopologyView): {label: string; run?:
   if ((this.manage || this.hasAttribute("data-embedded")) && !node.unmanaged) {
     commands.push({label: this.messages.plan.assign_menu, run: () => this.declareReserved([node.node_id])});
   }
-  if (!this.viewLinks.hidden) {
-    for (const link of Array.from(this.viewLinks.querySelectorAll("button"))) commands.push({label: link.textContent ?? "", run: () => link.click()});
+  // The same equipment in the other views of the Network tab, offered between those views only: from
+  // another tab, or from a record shown as a window, such a command would leave the tab in view.
+  const navigate = !this.recordWindow && panelViewGroup(this.view) ? this.navigateTo : undefined;
+  if (navigate) {
+    const views: [TopologyView, string][] = [["explorer", this.messages.view_in_explorer], ["diagram", this.messages.view_on_diagram],
+      ["network_map", this.messages.view_in_constellation], ["network_graph", this.messages.view_on_map]];
+    for (const [view, label] of views) if (view !== this.view) commands.push({label, run: () => {
+      console.debug("[ha_network_center] Opened the selection in another view", view);
+      navigate(view, node.node_id);
+    }});
   }
   const device = this.detailExtras.querySelector("a");
   if (device) commands.push({label: device.textContent ?? "", href: device.getAttribute("href") ?? ""});

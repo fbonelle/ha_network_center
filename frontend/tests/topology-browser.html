@@ -2177,13 +2177,13 @@
         recordMenu.close();
         await settle();
         assert(listView.activeElement===footerRow[0], "Closing the menu must give the focus back to More");
-        const heldLink = listView.querySelector('.inspector-extras [data-view-link="diagram"]'), heldAction = heldLink.onclick;
-        let ranFromMenu = false;
-        heldLink.onclick = () => { ranFromMenu = true; };
+        const navigateTo = listCard.navigateTo;
+        let ranFromMenu = "";
+        listCard.navigateTo = (...asked) => { ranFromMenu = asked.join(); };
         footerRow[0].click();
         menuItems().find(item=>item.textContent==="Voir sur le schéma").click();
-        heldLink.onclick = heldAction;
-        assert(ranFromMenu && !recordMenu.open, "A choice of the menu must close it and run its command");
+        listCard.navigateTo = navigateTo;
+        assert(ranFromMenu === "diagram," + listCard.selection && !recordMenu.open, "A choice of the menu must close it and run its command");
         // Too narrow for three commands, the row keeps More and Edit whole and Maintenance joins the menu.
         recordBox.style.inlineSize = "250px";
         listCard.syncRecordFooter();

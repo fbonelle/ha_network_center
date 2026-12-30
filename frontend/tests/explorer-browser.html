@@ -725,8 +725,8 @@ try {
     if(view==="topology") {mode("explorer").click();await settle();}
   }
   // The details offer the same device in the other graph views.
-  const links=[...embedded.shadowRoot.querySelectorAll(".inspector-views [data-view-link]")].map(b=>b.dataset.viewLink);
-  check(links.join()==="diagram,network_map,network_graph","details link to the schematic, the constellation and the map");
+  const words=embedded.messages, views=[words.view_in_explorer,words.view_on_diagram,words.view_in_constellation,words.view_on_map];
+  check(embedded.recordCommands().map(command=>command.label).filter(label=>views.includes(label)).join("|")===views.slice(1).join("|"),"details link to the schematic, the constellation and the map");
   // In the panel the details column stays reserved: selecting never resizes the columns.
   const columnWidth=()=>[...tree.querySelectorAll(".explorer-column")].at(-1).getBoundingClientRect().width;
   const selectedWidth=columnWidth();

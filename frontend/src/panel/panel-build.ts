@@ -277,14 +277,12 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
     if (!selectsEquipment(this.selection)) return;
     if (this.attachSelection) this.attachSelection(this.selection); else this.openPlacement(this.selection);
   };
-  this.viewLinks.className = "inspector-views";
   this.editEquipment.onclick = () => {
     if (selectsEquipment(this.selection)) this.openNativeOptions(this.selection,this.detailTitle.textContent || this.messages.discovery.edit);
   };
   this.editEquipment.className = "primary-action";
   this.detailExtras.className = "inspector-extras";
   this.detailExtras.hidden = true;
-  this.detailExtras.append(this.viewLinks);
   if (this.manage || this.fixedView === "network_map") this.detailExtras.append(this.moveButton);
   this.moreButton.type = "button";
   this.moreButton.className = "secondary-action inspector-more";

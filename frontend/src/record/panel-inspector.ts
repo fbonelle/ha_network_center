@@ -1,9 +1,8 @@
-// Inspector: the details of the selected equipment or of the Internet access, and links to the other views.
+// Inspector: the details of the selected equipment or of the Internet access.
 
 interface LanTopologyView {
   renderDetails: typeof lanTopologyRenderDetails;
   renderInternetDetails: typeof lanTopologyRenderInternetDetails;
-  renderViewLinks: typeof lanTopologyRenderViewLinks;
   recordReadingFacts: typeof lanTopologyRecordReadingFacts;
   recordAddressFacts: typeof lanTopologyRecordAddressFacts;
   recordFormerAddress: typeof lanTopologyRecordFormerAddress;
@@ -20,7 +19,6 @@ interface LanTopologyView {
 
 LanTopologyView.prototype.renderDetails = lanTopologyRenderDetails;
 LanTopologyView.prototype.renderInternetDetails = lanTopologyRenderInternetDetails;
-LanTopologyView.prototype.renderViewLinks = lanTopologyRenderViewLinks;
 LanTopologyView.prototype.recordReadingFacts = lanTopologyRecordReadingFacts;
 LanTopologyView.prototype.recordAddressFacts = lanTopologyRecordAddressFacts;
 LanTopologyView.prototype.recordFormerAddress = lanTopologyRecordFormerAddress;
@@ -53,7 +51,6 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
     return;
   }
   const node = this.snapshot?.nodes.find((item) => item.node_id === this.selection);
-  this.renderViewLinks(node);
   // In the panel, the explorer keeps the details column even when nothing is selected, so opening
   // details never resizes it; a drawing keeps the whole width, the record opening over it. The
   // overview and the infrastructure keep the place of the record beside their blocks, in the
@@ -763,29 +760,4 @@ function lanTopologyRenderInternetDetails(this: LanTopologyView) {
   this.diagnosticFold.hidden = true;
   this.detailActions.querySelector("a")?.remove();
   console.debug("[ha_network_center] Internet details rendered: line_entities=%d", lines.length);
-}
-
-function lanTopologyRenderViewLinks(this: LanTopologyView, node: TopologyNode | undefined) {
-  const targets: [TopologyView, string][] = [
-    ["explorer", this.messages.view_in_explorer],
-    ["diagram", this.messages.view_on_diagram],
-    ["network_map", this.messages.view_in_constellation],
-    ["network_graph", this.messages.view_on_map],
-  ];
-  // Offered between the views of the Network tab only: from another tab or from a record
-  // shown as a window, such a link would leave the tab in view.
-  const navigate = !this.recordWindow && panelViewGroup(this.view) ? this.navigateTo : undefined;
-  const links = node && navigate ? targets.filter(([view]) => view !== this.view).map(([view, label]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.viewLink = view;
-    button.textContent = label;
-    button.onclick = () => {
-      console.debug("[ha_network_center] Opened the selection in another view", view);
-      navigate(view, node.node_id);
-    };
-    return button;
-  }) : [];
-  this.viewLinks.replaceChildren(...links);
-  this.viewLinks.hidden = !links.length;
 }

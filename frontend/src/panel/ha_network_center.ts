@@ -94,7 +94,6 @@ class LanTopologyView extends HTMLElement {
   // carrying the device to select there.
   navigateTo?: (view: TopologyView, nodeId?: string, placement?: string) => void;
   // In the panel, the details offer the same device in the other graph views.
-  viewLinks = document.createElement("div");
   openPanelView?: (view: TopologyView) => void;
   wifiButton = document.createElement("button");
   list = document.createElement("div");
