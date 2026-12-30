@@ -253,7 +253,7 @@ An access point of a mesh whose cable is cut, or unplugged, goes on by Wi-Fi. No
 - **To watch** names it, with the time it began, and its line under **Wi-Fi access points** reads **Wi-Fi in place of the cable**;
 - its record says it in the place of its link, the drawings show it on a radio link, and the end-to-end rates no longer count on that cable;
 - the Journal keeps a line when the cable is lost, and one when it is back, with how long it lasted;
-- you are notified as for [an important device that no longer answers](#who-is-told-and-when), and again when the cable is back.
+- you are notified as for [an important device that no longer answers](#who-is-told-and-when), and again when the cable is back, unless you chose not to be told of its return.
 
 Three conditions: the access point is declared **wired**, its record has the tracker its router gives it (**Edit → Presence → Client tracker reported by the router**, or the tracker of its Home Assistant device), and that router has seen it on its cable at least once. TP-Link Router says it for the access points of an EasyMesh network. An access point its router always saw on Wi-Fi is a declaration to correct: **Administration → To do** lists it under **Consistency**. If the access point is now meant to work without a cable, declare its link as **Mesh** and the warning goes.
 

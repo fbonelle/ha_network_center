@@ -254,7 +254,7 @@ Une borne d’un réseau maillé dont le câble est coupé, ou débranché, cont
 - **À surveiller** la nomme, avec l’heure du début, et sa ligne dans **Bornes Wi-Fi** indique **Wi-Fi au lieu du câble** ;
 - sa fiche le dit à la place de sa liaison, les dessins la montrent sur une liaison radio, et les débits de bout en bout ne comptent plus sur ce câble ;
 - le Journal garde une ligne quand le câble est perdu, et une quand il est revenu, avec la durée ;
-- vous êtes prévenu comme pour [un équipement important qui ne répond plus](#qui-est-prévenu-et-quand), puis de nouveau quand le câble est revenu.
+- vous êtes prévenu comme pour [un équipement important qui ne répond plus](#qui-est-prévenu-et-quand), puis de nouveau quand le câble est revenu, sauf si vous avez choisi de ne pas être prévenu de son retour.
 
 Trois conditions : la borne est déclarée **filaire**, sa fiche a l’entité de suivi que lui donne son routeur (**Modifier → Présence → Entité de suivi du client sur le routeur**, ou celle de son appareil Home Assistant), et ce routeur l’a vue au moins une fois sur son câble. TP-Link Router le dit pour les bornes d’un réseau EasyMesh. Une borne que son routeur a toujours vue en Wi-Fi est une déclaration à corriger : **Administration → À faire** la signale dans **Cohérence**. Si la borne doit désormais fonctionner sans câble, déclarez sa liaison en **Maillage** et l’avertissement s’en va.
 

@@ -215,13 +215,14 @@ class AlertQueue:
             self._deliver_group(scope, f"ha_network_center_{self.entry_id}_{scope}_{stamp}",
                 self.rule_text["digest"] + " · " + self.scope_name(scope),
                 stamp + " · " + " · ".join(f"{self.rule_text[key]}: {count}" for key, count in counts.items()))
-        alerts = due_alerts(self.absences, self.topology, self.health, now, recovered, fresh, self._alert_nodes(networks))
+        effective = self._alert_nodes(networks)
+        alerts = due_alerts(self.absences, self.topology, self.health, now, recovered, fresh, effective)
         for node in alerts:
             self._absence_started(node, now)
         for node, started in recovered:
             self._absence_ended(node, started, now)
         self._drop_orphans()
-        self._advance_uplinks(now)
+        self._advance_uplinks(now, effective)
         self._advance_internet(now)
         signature = {key: episode.snapshot() for key, episode in self.absences.items()}
         # The time an absence has lasted is saved each minute, for a restart, while it still counts towards its alert.
@@ -278,11 +279,12 @@ class AlertQueue:
         self.outages = [outage for outage in self.outages if outage.until is not None or outage.node is None or outage.what != "absence"
                         or (UUID(outage.node) in self.absences and self.absences[UUID(outage.node)].notified_at is not None)]
 
-    def _advance_uplinks(self, now: float) -> None:
+    def _advance_uplinks(self, now: float, effective: Mapping[UUID, Node]) -> None:
         """Tell of the access points that go on by Wi-Fi without their cable, like an important equipment that no longer answers.
 
         The same equipment is told, to the same recipients. One under maintenance, switched off on
         purpose, no longer covered or no longer declared on a cable is told nobody, nor its return.
+        The return is told where that of an absence would be (``effective``).
         """
         def followed(node_id: UUID) -> bool:
             state = self.health[node_id]
@@ -294,13 +296,15 @@ class AlertQueue:
             if node_id not in self.uplinks.known or not followed(node_id):
                 self.outages.remove(outage)
             elif node_id not in lost:
+                outage.recovery = effective[node_id].absence_notify_recovery
                 outage.end(now)
                 # The time it was found is not kept over a restart: a stop in between leaves the one of now.
                 outage.until = self.uplinks.found.get(node_id, now)
                 self._sooner(now)
         for node_id, since in lost.items():
             if followed(node_id) and self._open(str(node_id), "uplink") is None:
-                self._news(Outage(str(node_id), self._origin(node_id), since, now, "router", what="uplink"))
+                self._news(Outage(str(node_id), self._origin(node_id), since, now, "router",
+                                  what="uplink", recovery=effective[node_id].absence_notify_recovery))
                 _LOGGER.info("Lost cable of an access point to tell")
         self.uplinks.found.clear()
 
