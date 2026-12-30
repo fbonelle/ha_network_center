@@ -80,19 +80,24 @@ export function pageChecks() {
   for (const [language,scheme] of [["en","light"],["fr","dark"]]) pages.push({language,width:1300,height:900,scheme,shot:"diagram",check:"redtext"});
   // Alert rules that cannot be read, read again when their section comes into view.
   pages.push({language:"en",width:1300,height:900,shot:"alerts",check:"rules"});
-  // A list keeps its place when a device is chosen and when the network changes: the list itself
-  // where it scrolls, the column of blocks on a window too short for it, never both; its frame
+  // What needs attention stands first on the overview and leaves with the last thing to do, in the
+  // panel at each size and in a card.
+  for (const [language,shot,width,height] of [["en","overview",1300,820],["fr","overview",1184,520],["fr","overview",390,844],["en","card",1050,900]])
+    pages.push({language,width,height,shot,check:"attention"});
+  // The backbone keeps its place when a device is chosen and when the network changes: the list itself
+  // where it scrolls, the whole column on a window too short for it, never both; its frame
   // holds its lines and the record opens in view. In the inventory, the list alone scrolls under
   // what stands above it.
-  for (const [language,shot,height,check] of [["en","overview",820,"place"],["fr","infrastructure",480,"place"],["en","overview",780,"place"],["en","overview",520,"place"],
+  for (const [language,shot,height,check] of [["fr","infrastructure",480,"place"],["en","infrastructure",820,"place"],
     ["fr","inventory",600,"onelist"],["fr","plan",900,"frame"],["en","plan",600,"frame"]]) pages.push({language,width:1300,height,shot,check});
   // At phone width every tab, and each window and screen of the declarations, holds in the window:
   // nothing beyond its right edge, no word cut in two, no target under 24 px, no text under 4.5:1
   // against what stands behind it. One width in the light theme and the other in the dark one, so
   // the contrast of text is checked in both; then the narrowest width again with times in 12 hours,
-  // as a profile may ask, where they are the longest.
-  for (const [width,language,scheme,hours] of [[360,"fr","light","language"],[390,"en","dark","language"],[360,"fr","light","12"]]) {
-    for (const shot of SCREENS) pages.push({language,width,scheme,hours,shot,check:"layout"});
+  // as a profile may ask, where they are the longest. The second one is a short phone, on which
+  // whatever goes past the bottom edge must be within reach.
+  for (const [width,language,scheme,hours,height] of [[360,"fr","light","language"],[390,"en","dark","language",620],[360,"fr","light","12"]]) {
+    for (const shot of SCREENS) pages.push({language,width,...(height ? {height} : {}),scheme,hours,shot,check:"layout"});
   }
   // With text twice as large (the sizes that follow the page doubled), the same screens still hold
   // in the window at both phone widths: a group stacks or wraps between words, no word is cut in

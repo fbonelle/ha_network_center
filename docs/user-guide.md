@@ -211,13 +211,13 @@ Filters are grouped by criterion (**Status**, **Link**, **Access point**, **Seve
 
 [Français](fr/user-guide.md#vue-densemble-et-infrastructure)
 
-**Overview** answers one question: does anything need you? The Wi-Fi access points stand under the router each one hangs from, with their number of known clients. Below, **To watch** reads in groups: the equipment that **does not answer**, the most serious first; the equipment **without news**, whose state nothing tells, each line saying what is missing (since when its source says nothing, with the name of that source, or that the source is unavailable in Home Assistant, turned off, still waiting for the device, or absent); what is **to do**; the **devices to sort**; then the **intended** states (sleeping, maintenance, switched off on purpose). Once two groups have something to show, the filter beside the title keeps one. Every line gives the IP address of the equipment, or its MAC address when no IP is known. Select a line to read its record on the right.
+**Overview** answers one question: does anything need you? If something does, **To watch** is the first block of the page; when nothing does, it is not there. It reads in groups: the equipment that **does not answer**, the most serious first; the equipment **without news**, whose state nothing tells, each line saying what is missing (since when its source says nothing, with the name of that source, or that the source is unavailable in Home Assistant, turned off, still waiting for the device, or absent); what is **to do**; the **devices to sort**; then the **intended** states (sleeping, maintenance, switched off on purpose), which ask for nothing: alone, they do not bring the block, and the header counts them. Once two groups have something to show, the filter beside the title keeps one. Every line gives the IP address of the equipment, or its MAC address when no IP is known. Select a line to read its record on the right.
 
 ![Overview in the sidebar panel](screenshots/panel-overview-en.png)
 
 **To do** and **Devices to sort** bring to the first page what waits in **Administration**, so that you do not have to go there to know. **To do** has one line per problem, the most serious first. **Devices to sort** shows the three devices seen last, and **See the others** unfolds the rest. Select a line to settle it: the window opens over the overview, and the next device follows once you have answered. To answer several devices together, or to search, use **Administration → Devices**. A problem another group already tells, such as a source that no longer answers, is not repeated.
 
-On a wide screen the **Information sources** stand at the top, then the **Wi-Fi access points**, **To watch** takes the rest of the height below, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone the blocks stack, **To watch** first, then **Wi-Fi access points**, then the sources, and the record rises from the bottom; **To do** and **Devices to sort** hold in their title, with their count, until you press it.
+On a wide screen the **Information sources** come next, then the **Wi-Fi access points**, and selecting a device shows its record on the right, in a place that is kept while nothing is selected, so nothing moves. The selected device is outlined wherever the overview names it. On a phone **Wi-Fi access points** comes before the sources, and the record rises from the bottom; **To do** and **Devices to sort** hold in their title, with their count, until you press it.
 
 **Wi-Fi access points** draws one frame per router, with its access points under it in the order of their names. A repeater plugged behind another one comes under that one. Each line says how the access point is linked, and a bar shows its known clients by band. An access point without a known client stays with a count of zero, and so does a router or an Internet box whose radios you declared.
 
@@ -230,7 +230,7 @@ Select a line to open its record beside the page. The clients a router sees on i
 
 An observed device whose state is unknown is left out of **To watch**.
 
-**Information sources**, at the top of a wide screen, shows everything Network Center reads, in six groups around it: **Who is connected**, **Addresses**, **Names and makers**, **Internet access**, **Traffic and power** and **Home Assistant devices**. Each source has a mark, by its shape as well as its colour:
+**Information sources** shows everything Network Center reads, in six groups around it: **Who is connected**, **Addresses**, **Names and makers**, **Internet access**, **Traffic and power** and **Home Assistant devices**. Each source has a mark, by its shape as well as its colour:
 
 | Mark | Meaning |
 | --- | --- |

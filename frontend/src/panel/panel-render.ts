@@ -163,6 +163,7 @@ function lanTopologyRender(this: LanTopologyView) {
   }
 
   if (this.view === "overview") {
+    const hold = holdOverviewBlock(this.list.scrollTop ? this.list : this.workspace);
     // A device opens its record here, beside the overview: a click never leaves the view.
     const inspect = (id:string) => void this.selectNode(id);
     this.networkOverview.draw(this.list, nodes, this.locale, {
@@ -190,9 +191,9 @@ function lanTopologyRender(this: LanTopologyView) {
     if (!this.manage && !this.navigateTo) {
       this.networkQuality.update(this.locale,nodes,inspect,this.snapshot?.thresholds);
       this.list.append(this.networkQuality.element);
-      fitColumn(this.list);
     }
     keepPlaces();
+    hold();
     return;
   }
   if (this.view === "infrastructure") {

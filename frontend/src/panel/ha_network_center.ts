@@ -619,7 +619,7 @@ class LanTopologyView extends HTMLElement {
         // The record's footer keeps one row at any width.
         this.syncRecordFooter();
         this.fitRecord();
-        if (this.view === "overview" || this.view === "infrastructure") fitColumn(this.list);
+        if (this.view === "infrastructure") fitColumn(this.list);
         if (width === this.diagramHostWidth) return;
         this.diagramHostWidth = width;
         this.render();

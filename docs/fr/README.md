@@ -120,7 +120,7 @@ Ouvrez **Centre réseau** avec un compte administrateur. Le panneau compte neuf 
 
 | Onglet | Ce que vous y trouvez |
 | --- | --- |
-| **Vue d’ensemble** | L’état du réseau, les sources d’information et si chacune répond, les bornes avec leur nombre de clients, et ce qui est à surveiller : équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire sur un équipement, états voulus. |
+| **Vue d’ensemble** | L’état du réseau, puis ce qui est à surveiller, quand il y a quelque chose (équipements qui ne répondent pas, équipements sans nouvelles, ce qui reste à faire, appareils à trier), les sources d’information et si chacune répond, et les bornes avec leur nombre de clients. |
 | **Infrastructure** | L’ossature en tableau (passerelles, routeurs, switches, bornes) avec les adresses, les liaisons montantes et ce que porte chaque équipement, le plan d’adressage de chaque réseau et les points faibles : ce qui s’arrête avec chaque équipement. |
 | **Réseau** | Tout le réseau en cinq vues : Liste, Explorateur, Schéma, Constellation et Carte. |
 | **Wi-Fi** | Les clients par borne et par bande, avec leur signal, et les conseils sur les canaux et les signaux. |
@@ -313,7 +313,7 @@ Toutes les captures montrent des équipements fictifs. Sélectionnez une image p
 
 | Le panneau : ce qui est à surveiller | L’ossature, avec ses adresses |
 | --- | --- |
-| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec les sources d’information, les bornes et ce qui est à surveiller" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
+| <a href="../screenshots/panel-overview-fr.png"><img src="../screenshots/panel-overview-fr.png" alt="Onglet Vue d’ensemble du panneau avec ce qui est à surveiller, les sources d’information et les bornes" width="410"></a> | <a href="../screenshots/panel-infrastructure-fr.png"><img src="../screenshots/panel-infrastructure-fr.png" alt="Onglet Infrastructure avec l’ossature en tableau" width="410"></a> |
 
 | Plan d’adressage d’un réseau | Radios et réseaux Wi-Fi d’une borne |
 | --- | --- |

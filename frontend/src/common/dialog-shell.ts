@@ -905,7 +905,7 @@ const dialogShellStyles = `
     transform:rotate(45deg) translateY(-2px);flex:none}
   .nc-fold[open] > summary::after {transform:rotate(-135deg)}
   .nc-fold > :not(summary) {margin:0 16px 16px}
-  .nc-evidence {border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .nc-evidence {flex:none;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
   .nc-evidence-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .nc-evidence-sides > div {padding:14px 16px;display:flex;flex-direction:column;gap:4px;
     background:color-mix(in srgb,var(--primary-text-color) 5%,var(--card-background-color,Canvas))}

@@ -82,6 +82,23 @@ function adviceOption(advice: AccessPointAdvice, language: string): string {
   return names?.[language] ?? names?.en ?? advice.integration ?? "";
 }
 
+/**
+ * What needs attention comes and goes above the other blocks: a reader further down the page keeps
+ * the block in view where it was, and one who was reading what needed attention goes back to the top
+ * of the page once it left. Called before a drawing; what it returns is called after it.
+ */
+function holdOverviewBlock(scroller: HTMLElement): () => void {
+  const edge = scroller.getBoundingClientRect().top;
+  const held = scroller.scrollTop ? [...scroller.querySelectorAll(".overview > .overview-block")].find(block => block.getBoundingClientRect().bottom > edge) : undefined;
+  if (!held) return () => {};
+  const place = held.getBoundingClientRect().top, name = ["watch", "sources", "access-points"].map(key => ".overview-" + key).find(key => held.matches(key))!;
+  return () => {
+    const drawn = scroller.querySelector(name);
+    if (!drawn) scroller.scrollTop = 0;
+    else if (name !== ".overview-watch") scroller.scrollTop += drawn.getBoundingClientRect().top - place;
+  };
+}
+
 class NetworkOverview {
   private group: OverviewGroup = "all";
   // The groups unfolded on a phone, and whether every device to sort shows.
@@ -161,7 +178,9 @@ class NetworkOverview {
       ...(waiting ? this.waitingGroups(m, locale.language, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
       equipment("intended", a.watch_intended, home.intended, intended)];
     const filled = groups.filter(group => group.size);
-    if (this.group !== "all" && !filled.some(({key}) => key === this.group)) this.group = "all";
+    // Equipment asleep, under maintenance or off on purpose asks for nothing: alone, it does not bring this block to the page.
+    const asks = filled.some(({key}) => key !== "intended");
+    if (!asks || (this.group !== "all" && !filled.some(({key}) => key === this.group))) this.group = "all";
     // The filter is offered once two groups have something to show.
     if (filled.length > 1) {
       const chips = document.createElement("div");
@@ -189,12 +208,6 @@ class NetworkOverview {
     for (const group of filled) {
       if (this.group !== "all" && this.group !== group.key) continue;
       lines.append(this.watchGroup(locale.language, group));
-    }
-    if (!filled.length) {
-      const calm = document.createElement("p");
-      calm.className = "overview-empty";
-      calm.textContent = home.nothing_to_watch;
-      lines.append(calm);
     }
     watch.append(lines);
 
@@ -321,11 +334,12 @@ class NetworkOverview {
       points.append(none);
     }
     points.append(...quiet);
-    // The access points, then what needs attention. On a narrow view what needs attention
-    // comes first (see the styles), then the access points, and the sources hold in one line.
+    // What needs attention comes first, and only when something does; then the information sources and
+    // the access points. On a narrow view the sources, which hold in one line there, come last (see the styles).
+    if (asks) page.append(watch);
     if (handlers.sources.length) page.append(this.sourceMap.draw(m, locale.language, handlers.sources, handlers.selected, handlers.inspect));
-    page.append(points, watch);
-    replaceInPlace(host, page, ".overview-watch-lines");
+    page.append(points);
+    replaceShown(host, [page]);
   }
 
   /** One group: its title with its count, then its lines. On a phone the title of a group that folds is what opens it. */

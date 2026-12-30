@@ -2033,7 +2033,6 @@ const topologyMessagesUk = {
     "wired_clients_other": "{count} кабельних пристроїв",
     "intended": "Спить або на обслуговуванні",
     "watch": "Варто стежити",
-    "nothing_to_watch": "Нічого повідомити.",
     "unassigned_one": "{count} клієнт без визначеної точки доступу",
     "unassigned_few": "{count} клієнти без визначеної точки доступу",
     "unassigned_other": "{count} клієнтів без визначеної точки доступу",

@@ -20,7 +20,7 @@ Chaque client Wi-Fi affiche sa bande radio dans une pastille sur le schéma, dan
 
 [English](../cards.md#overview)
 
-Passer d’une vue à l’autre dans une même carte : **Vue d’ensemble**, **Infrastructure**, **Liste**, **Schéma**, **Wi-Fi** et **Incidents**. La carte s’ouvre sur la **Vue d’ensemble** : les bornes Wi-Fi dans un cadre par routeur, chacune avec ses clients par bande, et dessous, ce qui est à surveiller en quatre groupes : les équipements qui ne répondent pas, les plus graves d’abord ; les équipements sans nouvelles, chaque ligne disant ce qui manque ; ce qui est à faire sur un équipement (une adresse qui lui manque, un nom qu’il pourrait prendre) ; puis les états voulus (en veille, en maintenance, éteint exprès). Un filtre garde un seul groupe, et chaque ligne donne l’adresse IP de l’équipement, ou son adresse MAC quand aucune IP n’est connue. Sélectionner un équipement affiche sa fiche à droite, dans la carte comme dans le panneau latéral : la vue ne change pas. Dans une carte étroite, les pavés s’empilent, ce qui est à surveiller d’abord, et la fiche s’ouvre en feuille. L’ossature du réseau a sa propre vue, [Infrastructure](#infrastructure).
+Passer d’une vue à l’autre dans une même carte : **Vue d’ensemble**, **Infrastructure**, **Liste**, **Schéma**, **Wi-Fi** et **Incidents**. La carte s’ouvre sur la **Vue d’ensemble** : d’abord, quand il y a quelque chose, ce qui est à surveiller, en quatre groupes : les équipements qui ne répondent pas, les plus graves d’abord ; les équipements sans nouvelles, chaque ligne disant ce qui manque ; ce qui est à faire sur un équipement (une adresse qui lui manque, un nom qu’il pourrait prendre) ; puis les états voulus (en veille, en maintenance, éteint exprès), qui ne font pas apparaître ce pavé à eux seuls. Un filtre garde un seul groupe, et chaque ligne donne l’adresse IP de l’équipement, ou son adresse MAC quand aucune IP n’est connue. Dessous viennent les bornes Wi-Fi, dans un cadre par routeur, chacune avec ses clients par bande. Sélectionner un équipement affiche sa fiche à droite, dans la carte comme dans le panneau latéral : la vue ne change pas. Dans une carte étroite, la fiche s’ouvre en feuille. L’ossature du réseau a sa propre vue, [Infrastructure](#infrastructure).
 
 La carte Vue d’ensemble porte l’en-tête complet : **Réseau**, l’état du réseau avec le nombre d’équipements supervisés qui répondent, puis l’état et le type d’accès Internet et, s’ils sont configurés, la réception, l’émission et la latence. `show_network_status: false` masque ces informations ; `compact` ne garde que l’état d’Internet. Les autres cartes s’ouvrent avec leur seul titre, pour qu’un tableau de bord ne répète pas le même état sur chaque carte : `show_network_status: true` ramène l’état et `illustration: true` l’en-tête illustré et teinté. Chaque carte suit la bordure et l’ombre que votre thème donne à ses cartes.
 
@@ -241,7 +241,7 @@ labels: ip
 
 ### Vue d’ensemble sans onglets · YAML
 
-La synthèse du réseau seule, les bornes et ce qui est à surveiller, sur un tableau de bord à part ; son en-tête indique l’état du réseau.
+La synthèse du réseau seule, ce qui est à surveiller quand il y a quelque chose, puis les bornes, sur un tableau de bord à part ; son en-tête indique l’état du réseau.
 
 ```yaml
 type: custom:network-center-home-card

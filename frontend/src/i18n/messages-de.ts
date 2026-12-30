@@ -785,7 +785,6 @@ const topologyMessagesDe = {
     "wired_clients_other": "{count} kabelgebundene Geräte",
     "intended": "Im Ruhezustand oder in Wartung",
     "watch": "Im Blick behalten",
-    "nothing_to_watch": "Nichts zu melden.",
     "unassigned_one": "{count} Client ohne erkannten Access Point",
     "unassigned_other": "{count} Clients ohne erkannten Access Point",
     "access_points": "WLAN-Access-Points",

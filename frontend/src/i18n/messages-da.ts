@@ -1889,7 +1889,6 @@ const topologyMessagesDa = {
     "wired_clients_other": "{count} kablede enheder",
     "intended": "I dvale eller under vedligeholdelse",
     "watch": "Hold øje med",
-    "nothing_to_watch": "Intet at melde.",
     "unassigned_one": "{count} klient uden identificeret adgangspunkt",
     "unassigned_other": "{count} klienter uden identificeret adgangspunkt",
     "access_points": "Wi-Fi-adgangspunkter",

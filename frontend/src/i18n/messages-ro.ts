@@ -2033,7 +2033,6 @@ const topologyMessagesRo = {
     "wired_clients_other": "{count} de dispozitive prin cablu",
     "intended": "În repaus sau în mentenanță",
     "watch": "De urmărit",
-    "nothing_to_watch": "Nimic de semnalat.",
     "unassigned_one": "{count} client fără punct de acces identificat",
     "unassigned_few": "{count} clienți fără punct de acces identificat",
     "unassigned_other": "{count} de clienți fără punct de acces identificat",

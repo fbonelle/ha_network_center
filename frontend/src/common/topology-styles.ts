@@ -1066,12 +1066,11 @@ const designStyles = `
   .card-header:is([data-health="down"]) {--status-tone:var(--error-color,#b94444)}
   .card-header:is([data-health="ok"]) {--status-tone:var(--success-color,#34815b)}
 
-  /* Overview, one column: what needs attention first, then the access points, then the
-     information sources, in one line where they have no room for their drawing. A wide view
-     places the blocks beside the record (see the panel styles). */
+  /* Overview, one column: what needs attention first, when something does, then the access points,
+     then the information sources, in one line where they have no room for their drawing. A wide view
+     puts the sources before the access points, beside the record (see the panel styles). */
   .overview {display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .overview > * {min-width:0}
-  .overview-watch {order:-1}
   .overview-block {margin-block:0;border-radius:var(--lt-radius);background:var(--lt-raised);padding:16px;box-sizing:border-box}
   /* A link that leaves Network Center for a page of Home Assistant says so with a mark. */
   [data-external]::after {content:"";display:inline-block;flex:none;width:1em;height:1em;margin-inline-start:.4em;vertical-align:-.12em;background:currentColor;

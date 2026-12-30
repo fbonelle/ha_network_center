@@ -1,6 +1,6 @@
 // Layout rules of a phone-width screen, evaluated in the panel fixture by the Chrome bench.
 // A screen is checked as the reader sees it: the open window when there is one, the page
-// otherwise. Eight rules, each named in its report:
+// otherwise. Nine rules, each named in its report:
 // - nothing stands beyond the right edge of the window, and nothing scrolls sideways, but
 //   the strips made to (the tab bar, a tab list, a path, the views, the legend of the map, a
 //   file whose lines are kept whole);
@@ -13,7 +13,8 @@
 //   disabled controls excepted, as WCAG 1.4.3 asks;
 // - no zone scrolls inside another one, but the few listed below with their reason;
 // - what a control draws around itself when it is chosen, under the pointer or reached by the
-//   keyboard (a frame, a tint) keeps clear of what the control holds, and nothing cuts it.
+//   keyboard (a frame, a tint) keeps clear of what the control holds, and nothing cuts it;
+// - whatever stands below the bottom edge of the window, or of a zone, can be scrolled to.
 const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend, .agent-file';
 
 /**
@@ -173,7 +174,9 @@ function heldBetween(control) {
       if (node.nodeType === Node.TEXT_NODE && node.data.trim() && parseFloat(style.fontSize)) {
         const range = document.createRange();
         range.selectNodeContents(node);
-        for (const rect of range.getClientRects()) take(rect.left, rect.right);
+        // What a line cuts for want of room is not drawn: the line ends with its own box.
+        const line = style.overflowX === "visible" ? {left: -Infinity, right: Infinity} : element.getBoundingClientRect();
+        for (const rect of range.getClientRects()) take(Math.max(rect.left, line.left), Math.min(rect.right, line.right));
         says = true;
       } else if (node.nodeType === Node.ELEMENT_NODE && node.checkVisibility() && !node.matches("svg, img, ha-icon")) {
         const inner = node.getBoundingClientRect();
@@ -244,6 +247,36 @@ export function frameProblems(scope = deepAll(document).filter(shown)) {
   return [...problems];
 }
 
+/** A drawing is moved by its own gestures and says itself what goes on past its edges; the names of the sources that have no room are counted beside their line. */
+const TOLD_OTHERWISE = ".constellation-view, .diagram-viewport, .graph-stage, .stage-edge, .source-names";
+
+/** The words below the bottom edge of what shows them that nothing brings into view: no zone around them scrolls. */
+export function outOfReach(scope = deepAll(document).filter(shown)) {
+  const found = new Set();
+  for (const element of scope) {
+    if (![...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.data.trim())) continue;
+    const top = element.getBoundingClientRect().top;
+    for (let zone = element; ; zone = parentOf(zone)) {
+      // A window stands over the page: what is around it in the document cuts nothing of it.
+      const over = !!zone && (zone.matches(":modal, :popover-open") || getComputedStyle(zone).position === "fixed");
+      const overflow = zone ? getComputedStyle(zone).overflowY : "visible", scrolls = /auto|scroll/.test(overflow);
+      if (!zone || (over && !scrolls)) {
+        const edge = overflow === "visible" ? innerHeight : Math.min(innerHeight, zone.getBoundingClientRect().bottom);
+        if (top >= edge && (over || document.scrollingElement.scrollHeight <= innerHeight + 1)) found.add("out of reach: “" + element.textContent.trim().slice(0, 40) + "” stands below the window");
+        break;
+      }
+      if (zone.matches(TOLD_OTHERWISE)) break;
+      if (overflow === "visible") continue;
+      if (over || (scrolls && zone.scrollHeight > zone.clientHeight + 1)) break;
+      if (top >= zone.getBoundingClientRect().bottom) {
+        found.add("out of reach: “" + element.textContent.trim().slice(0, 40) + "” stands below " + named(zone));
+        break;
+      }
+    }
+  }
+  return [...found];
+}
+
 /** Bring to its end what plays once, a view that comes in for instance: a busy machine may still be at its first image. */
 function finishEntrances(all) {
   for (const root of [document, ...all.map(element => element.shadowRoot).filter(Boolean)]) {
@@ -294,6 +327,7 @@ export function layoutProblems({contrastOnly = false} = {}) {
   if (!contrastOnly) for (const choice of heavierChoices(scope)) problems.add("chosen in another weight: " + choice);
   if (!contrastOnly) for (const nested of nestedScrollers(scope)) problems.add("scrolls inside a scrolling zone: " + nested);
   if (!contrastOnly) for (const frame of frameProblems(scope)) problems.add(frame);
+  if (!contrastOnly) for (const lost of outOfReach(scope)) problems.add(lost);
   // The note of a window's footer says why a button stays greyed: it must be read, at any width.
   if (dialog) {
     for (const note of deepAll(dialog).filter(element => element.classList?.contains("nc-dialog-note"))) {

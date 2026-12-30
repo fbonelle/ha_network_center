@@ -38,11 +38,11 @@ async function enlargeText() {
   document.body.style.fontSize = "32px";
   await new Promise(resolve => setTimeout(resolve, 300));
 }
-/** On a wide window too, what a control draws around itself keeps clear of what it holds and is never cut. */
+/** On a wide window too, what a control draws around itself keeps clear of what it holds and is never cut, and nothing stands out of reach. */
 async function checkFrames() {
-  const {frameProblems} = await import("./layout-check.js"), problems = frameProblems();
+  const {frameProblems, outOfReach} = await import("./layout-check.js"), problems = [...frameProblems(), ...outOfReach()];
   document.body.dataset.problems = String(problems.length);
-  if (problems.length) throw new Error("Frames at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+  if (problems.length) throw new Error("At " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
 }
 const view = params.get("shot") || "overview";
 // The alert rules that cannot be read at first (see the check of that name).
@@ -494,6 +494,89 @@ const feeds = new Set();
 const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
 const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
+// What needs attention stands first on the page, at every size, and only while something does:
+// a device asleep, under maintenance or off on purpose asks for nothing. It comes and goes above
+// the other blocks without moving what a reader further down the page has in view.
+async function checkAttention(devices) {
+  const views = (within = document.body) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
+  const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
+  const box = element => element.getBoundingClientRect(), scrolls = zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY);
+  const block = name => find(".overview-" + name), watch = () => block("watch"), points = () => block("access-points"), page = () => points().parentElement;
+  const wide = !!find(".inspector[data-empty]"), card = !block("sources");
+  const order = () => ["watch", "sources", "access-points"].filter(block).sort((a, b) => box(block(a)).top - box(block(b)).top).join();
+  const expect = (wanted, when) => { if (order() !== wanted) throw new Error(when + ", the page reads " + order()); };
+  const full = card ? "watch,access-points" : wide ? "watch,sources,access-points" : "watch,access-points,sources";
+  const calmOrder = full.replace("watch,", "");
+  expect(full, "With something to watch");
+  if (page().firstElementChild !== watch()) throw new Error("What needs attention is not read first");
+  // The blocks are as wide as each other, and no list scrolls inside the page.
+  const widths = new Set([...page().children].map(item => Math.round(box(item).width)));
+  if (widths.size !== 1) throw new Error("The blocks are " + [...widths].join(", ") + " px wide");
+  if ([...page().querySelectorAll("*")].some(scrolls)) throw new Error("A list scrolls inside the overview");
+  const scroller = () => { let zone = page().parentElement; while (zone && !scrolls(zone)) zone = zone.parentElement ?? zone.getRootNode().host; return zone; };
+  if (wide && !card) {
+    // A device chosen at the end of the block leaves the page where it was, its record whole in view.
+    if (!scroller()?.matches(".overview-list")) throw new Error("The blocks do not scroll as one column");
+    scroller().scrollTop = 24;
+    const chosen = [...watch().querySelectorAll(".overview-watch-item[data-live-node]")].at(-1), stood = box(watch()).top;
+    chosen.click();
+    await settle(400);
+    const record = box(find(".inspector:not([data-empty])")), shown = box(find(".workspace"));
+    if (scroller().scrollTop !== 24 || Math.abs(box(watch()).top - stood) > 1) throw new Error("Choosing a device moved the page to " + scroller().scrollTop);
+    if (record.top < shown.top - 1 || record.bottom > shown.bottom + 1) throw new Error("The record opened out of view");
+    find(".inspector-close").click();
+    await settle(200);
+  }
+  // Nothing asks for anything any more, a device asleep excepted: the block leaves the page.
+  const lively = snapshot.nodes.filter(node => node.parent_id || node.node_type === "gateway"), last = lively.at(-1).node_id, kept = {...snapshot};
+  const rest = node => ({...node, effective_status: node.node_id === last ? "sleeping" : "online", silent: undefined, address_missing: undefined, suggested_name: undefined, link_to_specify: undefined,
+    wifi_radios: undefined, heard_radios: undefined, wifi_issues: [], network_router_id: node.parent_id ? node.network_router_id : null, last_answer: undefined});
+  const calm = {nodes: lively.map(rest), sources: (snapshot.sources ?? []).map(source => source.state === "failing" || source.state === "partial" ? {...source, state: "active"} : source),
+    address_findings: {}, access_point_detail_missing: [], access_point_doubts: [], unknown_access_points: [], listener_attention: [], listener_versions: [], agents: [], address_plans: null, wifi_proposals: [],
+    wifi_security: [], lost_sources: [], alerts_unreached: [], wan: {...snapshot.wan, missing: []}, alert_settings: {...snapshot.alert_settings, accepted: true}};
+  const filter = key => find('.overview-watch-chips [data-group="' + key + '"]');
+  const waitingRows = inventory.rows;
+  inventory.rows = waitingRows.filter(row => row.node).map(row => ({...row, reports: []}));
+  await devices?.load();
+  publish({...calm, nodes: calm.nodes.map(node => node.node_id === lively[1].node_id ? {...node, effective_status: "offline"} : node)});
+  await settle(300);
+  expect(full, "With one device that does not answer");
+  // The filter in use, on the device asleep, does not outlive the block.
+  filter("intended").click();
+  watch().querySelector(".overview-watch-item").focus();
+  publish(calm);
+  await settle(300);
+  if (watch()) throw new Error("With nothing to do the block stays: " + watch().textContent.replace(/\s+/g, " "));
+  expect(calmOrder, "With nothing to watch");
+  const focused = (scope => { while (scope?.shadowRoot?.activeElement) scope = scope.shadowRoot.activeElement; return scope; })(document.activeElement);
+  if (!focused?.closest?.(".overview")) throw new Error("The focus left the page with the line it was on");
+  const fail = on => publish({nodes: calm.nodes.map(node => on && node.node_id === lively[1].node_id ? {...node, effective_status: "offline"} : node)});
+  fail(true);
+  await settle(300);
+  if (!watch()?.querySelector('[data-group="down"]') || filter("all").getAttribute("aria-pressed") !== "true") throw new Error("A failure does not come first and whole");
+  // Further down the page, what comes and goes above moves nothing.
+  if (!card) {
+    page().parentElement.style.paddingBottom = "900px";
+    await settle(100);
+    const zone = scroller();
+    if (!zone) throw new Error("Nothing scrolls: the place of the reader is not checked");
+    zone.scrollTop += box(points()).top - box(zone).top + 20;
+    const stood = box(points()).top;
+    for (const on of [false, true]) {
+      fail(on);
+      await settle(300);
+      if (!!watch() !== on) throw new Error("The block did not follow the network");
+      if (Math.abs(box(points()).top - stood) > 1) throw new Error((on ? "A failure" : "Its end") + " moved the access points by " + Math.round(box(points()).top - stood) + " px");
+    }
+    // One who was reading what needed attention is back at the top once it left.
+    zone.scrollTop = 40;
+    fail(false);
+    await settle(300);
+    if (zone.scrollTop) throw new Error("The page stays " + zone.scrollTop + " px down once the block that was read left");
+  }
+  Object.assign(snapshot, kept);
+  inventory.rows = waitingRows;
+}
 // The backend tells what changed and nothing else, the whole snapshot being for a new connection or
 // another configuration. What a view shows after a change told alone is what it shows once drawn whole.
 // `scope` is what is looked at, and `places` opens each view to check in it, one after the other.
@@ -1019,6 +1102,7 @@ if (cardViews[view]) {
     // A card shown alone holds at phone width as the panel does: nothing beyond the window,
     // no word cut in two, no control under 24 px, no text under 4.5:1 against its background.
     if (params.get("check") === "frames") await checkFrames();
+    if (params.get("check") === "attention") await checkAttention();
     if (params.get("check") === "layout") {
       const {layoutProblems} = await import("./layout-check.js");
       // The constellation scrolls in its stage by design and checks its targets with its own
@@ -1859,22 +1943,20 @@ if (cardViews[view]) {
     }
   }
   if (params.get("check") === "place") {
-    // A list keeps its place when a device is chosen in it, then when the state of the network
-    // changes: what scrolls is the list, or the column of blocks on a window too short for it. The
+    // The backbone keeps its place when a device is chosen in it, then when the state of the network
+    // changes: what scrolls is the list, or the whole column on a window too short for it. The
     // frame of the list holds its lines, and the record of the device chosen last opens in view.
     const views = (within = root) => [within, ...[...within.querySelectorAll("*")].flatMap(element => element.shadowRoot ? views(element.shadowRoot) : [])];
     const find = selector => views().flatMap(scope => [...scope.querySelectorAll(selector)]).find(element => element.getClientRects().length);
-    const name = {infrastructure: ".infrastructure-rows", overview: ".overview-watch-lines"}[view];
-    const list = () => find(name);
-    const frame = () => list().closest(".overview-watch,.infrastructure"), box = element => element.getBoundingClientRect();
+    const list = () => find(".infrastructure-rows");
+    const frame = () => list().closest(".infrastructure"), box = element => element.getBoundingClientRect();
     const column = () => list().closest(".view-content > *"), shown = () => box(list().closest(".workspace"));
     const scroller = () => [list(), column()].find(zone => zone.scrollHeight > zone.clientHeight + 24 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
     if (!scroller()) throw new Error("The list is too short to scroll: nothing is checked");
     const zones = [list(), column()].filter(zone => zone.scrollHeight > zone.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(zone).overflowY));
     if (zones.length !== 1) throw new Error("The list scrolls inside the column that scrolls: " + zones.map(zone => zone.className).join(" in "));
     // The list scrolls as long as its block keeps its least height; under it, the column does.
-    const least = (view === "overview" ? 17 : 22) * parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const left = column().clientHeight - (view === "overview" ? box(frame()).top - box(column()).top : 0);
+    const least = 22 * parseFloat(getComputedStyle(document.documentElement).fontSize), left = column().clientHeight;
     if ((left < least) !== (scroller() === column())) throw new Error("With " + Math.round(left) + " px left for it, what scrolls is " + scroller().className);
     if (box(list()).bottom > box(frame()).bottom) throw new Error("The lines go " + Math.round(box(list()).bottom - box(frame()).bottom) + " px below their frame");
     scroller().scrollTop = scroller().scrollHeight;
@@ -1894,6 +1976,7 @@ if (cardViews[view]) {
     if (list() === before) throw new Error("The list was not drawn again: nothing is checked");
     if (Math.abs(scroller().scrollTop - 24) > 1) throw new Error("A change of state moved the list to " + scroller().scrollTop);
   }
+  if (params.get("check") === "attention") await checkAttention(panel.networkInventory);
   if (params.get("check") === "frame") {
     // The address plan has no list of its own: its frame holds all of it and the column scrolls to
     // its end, while the backbone beside it goes back to the height of the view.

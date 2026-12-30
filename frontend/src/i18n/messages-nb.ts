@@ -1889,7 +1889,6 @@ const topologyMessagesNb = {
     "wired_clients_other": "{count} kablede enheter",
     "intended": "I dvale eller under vedlikehold",
     "watch": "Følg med på",
-    "nothing_to_watch": "Ingenting å melde.",
     "unassigned_one": "{count} klient uten identifisert tilgangspunkt",
     "unassigned_other": "{count} klienter uten identifisert tilgangspunkt",
     "access_points": "Wi-Fi-tilgangspunkter",

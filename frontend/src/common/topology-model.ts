@@ -559,14 +559,16 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
   if (key !== undefined && !(active && host.contains(active))) {
     const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);
     const alike = controls.filter(control => controlKey(control) === key);
-    (alike[place] ?? alike[alike.length - 1] ?? controls[Math.min(position, controls.length - 1)])?.focus({preventScroll: true});
+    // Nothing stands for it any more: the control now at its place, of those in sight, else the nearest one before.
+    const shown = (control: HTMLElement) => control.getClientRects().length > 0;
+    (alike[place] ?? alike[alike.length - 1] ?? controls.slice(position).find(shown) ?? controls.slice(0, position).reverse().find(shown))?.focus({preventScroll: true});
   }
 }
 
 /**
- * One zone of the overview and of the infrastructure scrolls beside the record: the list of their
- * last block, under its title. Where what they hold leaves that block less than its least height,
- * or has no such list, the column of blocks scrolls as a whole instead, and no list scrolls inside it.
+ * One zone of the infrastructure scrolls beside the record: its list, under its title. Where the
+ * view leaves that list less than its least height, or has no such list, the column scrolls as a
+ * whole instead, and no list scrolls inside it.
  */
 function fitColumn(column: HTMLElement) {
   const place = column.scrollTop;

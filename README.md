@@ -120,7 +120,7 @@ Open **Network Center** with an administrator account. The panel has nine tabs. 
 
 | Tab | What you find there |
 | --- | --- |
-| **Overview** | Network health, the information sources and whether each one answers, the access points with their client counts, and what needs attention: equipment that does not answer, equipment without news, what is to do on an equipment, intended states. |
+| **Overview** | Network health, then what needs attention, when something does (equipment that does not answer, equipment without news, what is to do, the devices to sort), the information sources and whether each one answers, and the access points with their client counts. |
 | **Infrastructure** | The backbone as a table (gateways, routers, switches, access points) with addresses, uplinks and what each equipment carries, the address plan of each network, and the weak points: what stops with each equipment. |
 | **Network** | The whole network in five views: List, Explorer, Schematic, Constellation and Map. |
 | **Wi-Fi** | Clients by access point and band, with their signal, and the advice on channels and signals. |
@@ -313,7 +313,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The panel: what needs attention | The backbone, with its addresses |
 | --- | --- |
-| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with the information sources, the access points and what needs attention" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
+| <a href="docs/screenshots/panel-overview-en.png"><img src="docs/screenshots/panel-overview-en.png" alt="Overview tab of the panel with what needs attention, the information sources and the access points" width="410"></a> | <a href="docs/screenshots/panel-infrastructure-en.png"><img src="docs/screenshots/panel-infrastructure-en.png" alt="Infrastructure tab with the backbone as a table" width="410"></a> |
 
 | Address plan of a network | Radios and Wi-Fi networks of an access point |
 | --- | --- |
@@ -333,7 +333,7 @@ Every screenshot shows synthetic equipment. Select an image to open it at full s
 
 | The Overview card | Narrow layout in dark theme |
 | --- | --- |
-| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with the access points and what needs attention" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical schematic on a narrow card in dark theme" width="235"></a> |
+| <a href="docs/screenshots/card-en.jpg"><img src="docs/screenshots/card-en.jpg" alt="Overview card with what needs attention and the access points" width="470"></a> | <a href="docs/screenshots/card-en-dark.jpg"><img src="docs/screenshots/card-en-dark.jpg" alt="Vertical schematic on a narrow card in dark theme" width="235"></a> |
 
 | Wi-Fi groups | Filtered device list |
 | --- | --- |

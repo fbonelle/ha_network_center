@@ -2033,7 +2033,6 @@ const topologyMessagesPl = {
     "wired_clients_other": "{count} urządzeń kablowych",
     "intended": "Uśpione lub w konserwacji",
     "watch": "Do obserwowania",
-    "nothing_to_watch": "Nic do zgłoszenia.",
     "unassigned_one": "{count} klient bez ustalonego punktu dostępowego",
     "unassigned_few": "{count} klientów bez ustalonego punktu dostępowego",
     "unassigned_other": "{count} klientów bez ustalonego punktu dostępowego",
