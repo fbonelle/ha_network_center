@@ -2042,6 +2042,7 @@ const topologyMessagesUk = {
     "unknown_ap_clients_one": "{count} без відомої точки доступу",
     "unknown_ap_clients_few": "{count} без відомої точки доступу",
     "unknown_ap_clients_other": "{count} без відомої точки доступу",
+    "behind_router": "через {router}",
     "wifi_clients_one": "{count} клієнт Wi-Fi",
     "wifi_clients_few": "{count} клієнти Wi-Fi",
     "wifi_clients_other": "{count} клієнтів Wi-Fi",

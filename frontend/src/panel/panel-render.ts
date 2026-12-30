@@ -170,6 +170,7 @@ function lanTopologyRender(this: LanTopologyView) {
       // The clients that answer without a known access point are placed from here.
       place: ids => this.openWaitingPlacement(ids),
       link: node => this.linkLabel(node),
+      bands: this.config.show_wifi_band !== false,
       accessPointDetail: this.snapshot.access_point_detail_missing ?? [],
       // The access points a router names and no record answers to: one answer for all their clients.
       unknownAccessPoints: accessPointsToIdentify(this.snapshot),

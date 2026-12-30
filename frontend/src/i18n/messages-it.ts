@@ -792,6 +792,7 @@ const topologyMessagesIt = {
     "no_access_points": "Nessun access point Wi-Fi.",
     "unknown_ap_clients_one": "{count} senza access point noto",
     "unknown_ap_clients_other": "{count} senza access point noto",
+    "behind_router": "tramite {router}",
     "wifi_clients_one": "{count} client Wi-Fi",
     "wifi_clients_other": "{count} client Wi-Fi",
     "sleep_allowed": "In standby, normale per questo dispositivo"

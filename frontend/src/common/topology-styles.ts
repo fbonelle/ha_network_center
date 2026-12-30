@@ -1213,20 +1213,96 @@ const designStyles = `
   .overview-watch-item[data-group="sources"] .overview-watch-action {flex:0 1 auto;margin-inline-start:auto;text-align:end}
   /* Two tiles per row in the side column; long names wrap instead of being cut. */
   .overview-empty {margin:0;color:var(--secondary-text-color)}
-  /* Access points on one line: a name and a client count each; the line wraps when it must. */
-  .overview-access-points {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-  .overview-access-points h3 {margin:0}
-  .overview-access-points > :not(h3,.overview-points) {flex-basis:100%;margin-block:0}
-  .overview-points {flex:1 1 min(20rem,100%);min-width:0;display:flex;flex-wrap:wrap;gap:6px}
-  .overview-points > [role="listitem"] {display:flex;min-width:0;max-width:100%}
-  .overview-point {display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;border:0;border-radius:16px;font:inherit;
-    font-size:var(--nc-font-s);cursor:pointer;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
+  /* The access points (see access-point-groups.ts): a frame per router, and in it a line per access
+     point, joined to what it hangs from. The widths are counted in the size of the text, so that a
+     larger one takes fewer columns. */
+  .overview-access-points {display:flex;flex-direction:column;gap:8px}
+  .overview-access-points > :not(.point-title) {margin-block:0}
+  .point-title {display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-bottom:4px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .point-title h3 {margin:0;color:var(--primary-text-color)}
+  .point-title small {font-size:inherit}
+  .point-legend {display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;margin-inline-start:auto}
+  .point-legend span {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .point-legend i {width:8px;height:8px;border-radius:2px}
+  /* One hue, stronger as the band goes up; no hue for the clients whose band no source reports. */
+  :is(.point-legend,.point-bar) i {background:color-mix(in srgb,var(--topology-accent) 88%,var(--topology-surface))}
+  :is(.point-legend,.point-bar) i[data-band="2.4"] {background:color-mix(in srgb,var(--topology-accent) 46%,var(--topology-surface))}
+  :is(.point-legend,.point-bar) i[data-band="6"] {background:color-mix(in srgb,var(--topology-accent) 55%,var(--primary-text-color,CanvasText))}
+  :is(.point-legend,.point-bar) i[data-band="0"] {background:color-mix(in srgb,var(--secondary-text-color) 45%,transparent)}
+  .overview-points {display:flex;flex-wrap:wrap;gap:8px;font-size:var(--nc-font-m)}
+  .point-group {container:points / inline-size;flex:1 1 24em;min-width:min(100%,18em);box-sizing:border-box;padding:6px 14px 8px;border-radius:12px;
+    background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
+  /* A long list takes a row of its own, to spread on columns. */
+  .point-group:is([data-columns="3"],[data-columns="4"]) {flex-basis:100%}
+  .overview-point {position:relative;display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(24px,auto);align-items:center;gap:0 10px;width:100%;min-height:28px;
+    box-sizing:border-box;margin:0;padding:0;border:0;border-radius:8px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;color:var(--primary-text-color);background:none}
   .overview-point:hover {background:var(--lt-raised-hover)}
-  .overview-point-name::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;
+  .overview-point:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
+  .overview-point[data-head] {min-height:32px;font-size:var(--nc-font-m)}
+  .point-named {display:flex;align-items:center;gap:8px;min-width:0}
+  .point-named > ha-icon {flex:none;--mdc-icon-size:18px;color:var(--topology-accent)}
+  /* The room on its left is the halo of its mark, which would be cut with the name. */
+  .overview-point-name {flex:none;max-width:100%;box-sizing:border-box;margin-inline-start:-6px;padding-inline-start:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .overview-point[data-head] .overview-point-name {max-width:calc(100% - 20px);font-weight:500}
+  .overview-point:not([data-head]) .overview-point-name::before {content:"";display:inline-block;width:8px;height:8px;margin-inline-end:8px;border-radius:50%;
     background:var(--status-tone,var(--disabled-text-color,#8a8f95))}
   .overview-point[data-health="online"] {--status-tone:var(--success-color,#34815b)}
   .overview-point:is([data-health="offline"],[data-health="unreachable"]) {--status-tone:var(--error-color,#b94444)}
-  .overview-point-count {font-weight:500}
+  .point-named small {flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .point-named em {flex:none;font-style:normal;font-size:var(--nc-font-s);font-weight:500;white-space:nowrap;color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .point-named > .point-mark {display:none;--mdc-icon-size:16px;color:color-mix(in srgb,var(--warning-color,#b17822) 55%,var(--primary-text-color))}
+  .overview-point-count {font-size:var(--nc-font-m);font-weight:500;text-align:end}
+  .overview-point[data-idle] .overview-point-count {font-weight:400;color:var(--secondary-text-color)}
+  /* What does not answer says so in the place of its clients. */
+  .point-state {grid-column:2 / -1;font-size:var(--nc-font-s);text-align:end;white-space:nowrap;color:var(--secondary-text-color)}
+  .overview-point:is([data-health="offline"],[data-health="unreachable"]) .point-state {font-weight:500;color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color))}
+  .point-bar {display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,transparent)}
+  .point-bar i {flex:none}
+  .point-lost {display:flex;align-items:center;gap:8px;min-height:32px;margin:0;font-weight:500}
+  .point-lost ha-icon {--mdc-icon-size:18px;color:var(--secondary-text-color)}
+  /* The lines go down each column in turn. The two numbers of lines a group shows, and what each of
+     its connectors comes from, are both on the page: the width chooses. */
+  .point-list {position:relative;display:grid;grid-auto-columns:minmax(0,1fr);gap:0 28px;overflow:hidden}
+  .point-list > [role="listitem"] {--span:var(--span-narrow);--start:var(--start-narrow);position:relative;display:flex;min-width:0;padding-inline-start:calc(28px + var(--depth) * 23px)}
+  .point-list > [data-fold="narrow"] {display:none}
+  .overview-points [data-only="wide"] {display:none}
+  /* From the middle of a line up to the one it comes after; what goes above the list is cut with it. */
+  .point-list > [role="listitem"]::before {content:"";position:absolute;inset-inline-start:calc(8px + var(--depth) * 23px);bottom:calc(50% - 1px);width:12px;
+    height:calc(var(--span) * 100% - var(--start) + 1px);box-sizing:border-box;border-inline-start:2px solid var(--point-wire);
+    border-block-end:2px solid var(--point-wire);border-end-start-radius:7px;pointer-events:none}
+  .point-list,.point-list > [data-trunk] {--point-wire:var(--disabled-text-color,#8a8f95)}
+  :is(.point-list,.point-list > *)[data-trunk="online"] {--point-wire:var(--success-color,#34815b)}
+  :is(.point-list,.point-list > *):is([data-trunk="offline"],[data-trunk="unreachable"]) {--point-wire:var(--error-color,#b94444)}
+  .point-list > :has(> :is([data-health="offline"],[data-health="unreachable"]))::before {border-block-end-color:var(--error-color,#b94444)}
+  .point-list > [data-air]::before {border-block-end-style:dotted}
+  .point-list > [data-loose]::before {content:none}
+  .point-group > .overview-watch-more {margin-inline-start:16px}
+  /* Little room: the name, the bar and the count; how it is linked stays in what is read aloud and in its record. */
+  @container points (max-width:23.7em) {
+    .overview-point {grid-template-columns:minmax(0,1fr) 56px minmax(24px,auto)}
+    .overview-point:not([data-head]) small:not(.point-state),.point-named em {display:none}
+    .point-named > .point-mark {display:inline-flex}
+    .point-named[data-loaded] > .overview-point-name {max-width:calc(100% - 24px)}
+    .overview-point[data-head] > [data-loaded] > .overview-point-name {max-width:calc(100% - 44px)}
+  }
+  /* Two columns, then three and four: a line across their top joins them, and the words that would crowd them leave. */
+  @container points (min-width:37.5em) {
+    .point-group:not([data-columns="1"]) > .point-list {--columns:2;grid-auto-flow:column;grid-template-rows:repeat(var(--rows-2),auto);margin-top:2px;padding-top:5px}
+    .point-group:not([data-columns="1"]) > .point-list[data-trunk]::before {content:"";position:absolute;top:0;inset-inline-start:8px;height:2px;
+      width:calc((100% + 28px) / var(--columns) * (var(--columns) - 1) + 2px);background:var(--point-wire)}
+    .point-group:not([data-columns="1"]) .overview-point:not([data-head]) {grid-template-columns:minmax(0,1fr) 56px minmax(24px,auto)}
+    .point-group:not([data-columns="1"]) .overview-point:not([data-head]) :is(small:not(.point-state),em) {display:none}
+    .point-group:not([data-columns="1"]) .overview-point:not([data-head]) .point-mark {display:inline-flex}
+    .point-group:not([data-columns="1"]) .overview-point:not([data-head]) > [data-loaded] > .overview-point-name {max-width:calc(100% - 24px)}
+  }
+  @container points (min-width:57.2em) {
+    .point-group:is([data-columns="3"],[data-columns="4"]) > .point-list {--columns:3;grid-template-rows:repeat(var(--rows-3),auto)}
+    .point-list > [role="listitem"] {--span:var(--span-wide);--start:var(--start-wide)}
+    .point-list > [data-fold="narrow"] {display:flex}
+    .point-group > .overview-watch-more[data-only="narrow"],.overview-points [data-only="narrow"] {display:none}
+    .overview-points [data-only="wide"] {display:inline}
+  }
+  @container points (min-width:77em) {.point-group[data-columns="4"] > .point-list {--columns:4;grid-template-rows:repeat(var(--rows-4),auto)}}
   /* The information sources (see network-sources.ts): the counts alone on a phone, the groups in
      two columns with more room, around Network Center with links where the block is wide. */
   .overview-sources {container:sources / inline-size;order:1}
@@ -1300,7 +1376,6 @@ const designStyles = `
   .source-victims button {min-height:28px;max-width:100%;padding:2px 10px;border:0;border-radius:14px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;
     color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--topology-surface))}
   .source-victims button:hover {background:var(--lt-raised-hover)}
-  .overview-point[data-idle] .overview-point-count {font-weight:400;color:var(--secondary-text-color)}
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
   .overview-watch-chips {flex:0 1 auto}

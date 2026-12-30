@@ -1,7 +1,7 @@
 // The overview answers "is my network fine?" at a glance. It shows two blocks:
-// - the Wi-Fi access points on one line, each with its client count, and the clients a
-//   router places on its network without a known access point: asked for under that line
-//   while some answer, said in one quiet line when none does;
+// - the Wi-Fi access points under the router each one hangs from, with its client count (see
+//   access-point-groups.ts), and the clients a router places on its network without a known
+//   access point: asked for under them while some answer, said in one quiet line when none does;
 // - what needs attention, in groups: the equipment that does not answer, the most serious
 //   first; what is to do; then the intended states (sleeping, maintenance, switched off on
 //   purpose). A filter keeps one group. In the panel, what is to do is each problem of
@@ -22,6 +22,8 @@ interface OverviewHandlers {
   place(ids: string[]): void;
   // Link label of an equipment's uplink (medium and speed).
   link(node: TopologyNode): string;
+  // Whether the bands of the clients show; a card may hide them.
+  bands: boolean;
   // Routers whose integration does not report each client's access point, and why.
   accessPointDetail: AccessPointAdvice[];
   // The access points a router names and no record answers to, and what asks which records they are.
@@ -85,6 +87,8 @@ class NetworkOverview {
   // The groups unfolded on a phone, and whether every device to sort shows.
   private unfolded = new Set<OverviewGroup>();
   private allSorting = false;
+  // The routers whose access points all show.
+  private unfoldedPoints = new Set<string>();
   // Draws the same overview again, for a control of its own.
   private redraw?: () => void;
   private sourceMap = new SourceMap();
@@ -194,13 +198,18 @@ class NetworkOverview {
     }
     watch.append(lines);
 
-    // Access points, on one line. The clients known only as members of a router's network
-    // follow: they are the ones that may need placing.
+    // Access points, each under its router (see access-point-groups.ts). The clients known only as
+    // members of a router's network follow: they are the ones that may need placing.
     const points = document.createElement("section");
     points.className = "overview-block overview-access-points";
-    const pointsTitle = document.createElement("h3");
-    pointsTitle.textContent = home.access_points;
-    points.append(pointsTitle);
+    const pointGroups = accessPointGroups(nodes, locale.language);
+    const map = new AccessPointMap(locale, {inspect: handlers.inspect, link: handlers.link, bands: handlers.bands, selected: handlers.selected,
+      unfolded: this.unfoldedPoints, unfold: (key, open) => {
+        if (open) this.unfoldedPoints.add(key);
+        else this.unfoldedPoints.delete(key);
+        this.redraw?.();
+      }});
+    points.append(map.heading(home.access_points, pointGroups), ...(pointGroups.length ? [map.draw(pointGroups)] : []));
     const names = new Map(nodes.map(node => [node.node_id, node.name]));
     // Per router network: the clients that answer and can be placed, and the absent ones,
     // counted as everywhere else (offline apart from intended states).
@@ -305,51 +314,7 @@ class NetworkOverview {
       (counts.waiting ? asked : quiet).push(group);
     }
     points.append(...asked);
-    // A gateway or a router that declares its radios serves Wi-Fi like an access point: it is
-    // named even while no client is known on it.
-    const radios = nodes
-      .map(node => ({node, clients: (children.get(node.node_id) ?? []).filter(child => child.link === "wifi" && !isUnassigned(child))}))
-      .filter(({node, clients}) => node.node_type === "access_point" || clients.length > 0 || !!node.wifi_radios?.length
-        || (node.node_type === "router" && nodes.some(other => other.observed_wifi_parent_id === node.node_id)))
-      .sort((x, y) => y.clients.length - x.clients.length || order(x.node, y.node));
-    // One line: each access point with its client count; its bands are read with its name.
-    const line = document.createElement("div");
-    line.className = "overview-points";
-    line.setAttribute("role", "list");
-    for (const {node, clients} of radios) {
-      const point = document.createElement("button");
-      point.type = "button";
-      point.className = "overview-point";
-      point.dataset.health = node.effective_status;
-      point.dataset.liveNode = node.node_id;
-      point.toggleAttribute("data-idle", !clients.length);
-      if (node.node_id === handlers.selected) point.setAttribute("aria-current", "true");
-      point.onclick = () => handlers.inspect(node.node_id);
-      const name = document.createElement("span");
-      name.className = "overview-point-name";
-      name.textContent = node.name;
-      const total = document.createElement("span");
-      total.className = "overview-point-count";
-      total.textContent = clients.length.toLocaleString(locale.language);
-      // Bands as measured; a client whose band no source reports reads as such.
-      const bands = new Map<string, number>();
-      for (const client of clients) {
-        const band = client.wifi_band_ghz == null ? m.band_unknown : client.wifi_band_ghz.toLocaleString(locale.language) + " GHz";
-        bands.set(band, (bands.get(band) ?? 0) + 1);
-      }
-      const detail = [...bands].map(([band, value]) => band + " · " + value.toLocaleString(locale.language)).join(", ");
-      point.title = detail;
-      point.setAttribute("aria-label", [node.name, statuses[node.effective_status] ?? m.unknown,
-        count(pluralForms(home, "wifi_clients"), clients.length), detail].filter(Boolean).join(" · "));
-      point.append(name, total);
-      // The list item holds the button: a button given the role of an item is no longer told as a button.
-      const item = document.createElement("span");
-      item.setAttribute("role", "listitem");
-      item.append(point);
-      line.append(item);
-    }
-    if (radios.length) points.insertBefore(line, points.children[1] ?? null);
-    if (!radios.length && !asked.length && !quiet.length) {
+    if (!pointGroups.length && !asked.length && !quiet.length) {
       const none = document.createElement("p");
       none.className = "overview-empty";
       none.textContent = home.no_access_points;

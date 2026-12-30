@@ -21,6 +21,7 @@
 </style>
 <script src="threshold-catalogue.js"></script>
 <script src="failure-impact.js"></script>
+<script src="access-point-networks.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -277,6 +278,8 @@ const demoBrings = {tplink_router: {present: 14, address: 11}, wifi_listener: {p
   mqtt: {tested: 1}, arp: {address: 9}, dhcp: {address: 3}, oui: {maker: 7}, mdns: {announced: 11}, ssdp: {announced: 5}, glances: {measured: 1}, nut: {measured: 1}, apple_tv: {described: 1}, ipp: {described: 1}, reolink: {described: 1}};
 if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
+// The access points of another network, drawn on the first page: "points-" then its name in access-point-networks.js.
+const pointsOf = name => ({nodes: demoAccessPoints[name], unknown_access_points: [], incidents: []});
 const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
@@ -475,6 +478,10 @@ const rules = [
 // The identity the window gives a new agent is drawn at random: the page draws the same one at every run,
 // so that a screenshot of that window says the same from one run to the next.
 Object.defineProperty(crypto, "getRandomValues", {value: bytes => { bytes.set([0x02, 0x00, 0x5e, 0x10, 0xa0, 0x01].slice(0, bytes.length)); return bytes; }});
+if (view.startsWith("points-")) {
+  tabs[view] = "overview";
+  Object.assign(snapshot, pointsOf(view.slice(7)));
+}
 // What the backend tells its subscribers: a scenario changes the snapshot, then publishes it.
 const feeds = new Set();
 // What the backend tells between two whole snapshots: the fields that changed, and the rows'.
@@ -2510,6 +2517,76 @@ if (cardViews[view]) {
       await settle(300);
       if (cards() !== "places,signal,lines") throw new Error("The period was not read again after a refusal");
     }
+  }
+  if (params.get("check") === "points") {
+    // The access points of every kind of network on the first page: nothing cut nor out of its
+    // frame, each connector at what it comes from, as many columns as the width allows, and a
+    // long group that folds without hiding what needs a look.
+    const block = () => deep(".overview-access-points"), middle = element => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+    const items = within => [...within.querySelectorAll('[role="listitem"]')].filter(item => item.getClientRects().length);
+    const named = item => item.querySelector(".overview-point-name").textContent;
+    const wait = {effective_status: "sleeping", own_status: "sleeping"};
+    for (const name of Object.keys(demoAccessPoints)) {
+      publish(pointsOf(name));
+      await settle(250);
+      const say = text => { throw new Error("The access points of “" + name + "” at " + innerWidth + " px: " + text); };
+      const box = block().getBoundingClientRect(), frames = [...block().querySelectorAll(".point-group")];
+      if (!frames.length || block().scrollWidth > block().clientWidth + 1) say("the block is " + block().scrollWidth + " px wide for " + block().clientWidth);
+      const cut = [...block().querySelectorAll(".overview-point-name,.point-state,.point-named em")].filter(text => text.getClientRects().length && text.scrollWidth > text.clientWidth + 1);
+      if (cut.length) say("cut names: " + cut.map(text => text.textContent).join(", "));
+      for (const frame of frames) {
+        const list = frame.querySelector(".point-list"), shown = list ? items(list) : [];
+        const place = frame.getBoundingClientRect();
+        if (place.left < box.left || place.right > box.right + 1) say("a frame leaves the block");
+        if (!list) continue;
+        // The columns: one per place where a line of the first level starts.
+        const total = +frame.dataset.columns, columns = new Set(shown.filter(item => item.style.getPropertyValue("--depth") === "0").map(item => Math.round(item.getBoundingClientRect().left))).size;
+        const room = frame.clientWidth - 28, most = room >= 1078 ? 4 : room >= 801 ? 3 : room >= 525 ? 2 : 1;
+        if (columns > Math.min(total, most) || total === 4 && name !== "chain" && columns !== most) say(columns + " columns in " + room + " px");
+        if (list.scrollHeight > list.clientHeight + 8) say("lines are hidden at the foot of their list");
+        for (const [index, item] of shown.entries()) {
+          const wire = getComputedStyle(item, "::before"), depth = +item.style.getPropertyValue("--depth");
+          if (item.hasAttribute("data-loose")) { if (wire.content !== "none") say("a connector comes from nothing"); continue; }
+          // What it comes from: the line before it on its level or above, in its own column; else the top of the list.
+          const before = shown.slice(0, index).reverse().find(other => +other.style.getPropertyValue("--depth") <= depth);
+          const inside = before && Math.abs(before.getBoundingClientRect().left - item.getBoundingClientRect().left) < 1;
+          const from = inside ? middle(before) : list.getBoundingClientRect().top, top = middle(item) - parseFloat(wire.height);
+          if (top > from + (inside ? 9 : 1)) say("the connector of " + named(item) + " starts " + Math.round(top - from) + " px under what it comes from");
+          if (inside && top < from - 9) say("the connector of " + named(item) + " goes " + Math.round(from - top) + " px too far up");
+        }
+        // Folded, what needs a look shows; unfolded, all of it does, and the command keeps the focus.
+        const more = [...frame.querySelectorAll(".overview-watch-more")].find(button => button.getClientRects().length);
+        const all = snapshot.nodes.filter(node => node.node_type === "access_point").length;
+        if (!more) { if (frames.length === 1 && name !== "alone" && shown.length !== all) say(shown.length + " lines for " + all); continue; }
+        const down = snapshot.nodes.filter(node => node.effective_status === "offline").map(node => node.name);
+        if (down.some(gone => !shown.some(item => named(item) === gone))) say("folded, " + down + " is out of sight");
+        const told = parseInt(more.innerText.replace(/\D/g, ""), 10);
+        if (shown.length + told !== all || more.getAttribute("aria-expanded") !== "false") say(shown.length + " lines and " + told + " others for " + all);
+        more.focus();
+        more.click();
+        await settle(200);
+        const whole = block().querySelector(".point-group"), less = whole.querySelector(".overview-watch-more");
+        if (items(whole).length !== all || less.getAttribute("aria-expanded") !== "true" || whole.getRootNode().activeElement !== less) say("unfolded, " + items(whole).length + " lines show for " + all);
+        // A change of the network leaves it unfolded.
+        publish({nodes: snapshot.nodes.map(node => node.node_id === snapshot.nodes.at(-1).node_id ? {...node, ...wait} : node)});
+        await settle(200);
+        if (items(block()).length !== all) say("a change of the network folded the list again");
+        block().querySelector(".overview-watch-more").click();
+        await settle(200);
+        if (items(block()).length !== shown.length) say("the list does not fold again");
+      }
+    }
+    // A line opens the record of its access point without leaving the tab, and is marked while it shows.
+    publish(pointsOf("home"));
+    await settle(250);
+    const ground = () => block().querySelector('[data-live-node="ground"]');
+    const words = ["Ground floor", panel.messages.statuses.online, "2.5", "17"];
+    if (words.some(word => !ground().getAttribute("aria-label").replace(",", ".").includes(word))) throw new Error("An access point is read as " + ground().getAttribute("aria-label"));
+    const busy = block().querySelector('[data-live-node="own"]');
+    if (!/2[.,]4/.test(busy.getAttribute("aria-label")) || ![...busy.querySelectorAll("em,.point-mark")].some(mark => mark.getClientRects().length)) throw new Error("A loaded channel is not told");
+    ground().click();
+    await settle(400);
+    if (ground().getAttribute("aria-current") !== "true" || panel.view !== "overview" || !block().getRootNode().querySelector(".inspector:not([data-empty])")?.textContent.includes("Ground floor")) throw new Error("An access point did not open its record");
   }
   if (params.get("check") === "sources") {
     // The information sources on the first page: the drawing around Network Center where there is

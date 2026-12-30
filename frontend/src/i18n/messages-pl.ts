@@ -2042,6 +2042,7 @@ const topologyMessagesPl = {
     "unknown_ap_clients_one": "{count} bez znanego punktu dostępowego",
     "unknown_ap_clients_few": "{count} bez znanego punktu dostępowego",
     "unknown_ap_clients_other": "{count} bez znanego punktu dostępowego",
+    "behind_router": "przez {router}",
     "wifi_clients_one": "{count} klient Wi-Fi",
     "wifi_clients_few": "{count} klientów Wi-Fi",
     "wifi_clients_other": "{count} klientów Wi-Fi",

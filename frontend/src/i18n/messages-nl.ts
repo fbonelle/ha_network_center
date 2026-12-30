@@ -792,6 +792,7 @@ const topologyMessagesNl = {
     "no_access_points": "Geen wifi-toegangspunt.",
     "unknown_ap_clients_one": "{count} zonder bekend toegangspunt",
     "unknown_ap_clients_other": "{count} zonder bekend toegangspunt",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} wifi-client",
     "wifi_clients_other": "{count} wifi-clients",
     "sleep_allowed": "In slaapstand, normaal voor dit apparaat"

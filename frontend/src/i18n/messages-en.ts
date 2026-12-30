@@ -792,6 +792,7 @@ const topologyMessagesEn = {
     "no_access_points": "No Wi-Fi access point.",
     "unknown_ap_clients_one": "{count} without a known access point",
     "unknown_ap_clients_other": "{count} without a known access point",
+    "behind_router": "via {router}",
     "wifi_clients_one": "{count} Wi-Fi client",
     "wifi_clients_other": "{count} Wi-Fi clients",
     "sleep_allowed": "Sleeping, expected for this device"
