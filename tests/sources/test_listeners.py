@@ -54,6 +54,7 @@ from custom_components.ha_network_center.sources.network_sources import NetworkS
 from custom_components.ha_network_center.runtime.named_access_points import NamedAccessPoints
 from custom_components.ha_network_center.runtime.node_rows import NodeRows
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
+from custom_components.ha_network_center.sources.withdrawn import Withdrawal, Withdrawn
 from custom_components.ha_network_center.model.refresh_readings import RefreshReadings
 from custom_components.ha_network_center.model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS, LAST_RADIO_DAYS
 from custom_components.ha_network_center.runtime.source_reading import SourceReading
@@ -1094,13 +1095,13 @@ class PresenceTests(TestCase):
 class RefreshWiringTests(TestCase):
     """One refresh reads the listeners, or nothing: without a listener, and with their source off."""
 
-    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False, agents=None, now=1000.0, **held):
+    def read(self, found, states, disabled=(), topology=None, wifi=None, placing=False, agents=None, now=1000.0, withdrawn=None, **held):
         topology = topology or house(CLIENT={"mac_addresses": [PHONE], "assigned_router_id": None})
         steps = ("_read_wan", "_place_node", "_read_node", "_set_aside_bridged_wired", "_deduce_from_networks", "_name_access_points",
                  "_read_ports", "_remember_radios", "_detect_links")
         target = SimpleNamespace(
             topology=topology, network_sources=NetworkSources(topology), ssid_history={},
-            source_states=SimpleNamespace(get=states.get, disabled=set(disabled)),
+            source_states=SimpleNamespace(get=states.get, disabled=set(disabled), withdrawn=withdrawn or Withdrawn()),
             hass=MagicMock(), listener_cache=ListenerCache(), observer_id=None, thresholds=dict(THRESHOLD_DEFAULTS),
             agent_watch=agents or SimpleNamespace(routers_elsewhere=dict, elsewhere=lambda macs: None, wifi_away_delay=lambda: 900.0),
             **{"named_access_points": NamedAccessPoints(), "last_radio": {}, "_tracker_owners": (None, {}), "_doubts_told": 0, "_followed_told": 0,
@@ -1270,6 +1271,8 @@ class ContradictedRouterTests(TestCase):
         states["sensor.listener_status"] = state("sensor.listener_status", self.listener, {}, datetime.fromtimestamp(self.START - 5_000, UTC))
         for n, (key, mac) in enumerate(zip(self.KEYS, self.PHONES, strict=True)):
             tracker, heard = f"device_tracker.router_{n}", f"device_tracker.heard_{n}"
+            if tracker in self.taken_out:
+                continue
             found.append(SimpleNamespace(entity_id=tracker, unique_id=mac, platform="tplink_router", disabled_by=None, device_id=None,
                                          config_entry_id="router-entry"))
             found.append(entry(heard, f"client_{mac.replace(':', '')}"))
@@ -1284,6 +1287,9 @@ class ContradictedRouterTests(TestCase):
                                     **{**self.held, **wiring})
         self.target = self.wiring.target
         return readings
+
+    # The trackers the router's integration took out: neither an entity nor a state is left.
+    taken_out = ()
 
     def after(self, seconds, **wiring):
         end = self.now + seconds
@@ -1451,8 +1457,15 @@ class ContradictedRouterTests(TestCase):
         self.named[self.KEYS[0]] = "Up"
         readings = self.after(5, address_monitor=monitor)
         self.assertEqual((readings.followed, readings.observed_wifi[client]), ({}, UPSTAIRS))
-        # A tracker that is off, or that another record declares, is not read for this one.
+        # The router's integration took out the tracker of an address the phone gave up: it still names that integration.
         del self.named[self.KEYS[0]]
+        self.taken_out = ("device_tracker.router_0",)
+        self.assertEqual(self.after(5, address_monitor=monitor).followed, {}, "nothing says whose tracker it was")
+        out = Withdrawn({"device_tracker.router_0": Withdrawal("router-entry", "tplink_router", "id", "02:00:00:00:00:01")})
+        readings = self.after(5, address_monitor=monitor, withdrawn=out)
+        self.assertEqual((readings.followed[client].router_tracker, readings.observed_wifi[client]), ("device_tracker.private", CELLAR))
+        self.taken_out = ()
+        # A tracker that is off, or that another record declares, is not read for this one.
         self.changes = {self.KEYS[1]: {"router_tracker": "device_tracker.private"}}
         self.entries[1].disabled_by = "user"
         self.assertEqual(self.after(5, address_monitor=monitor).followed, {})

@@ -68,7 +68,7 @@ async def separate_device(hass: HomeAssistant, connection: ActiveConnection, msg
     record = next(record for record in entry.data["nodes"] if record["node_id"] == msg["node_id"])
     # The reports that name this device, one that was already said to be apart included.
     keys = {item["key"] for item in current["rows"] if not item["node"] and set(item["macs"]) & set(macs)}
-    before, after = (dict(record), dict(entry.options)), separated(hass, entry.options, record, macs, keys)
+    before, after = (dict(record), dict(entry.options)), separated(hass, entry, record, macs, keys)
     if not write_record(hass, entry, *after):
         connection.send_error(msg["id"], "invalid_topology", "The device cannot be taken apart")
         return

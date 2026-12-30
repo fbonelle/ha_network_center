@@ -100,6 +100,7 @@ test("an agent stands among the sources of the first page, and fails with its ow
 test("what a presence was read from has a name, an agent included", () => {
   const hass = {language: "en", states: {"device_tracker.a": {attributes: {friendly_name: "Router phone"}}}}, snapshot = {agents: [agent()]};
   const name = item => presenceSourceName(m, hass, snapshot, item);
+  assert.equal(name({entity_id: "device_tracker.gone", integration: "tplink_router"}), "TP-Link Router", "taken out by its integration: no entity is left to name it");
   assert.deepEqual([name({entity_id: "device_tracker.a"}), name({entity_id: "device_tracker.b"}), name({agent: "02005e00aa01"}), name({agent: "02005e00aa09"})],
     ["Router phone", "device_tracker.b", "Office", "Agent"]);
 });

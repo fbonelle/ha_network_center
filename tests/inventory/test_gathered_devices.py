@@ -14,6 +14,7 @@ from custom_components.ha_network_center.inventory import known_devices
 from custom_components.ha_network_center.inventory.gathered_devices import changes, gathered, restored
 from custom_components.ha_network_center.panel import association_commands
 from custom_components.ha_network_center.panel.undo import MAX_UNDO
+from custom_components.ha_network_center.sources.withdrawn import Withdrawn
 
 EQUIPMENT, ROUTER = str(UUID(int=1)), str(UUID(int=2))
 A, B, C, D = (f"02:00:5e:10:00:0{number}" for number in range(1, 5))
@@ -100,6 +101,7 @@ class CommandTests(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(association_commands, "read_neighbors", AsyncMock(return_value=[])))
         self.journal = self.enterContext(patch.object(association_commands, "record_change"))
         self.runtime = MagicMock(inventory_answers={})
+        self.runtime.source_states.withdrawn = Withdrawn()
         self.runtime.import_lock.locked.return_value = False
         self.runtime.address_monitor.leave_out = AsyncMock()
         self.entry = Obj(entry_id="test", state=ConfigEntryState.LOADED, runtime_data=self.runtime,

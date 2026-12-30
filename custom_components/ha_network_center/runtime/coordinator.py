@@ -751,7 +751,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         """
         self.expire_maintenance(now)
         if self.paused_since is None:
-            self.source_repairs.refresh(self.topology, self.wan_settings, now)
+            self.source_repairs.refresh(self.topology, self.wan_settings, now, self.source_states.withdrawn)
         # Candidate access points depend on the topology alone: computed once per router and
         # network name per refresh, shared by the deductions and the published records.
         self._candidate_memo = {}
@@ -939,10 +939,10 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         read = [node.state_entity] if node.state_entity else [item["entity_id"] for item in node_sources[node.node_id].get("trackers", ())
                                                               if item["quality"] != "disabled" and "entity_id" in item]
         for entity_id in read:
-            if (entry := entities.async_get(entity_id)) is None:
-                continue
-            listener = listener_object(entry)
-            if at_fault := self.failing_connections.get(entry.config_entry_id or "") or (listener and self.failing_connections.get(listener[0])):
+            entry, taken = entities.async_get(entity_id), self.source_states.withdrawn.trackers.get(entity_id)
+            connection = entry.config_entry_id if entry is not None else taken.entry_id if taken else None
+            listener = listener_object(entry) if entry is not None else None
+            if at_fault := self.failing_connections.get(connection or "") or (listener and self.failing_connections.get(listener[0])):
                 return at_fault
         return None
 

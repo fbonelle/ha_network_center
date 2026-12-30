@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from ..model.models import Node
     from .provider_settings import SourceStates
+    from .withdrawn import Withdrawal
 
 # What the presence entity of an integration is by itself: the connectors say it, and MQTT is a protocol, not an integration of a brand.
 CONNECTIVITY_PROVIDERS: dict[Any, Source] = {
@@ -341,9 +342,11 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float, a
     publishes on change only. Among those that count the most direct kind
     decides (``TRACKER_RANK``), even when it says absent. Between two routers or two scans,
     one that sees the equipment decides over one that does not (``LISTING_KINDS``), then the
-    most recent; between two positions, the most recent. Returns the decision and each
-    tracker read, the one that decides marked.
+    most recent; between two positions, the most recent. A tracker its integration took out
+    while the equipment is away (``SourceStates.withdrawn``) reads as one its router no longer
+    lists. Returns the decision and each tracker read, the one that decides marked.
     """
+    withdrawn: Mapping[str, Withdrawal] = getattr(getattr(states, "withdrawn", None), "trackers", {})
     candidates: dict[str, str | None] = {}
     if node.inventory_tracker and node.device_id:
         candidates[node.inventory_tracker] = node.device_id
@@ -355,6 +358,9 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float, a
     listed: list[dict[str, Any]] = []
     for tracker, device_id in candidates.items():
         entry = entities.async_get(tracker)
+        if entry is None and (taken := withdrawn.get(tracker)):
+            listed.append({"entity_id": tracker, "integration": taken.platform, "kind": "router", **_taken_out(taken, states, now, node.network_max_age)})
+            continue
         if not entry or entry.platform == DOMAIN or (device_id is not None and entry.device_id != device_id):
             continue
         state = states.get(tracker)
@@ -406,6 +412,15 @@ def read_trackers(node: Node, states: SourceStates, entities: Any, now: float, a
     seen = moment(chosen)
     return Observation(chosen.get("entity_id") or f"agent:{chosen['agent']}", "registry_tracker", node.node_id, Source.DEVICE,
                        seen, seen + node.network_max_age, chosen["home"], entity_id=chosen.get("entity_id")), listed
+
+
+def _taken_out(taken: Withdrawal, states: SourceStates, now: float, max_age: float) -> dict[str, Any]:
+    """What a tracker its integration took out says: that the equipment left, while that integration lists the others."""
+    if taken.platform in getattr(states, "disabled", ()):
+        return {"quality": "disabled"}
+    if lists_clients(states, taken.entry_id, now, max_age):
+        return {"quality": "unlisted", "gone": True}
+    return {"quality": "unavailable"}
 
 
 def lists_clients(states: SourceStates, entry_id: str | None, now: float, max_age: float) -> bool:

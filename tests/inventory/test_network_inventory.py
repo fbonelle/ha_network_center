@@ -20,6 +20,7 @@ from custom_components.ha_network_center.inventory.network_inventory import (
 from custom_components.ha_network_center.model.models import Node
 from custom_components.ha_network_center.sources.presence import read_trackers, silence, tracker_silence
 from custom_components.ha_network_center.sources.provider_settings import SourceStates
+from custom_components.ha_network_center.sources.withdrawn import Withdrawn
 
 
 class InventoryTests(TestCase):
@@ -316,7 +317,8 @@ class InventoryTests(TestCase):
         devices = {device.id: device for device in self.devices}
         with patch("custom_components.ha_network_center.inventory.known_devices.dr.async_get", return_value=Obj(async_get=devices.get)), \
                 patch("custom_components.ha_network_center.inventory.known_devices.er.async_get", return_value=Obj(async_get={}.get)):
-            record, self.entry.options = separated(self.hass, self.entry.options, self.entry.data["nodes"][0], macs, keys)
+            entry = Obj(options=self.entry.options, runtime_data=Obj(source_states=Obj(withdrawn=Withdrawn())))
+            record, self.entry.options = separated(self.hass, entry, self.entry.data["nodes"][0], macs, keys)
         self.entry.data["nodes"][0] = record
 
     def view(self):

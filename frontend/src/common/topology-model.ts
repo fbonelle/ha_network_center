@@ -312,7 +312,7 @@ interface NodeDetails {
     connectivity: { provider?: string; quality: string; scope?: string; max_age?: number };
     // Every tracker read for the equipment's presence; the one that decides is marked.
     /** Each tracker read, or an agent that looks for the equipment around it: it has no entity. */
-    trackers?: {entity_id?: string; agent?: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
+    trackers?: {entity_id?: string; /** The integration of a tracker it took out while the equipment is away. */ integration?: string; agent?: string; kind: "router" | "scan" | "gps"; quality: string; at?: number; home?: boolean;
       /** A Wi-Fi listener's tracker that holds now, whatever the age of its report. */
       current?: boolean; decides?: boolean}[];
     power?: string;
@@ -508,10 +508,12 @@ function suggestedNameNote(messages: TopologyMessages, source: TopologyNode["sug
 }
 
 /** What a presence was read from, by its name: a tracker by its entity, an agent by the name it was given. */
-function presenceSourceName(messages: TopologyMessages, hass: TopologyHass | undefined, snapshot: Snapshot | undefined, item: {entity_id?: string; agent?: string}): string {
+function presenceSourceName(messages: TopologyMessages, hass: TopologyHass | undefined, snapshot: Snapshot | undefined,
+    item: {entity_id?: string; integration?: string; agent?: string}): string {
   if (!item.entity_id) return snapshot?.agents?.find(agent => agent.id === item.agent)?.name ?? sentenceStart(messages.addresses.sources.agent, hass?.language ?? "en");
   const friendly = hass?.states?.[item.entity_id]?.attributes?.friendly_name;
-  return typeof friendly === "string" ? friendly : item.entity_id;
+  // An entity its integration took out while the equipment is away has no name left: its integration has one.
+  return typeof friendly === "string" ? friendly : item.integration ? providerTitle(hass, item.integration) : item.entity_id;
 }
 
 function addressSourceLabel(messages: TopologyMessages, source: string | null | undefined): string {

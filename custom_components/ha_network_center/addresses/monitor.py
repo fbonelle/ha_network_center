@@ -969,6 +969,9 @@ class AddressMonitor(Interruptible):
         """Sources that list equipment without its address, and ignored records no source sees any more."""
         registry = dr.async_get(self.hass)
         limits = self.limits
+        # A device that went with a tracker its integration took out comes back with it: no dead link.
+        states = getattr(getattr(self.entry, "runtime_data", None), "source_states", None)
+        waited: Collection[str] = states.withdrawn.devices if states is not None else ()
         gaps: dict[str, dict[str, Any]] = {}
         stale = []
         for key, state in self.nodes.items():
@@ -994,7 +997,7 @@ class AddressMonitor(Interruptible):
                 # Records linked to a Home Assistant device that no longer exists, when no single device replaces it.
                 "dead_links": [{"node_id": key} for key, record in sorted(records.items(), key=lambda item: (
                     item[1]["name"].casefold(), item[0])) if record.get("device_id") and tracking(record) != "ignore"
-                               and registry.async_get(record["device_id"]) is None]}
+                               and record["device_id"] not in waited and registry.async_get(record["device_id"]) is None]}
 
     def _publish_findings(self, findings: dict[str, list[dict[str, Any]]]) -> None:
         if findings == self.findings:

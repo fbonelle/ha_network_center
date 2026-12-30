@@ -29,6 +29,7 @@ from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.runtime.source_watch import HOLD_SECONDS, SourceWatch, restore_failures
 from custom_components.ha_network_center.sources.provider_settings import DISABLED_SOURCES, SourceStates
 from custom_components.ha_network_center.sources.source_health import STALE_SECONDS
+from custom_components.ha_network_center.sources.withdrawn import Withdrawal, Withdrawn
 
 NAS, LAMP = str(UUID(int=1)), str(UUID(int=2))
 START = 1_800_000_000.0
@@ -296,7 +297,9 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         node = parse_nodes([{"node_id": NAS, "name": "Demo NAS", "is_root": True, "state_entity": probe},
                             {"node_id": LAMP, "name": "Demo lamp", "parent_id": NAS}]).nodes
         nas, lamp = node[UUID(NAS)], node[UUID(LAMP)]
-        runtime = SimpleNamespace(failing_connections={router.entry_id: "demo_router"})
+        taken = Withdrawal(router.entry_id, "demo_router", "id", "02:00:5e:10:00:32")
+        runtime = SimpleNamespace(failing_connections={router.entry_id: "demo_router"},
+                                  source_states=SimpleNamespace(withdrawn=Withdrawn({"device_tracker.taken_out": taken})))
         read = {nas.node_id: {}, lamp.node_id: {"trackers": [{"entity_id": phone, "quality": "stale"}]}}
 
         def at_fault(item, cause):
@@ -310,6 +313,8 @@ class SourceWatchTests(unittest.IsolatedAsyncioTestCase):
         read[lamp.node_id]["trackers"][0]["quality"] = "disabled"
         runtime.failing_connections = {router.entry_id: "demo_router"}
         self.assertIsNone(at_fault(lamp, "unavailable"), "a tracker turned off was not read")
+        read[lamp.node_id]["trackers"] = [{"entity_id": "device_tracker.taken_out", "quality": "unavailable"}]
+        self.assertEqual(at_fault(lamp, "unavailable"), "demo_router", "taken out while the device was away, by a router that no longer answers")
 
     async def test_what_each_source_brings_is_counted(self):
         router, monitor = self.connection("demo_router"), self.connection("demo_monitor")
