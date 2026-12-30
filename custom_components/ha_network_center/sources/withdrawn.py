@@ -35,13 +35,17 @@ class Withdrawal(NamedTuple):
     unique_id: str
 
     def follows(self, macs: Iterable[str]) -> bool:
-        """Whether it followed one of these addresses.
+        """Whether it followed one of these addresses: its unique identifier is all that is left to say so."""
+        return _names(self.unique_id, macs)
 
-        Its unique identifier is all that is left to say so. It holds the MAC address of the
-        client, which is the whole of it for the trackers Home Assistant defines itself.
-        """
-        written = re.sub("[:.-]", "", self.unique_id).casefold()
-        return any(mac.replace(":", "") in written for mac in macs)
+
+def _names(unique_id: str, macs: Iterable[str]) -> bool:
+    """Whether the unique identifier of a tracker holds one of these MAC addresses.
+
+    It holds that of its client, which is the whole of it for the trackers Home Assistant defines itself.
+    """
+    written = re.sub("[:.-]", "", unique_id).casefold()
+    return any(mac.replace(":", "") in written for mac in macs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +64,8 @@ def withdrawn(hass: HomeAssistant, records: Iterable[Mapping[str, Any]], identit
     deleted one whatever its name, and whether its last state is still there: Home Assistant
     deletes the entity first. Without that identifier, a name that has a state is an entity that
     exists, registered or not. A tracker that scans the network lists no client of its own: taken
-    out, somebody chose so.
+    out, somebody chose so. One whose integration lists the same address under another tracker was
+    replaced, not taken out: the record follows its replacement.
     """
     entities, devices = er.async_get(hass), dr.async_get(hass)
     named = [(record, key, name) for record in records for key in TRACKER_FIELDS
@@ -78,6 +83,10 @@ def withdrawn(hass: HomeAssistant, records: Iterable[Mapping[str, Any]], identit
     linked = set()
     for record, key, name in named:
         if (found := kept.get(identities.get(name, name))) is None:
+            continue
+        followed = [mac for mac in record.get("mac_addresses", ()) if found.follows((mac,))]
+        if followed and any(entity.domain == "device_tracker" and not entity.disabled_by and _names(str(entity.unique_id), followed)
+                            for entity in er.async_entries_for_config_entry(entities, found.entry_id)):
             continue
         trackers[name] = found
         if key == "inventory_tracker" and (device := record.get("device_id")) and devices.async_get(device) is None:

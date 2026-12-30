@@ -81,7 +81,7 @@ class StoredTests(TestCase):
         damaged = {**kept.stored(), "kept": {**kept.stored()["kept"], "x": ["192.168.1.9", "a"], "02:00:5e:10:00:31": "x", "02:00:5e:10:00:32": ["8.8.8.8", "a"],
                                              "02:00:5e:10:00:33": ["192.168.1.9", 5], "02-00-5E-10-00-34": ["192.168.1.9", "a"], "02:00:5e:10:00:35": [["192.168.1.9"], "a"]}}
         self.assertEqual(decode_reservations(damaged).kept, MEANS)
-        for broken in (None, [], {}, {**kept.stored(), "source": 3}, {**kept.stored(), "at": "x"}, {**kept.stored(), "at": 10 ** 400}, {**kept.stored(), "kept": []}):
+        for broken in (None, [], {}, {**kept.stored(), "source": 3}, {**kept.stored(), "at": "x"}, {**kept.stored(), "at": 10 ** 400}, {**kept.stored(), "at": 1e13}, {**kept.stored(), "kept": []}):
             self.assertIsNone(decode_reservations(broken), broken)
 
     def test_the_time_of_a_reading_alone_writes_nothing(self):

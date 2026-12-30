@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import uuid4
 
-from ..model.finite import is_finite
+from ..model.finite import is_time
 
 # The recipient that is Home Assistant itself: a persistent notification.
 LOCAL = "home_assistant"
@@ -132,10 +132,6 @@ class Reach:
         return {"since": self.since, "failures": self.failures, "next": self.next}
 
 
-def _time(value: Any) -> bool:
-    return is_finite(value) and 0 <= value < 1e12
-
-
 def _names(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
@@ -149,14 +145,16 @@ def decode_outage(raw: Any, node_ids: Collection[str]) -> Outage | None:
     if not isinstance(raw, Mapping):
         return None
     node, origin, until, lines = raw.get("node"), raw.get("origin"), raw.get("until"), raw.get("lines", {})
-    if not ((node is None or isinstance(node, str) and node in node_ids) and (origin is None or isinstance(origin, str))
-            and _time(raw.get("since")) and _time(raw.get("at")) and (until is None or _time(until))
-            and isinstance(raw.get("source", ""), str) and raw.get("what", "absence") in ("absence", "uplink") and all(isinstance(raw.get(name, False), bool) for name in ("recovery", "held"))
+    what = raw.get("what", "absence")
+    # The Internet access alone has no equipment.
+    if not ((node is None and what == "absence" or isinstance(node, str) and node in node_ids) and (origin is None or isinstance(origin, str))
+            and is_time(raw.get("since")) and is_time(raw.get("at")) and (until is None or is_time(until))
+            and isinstance(raw.get("source", ""), str) and what in ("absence", "uplink") and all(isinstance(raw.get(name, False), bool) for name in ("recovery", "held"))
             and isinstance(lines, Mapping) and all(isinstance(key, str) and kind in ("absence_alert", "absence_recovered") for key, kind in lines.items())
             and all(_names(raw.get(name, [])) for name in _SETS)):
         return None
     found = Outage(node, origin, float(raw["since"]), float(raw["at"]), raw.get("source") or "supervision", until,
-                   raw.get("what", "absence"), raw.get("recovery", True), dict(lines), held=raw.get("held", False),
+                   what, raw.get("recovery", True), dict(lines), held=raw.get("held", False),
                    **{name: set(raw.get(name, [])) for name in _SETS})
     for target in found.sending:
         found.tell(target, True)
@@ -167,7 +165,7 @@ def decode_outage(raw: Any, node_ids: Collection[str]) -> Outage | None:
 
 def decode_reach(raw: Any) -> Reach | None:
     """One recipient out of reach, read back from the store."""
-    if not isinstance(raw, Mapping) or not _time(raw.get("since")) or not _time(raw.get("next")):
+    if not isinstance(raw, Mapping) or not is_time(raw.get("since")) or not is_time(raw.get("next")):
         return None
     failures = raw.get("failures")
     if not isinstance(failures, int) or isinstance(failures, bool) or not 0 <= failures < 1e6:

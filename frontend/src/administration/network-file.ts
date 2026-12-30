@@ -158,7 +158,7 @@ function networkFileHtml(m: TopologyMessages, language: string, input: NetworkFi
     ...(plan.dhcp_range ? [[m.plan.dhcp_range, plan.dhcp_range.join(" – ")]] : []), ...plan.static_ranges.map(range => [m.plan.static_range, range.join(" – ")])];
   const figures = plans.map(plan => {
     const counts = plan.counts, rows: [string, number][] = [[w.reserved, counts.reserved ?? 0], [w.static, counts.static ?? 0],
-      [w.dynamic, (counts.dynamic ?? 0) + (counts.unreserved ?? 0)], [w.unknown, counts.unknown ?? 0], [w.free, counts.free]];
+      [w.dynamic, (counts.dynamic ?? 0) + (counts.unreserved ?? 0)], [w.unknown, counts.unknown ?? 0], [w.free, freeAddresses(plan)]];
     return (several ? "<h3>" + text(plan.network) + "</h3>" : "") + table([], rows.filter(row => row[1]).map(([label, value]) => [label, value.toLocaleString(language)]));
   }).join("");
   const kinds: Record<AddressKind | "kept", string> = {router: m.plan.kind_router, reserved: m.plan.kind_reserved, kept: m.plan.kind_kept, static: m.plan.kind_static, dynamic: m.plan.kind_dynamic,

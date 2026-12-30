@@ -47,7 +47,7 @@ from ..model.address_plan import address_plans, listed_for
 from ..model.reservations import Reservations, assignment
 from ..model.alert_rules import DailyDigests
 from ..model.equipment_edits import tracking
-from ..model.finite import is_finite
+from ..model.finite import is_time
 from ..model.health import Health, evaluate, under_maintenance
 from ..model.incidents import reconcile
 from ..model.models import Node, Status
@@ -440,7 +440,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.outages.append(from_former(token, intent))
         self.version_notices.restore(saved.get("versions"))
         since = saved.get("internet_since")
-        self.internet_since = float(since) if since is not None and is_finite(since) and since >= 0 else None
+        self.internet_since = float(since) if is_time(since) else None
         rejected += sum(value is not None and not isinstance(value, kind) for value, kind in
                         ((outages, list), (notices, dict), (reaches, dict), (former, dict)))
         if rejected:

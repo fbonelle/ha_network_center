@@ -18,7 +18,7 @@ from ..connectors import CONNECTORS
 from ..inventory.discovery import routers_by_entry
 from ..model.address_plan import private_ipv4
 from ..model.declared_radios import bssid as parse_mac
-from ..model.finite import is_finite
+from ..model.finite import is_time
 from ..model.reservations import MAX_RESERVATIONS, Reservations
 
 if TYPE_CHECKING:
@@ -62,7 +62,7 @@ def read_reservations(hass: HomeAssistant, states: SourceStates, records: Collec
 
 def decode_reservations(raw: Any) -> Reservations | None:
     """One stored list, read back item by item; None when it cannot be one. It is not the current one until it is read again."""
-    if not isinstance(raw, Mapping) or not isinstance(raw.get("source"), str) or not is_finite(raw.get("at")) or not isinstance(raw.get("kept"), Mapping):
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("source"), str) or not is_time(raw.get("at")) or not isinstance(raw.get("kept"), Mapping):
         return None
     kept = {mac: (item[0], item[1]) for mac, item in raw["kept"].items()
             if isinstance(mac, str) and parse_mac(mac) == mac and isinstance(item, list) and len(item) == 2

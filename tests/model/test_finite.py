@@ -8,7 +8,7 @@ from custom_components.ha_network_center.runtime import attachment_changes
 from custom_components.ha_network_center.addresses import probe_runner
 from custom_components.ha_network_center.model import probe_schedule
 from custom_components.ha_network_center.storage import run_log, incident_journal as storage
-from custom_components.ha_network_center.model.finite import is_finite
+from custom_components.ha_network_center.model.finite import is_finite, is_time
 
 HUGE = 10**400
 
@@ -19,6 +19,12 @@ class FiniteTests(TestCase):
             self.assertTrue(is_finite(value), value)
         for value in (HUGE, -HUGE, float("nan"), float("inf"), -float("inf"), True, False, None, "7", [7], {}):
             self.assertFalse(is_finite(value), value)
+
+    def test_a_time_is_one_a_calendar_holds(self):
+        for value in (0, 1.5, 1798651944, 2.4e11):
+            self.assertTrue(is_time(value), value)
+        for value in (-1, 2.6e11, HUGE, float("nan"), True, None, "7"):
+            self.assertFalse(is_time(value), value)
 
     def test_every_store_sets_a_number_too_large_aside_instead_of_failing(self):
         self.assertFalse(attachment_changes._moment(HUGE))

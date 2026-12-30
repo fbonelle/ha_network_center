@@ -289,8 +289,8 @@ class AlertQueue:
             return node_id in self.covered and not under_maintenance(state) and state.effective != Status.POWERED_OFF
 
         lost = self.uplinks.lost()
-        for outage in [item for item in self.outages if item.what == "uplink" and item.until is None]:
-            node_id = UUID(outage.node or "")
+        for outage in [item for item in self.outages if item.what == "uplink" and item.node and item.until is None]:
+            node_id = UUID(outage.node)
             if node_id not in self.uplinks.known or not followed(node_id):
                 self.outages.remove(outage)
             elif node_id not in lost:

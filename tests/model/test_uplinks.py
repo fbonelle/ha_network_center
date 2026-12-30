@@ -59,6 +59,6 @@ class UplinkTests(TestCase):
         self.assertEqual(self.uplinks.restore({**stored, "gone": 5}, nodes), 0)
         self.assertEqual((self.uplinks.known, self.uplinks.dirty), ({"hall": 100, "attic": None}, False))
         self.assertEqual(self.read("wifi", 9000, 20000), [], "still lost, already told")
-        for damaged, rejected in ((None, 0), ([], 1), ({"hall": "x"}, 1), ({"hall": float("nan"), "attic": True}, 2), ({"hall": 10 ** 400}, 1)):
+        for damaged, rejected in ((None, 0), ([], 1), ({"hall": "x"}, 1), ({"hall": float("nan"), "attic": True}, 2), ({"hall": 10 ** 400}, 1), ({"hall": -1, "attic": 1e13}, 2)):
             self.uplinks = Uplinks()
             self.assertEqual((self.uplinks.restore(damaged, nodes), self.uplinks.known), (rejected, {}), damaged)

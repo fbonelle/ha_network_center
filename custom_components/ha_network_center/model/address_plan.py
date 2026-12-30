@@ -310,7 +310,8 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
     size = max(high - low + 1, 0)
     here = {} if listed is None else {
         mac: item for mac, item in listed.kept.items() if IPv4Address(item[0]) in network and _inside(int(IPv4Address(item[0])), (low, high))}
-    # The addresses kept that nobody uses now: they are not free.
+    # The addresses kept that nobody uses now. The free ones count them, as before there was a list:
+    # a page of an earlier version draws them free, and the panel takes them off itself.
     kept: dict[int, dict[str, Any]] = {}
     for mac, (ip, name) in here.items():
         carrier = carriers.get(mac)
@@ -325,7 +326,7 @@ def _network_plan(owner: Mapping[str, Any], network: IPv4Network, records: Seque
         **declared(owner),
         # The whole network is handed out by DHCP: every address but the router's own lies in the DHCP range.
         "all_dhcp": dhcp is not None and not static and _covers(dhcp, low, high, owner.get("ip")),
-        "counts": {"occupied": len(addresses), "free": max(size - len(addresses) - len(kept), 0),
+        "counts": {"occupied": len(addresses), "free": max(size - len(addresses), 0),
                    **{kind: kinds.count(kind) for kind in ("reserved", "static", "dynamic", "unreserved", "unknown", "ignored")
                       if kind in kinds}},
         "addresses": addresses,

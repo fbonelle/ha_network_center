@@ -862,13 +862,14 @@ class StoredTests(TestCase):
         self.assertEqual(decode_outage(outage.stored(), {str(NAS)}), outage)
         self.assertIsNone(decode_outage(outage.stored(), ()), "an equipment that is gone")
         self.assertIsNotNone(decode_outage(Outage(None, "internet", 1.0, 2.0).stored(), ()))
-        for field, value in (("since", "x"), ("at", float("nan")), ("until", 10 ** 400), ("lines", {"a": "x"}), ("told", "x"), ("held", 1), ("origin", 3), ("node", 5)):
+        for field, value in (("since", "x"), ("at", float("nan")), ("until", 10 ** 400), ("since", 9e11), ("lines", {"a": "x"}), ("told", "x"), ("held", 1), ("origin", 3), ("node", 5)):
             self.assertIsNone(decode_outage({**outage.stored(), field: value}, {str(NAS)}), field)
         cable = Outage(str(NAS), None, 10.0, 20.0, what="uplink")
         self.assertEqual(decode_outage(cable.stored(), {str(NAS)}), cable)
         self.assertEqual(decode_outage({key: value for key, value in cable.stored().items() if key != "what"}, {str(NAS)}).what, "absence", "stored by an earlier version")
         for value in ("x", None, 3, ["uplink"], {}):
             self.assertIsNone(decode_outage({**cable.stored(), "what": value}, {str(NAS)}), value)
+        self.assertIsNone(decode_outage({**cable.stored(), "node": None}, {str(NAS)}), "the Internet access has no cable to lose")
         # The source of an outage is kept as written; one stored without it, or with an empty one, is the supervision's.
         told = Outage(str(NAS), None, 10.0, 20.0, "ping")
         self.assertEqual(decode_outage(told.stored(), {str(NAS)}).source, "ping")

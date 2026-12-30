@@ -58,6 +58,7 @@ test("the page holds the network, and nothing it does not know", () => {
   const rows = ["192.0.2.9", "192.0.2.10", "192.0.2.12", "192.0.2.77"].map(ip => kept.lastIndexOf(">" + ip + "<"));
   assert.ok(rows.every((at, index) => at > 0 && at > (rows[index - 1] ?? 0)), "the addresses the router keeps stand among the others, in order");
   assert.ok(kept.includes("Old box") && kept.includes("reserved, not in use"));
+  assert.ok(kept.includes(">250<") && !kept.includes(">252<"), "an address the router keeps is not free");
   const bare = networkFileHtml(topologyLocale("en").messages, "en", {nodes: [node("Pi", "server")], observer: "Pi", plans: null, now: new Date(0)});
   assert.ok(!/<ol>|Address plan|Wi-Fi networks/.test(bare) && bare.includes("All equipment"));
 });

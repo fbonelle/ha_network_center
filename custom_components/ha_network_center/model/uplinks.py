@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
-from .finite import is_finite
+from .finite import is_time
 
 
 class CableChange(NamedTuple):
@@ -89,7 +89,7 @@ class Uplinks:
             return 1
         rejected = 0
         for key, at in stored.items():
-            if at is not None and not is_finite(at):
+            if at is not None and not is_time(at):
                 rejected += 1
             elif (node := nodes.get(key)) is not None:
                 self.known[node] = at

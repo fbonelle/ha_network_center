@@ -141,6 +141,25 @@ class WithdrawnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.reconciled(), [])
         self.assertEqual((self.record()["router_tracker"], self.record()["inventory_tracker"]), (name, name), "followed by its identity, not by its name")
 
+    def test_one_replaced_for_the_same_address_is_followed_and_another_client_is_not(self):
+        """An integration that names its clients anew creates the new tracker, then deletes the former one."""
+        phone = self.record()["device_id"]
+        self.entities.async_get_or_create("device_tracker", "demo_box", "client-" + MAC.replace(":", "-").upper(), config_entry=self.box,
+                                          device_id=phone, suggested_object_id="phone")
+        self.hass.states.async_set("device_tracker.phone_2", "home", {"source_type": "router", "mac": MAC})
+        self.entities.async_remove(TRACKER)
+        self.hass.states.async_remove(TRACKER)
+        self.assertEqual(self.out(), Withdrawn(), "its integration lists the same address under another tracker")
+        self.assertEqual([(note["kind"], note["facts"]["fields"]) for note in self.reconciled()], [("source_relinked", ["inventory_tracker", "router_tracker"])])
+        self.assertEqual((self.record()["router_tracker"], self.record()["tracker_router_id"]), ("device_tracker.phone_2", ROUTER))
+        self.assertTrue(self.presence()[0].reachable)
+
+    def test_another_client_of_the_same_name_is_no_replacement(self):
+        self.listed("phone_2", "02:00:00:00:00:05")
+        before = self.record()
+        self.cleaned()
+        self.assertEqual((self.reconciled(), self.record()), ([], before), "the phone of somebody else is not followed")
+
     def test_an_integration_that_is_not_there_says_nothing(self):
         self.cleaned()
         self.reconciled()

@@ -93,8 +93,7 @@ class ReservationTests(TestCase):
         found = self.plan({mac(1): ("192.168.1.60", "nas"), mac(3): ("192.168.1.60", "printer")})
         self.assertEqual(found["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}, {"node_id": PRINTER, "reserved": "192.168.1.60"}])
         self.assertEqual((self.kinds(found)[NAS], found["kept"]), ("reserved", [{"ip": "192.168.1.60", "node_id": NAS}]))
-        free = self.plan({})["counts"]["free"]
-        self.assertEqual(found["counts"]["free"], free - 1, "an address kept for somebody is not free")
+        self.assertEqual(found["counts"]["free"], self.plan({})["counts"]["free"], "a page of an earlier version draws the address kept as a free one")
         self.nas["mac_addresses"] = [mac(1), mac(2)]
         both = self.plan({mac(1): ("192.168.1.60", "nas"), mac(2): ("192.168.1.61", "nas wifi")})
         self.assertEqual(both["findings"]["reserved_elsewhere"], [{"node_id": NAS, "reserved": "192.168.1.60"}], "an address is kept for each of its interfaces")

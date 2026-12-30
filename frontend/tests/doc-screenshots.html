@@ -2589,7 +2589,9 @@ if (cardViews[view]) {
     const lines = () => Object.fromEntries([...card().querySelectorAll(".plan-ranges li")].map(item => [item.dataset.range, item.querySelector("span").textContent]));
     const free = () => +/(\d+)\D*$/.exec(lines().dhcp)[1];
     if (lines().reservations || !card().querySelector(".plan-finding .nc-button")) say("a network whose reservations are declared is not told so");
-    const before = free(), plan = structuredClone(snapshot.address_plans[0]);
+    // The figure of the whole network, whose plan counts the addresses kept among the free ones.
+    const whole = () => +/(\d+)/.exec(card().querySelector(".plan-figures div dd, .plan-figures dd").textContent)[1];
+    const before = free(), beforeWhole = whole(), plan = structuredClone(snapshot.address_plans[0]);
     Object.assign(plan, {kept: [{ip: "192.168.50.180", name: "Demo box"}, {ip: "192.168.50.103", node_id: "printer"}], reservations: {source: "tplink_router", count: 4, matched: 3},
       findings: {...plan.findings, changed: undefined, reserved_elsewhere: [{node_id: "printer", reserved: "192.168.50.103"}], reservation_missing: ["nas"],
         reservation_unknown: [{ip: "192.168.50.180", mac: "02:00:5e:20:00:77", name: "Demo box"}]}});
@@ -2597,6 +2599,7 @@ if (cardViews[view]) {
     await settle(300);
     if (!lines().reservations.includes("4") || !lines().reservations.includes("TP-Link Router") || !lines().reservations.includes("3")) say("their line reads " + lines().reservations);
     if (free() !== before - 2) say(free() + " free addresses instead of " + (before - 2));
+    if (whole() !== beforeWhole - 2) say(whole() + " free addresses on the network instead of " + (beforeWhole - 2));
     const kept = [...card().querySelectorAll('.plan-grid [data-kind="kept"]')], narrow = !card().querySelector(".plan-grid").getClientRects().length;
     if (kept.length !== 2 || !kept[1].title.includes("Demo box") || kept[0].localName !== "button" || kept[0].hasAttribute("data-silent")) say("the cells of the addresses kept read " + kept.map(cell => cell.title).join(" / "));
     if (narrow && [...card().querySelectorAll('.plan-list [data-kind="kept"]')].length !== 2) say("the list of a narrow card leaves them out");

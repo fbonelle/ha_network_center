@@ -1,4 +1,4 @@
-"""Whether a value read back from a store, or from another integration, is a number to compute with."""
+"""Whether a value read back from a store, or from another integration, is a number to compute with, or a time."""
 
 from __future__ import annotations
 
@@ -19,3 +19,8 @@ def is_finite(value: Any) -> TypeGuard[float]:
         return math.isfinite(value)
     except OverflowError:
         return False
+
+
+def is_time(value: Any) -> TypeGuard[float]:
+    """A number of seconds since the epoch that a calendar holds: writing any other as a date fails."""
+    return is_finite(value) and 0 <= value < 2.5e11

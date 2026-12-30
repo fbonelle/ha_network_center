@@ -61,6 +61,8 @@ const privateAddress = (address: string) => {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 };
 
+/** The addresses nobody uses and nobody keeps: the plan counts those its router keeps among the free ones. */
+const freeAddresses = (plan: AddressPlan) => Math.max(plan.counts.free - (plan.kept?.length ?? 0), 0);
 /** The addresses of a plan in order: those in use, and those its router keeps while nobody uses them. */
 const planCells = (plan: AddressPlan): {ip: string; kind: AddressKind | "kept"; node_id?: string; name?: string}[] =>
   [...plan.addresses, ...(plan.kept ?? []).map(item => ({...item, kind: "kept" as const}))].sort((x, y) => addressNumber(x.ip) - addressNumber(y.ip));
@@ -295,7 +297,7 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
     const counts = plan.counts;
     // An address stays counted for the equipment that held it last: those that do not answer now are told.
     const silent = plan.addresses.filter(entry => entry.node_id && planSilent(byId.get(entry.node_id))).length;
-    figure(counts.occupied, "occupied", "", " · " + count("free", counts.free)
+    figure(counts.occupied, "occupied", "", " · " + count("free", freeAddresses(plan))
       + (silent ? " · " + plural(pluralForms(words, "silent"), silent) : ""));
     if (counts.reserved) figure(counts.reserved, "reserved");
     if (counts.static) figure(counts.static, "static");
