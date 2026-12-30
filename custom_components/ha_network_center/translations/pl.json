@@ -279,7 +279,12 @@
               "interrogation_requested": "Odpytywanie zlecone z panelu",
               "discovery_failed": "Przebieg wykrywania nie powiódł się",
               "source_failed": "Źródło przestało odpowiadać",
-              "source_recovered": "Źródło znów odpowiada"
+              "source_recovered": "Źródło znów odpowiada",
+              "uplink_lost": "Punkt dostępowy bez kabla",
+              "uplink_restored": "Punkt dostępowy znów połączony kablem",
+              "radio_channel_changed": "Zmienił się kanał radia",
+              "network_security_changed": "Zmieniły się zabezpieczenia sieci",
+              "mac_replaced": "Nowy adres MAC, poprzedni usunięty"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name}: utracono połączenie kablowe"
+    },
+    "alert_uplink_since": {
+      "message": "Połączony przez Wi-Fi od {time}. Działa, ale często wolniej."
+    },
+    "alert_uplink_back": {
+      "message": "{name}: znów połączony kablem"
+    },
+    "alert_uplink_without": {
+      "message": "Bez kabla przez {duration}, od {start} do {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name}: bez kabla przez {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name}: działa przez Wi-Fi, bez kabla, od {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name}: znów połączony kablem od {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name}: bez kabla przez {duration}, od {start} do {end}."
     },
     "remove_device_network": {
       "message": "To urządzenie zawiera to, co dotyczy całej sieci. Znika razem z integracją."

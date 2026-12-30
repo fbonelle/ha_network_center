@@ -538,6 +538,92 @@ class InternetTests(Bench):
         self.assertEqual(self.shown["ha_network_center_returns_entry"][0], "Internet is back")
 
 
+class CableTests(Bench):
+    """An access point that goes on by Wi-Fi without its cable is told like an important equipment that no longer answers."""
+
+    async def lose(self, node=POINT):
+        """What the refresh found: the cable was lost ten minutes before it counts."""
+        self.runtime.uplinks.known[node] = self.clock - 600
+
+    async def find(self, node=POINT):
+        self.runtime.uplinks.known[node] = None
+        self.runtime.uplinks.found[node] = self.clock - 600
+
+    async def test_its_loss_and_its_return_are_told_once_each_to_the_common_recipients(self):
+        self.options(alert_targets=[MOBILE])
+        await self.tick()
+        await self.lose()
+        await self.through(1200)
+        self.assertEqual(self.sent, [(MOBILE, "Cellar access point lost its cable", "On Wi-Fi since 11:50. It works, often more slowly.")])
+        await self.find()
+        await self.through(600)
+        self.assertEqual(self.sent[1:], [(MOBILE, "Cellar access point is on its cable again", "Without its cable for 20 min, from 11:50 to 12:10")])
+        self.assertEqual((self.runtime.outages, self.runtime.uplinks.found, self.lines), ([], {}, []), "the Journal lines are the refresh's own")
+
+    async def test_an_absence_and_a_lost_cable_of_one_access_point_are_two_things(self):
+        self.options(alert_targets=[MOBILE])
+        await self.lose()
+        await self.through(60)
+        await self.through(360, down={POINT})
+        self.assertEqual([title for _, title, _ in self.sent], ["Cellar access point lost its cable", "Cellar access point no longer answers"])
+        await self.through(60)
+        self.assertEqual([title for _, title, _ in self.sent][2:], ["Cellar access point answers again"])
+        self.assertEqual([outage.what for outage in self.runtime.outages], ["uplink"])
+
+    async def test_home_assistant_shows_it_without_a_recipient_and_a_message_can_hold_both(self):
+        await self.lose()
+        await self.lose(ROUTER)
+        await self.through(60)
+        self.assertEqual(self.open_text, ("2 network changes", "Cellar access point has gone on by Wi-Fi without its cable since 11:50.  \n"
+                                          "Router has gone on by Wi-Fi without its cable since 11:50."))
+        await self.through(400, down={NAS})
+        self.assertEqual(self.open_text[0], "NAS no longer answers", "what does not answer comes first")
+        await self.find()
+        await self.through(60, down={NAS})
+        self.assertEqual(self.shown["ha_network_center_returns_entry"][0], "Cellar access point is on its cable again")
+        self.assertNotIn("Cellar", self.open_text[1])
+
+    async def test_nobody_is_told_of_one_that_is_not_followed(self):
+        self.options(alert_targets=[MOBILE])
+        await self.lose()
+        await self.through(120, maintenance={POINT})
+        self.options(alert_targets=[MOBILE], outage_alert=False)
+        await self.through(120)
+        self.assertEqual((self.sent, self.runtime.outages), ([], []))
+        # Followed again while the cable is still missing: it is told then.
+        self.options(alert_targets=[MOBILE])
+        await self.through(60)
+        self.assertEqual(len(self.sent), 1)
+        # Under maintenance meanwhile, then back on its cable: nobody waits for a return.
+        await self.through(60, maintenance={POINT})
+        await self.find()
+        await self.through(60)
+        self.assertEqual((len(self.sent), self.runtime.outages), (1, []))
+
+    async def test_a_restart_tells_nothing_again(self):
+        self.options(alert_targets=[MOBILE])
+        await self.lose()
+        await self.through(60)
+        saved, known = json.loads(json.dumps(self.runtime.absence_payload())), dict(self.runtime.uplinks.known)
+        self.runtime = self.start(saved, alert_targets=[MOBILE])
+        self.runtime.uplinks.known.update(known)
+        await self.through(120)
+        self.assertEqual(len(self.sent), 1)
+        await self.find()
+        await self.through(60)
+        self.assertEqual(len(self.sent), 2)
+
+    async def test_a_cable_found_before_anybody_could_be_told_makes_one_message(self):
+        self.options(alert_targets=[MOBILE])
+        self.away = {MOBILE}
+        await self.lose()
+        await self.through(60)
+        await self.find()
+        self.away.clear()
+        await self.through(120)
+        self.assertEqual([title for _, title, _ in self.sent], ["Cellar access point was without its cable for 1 min"])
+
+
 class NoticeTests(Bench):
     """The notifications already written: summaries and reconnections of a rule, address alerts."""
 
@@ -725,6 +811,11 @@ class StoredTests(TestCase):
         self.assertIsNotNone(decode_outage(Outage(None, "internet", 1.0, 2.0).stored(), ()))
         for field, value in (("since", "x"), ("at", float("nan")), ("until", 10 ** 400), ("lines", {"a": "x"}), ("told", "x"), ("held", 1), ("origin", 3), ("node", 5)):
             self.assertIsNone(decode_outage({**outage.stored(), field: value}, {str(NAS)}), field)
+        cable = Outage(str(NAS), None, 10.0, 20.0, what="uplink")
+        self.assertEqual(decode_outage(cable.stored(), {str(NAS)}), cable)
+        self.assertEqual(decode_outage({key: value for key, value in cable.stored().items() if key != "what"}, {str(NAS)}).what, "absence", "stored by an earlier version")
+        for value in ("x", None, 3, ["uplink"], {}):
+            self.assertIsNone(decode_outage({**cable.stored(), "what": value}, {str(NAS)}), value)
         # The source of an outage is kept as written; one stored without it, or with an empty one, is the supervision's.
         told = Outage(str(NAS), None, 10.0, 20.0, "ping")
         self.assertEqual(decode_outage(told.stored(), {str(NAS)}).source, "ping")
@@ -762,6 +853,19 @@ class MessageTests(TestCase):
         self.assertEqual(self.write([Item("down", None, NOON - 60)], NOON, held=True)[0], "Silent hours over: Internet is down")
         self.assertEqual(self.write([Item("down", None, NOON - 60), Item("down", "NAS", NOON)], NOON, held=True)[1].split("\n")[0],
                          "Internet has been down since 11:59.")
+
+    def test_what_a_message_says_of_a_lost_cable(self):
+        lost, back = Item("down", "Hall", NOON - 600, what="uplink"), Item("back", "Hall", NOON - 7500, NOON - 60, what="uplink")
+        self.assertEqual(self.write([lost], NOON), ("Hall lost its cable", "On Wi-Fi since 11:50. It works, often more slowly."))
+        self.assertEqual(self.write([back], NOON), ("Hall is on its cable again", "Without its cable for 2 h 04 min, from 09:55 to 11:59"))
+        self.assertEqual(self.write([Item("was", "Hall", NOON - 7500, NOON - 60, what="uplink")], NOON), ("Hall was without its cable for 2 h 04 min", "From 09:55 to 11:59"))
+        # Two access points that lose their cable at once: a line each, never "no longer answer".
+        self.assertEqual(self.write([lost, Item("down", "Attic", NOON - 600, what="uplink")], NOON),
+                         ("2 network changes", "Hall has gone on by Wi-Fi without its cable since 11:50.\nAttic has gone on by Wi-Fi without its cable since 11:50."))
+        self.assertEqual(self.write([back, Item("back", "Attic", NOON - 7500, NOON - 60)], NOON)[0], "2 network changes")
+        mixed = self.write([lost, Item("down", "NAS", NOON - 600), Item("was", "Attic", NOON - 7500, NOON - 60, what="uplink")], NOON)
+        self.assertEqual(mixed[0], "NAS no longer answers")
+        self.assertIn("Attic was without its cable for 2 h 04 min, from 09:55 to 11:59.", mixed[1])
 
     def test_a_name_that_looks_like_a_placeholder_is_written_as_it_is(self):
         """A name was read again after it was written: ``{duration}`` in it took the duration of the absence."""

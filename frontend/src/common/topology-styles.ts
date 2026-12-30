@@ -1207,6 +1207,7 @@ const designStyles = `
     border-radius:12px;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 4%,var(--topology-surface));
     color:var(--primary-text-color);font:inherit;text-align:start;cursor:pointer}
   .overview-watch-item:is([data-health="offline"],[data-health="unreachable"]) {background:color-mix(in srgb,var(--error-color,#b94444) 12%,var(--topology-surface))}
+  .overview-watch-item[data-group="uplink"] {background:color-mix(in srgb,var(--warning-color,#b17822) 14%,var(--topology-surface))}
   .overview-watch-item[data-health="unassigned"] .explorer-icon {--lt-tone:var(--warning-color,#b17822)}
   .overview-watch-item[data-health="unassigned"] .explorer-icon::after {display:none}
   .overview-watch-item :is(.explorer-name,.overview-meta) {white-space:normal}
@@ -1587,6 +1588,7 @@ const designStyles = `
   .plan-cell[data-range="static"] {border-color:color-mix(in srgb,var(--primary-text-color,CanvasText) 30%,transparent)}
   .plan-cell[data-kind="router"] {background:var(--grey-color,#8a8f96)}
   .plan-cell[data-kind="reserved"] {background:var(--topology-accent)}
+  .plan-cell[data-kind="kept"] {background:color-mix(in srgb,var(--topology-accent) 32%,var(--topology-surface,Canvas))}
   .plan-cell[data-kind="static"] {background:var(--purple-color,#9b7fd1)}
   .plan-cell[data-kind="dynamic"] {background:var(--blue-color,#5b8def)}
   .plan-cell[data-kind="unreserved"] {background:var(--deep-orange-color,#e0795b)}

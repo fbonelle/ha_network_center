@@ -49,7 +49,7 @@ interface OverviewHandlers {
 const overviewAttention = ["offline", "unreachable"];
 const overviewIntended = ["sleeping", "maintenance", "powered_off"];
 
-type OverviewGroup = "all" | "sources" | "down" | "silent" | "todo" | "sorting" | "intended";
+type OverviewGroup = "all" | "sources" | "down" | "uplink" | "silent" | "todo" | "sorting" | "intended";
 
 /** One group of what needs attention: its filter, its title, how much it holds and its lines. */
 interface WatchGroup {
@@ -156,8 +156,11 @@ class NetworkOverview {
     // To do on an equipment: an address it lacks while it answers, a name a source now gives.
     const todo = nodes.filter(node => node.address_missing?.length || node.suggested_name).sort(order);
     const intended = nodes.filter(node => overviewIntended.includes(node.effective_status)).sort(order);
-    const explain: Record<"down" | "silent" | "todo" | "intended", (node: TopologyNode) => string> = {
+    // The access points that answer and go on by Wi-Fi without their cable: nothing fails, everything behind them is slower.
+    const cableless = nodes.filter(node => node.uplink_lost_at && node.effective_status === "online").sort(order);
+    const explain: Record<"down" | "uplink" | "silent" | "todo" | "intended", (node: TopologyNode) => string> = {
       down: node => [statuses[node.effective_status] ?? m.unknown, address(node), handlers.link(node)].filter(Boolean).join(" · "),
+      uplink: node => formatTopologyMessage(m.uplink.text, locale.language, {when: formatTopologyMoment(locale.language, node.uplink_lost_at! * 1000)}),
       silent: node => [silentText(m, locale.language, node), address(node)].filter(Boolean).join(" · "),
       todo: node => [missingAddressLabel(m, node),
         node.suggested_name ? formatTopologyMessage(a.todo_name, locale.language, {name: node.suggested_name}) : "",
@@ -169,8 +172,9 @@ class NetworkOverview {
     // The lines of a group of equipment, each opening its record.
     const equipment = (key: keyof typeof explain, label: string, heading: string, members: TopologyNode[]): WatchGroup => ({key, label, heading, size: members.length,
       lines: () => members.map(node => {
-        // What is to do is not a fault: its line keeps the equipment's own state.
-        const item = this.watchItem(node.node_type ?? "device", node.icon, node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id, "watch"));
+        // What is to do is not a fault: its line keeps the equipment's own state. The dot of an equipment that
+        // answers would say that all is well on the line of a lost cable: it has none.
+        const item = this.watchItem(node.node_type ?? "device", node.icon, key === "uplink" ? "waiting" : node.effective_status, node.name, explain[key](node), () => handlers.inspect(node.node_id, "watch"));
         item.dataset.group = key;
         item.dataset.liveNode = node.node_id;
         if (node.node_id === handlers.selected) item.setAttribute("aria-current", "true");
@@ -180,7 +184,7 @@ class NetworkOverview {
     const groups: WatchGroup[] = [
       {key: "sources", label: m.source_map.watch_group, heading: m.source_map.watch_group, size: failing.length,
         lines: () => failing.map(({item, group}) => this.sourceLine(m, locale.language, nodes, item, sourceSelection(group), handlers))},
-      equipment("down", a.watch_down, a.watch_down, down), equipment("silent", m.silent.group, m.silent.group, silent),
+      equipment("down", a.watch_down, a.watch_down, down), equipment("uplink", m.uplink.filter, m.uplink.group, cableless), equipment("silent", m.silent.group, m.silent.group, silent),
       ...(waiting ? this.waitingGroups(m, waiting) : [equipment("todo", a.watch_todo, a.watch_todo, todo)]),
       equipment("intended", a.watch_intended, home.intended, intended)];
     const filled = groups.filter(group => group.size);

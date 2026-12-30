@@ -27,11 +27,13 @@ from ..model.ports import path_rates, port_facts
 from ..model.refresh_readings import RefreshReadings, compact
 from ..model.thresholds import ATTACHMENT_DAILY_LINES, ATTACHMENT_STABLE_MINUTES, BURST_WINDOW_MINUTES, LAST_RADIO_DAYS
 from ..model.topology import Topology
+from ..model.uplinks import Uplinks
 from ..sources.access_points import Naming, questions_left, unknown_access_points
 from ..sources.listeners import LISTENER_SOURCE
 from ..sources.network_sources import client_band, named_access_point, tracker_connector
 from ..sources.provider_settings import SourceStates
 from ..sources.registry import names_by_mac
+from ..sources.wifi import tracker_medium
 from ..sources.wifi_networks import (
     deduced_access_point,
     deduced_band,
@@ -76,6 +78,7 @@ class WifiRefresh:
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
     radio_loads: RadioLoads
+    uplinks: Uplinks
     _radio_changes_topology: Any
     entry_id: str
     hass: HomeAssistant
@@ -93,6 +96,8 @@ class WifiRefresh:
     if TYPE_CHECKING:
         # Defined by the runtime class this is mixed into.
         def save_kept(self, delay: float) -> None: ...
+        def _seen_by(self, node: Node, tracker: str, now: float) -> State | None: ...
+        def _reported_trackers(self, node: Node) -> tuple[str, ...]: ...
 
     def _deduce_from_networks(self, readings: RefreshReadings) -> None:
         """Complete the clients from the radios their access points declare, and the reverse.
@@ -218,8 +223,9 @@ class WifiRefresh:
         parents = {**readings.estimated_wifi, **readings.observed_wifi}
         # A path changes with the tree, with where a reading places a client, or with the
         # declared rate of its radio: the capacities are computed again only then.
-        if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates):
-            self._path_cache = (topology, (parents, rates), path_rates(topology, parents, rates))
+        cableless = frozenset(self.uplinks.lost())
+        if self._path_cache[0] is not topology or self._path_cache[1] != (parents, rates, cableless):
+            self._path_cache = (topology, (parents, rates, cableless), path_rates(topology, parents, rates, cableless))
         readings.path_rates = self._path_cache[2]
 
     def _set_aside_bridged_wired(self, readings: RefreshReadings, now: float, entities: Any) -> None:
@@ -455,6 +461,52 @@ class WifiRefresh:
         if self.attachments.dirty:
             self.attachments.dirty = False
             self.save_kept(300)
+
+    def _track_uplinks(self, readings: RefreshReadings, entities: Any, now: float) -> None:
+        """Tell the Journal when an access point goes on by Wi-Fi without its cable, then when the cable is back.
+
+        Its router says how it is connected, through the tracker declared on the record or, when it
+        declares none, through one its Home Assistant device or its reports bring. Once that router
+        has seen the cable, its loss is told here, and no longer as a contradiction between the
+        declaration and the router.
+        """
+        cabled = [node for node in self.topology.nodes.values()
+                  if node.node_type in RADIO_NODES and node.parent_id and node.importance != "ignored"
+                  and (node.link == "wired" or node.link not in DECLARED_LINKS and node.backhaul == "wired")]
+        self.uplinks.keep({node.node_id for node in cabled})
+        for node in cabled:
+            info = readings.wifi[node.node_id]
+            tracker, medium = self._uplink_reading(node, info, entities, now)
+            if node.node_id in self.uplinks.known:
+                info["wifi_issues"] = [issue for issue in info["wifi_issues"] if issue != "medium_difference"]
+            if self.paused_since is not None:
+                # What had begun to change before the pause starts again from the resume.
+                self.uplinks.candidate.pop(node.node_id, None)
+                continue
+            if (change := self.uplinks.observe(node.node_id, medium, now, self.thresholds[ATTACHMENT_STABLE_MINUTES] * 60)) is None:
+                continue
+            _LOGGER.info("Cable of an access point %s", "lost: it goes on by Wi-Fi" if change.lost else "found again")
+            record_change(self.hass, self.entry_id, "uplink_lost" if change.lost else "uplink_restored", key=str(node.node_id), name=node.name,
+                          sources=[tracker] if tracker else [], node=str(node.node_id), device=node.device_id,
+                          before="wired" if change.lost else "wifi", after="wifi" if change.lost else "wired", occurred_at=change.at,
+                          facts=None if change.since is None else {"since": change.since})
+        if self.uplinks.dirty:
+            self.uplinks.dirty = False
+            self.save_kept(1)
+
+    def _uplink_reading(self, node: Node, info: Mapping[str, Any], entities: Any, now: float) -> tuple[str | None, str | None]:
+        """How a router says an access point is connected now, and the tracker that says so.
+
+        A record that names its router's tracker listens to no other: another router further up
+        sees the access point through a cable whatever it is on.
+        """
+        if node.router_tracker:
+            return node.router_tracker, info.get("reported_medium")
+        for tracker in (node.inventory_tracker, *self._reported_trackers(node)):
+            if tracker and (state := self._seen_by(node, tracker, now)) is not None and (
+                    medium := tracker_medium(state, tracker_connector(entities, tracker))):
+                return tracker, medium
+        return None, None
 
     def _radio_nodes(self) -> list[Node]:
         """The equipment that declare radios, in the order of the topology."""

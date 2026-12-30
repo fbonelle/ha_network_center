@@ -24,6 +24,7 @@ from ..model.radios import radio_payload
 from ..model.refresh_readings import compact
 from ..model.thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from ..model.topology import Topology
+from ..model.uplinks import Uplinks
 from ..probes.names import named_by_mac
 from ..sources.icons import equipment_icon
 from ..sources.link_quality import LinkSources
@@ -57,6 +58,8 @@ class NodeRows:
     absences: dict[UUID, Absence]
     address_monitor: Any
     agent_watch: AgentWatch
+    assigned: dict[str, tuple[str, str]]
+    uplinks: Uplinks
     branches: dict[UUID, Any]
     hass: HomeAssistant
     health: dict[UUID, Any]
@@ -105,6 +108,8 @@ class NodeRows:
             **self._declared_payload(node),
             "organization": self._organization(node),
             "is_root": node.is_root, "icon": equipment_icon(node, entities),
+            # Its router has seen it on Wi-Fi since then, in place of the cable it is declared on and was seen on.
+            **({"uplink_lost_at": lost_at} if (lost_at := self.uplinks.known.get(node.node_id)) else {}),
             "link": node.link, "speed_mbps": node.speed_mbps, "family": node.family, "ip": str(node.ip) if node.ip else None,
             **self._address_payload(node, health.own == "online", network_routers.get(node.node_id)),
             "last_checkin": health.last_checkin,
@@ -273,12 +278,15 @@ class NodeRows:
         # (mDNS, NetBIOS, then SNMP), and those over the name the reverse DNS probe obtained.
         probed: dict[str, Any] = seen["probe_name"] if isinstance(seen.get("probe_name"), dict) else {}
         hostname = seen.get("hostname") or probed.get("value") or seen.get("reverse_name")
+        # Where the integration of the router gives its reservations, they say it rather than the record.
+        assigned, read_by = self.assigned.get(key, (node.ip_assignment, None))
         origin = None if seen.get("hostname") else probed.get("source") if probed.get("value") else "reverse_dns"
         return compact({
             "mac_addresses": list(node.mac_addresses),
             "ip_source": (seen.get("ip_source") if seen.get("ip") == ip else "manual") if ip else None,
             "unmanaged": node.unmanaged,
-            "ip_assignment": node.ip_assignment if node.ip_assignment != "dynamic" else None,
+            "ip_assignment": assigned if assigned != "dynamic" else None,
+            "ip_assignment_source": read_by if assigned == "reserved" else None,
             "address_missing": missing,
             "mac_off_link": off_link,
             "ip_off_link": unseen,

@@ -149,6 +149,8 @@ interface TopologyNode {
   // The link detected for an equipment that declares none: the link, where it comes from and,
   // for the last known one, its time and band.
   detected_link?: "wired" | "wifi";
+  // Since when an access point declared on a cable, and seen on it, goes on by Wi-Fi without it.
+  uplink_lost_at?: number;
   detected_link_source?: "router" | "radio" | "last_known";
   detected_link_at?: number;
   detected_band_ghz?: number;
@@ -197,6 +199,8 @@ interface TopologyNode {
     source?: string};
   /** How the equipment gets its address when it is not dynamic: reserved by DHCP, or set on the equipment. */
   ip_assignment?: "reserved" | "static";
+  // The integration that read the reservation on the router; absent when it is declared.
+  ip_assignment_source?: string;
   suggested_name?: string;
   /** The probe that obtained the proposed name, when no source reports it: an identification probe or reverse DNS. */
   suggested_name_source?: ProbeName | "reverse_dns";

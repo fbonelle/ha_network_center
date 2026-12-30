@@ -1,6 +1,6 @@
-"""The absences and the Internet outages being told: who knows of what, whatever was sent and when.
+"""The absences, the Internet outages and the lost cables being told: who knows of what, whatever was sent and when.
 
-One ``Outage`` holds one absence from the moment its alert is due to the moment everybody it
+One ``Outage`` holds one of them from the moment its alert is due to the moment everybody it
 concerns knows how it ended. A message is written from it when it is sent, never before: what
 was queued cannot contradict what happened meanwhile. An absence that ends before a recipient
 could be told makes one message, not two.
@@ -28,11 +28,13 @@ RETRY_SECONDS = (60, 300, 900, 3600)
 GIVE_UP_SECONDS = 86400
 
 Kind = Literal["down", "back", "was"]
+# What is told of an equipment: it does not answer, or it goes on by Wi-Fi without its cable.
+What = Literal["absence", "uplink"]
 
 
 @dataclass(slots=True)
 class Outage:
-    """One absence of an equipment, or of the Internet access (``node`` is None)."""
+    """One absence of an equipment, or of the Internet access (``node`` is None), or the cable an access point lost (``what``)."""
 
     node: str | None
     # A rule's scope, ``default``, ``internet``, or None for the delay of the record itself.
@@ -42,6 +44,7 @@ class Outage:
     at: float
     source: str = "supervision"
     until: float | None = None
+    what: What = "absence"
     # Whether the end is told to those who know of the beginning.
     recovery: bool = True
     # The Journal lines still to write, each under its own identifier.
@@ -105,7 +108,7 @@ class Outage:
         return now - self.at >= GIVE_UP_SECONDS or not self.unsure and all(self.to_tell(target) is None for target in recipients)
 
     def stored(self) -> dict[str, Any]:
-        return {"node": self.node, "origin": self.origin, "since": self.since, "at": self.at, "source": self.source,
+        return {"node": self.node, "origin": self.origin, "since": self.since, "at": self.at, "source": self.source, "what": self.what,
                 "until": self.until, "recovery": self.recovery, "held": self.held, "lines": dict(self.lines),
                 **{name: sorted(getattr(self, name)) for name in _SETS}}
 
@@ -148,12 +151,12 @@ def decode_outage(raw: Any, node_ids: Collection[str]) -> Outage | None:
     node, origin, until, lines = raw.get("node"), raw.get("origin"), raw.get("until"), raw.get("lines", {})
     if not ((node is None or isinstance(node, str) and node in node_ids) and (origin is None or isinstance(origin, str))
             and _time(raw.get("since")) and _time(raw.get("at")) and (until is None or _time(until))
-            and isinstance(raw.get("source", ""), str) and all(isinstance(raw.get(name, False), bool) for name in ("recovery", "held"))
+            and isinstance(raw.get("source", ""), str) and raw.get("what", "absence") in ("absence", "uplink") and all(isinstance(raw.get(name, False), bool) for name in ("recovery", "held"))
             and isinstance(lines, Mapping) and all(isinstance(key, str) and kind in ("absence_alert", "absence_recovered") for key, kind in lines.items())
             and all(_names(raw.get(name, [])) for name in _SETS)):
         return None
     found = Outage(node, origin, float(raw["since"]), float(raw["at"]), raw.get("source") or "supervision", until,
-                   raw.get("recovery", True), dict(lines), held=raw.get("held", False),
+                   raw.get("what", "absence"), raw.get("recovery", True), dict(lines), held=raw.get("held", False),
                    **{name: set(raw.get(name, [])) for name in _SETS})
     for target in found.sending:
         found.tell(target, True)

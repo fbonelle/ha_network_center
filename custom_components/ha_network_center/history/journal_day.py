@@ -58,7 +58,7 @@ EVENT_FAMILIES = {
     "review_confirmed": "discovery", "review_rejected": "discovery", "review_cleared": "discovery",
     "ip_changed": "wifi", "identity_updated": "wifi", "announced_name_changed": "wifi", "bssid_learned": "wifi", "access_point_identified": "wifi", "ap_changed": "wifi", "band_changed": "wifi", "medium_changed": "wifi",
     "ap_named_changed": "wifi", "clients_reassigned": "wifi", "clients_reassigned_ended": "wifi",
-    "radio_channel_changed": "wifi", "network_security_changed": "wifi",
+    "radio_channel_changed": "wifi", "network_security_changed": "wifi", "uplink_lost": "wifi", "uplink_restored": "wifi",
     "recurring_latency": "trends", "recurring_wan": "trends", "recurring_lan": "trends", "recurring_degraded": "trends",
     "infra_gateway": "trends", "infra_gateway_mac": "trends", "infra_dhcp_server": "trends", "infra_new_radio": "wifi",
     "equipment_added": "interventions", "equipment_removed": "interventions", "equipment_moved": "interventions",
@@ -412,6 +412,7 @@ FACTS = {"clients_reassigned_ended": ("started", "returned", "moved"), "setting_
          "interrogation_requested": ("probes",),
          "source_failed": ("reason", "failing", "total", "since"), "source_recovered": ("since",),
          "radio_channel_changed": ("band_ghz", "index", "others"), "network_security_changed": ("ssid", "others"),
+         "uplink_restored": ("since",),
          "equipment_removed": ("branch",)}
 
 

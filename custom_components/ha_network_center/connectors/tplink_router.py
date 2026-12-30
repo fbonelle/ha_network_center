@@ -1,6 +1,6 @@
-"""TP-Link Router: the access point of each client, the negotiated rates and the EasyMesh collection."""
+"""TP-Link Router: the access point of each client, the negotiated rates and the EasyMesh collection, the reserved addresses."""
 
-from .base import WIFI, Advice, ByName, Connector, Infrastructure, Rates, Tracker, Words
+from .base import WIFI, Advice, ByName, Connector, Infrastructure, Rates, ReservationList, Tracker, Words
 
 CONNECTOR = Connector(
     domain="tplink_router",
@@ -20,4 +20,6 @@ CONNECTOR = Connector(
         option="support_mesh_clients",
         labels={"en": "Collect ap_name/signal of EasyMesh clients", "fr": "Collecter ap_name/signal des clients EasyMesh"},
     ),
+    # The DHCP reservations of the router, with the name typed there.
+    reservations=ReservationList("dhcp_reservations", "reservations", name="hostname"),
 )

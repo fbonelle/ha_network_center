@@ -279,7 +279,12 @@
               "interrogation_requested": "Interogare cerută din panou",
               "discovery_failed": "O trecere de descoperire a eșuat",
               "source_failed": "O sursă nu mai răspunde",
-              "source_recovered": "O sursă răspunde din nou"
+              "source_recovered": "O sursă răspunde din nou",
+              "uplink_lost": "Punct de acces fără cablul lui",
+              "uplink_restored": "Punct de acces din nou conectat prin cablu",
+              "radio_channel_changed": "Canalul radioului s-a schimbat",
+              "network_security_changed": "Securitatea rețelei s-a schimbat",
+              "mac_replaced": "Adresă MAC nouă, cea anterioară scoasă"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} și-a pierdut cablul"
+    },
+    "alert_uplink_since": {
+      "message": "Conectat prin Wi-Fi de la {time}. Funcționează, dar adesea mai lent."
+    },
+    "alert_uplink_back": {
+      "message": "{name} este din nou conectat prin cablu"
+    },
+    "alert_uplink_without": {
+      "message": "Fără cablu timp de {duration}, de la {start} la {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} a stat fără cablu timp de {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} continuă prin Wi-Fi, fără cablu, de la {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} este din nou conectat prin cablu de la {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} a stat fără cablu timp de {duration}, de la {start} la {end}."
     },
     "remove_device_network": {
       "message": "Acest dispozitiv cuprinde ce privește toată rețeaua. Pleacă odată cu integrarea."

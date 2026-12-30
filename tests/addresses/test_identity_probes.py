@@ -366,7 +366,7 @@ class ResultTests(TestCase):
         from custom_components.ha_network_center.model.models import Node
 
         def payload(seen):
-            target = Obj(address_monitor=Obj(nodes={self.key: seen}, networks=()), identity_profiles={}, _unseen_router=lambda node, router: None)
+            target = Obj(address_monitor=Obj(nodes={self.key: seen}, networks=()), identity_profiles={}, assigned={}, _unseen_router=lambda node, router: None)
             return Runtime._address_payload(target, Node(node_id=UUID(self.key), name=MAC), False)
 
         self.assertEqual(payload({"probe_name": {"value": "nas", "source": "mdns"}, "reverse_name": "laptop"}),

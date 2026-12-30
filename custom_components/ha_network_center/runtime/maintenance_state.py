@@ -17,14 +17,15 @@ from homeassistant.util import dt as dt_util
 
 from ..model.alert_rules import DailyDigests
 from ..model.finite import is_finite
+from ..model.spans import span
 from ..model.thresholds import LAST_RADIO_DAYS
 from ..model.topology import Topology
+from ..model.uplinks import Uplinks
 from ..storage.journal import record_change
 from .attachment_changes import AttachmentTracker
 from .named_access_points import NamedAccessPoints
 from .radio_changes import RadioChangeTracker
 from .source_watch import restore_failures
-from ..model.spans import span
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class MaintenanceState:
     _last_radio_saved: dict[UUID, float]
     attachments: AttachmentTracker
     radio_changes: RadioChangeTracker
+    uplinks: Uplinks
     source_failures: dict[str, float]
     entry_id: str
     digests: DailyDigests
@@ -168,6 +170,7 @@ class MaintenanceState:
         # The channel and the protection each radio announced before the restart, kept the same way.
         rejected += self.radio_changes.restore(data.get("radio_changes"))
         rejected += self.radio_changes.restore_moves(data.get("radio_moves"))
+        rejected += self.uplinks.restore(data.get("uplinks"), {str(node_id): node_id for node_id in self.topology.nodes})
         # The failing sources the Journal was told of: a start does not tell them again.
         self.source_failures, damaged = restore_failures(data.get("source_failures"), dt_util.utcnow().timestamp())
         rejected += damaged
@@ -254,6 +257,7 @@ class MaintenanceState:
             "attachments": self.attachments.export(),
             "radio_changes": self.radio_changes.export(),
             "radio_moves": self.radio_changes.export_moves(),
+            "uplinks": self.uplinks.export(),
             "source_failures": dict(self.source_failures),
         }
 
@@ -301,6 +305,7 @@ class MaintenanceState:
         self.attachments.forget(self.topology.nodes)
         present = {str(node_id) for node_id in self.topology.nodes}
         self.radio_changes.forget({key for key in (*self.radio_changes.held, *self.radio_changes.candidate) if key[1] in present})
+        self.uplinks.keep([node_id for node_id in self.uplinks.known if node_id in self.topology.nodes])
         self.digests.forget_removed(present)
         self.forget_outages(present)
         self.save_kept(1)

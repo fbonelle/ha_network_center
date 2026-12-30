@@ -279,7 +279,12 @@
               "interrogation_requested": "A panelről kért lekérdezés",
               "discovery_failed": "Egy felderítési futás sikertelen",
               "source_failed": "Egy forrás már nem válaszol",
-              "source_recovered": "Egy forrás újra válaszol"
+              "source_recovered": "Egy forrás újra válaszol",
+              "uplink_lost": "Hozzáférési pont a kábele nélkül",
+              "uplink_restored": "Hozzáférési pont újra a kábelén",
+              "radio_channel_changed": "Megváltozott a rádió csatornája",
+              "network_security_changed": "Megváltozott a hálózat biztonsága",
+              "mac_replaced": "Új MAC-cím, a korábbi eltávolítva"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{month}.{day}. {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} elveszítette a kábelét"
+    },
+    "alert_uplink_since": {
+      "message": "{time} óta Wi-Fin csatlakozik. Működik, de gyakran lassabban."
+    },
+    "alert_uplink_back": {
+      "message": "{name} újra a kábelén csatlakozik"
+    },
+    "alert_uplink_without": {
+      "message": "Kábel nélkül: {duration}, {start} és {end} között"
+    },
+    "alert_uplink_was": {
+      "message": "{name} kábel nélkül volt: {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} {time} óta Wi-Fin működik tovább, a kábele nélkül."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} {time} óta újra a kábelén csatlakozik."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} kábel nélkül volt: {duration}, {start} és {end} között."
     },
     "remove_device_network": {
       "message": "Ez az eszköz tartalmazza mindazt, ami az egész hálózatra vonatkozik. Az integrációval együtt távozik."

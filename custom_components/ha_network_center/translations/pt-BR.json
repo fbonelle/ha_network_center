@@ -279,7 +279,12 @@
               "interrogation_requested": "Consulta pedida pelo painel",
               "discovery_failed": "Uma passagem de descoberta falhou",
               "source_failed": "Uma fonte não responde mais",
-              "source_recovered": "Uma fonte voltou a responder"
+              "source_recovered": "Uma fonte voltou a responder",
+              "uplink_lost": "Ponto de acesso sem o cabo",
+              "uplink_restored": "Ponto de acesso conectado de novo pelo cabo",
+              "radio_channel_changed": "Canal do rádio alterado",
+              "network_security_changed": "Segurança da rede alterada",
+              "mac_replaced": "Novo endereço MAC, o anterior foi retirado"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}/{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} perdeu o cabo"
+    },
+    "alert_uplink_since": {
+      "message": "Conectado por Wi-Fi desde {time}. Funciona, mas geralmente mais devagar."
+    },
+    "alert_uplink_back": {
+      "message": "{name} está conectado de novo pelo cabo"
+    },
+    "alert_uplink_without": {
+      "message": "Sem o cabo por {duration}, de {start} a {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} ficou sem o cabo por {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} continua pelo Wi-Fi, sem o cabo, desde {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} está conectado de novo pelo cabo desde {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} ficou sem o cabo por {duration}, de {start} a {end}."
     },
     "remove_device_network": {
       "message": "Este dispositivo reúne o que diz respeito a toda a rede. Ele sai com a integração."

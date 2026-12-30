@@ -47,6 +47,7 @@ from ..inventory.discovery import routers_by_entry
 from ..inventory.network_inventory import DEVICE, NETWORK, listed_tracker, neighbor_reader, presentation, preview
 from ..model.access_point_names import tree_records, with_name
 from ..model.address_plan import handed_out, sweep_scope
+from ..model.reservations import Reservations, assignment
 from ..model.document import NODE
 from ..model.equipment_edits import tracking
 from ..model.models import meaningful_hostname
@@ -89,6 +90,7 @@ from .address_readings import (
 from .address_sweep import host_interfaces, sweep_plan, sweep_status, unknown_devices
 from .identity_probes import proposed_name
 from .probe_runner import Interruptible, ProbeRunner, probe_key
+from .router_reservations import decode_reservations, read_reservations
 from ..model.spans import span
 
 if TYPE_CHECKING:
@@ -110,11 +112,14 @@ def _lasting(data: Mapping[str, Any]) -> dict[str, Any]:
     """What matters in the store: all of it but the reading times, which a reading moves without changing anything.
 
     The time an address was last observed and the time a source last saw the equipment move
-    at every reading, and so does the time a device was last seen by the probes.
+    at every reading, and so do the time a device was last seen by the probes and the time the
+    reservations of a router were last read.
     """
     nodes = data.get("nodes") or {}
     probes = data.get("probes") or {}
-    return {**{key: value for key, value in data.items() if key not in ("nodes", "probes")},
+    return {**{key: value for key, value in data.items() if key not in ("nodes", "probes", "reservations")},
+            "reservations": {key: {field: value for field, value in kept.items() if field != "at"}
+                             for key, kept in (data.get("reservations") or {}).items()},
             "nodes": {key: {field: value for field, value in state.items() if field not in _READING_TIMES}
                       for key, state in nodes.items()},
             "probes": {key: {field: value for field, value in entry.items() if field != "seen"}
@@ -125,6 +130,15 @@ def address_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """The private store of observed addresses and identities of one entry."""
     return Store(hass, 1, f"ha_network_center.{entry_id}.addresses", private=True)
 
+
+
+def _declared_fixed(record: Mapping[str, Any], listed: Reservations | None) -> bool:
+    """Whether an administrator said that the address of an equipment never changes.
+
+    Where the router gives its reservations (``listed``) only an address set on the equipment is
+    declared: the address plan compares the others with that list.
+    """
+    return record.get("ip_assignment") == "static" or listed is None and record.get("ip_assignment") == "reserved"
 
 
 def _keep_hostname(state: dict[str, Any], row: Mapping[str, Any]) -> None:
@@ -208,6 +222,10 @@ class AddressMonitor(Interruptible):
         # The devices the last reading saw without a record, and how many readings were made: the address plan reads both.
         self.unknown: list[dict[str, str]] = []
         self.readings = 0
+        # The addresses each router keeps, for those whose integration lists them, and the MAC addresses
+        # the inventory holds without a record: a reservation for one of them is for a device already known.
+        self.reservations: dict[str, Reservations] = {}
+        self.to_sort: frozenset[str] = frozenset()
         self.sweep_limited = False
         # The addresses the last sweep asked, empty while it is off: the ARP table then tells who answers now.
         self.swept: frozenset[str] = frozenset()
@@ -254,6 +272,9 @@ class AddressMonitor(Interruptible):
                     self.nodes[key] = state
             if set_aside:
                 _LOGGER.warning("Set aside unreadable address facts: count=%d", set_aside)
+        lists = data.get("reservations")
+        self.reservations = {key: kept for key, raw in lists.items() if isinstance(key, str) and (kept := decode_reservations(raw)) is not None} \
+            if isinstance(lists, dict) else {}
         pending, rejected = decode_list(data.get("pending"), lambda raw: decode_pending_change(raw, JOURNAL_KINDS))
         self.pending = [dict(item) for item in pending]
         if rejected:
@@ -417,6 +438,11 @@ class AddressMonitor(Interruptible):
             swept = sweep_status(state, targets, neighbors, rows, self.sweep_limited)
             self._publish_sweep(swept)
             self.unknown = unknown_devices(rows)
+            self.to_sort = frozenset(mac for row in rows if not row.get("node") for mac in row["macs"])
+            read = read_reservations(self.hass, runtime.source_states, self.entry.data.get("nodes", []), self.reservations)
+            kept_changed = {key: (kept.kept, kept.current) for key, kept in read.items()} != {
+                key: (kept.kept, kept.current) for key, kept in self.reservations.items()}
+            self.reservations = read
             self.readings += 1
             # The vendor of a MAC prefix is read from a file: look it up before the records
             # are touched, so that reading and writing them happen in one step.
@@ -452,7 +478,7 @@ class AddressMonitor(Interruptible):
             # a reading that changed nothing else leaves the grouped write scheduled above.
             self.stage = "store"
             await self.writes.save()
-            refresh = refresh or asked_names
+            refresh = refresh or asked_names or kept_changed
             self._publish_cycle(now.timestamp())
             self._count(runtime, now.timestamp(), swept, replaced)
             if refresh:
@@ -635,6 +661,7 @@ class AddressMonitor(Interruptible):
         changed: dict[str, dict[str, Any]] = defaultdict(dict)
         carried = dependents(records)
         routers = routers_by_entry(self.hass, records.values())
+        listed = runtime.listed_reservations(list(records.values())) if self.reservations else {}
         for state in nodes.values():
             # A backbone change nobody acknowledged leaves the review list after a week.
             if isinstance(change := state.get("backbone_change"), dict) and now - change.get("at", 0) >= self.limits[BACKBONE_REVIEW_DAYS] * 86400:
@@ -645,8 +672,8 @@ class AddressMonitor(Interruptible):
                 continue
             record = records[key]
             state = nodes.setdefault(key, {})
-            if "fixed_change" in state and record.get("ip_assignment") not in ("reserved", "static"):
-                # Declared dynamic again, the address is free to change.
+            if "fixed_change" in state and not _declared_fixed(record, listed.get(key)):
+                # Declared dynamic again, or told by the router itself: nothing is left to compare with a declaration.
                 del state["fixed_change"]
             self._note_presence(state, row, now)
             # The trackers of the equipment and of its attached reports: each refresh reads
@@ -663,7 +690,7 @@ class AddressMonitor(Interruptible):
             if macs := self._note_macs(state, row, record, now):
                 changed[key]["mac_addresses"] = macs
             if key in wanted:
-                if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp):
+                if follow := self._follow(record, state, wanted[key], batch, carried, now, stamp, listed.get(key)):
                     changed[key]["ip"] = follow
             elif key in released and state.get("ip_source") and state.get("ip") == released[key]:
                 # A source gave this address, and another device holds it now: the record lets it
@@ -807,7 +834,8 @@ class AddressMonitor(Interruptible):
         return lines
 
     def _follow(self, record: Mapping[str, Any], state: dict[str, Any], wanted: tuple[str, int, list[str]],
-                batch: list[dict[str, Any]], carried: Mapping[str, int], now: float, stamp: str) -> str | None:
+                batch: list[dict[str, Any]], carried: Mapping[str, int], now: float, stamp: str,
+                listed: Reservations | None) -> str | None:
         """Take the address the readings agree on, tell a replaced one, and keep when it was last observed.
 
         Returns the address to write on the record, or None when it already carries it.
@@ -815,7 +843,7 @@ class AddressMonitor(Interruptible):
         ip, rank, sources = wanted
         before = record.get("ip")
         if before != ip and before:
-            batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp))
+            batch.append(self._address_change(record, state, before, ip, sources, carried, now, stamp, listed))
         if rank <= DEVICE:
             # A network reading, or the device stating its own address now, observes it.
             state["ip_at"] = now
@@ -828,7 +856,8 @@ class AddressMonitor(Interruptible):
         return ip if before != ip else None
 
     def _address_change(self, record: Mapping[str, Any], state: dict[str, Any], before: str, after: str,
-                        sources: Sequence[str], carried: Mapping[str, int], now: float, stamp: str) -> dict[str, Any]:
+                        sources: Sequence[str], carried: Mapping[str, int], now: float, stamp: str,
+                        listed: Reservations | None) -> dict[str, Any]:
         """The Journal line of a replaced address; on the backbone it is marked, kept to review and alerted."""
         key = record["node_id"]
         item = {"kind": "ip_changed", "change_id": uuid4().hex, "occurred_at": stamp, "key": key,
@@ -841,11 +870,11 @@ class AddressMonitor(Interruptible):
             item["flags"] = ["backbone"]
             alert = getattr(self.entry.runtime_data, "alert_address_change", None)
             # A dynamic address inside a declared DHCP range can move again: the alert says how to fix it.
-            movable = record.get("ip_assignment") not in ("reserved", "static") and handed_out(
+            movable = assignment(record, listed) == "dynamic" and handed_out(
                 self.entry.data.get("nodes", []), after, self.networks)
             if alert and alert(key, record["name"], before, after, carried.get(key, 0), movable):
                 item["flags"].append("alerted")
-        if record.get("ip_assignment") in ("reserved", "static"):
+        if _declared_fixed(record, listed):
             # An address declared fixed should not move: the change stays in the address plan
             # until it is acknowledged, or until the address comes back.
             first = state["fixed_change"]["before"] if isinstance(state.get("fixed_change"), dict) else before
@@ -1067,7 +1096,8 @@ class AddressMonitor(Interruptible):
     def payload(self) -> dict[str, Any]:
         """What the store keeps: the state per equipment, the Journal lines waiting, the probes and their counts."""
         return {"nodes": self.nodes, "pending": self.pending, "probes": self.probes.results,
-                "probe_status": self.probes.stored_status(), "reverse_counts": self.reverse_counts}
+                "probe_status": self.probes.stored_status(), "reverse_counts": self.reverse_counts,
+                "reservations": {key: kept.stored() for key, kept in self.reservations.items()}}
 
     async def flush_pending(self) -> None:
         """Write the saved Journal lines; a line leaves the store once the Recorder holds it."""

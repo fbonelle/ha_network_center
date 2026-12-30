@@ -279,7 +279,12 @@
               "interrogation_requested": "Ondervraging handmatig gestart",
               "discovery_failed": "Detectieronde mislukt",
               "source_failed": "Bron antwoordt niet meer",
-              "source_recovered": "Bron antwoordt weer"
+              "source_recovered": "Bron antwoordt weer",
+              "uplink_lost": "Toegangspunt zonder kabel",
+              "uplink_restored": "Toegangspunt weer via de kabel verbonden",
+              "radio_channel_changed": "Kanaal van een radio gewijzigd",
+              "network_security_changed": "Beveiliging van een netwerk gewijzigd",
+              "mac_replaced": "Nieuw MAC-adres, het vorige verwijderd"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}-{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} is de kabel kwijt"
+    },
+    "alert_uplink_since": {
+      "message": "Sinds {time} via wifi verbonden. Het werkt, maar vaak trager."
+    },
+    "alert_uplink_back": {
+      "message": "{name} is weer via de kabel verbonden"
+    },
+    "alert_uplink_without": {
+      "message": "{duration} zonder kabel, van {start} tot {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} zat {duration} zonder kabel"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} gaat sinds {time} verder via wifi, zonder kabel."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} is sinds {time} weer via de kabel verbonden."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} zat {duration} zonder kabel, van {start} tot {end}."
     },
     "remove_device_network": {
       "message": "Dit apparaat bevat wat het hele netwerk betreft. Het verdwijnt met de integratie."

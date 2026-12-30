@@ -372,7 +372,8 @@ function lanTopologyRecordAddressFacts(this: LanTopologyView, node: TopologyNode
   const unread = !node.ip && !!node.ip_off_link;
   const away = unread ? this.snapshot?.nodes.find(item => item.node_id === node.ip_off_link)?.name : undefined;
   facts.add(this.messages.ip_address, node.ip ?? (node.unmanaged ? a.none_expected : unread ? a.ip_off_link : lacks.has("ip") ? a.unknown : a.never_seen),
-    node.ip ? [lastKnown, origin, node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
+    node.ip ? [lastKnown, origin, node.ip_assignment_source ? this.format(this.messages.plan.assignment_read, {source: providerTitle(this.current, node.ip_assignment_source)})
+      : node.ip_assignment ? this.messages.plan["assignment_" + node.ip_assignment as "assignment_reserved"] : ""]
       .filter(Boolean).join(" · ") : away ? this.format(a.ip_off_link_note, {name: away}) : "");
   flag(lacks.has("ip"));
   if (node.suggested_name) {
@@ -498,6 +499,12 @@ function lanTopologyRecordLinkFact(this: LanTopologyView, node: TopologyNode, fa
     ? node.detected_band_ghz.toLocaleString(language) + " GHz" : "";
   const value = medium === "wifi" ? ["Wi-Fi", this.bandLabel(node) || lastBand].filter(Boolean).join(" · ")
     : medium ? this.messages.link_options[medium as keyof typeof this.messages.link_options] ?? medium : l.unknown;
+  // An access point that goes on without its cable: what it is on, and since when.
+  if (node.uplink_lost_at) {
+    facts.add(l.label, this.messages.uplink.short, this.format(this.messages.uplink.note, {when: formatTopologyMoment(this.locale.language, node.uplink_lost_at * 1000)}));
+    facts.last()?.setAttribute("data-contradicted", "");
+    return;
+  }
   const contradicted = node.wifi_issues?.includes("medium_difference") ? l.contradicted_wifi
     : node.wifi_issues?.includes("reported_wired") ? l.contradicted_wired : "";
   const note = declared ? contradicted || l.declared

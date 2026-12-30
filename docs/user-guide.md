@@ -211,7 +211,7 @@ Filters are grouped by criterion (**Status**, **Link**, **Access point**, **Seve
 
 [Français](fr/user-guide.md#vue-densemble-et-infrastructure)
 
-**Overview** answers one question: does anything need you? If something does, **To watch** is the first block of the page; when nothing does, it is not there. It reads in groups: the equipment that **does not answer**, the most serious first; the equipment **without news**, whose state nothing tells, each line saying what is missing (since when its source says nothing, with the name of that source, or that the source is unavailable in Home Assistant, turned off, still waiting for the device, or absent); what is **to do**; the **devices to sort**; then the **intended** states (sleeping, maintenance, switched off on purpose), which ask for nothing: alone, they do not bring the block, and the header counts them. Once two groups have something to show, the filter beside the title keeps one. Every line gives the IP address of the equipment, or its MAC address when no IP is known. Select a line to read its record on the right.
+**Overview** answers one question: does anything need you? If something does, **To watch** is the first block of the page; when nothing does, it is not there. It reads in groups: the equipment that **does not answer**, the most serious first; the **access points without their cable** (see [below](#an-access-point-that-lost-its-cable)); the equipment **without news**, whose state nothing tells, each line saying what is missing (since when its source says nothing, with the name of that source, or that the source is unavailable in Home Assistant, turned off, still waiting for the device, or absent); what is **to do**; the **devices to sort**; then the **intended** states (sleeping, maintenance, switched off on purpose), which ask for nothing: alone, they do not bring the block, and the header counts them. Once two groups have something to show, the filter beside the title keeps one. Every line gives the IP address of the equipment, or its MAC address when no IP is known. Select a line to read its record on the right.
 
 ![Overview in the sidebar panel](screenshots/panel-overview-en.png)
 
@@ -222,8 +222,9 @@ On a wide screen the **Information sources** come next, then the **Wi-Fi access 
 **Wi-Fi access points** draws one frame per router, with its access points under it in the order of their names. A repeater plugged behind another one comes under that one. Each line says how the access point is linked, and a bar shows its known clients by band. An access point without a known client stays with a count of zero, and so does a router or an Internet box whose radios you declared.
 
 - **One does not answer:** it says so in red, in the place of its clients.
+- **One goes on without its cable:** its line reads **Wi-Fi in place of the cable** in orange (see [below](#an-access-point-that-lost-its-cable)).
 - **A channel is loaded:** its band is named in orange, or marked with a triangle where there is little room. This comes from a [Wi-Fi listener](#wi-fi-listeners).
-- **Many access points:** they spread on columns, then the first ones show and **See the N others** unfolds the list. Those that do not answer or have a loaded channel always show.
+- **Many access points:** they spread on columns, then the first ones show and **See the N others** unfolds the list. Those that do not answer, have a loaded channel or go on without their cable always show.
 - **Unattached:** nothing says which router these access points hang from. Open one, then **Edit**, to give its parent.
 
 Select a line to open its record beside the page. The clients a router sees on its network while no source names the access point that serves them are not an access point: while some of them answer, **To do** says so, for example “Devices to place · 3”, and its line opens the window that places them (on a dashboard card, a strip under the access points does); when none answers there is nothing to do, and one quiet line under the access points reads “Router network: no client to place. 4 absent clients (3 offline, 1 sleeping or in maintenance) have no known access point for now.” When the TP-Link Router integration does not report the serving access point, the line **Network sources** of **To do** says so; its window tells which option to turn on, or, when that option is already on, that its collection stopped and the integration needs reloading, and opens the integration.
@@ -244,6 +245,17 @@ Select a group to read, on the right, what each of its sources brings or why it 
 When a source no longer answers, **To watch** shows it first, on one line that stands for all the devices it leaves without news; select it to see them. The Journal notes the failure and its end, under **System**. No notification is sent.
 
 ![A source that no longer answers, with its detail](screenshots/information-sources-en.png)
+
+#### An access point that lost its cable
+
+An access point of a mesh whose cable is cut, or unplugged, goes on by Wi-Fi. Nothing stops: it answers and its devices stay connected, often more slowly, so the fault can last for weeks unseen. When its router says that it now sees the access point on Wi-Fi, and that has lasted ten minutes, Network Center tells it:
+
+- **To watch** names it, with the time it began, and its line under **Wi-Fi access points** reads **Wi-Fi in place of the cable**;
+- its record says it in the place of its link, the drawings show it on a radio link, and the end-to-end rates no longer count on that cable;
+- the Journal keeps a line when the cable is lost, and one when it is back, with how long it lasted;
+- you are notified as for [an important device that no longer answers](#who-is-told-and-when), and again when the cable is back.
+
+Three conditions: the access point is declared **wired**, its record has the tracker its router gives it (**Edit → Presence → Client tracker reported by the router**, or the tracker of its Home Assistant device), and that router has seen it on its cable at least once. TP-Link Router says it for the access points of an EasyMesh network. An access point its router always saw on Wi-Fi is a declaration to correct: **Administration → To do** lists it under **Consistency**. If the access point is now meant to work without a cable, declare its link as **Mesh** and the warning goes.
 
 **Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment, end devices included, by name, MAC or IP address. Select a row to read its record beside the table.
 
@@ -497,7 +509,7 @@ They follow the same limits: only a private address a network reading gives now 
 
 ![Address plan in the Infrastructure tab](screenshots/address-plan-en.png)
 
-The **Infrastructure** tab of the panel has three views: **Backbone**, its table, **Address plan** and [**Weak points**](#what-stops-with-an-equipment). The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center reads no reservation from a router and configures nothing on it. You declare the ranges and the reservations; the occupancy comes from the address readings.
+The **Infrastructure** tab of the panel has three views: **Backbone**, its table, **Address plan** and [**Weak points**](#what-stops-with-an-equipment). The plan shows, for the network of each router, which addresses are in use, by what, and what does not fit what you declared. It is **read-only for your network**: Network Center configures nothing on a router. You declare the ranges; the occupancy comes from the address readings. The **reservations** are read on the router when its integration gives them, as [TP-Link Router](https://github.com/AlexandrErohin/home-assistant-tplink-router) does; for any other router, you declare them.
 
 Each network gives its figures (addresses in use and free, reserved, set on the device, dynamic, supervised without a reservation, unknown devices), then **one cell per address** up to 1,024 addresses, coloured by kind. A cell names its address and its holder; the cell of a configured equipment opens its record beside the plan. A larger network lists its addresses in use instead, and so does a narrow screen, where the cells would be too small to press.
 
@@ -512,17 +524,22 @@ An address stays counted for the equipment that held it last. When that equipmen
 
 The ranges do not narrow the [address sweep](#addresses-mac-ip-and-the-address-sweep) on a network that fits in one sweep (510 addresses): every address is still asked, so an unknown device is found wherever it sits. On a larger network, which could not be swept at all, the sweep asks the declared ranges and the addresses already known outside them. The window says which case applies, and how many addresses the ranges you type make.
 
-**Say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Presence → IP address assignment**). The record then says so under its IP address.
+**When the reservations are read on the router**, there is nothing to declare. A line under the ranges says how many the router keeps, which integration read them and how many match an equipment. An address the router keeps while nobody uses it has a lighter cell, **reserved, not in use**, and no longer counts as free. The list is read with the addresses, every five minutes by default. While the integration does not answer, the last list stands, and the line says when it was read. A reservation you add or free on the router is therefore followed by itself. One thing is left to say here: that an address is **set on the device**, which no router knows. The record says **reserved on the router (read by TP-Link Router)** under its IP address.
+
+**Otherwise, say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Presence → IP address assignment**). The record then says so under its IP address.
 
 ![Address assignment window](screenshots/address-assignment-window-en.png)
 
 The plan lists what to look at:
 
-- **Supervised without a reserved address.** Their address can change at every lease. Reserve it on the router, then **Declare N reserved addresses…** here: the window names each equipment and declares the ticked ones at once.
-- **Fixed address that changed.** An address declared reserved or set on the device should not move: the reservation is missing on the router, or aims at another MAC address. **Got it** takes the line away, here and in **Administration → To do** when the equipment is part of the backbone.
+- **Reserved at another address.** The equipment does not use the address the router keeps for it. It will take it the next time it connects, or its address is set on the device itself.
+- **Reservation missing on the router.** You had declared the address reserved, but the router keeps none for this equipment. Reserve it on the router, or correct the assignment in its record.
+- **Supervised without a reserved address.** Their address can change at every lease. Reserve it on the router: that is all when its reservations are read. Otherwise **Declare N reserved addresses…** here: the window names each equipment and declares the ticked ones at once.
+- **Fixed address that changed.** An address declared reserved, on a router whose reservations are not read, or set on the device should not move: the reservation is missing on the router, or aims at another MAC address. **Got it** takes the line away, here and in **Administration → To do** when the equipment is part of the backbone.
 - **Address held by several records.** One of the records is out of date, or two devices use the same address.
 - **Address set on the device inside the DHCP range.** The router can hand that address to another device.
 - **Address outside the declared ranges**, once a range is declared.
+- **Reservation without equipment**: the router keeps an address for a device Network Center does not know, often one you no longer have. This is for information: free the address on the router if you want it back.
 - **Devices unknown to the inventory**: they answer on the network and no record holds them, with their address and the name they report.
 
 **Administration → To do** counts these points on one card, **Address plan: N points to review**, which opens them in a window without leaving Administration.
@@ -959,7 +976,7 @@ The last delay of the table concerns the devices seen once. Network Center remem
 
 ### What is notified
 
-- **An important device no longer answers.** The backbone (routers, switches, access points, and whatever carries other equipment) and the equipment marked critical, after 5 minutes. Its return is told too, with how long it was away. **Show the N** lists them. An observed equipment never alerts: supervise it first. Nor does one declared with an intermittent connection, unless it misses an expected check-in: its silence is normal.
+- **An important device no longer answers.** The backbone (routers, switches, access points, and whatever carries other equipment) and the equipment marked critical, after 5 minutes. Its return is told too, with how long it was away. **Show the N** lists them. An observed equipment never alerts: supervise it first. Nor does one declared with an intermittent connection, unless it misses an expected check-in: its silence is normal. An access point that is told this way is also told when it [loses its cable](#an-access-point-that-lost-its-cable), then when the cable is back.
 - **The Internet access is down**, after 2 minutes: when it goes down if your phone can still be reached, and always when it comes back, with how long it lasted.
 - **The IP address of a backbone equipment changes**, turned off by default (see [Addresses](#addresses-mac-ip-and-the-address-sweep)).
 - **A new device is discovered**, turned off by default: one notification per discovery that finds one, with what is known of it (see [New device notifications](network-inventory.md#new-device-notifications)). It has **its own recipients**: **Recipients…** opens them under the line, and the common ones do not get it. Without a recipient of its own it shows in Home Assistant.

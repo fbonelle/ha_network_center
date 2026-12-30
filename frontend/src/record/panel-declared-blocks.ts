@@ -268,8 +268,8 @@ function lanTopologyPathRateBlock(this: LanTopologyView, node: TopologyNode): HT
   const words = this.messages.ports, language = this.locale.language, rate = node.path_rate!;
   const byId = new Map(this.snapshot!.nodes.map(item => [item.node_id, item]));
   const above = (item: TopologyNode) => byId.get(item.parent_id ?? item.observed_wifi_parent_id ?? item.estimated_wifi_parent_id ?? "");
-  const medium = (item: TopologyNode) => item.link === "wired" ? "wired"
-    : item.link === "wifi" || item.link === "mesh" || !item.parent_id ? "wifi" : "other";
+  const medium = (item: TopologyNode) => item.link === "wired" && !item.uplink_lost_at ? "wired"
+    : item.link === "wifi" || item.link === "mesh" || item.uplink_lost_at || !item.parent_id ? "wifi" : "other";
   const block = document.createElement("div");
   block.className = "record-path-rate";
   const head = document.createElement("div");

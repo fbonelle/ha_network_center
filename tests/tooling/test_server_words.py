@@ -63,6 +63,11 @@ class ServerWordsTest(unittest.TestCase):
         self.assertEqual([kind for kind in KINDS if kind not in worded and f'"{kind}"' not in lines], [])
         self.assertLessEqual(set(FAMILIES), words("journal", "families"))
 
+    def test_home_assistant_names_every_kind_of_change_in_each_language(self):
+        for catalog in sorted((ROOT / "custom_components/ha_network_center/translations").glob("*.json")):
+            states = json.loads(catalog.read_text(encoding="utf-8"))["entity"]["event"]["network_changes"]["state_attributes"]["event_type"]["state"]
+            self.assertEqual(set(KINDS), set(states), catalog.stem)
+
     def test_a_switch_has_one_name_in_the_panel_and_in_home_assistant(self):
         for catalog in sorted((ROOT / "frontend/src/i18n").glob("messages-*.ts")):
             language = catalog.stem.removeprefix("messages-")

@@ -279,7 +279,12 @@
               "interrogation_requested": "Interrogation asked from the panel",
               "discovery_failed": "Discovery pass failed",
               "source_failed": "Source no longer answers",
-              "source_recovered": "Source answers again"
+              "source_recovered": "Source answers again",
+              "uplink_lost": "Access point without its cable",
+              "uplink_restored": "Access point on its cable again",
+              "radio_channel_changed": "Radio channel changed",
+              "network_security_changed": "Network security changed",
+              "mac_replaced": "New MAC address, the former one taken out"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{month}-{day} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} lost its cable"
+    },
+    "alert_uplink_since": {
+      "message": "On Wi-Fi since {time}. It works, often more slowly."
+    },
+    "alert_uplink_back": {
+      "message": "{name} is on its cable again"
+    },
+    "alert_uplink_without": {
+      "message": "Without its cable for {duration}, from {start} to {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} was without its cable for {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} has gone on by Wi-Fi without its cable since {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} has been on its cable again since {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} was without its cable for {duration}, from {start} to {end}."
     },
     "remove_device_network": {
       "message": "This device holds what concerns the whole network. It leaves with the integration."

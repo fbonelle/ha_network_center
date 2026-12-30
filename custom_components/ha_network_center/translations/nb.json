@@ -279,7 +279,12 @@
               "interrogation_requested": "Forespørsel bedt om fra panelet",
               "discovery_failed": "En oppdagelseskjøring mislyktes",
               "source_failed": "En kilde svarer ikke lenger",
-              "source_recovered": "En kilde svarer igjen"
+              "source_recovered": "En kilde svarer igjen",
+              "uplink_lost": "Tilgangspunkt uten kabelen sin",
+              "uplink_restored": "Tilgangspunkt koblet til med kabelen igjen",
+              "radio_channel_changed": "Radioens kanal endret",
+              "network_security_changed": "Nettverkets sikkerhet endret",
+              "mac_replaced": "Ny MAC-adresse, den tidligere fjernet"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month} {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} har mistet kabelen"
+    },
+    "alert_uplink_since": {
+      "message": "Koblet til via Wi-Fi siden {time}. Det virker, men ofte saktere."
+    },
+    "alert_uplink_back": {
+      "message": "{name} er koblet til med kabelen igjen"
+    },
+    "alert_uplink_without": {
+      "message": "Uten kabelen i {duration}, fra {start} til {end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} var uten kabelen i {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} fortsetter via Wi-Fi, uten kabelen, siden {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} er koblet til med kabelen igjen siden {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} var uten kabelen i {duration}, fra {start} til {end}."
     },
     "remove_device_network": {
       "message": "Denne enheten samler det som gjelder hele nettverket. Den forsvinner med integrasjonen."

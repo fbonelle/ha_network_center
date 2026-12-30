@@ -11,7 +11,9 @@ function displayNode(node: TopologyNode): TopologyNode {
   const declared = node.link && node.link !== "unknown";
   const link = node.link === "wired" ? "wired" : node.observed_wifi_parent_id ||
     (node.wifi_band_ghz != null && !declared) ? "wifi" : declared ? node.link : node.detected_link ?? node.link;
-  return {...node, parent_id:parent ?? null, mapAssociation, link, linkDetected: !declared && link === node.detected_link};
+  return {...node, parent_id:parent ?? null, mapAssociation, link, linkDetected: !declared && link === node.detected_link,
+    // An access point that goes on without its cable hangs by a radio, at no declared speed, until the cable is back.
+    ...(node.uplink_lost_at ? {link: "mesh", speed_mbps: null} : {})};
 }
 
 // Every equipment as the views draw it. A declared tree holds no loop, but a reading may place an equipment under

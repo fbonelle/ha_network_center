@@ -43,7 +43,8 @@ from ..const import (
 )
 from ..inventory.source_repairs import SourceRepairs
 from ..model.channel_plan import HomeNetwork
-from ..model.address_plan import address_plans
+from ..model.address_plan import address_plans, listed_for
+from ..model.reservations import Reservations, assignment
 from ..model.alert_rules import DailyDigests
 from ..model.equipment_edits import tracking
 from ..model.finite import is_finite
@@ -55,6 +56,7 @@ from ..model.summary import summarize
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
+from ..model.uplinks import Uplinks
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.direct_listeners import DirectListener
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
@@ -171,6 +173,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # The channel of each declared radio and the protection of each declared network, as the
         # Wi-Fi listeners last heard them, and the findings an administrator marked as seen.
         self.radio_changes = RadioChangeTracker()
+        # The access points on a cable, and since when each has gone on without it.
+        self.uplinks = Uplinks()
         # How busy their channels were over the last minutes: what the Wi-Fi advice rests on.
         self.radio_loads = RadioLoads()
         self.security_seen: frozenset[str] = frozenset()
@@ -345,6 +349,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # What each identification probe (mDNS, NetBIOS, SNMP) does and the counts of its last questions.
         self.identity_probes: dict[str, dict[str, Any]] = {probe: {"state": "off"} for probe in PROBES}
         self._plan_cache: tuple[Any, list[dict[str, Any]], Any] = (None, [], None)
+        # How each record gets its address, and the integration that read it, where its router's reservations are read.
+        self.assigned: dict[str, tuple[str, str]] = {}
         self._radio_trees: tuple[Any, dict[str | None, list[Node]]] = (None, {})
         # What the declared radios answer for the values the clients share, kept for one topology.
         self._deductions: tuple[Any, dict[tuple[Any, ...], Any]] = (None, {})
@@ -760,6 +766,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self._trace_sources(readings)
         self._track_attachments(readings, now)
         self._track_radios(readings, now)
+        self._track_uplinks(readings, entities, now)
         self.node_power = published_power(self.node_power, readings.node_power)
         self.link_quality = published_links(self.link_quality, readings.link_quality, now, self.thresholds)
         checkins = {key: values["connectivity"]["last_checkin"] for key, values in readings.node_sources.items()
@@ -884,6 +891,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         inventory_values = keep_unchanged(readings.inventory_values, self.inventory_values)
         published = {row["node_id"]: row for row in self.snapshot.get("nodes", ())}
         rows = []
+        # Before the rows: each says how its address is assigned, as the reservations read on its router tell.
+        plans = self._address_plans(readings.network_routers)
         for node in self.topology.nodes.values():
             row = self._node_payload(node, entities, now, wifi, readings.wifi_bands, readings.observed_wifi,
                                      readings.network_routers, readings.estimated_wifi, readings.node_traffic, readings.last_wifi, readings.services)
@@ -903,7 +912,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
             alert_settings=self.read_alert_settings(), alerts_unreached=self.alerts_unreached, storage_failed_at=self.storage_failed_at,
             network_controls=self.network_controls, address_sweep=self.address_sweep,
             reverse_dns=self.reverse_dns, identity_probes=self.identity_probes, probe_cycle=self.probe_cycle,
-            address_plans=self._address_plans(rows), address_findings=self.address_findings,
+            address_plans=plans, address_findings=self.address_findings,
             access_point_detail_missing=self.network_sources.missing_ap_detail(
                 self.topology, self.source_states, entities, self._entry_options),
             access_point_doubts=self.access_point_doubts,
@@ -1009,10 +1018,24 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         monitor = self.address_monitor
         return (monitor.networks, monitor.neighbours) if monitor is not None else ((), {})
 
-    def _address_plans(self, rows: Sequence[Mapping[str, Any]] = ()) -> list[dict[str, Any]] | None:
+    def listed_reservations(self, records: Sequence[Mapping[str, Any]], routers: Mapping[str, str] | None = None) -> dict[str, Reservations]:
+        """The list of its router that says how each record gets its address, for the routers whose integration gives one.
+
+        ``routers`` is the router whose network each record is on, as this refresh read it, else as the last one did.
+        """
+        monitor = self.address_monitor
+        if monitor is None or not monitor.reservations:
+            return {}
+        elsewhere = self.agent_watch.routers_elsewhere()
+        if routers is None:
+            routers = {row["node_id"]: row["network_router_id"] for row in self.snapshot.get("nodes", ()) if row.get("network_router_id")}
+        return listed_for(records, monitor.networks, monitor.reservations, elsewhere, routers if elsewhere else {})
+
+    def _address_plans(self, network_routers: Mapping[Any, str]) -> list[dict[str, Any]] | None:
         """The address plan of each network, computed again when the records or the address readings changed.
 
-        None until the first address reading: nothing is known of the networks before it.
+        None until the first address reading: nothing is known of the networks before it. What the
+        reservations read on a router say of each record is kept with it (``assigned``), for its row.
         """
         monitor = self.address_monitor
         if monitor is None or not monitor.readings:
@@ -1020,17 +1043,21 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         records = monitor.entry.data.get("nodes", [])
         # The network each record is on tells two networks of the same addresses apart, once an agent stands on another one.
         elsewhere = self.agent_watch.routers_elsewhere()
-        routers = {row["node_id"]: row["network_router_id"] for row in rows if row.get("network_router_id")} if elsewhere else {}
+        routers = {str(node_id): router for node_id, router in network_routers.items() if router} if elsewhere else {}
         key = (id(records), monitor.readings, monitor.networks, tuple(sorted(elsewhere.items())), tuple(sorted(routers.items())))
         if self._plan_cache[0] != key:
             changes = {node: state["fixed_change"] for node, state in monitor.nodes.items()
                        if isinstance(state.get("fixed_change"), dict)}
             plans = address_plans(records, monitor.networks, monitor.unknown, changes,
-                                  {record["node_id"]: tracking(record) for record in records}, elsewhere, routers)
+                                  {record["node_id"]: tracking(record) for record in records}, elsewhere, routers,
+                                  monitor.reservations, monitor.to_sort)
+            listed = self.listed_reservations(records, routers)
+            self.assigned = {record["node_id"]: (assignment(record, kept), kept.source) for record in records
+                             if (kept := listed.get(record["node_id"])) is not None}
             # The records are kept with the key: a list of the same identity is the same list.
             self._plan_cache = (key, plans, records)
-            _LOGGER.debug("Address plans computed: networks=%d, occupied=%d", len(plans),
-                          sum(plan["counts"]["occupied"] for plan in plans))
+            _LOGGER.debug("Address plans computed: networks=%d, occupied=%d, reservations_read=%d", len(plans),
+                          sum(plan["counts"]["occupied"] for plan in plans), sum(len(kept.kept) for kept in monitor.reservations.values()))
         return self._plan_cache[1]
 
     @callback

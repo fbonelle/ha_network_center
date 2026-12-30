@@ -161,7 +161,7 @@ function networkFileHtml(m: TopologyMessages, language: string, input: NetworkFi
       [w.dynamic, (counts.dynamic ?? 0) + (counts.unreserved ?? 0)], [w.unknown, counts.unknown ?? 0], [w.free, counts.free]];
     return (several ? "<h3>" + text(plan.network) + "</h3>" : "") + table([], rows.filter(row => row[1]).map(([label, value]) => [label, value.toLocaleString(language)]));
   }).join("");
-  const kinds: Record<AddressKind, string> = {router: m.plan.kind_router, reserved: m.plan.kind_reserved, static: m.plan.kind_static, dynamic: m.plan.kind_dynamic,
+  const kinds: Record<AddressKind | "kept", string> = {router: m.plan.kind_router, reserved: m.plan.kind_reserved, kept: m.plan.kind_kept, static: m.plan.kind_static, dynamic: m.plan.kind_dynamic,
     unreserved: m.plan.kind_dynamic, unknown: m.plan.kind_unknown, ignored: m.plan.kind_ignored};
   const everything = [...nodes].sort((left, right) => compare(left.name, right.name));
 
@@ -177,6 +177,6 @@ function networkFileHtml(m: TopologyMessages, language: string, input: NetworkFi
     + section(w.all, table([a.equipment, w.room, a.ip, a.mac, w.plugged], everything.map(node => [node.name, room(node), address(node), macText(node) || "–", plugged(node)])), true)
     + section(w.plan, plans.map(plan => "<h3>" + text(plan.network) + "</h3>"
       + ranges(plan).map(([label, range]) => "<p>" + text(label) + " <small>" + text(range) + "</small></p>").join("") + table([a.ip, a.equipment, ""],
-      plan.addresses.map(item => [item.ip, (item.node_id ? byId.get(item.node_id)?.name : item.name) || m.plan.unknown_name, kinds[item.kind]]))).join(""), true)
+      planCells(plan).map(item => [item.ip, (item.node_id ? byId.get(item.node_id)?.name : item.name) || m.plan.unknown_name, kinds[item.kind]]))).join(""), true)
     + `<footer>${text(w.foot)}</footer></body></html>`;
 }

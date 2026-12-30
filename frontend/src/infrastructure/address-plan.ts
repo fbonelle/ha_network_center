@@ -2,10 +2,11 @@
  * The address plan of each network, shown in the Infrastructure tab beside the backbone.
  *
  * The administrator declares the range a router's DHCP server hands out (which may be the
- * whole network), optional static ranges, and how each equipment gets its address. The
- * occupancy comes from the address readings. The plan draws one cell per address, counts
- * what is in use, and lists what the declarations contradict. It is read-only for the
- * network: nothing is read from a router or written to one.
+ * whole network), optional static ranges, and how each equipment gets its address; where the
+ * integration of a router gives the addresses it keeps, that list says which ones are reserved.
+ * The occupancy comes from the address readings. The plan draws one cell per address, counts
+ * what is in use, and lists what these contradict. It is read-only for the network: nothing is
+ * written to a router.
  */
 type AddressKind = "router" | "reserved" | "static" | "dynamic" | "unreserved" | "unknown" | "ignored";
 interface AddressPlan {
@@ -13,16 +14,24 @@ interface AddressPlan {
   dhcp_range: [string, string] | null; static_ranges: [string, string][]; all_dhcp: boolean;
   counts: {occupied: number; free: number} & Partial<Record<AddressKind, number>>;
   addresses: {ip: string; kind: AddressKind; node_id?: string; name?: string}[];
+  // Where the integration of the router gives them: the addresses it keeps that nobody uses, and what
+  // is said of its list, with the time it was last read once it no longer is.
+  kept?: {ip: string; node_id?: string; name?: string}[];
+  reservations?: {source: string; count: number; matched: number; at?: number};
   findings: {
     unreserved?: string[]; static_in_dhcp?: string[]; outside?: string[];
     changed?: {node_id: string; at: number; before: string; after: string}[];
     unknown?: {ip: string; name: string; in_static?: boolean}[];
     shared?: {ip: string; node_ids: string[]}[];
+    reserved_elsewhere?: {node_id: string; reserved: string}[]; reservation_missing?: string[];
+    reservation_unknown?: {ip: string; mac: string; name?: string}[];
   };
 }
 type PlanCount = "occupied" | "free" | "reserved" | "static" | "dynamic" | "unreserved" | "unknown" | "ignored";
 interface AddressPlanHandlers {
   inspect(id: string): void;
+  // The name of the integration that reads the reservations of a router.
+  source(key: string): string;
   selected?: string;
   // Absent where the reader cannot change the configuration.
   openRanges?(nodeId: string): void;
@@ -34,10 +43,14 @@ const SWEEP_LIMIT = 510;
 /** An equipment whose own state says it does not answer: its address is the last one known. */
 const planSilent = (node: TopologyNode | undefined) => !!node
   && ["offline", "unreachable", "powered_off", "sleeping"].includes(node.own_status ?? node.effective_status ?? "");
-/** What the declarations of the plans contradict, counted for the To do card: devices nobody knows have their own. */
+/** The equipment on a network whose router gives its reservations: they are read there, not declared. */
+const readAssignments = (plans: AddressPlan[] | null | undefined) => new Set((plans ?? []).filter(plan => plan.reservations)
+  .flatMap(plan => plan.addresses.flatMap(item => item.node_id && item.kind !== "router" ? [item.node_id] : [])));
+/** What the plans contradict, counted for the To do card: devices nobody knows have their own, and a reservation for nobody asks for nothing. */
 const planPoints = (plans: AddressPlan[] | null | undefined) => (plans ?? []).reduce((total, plan) => total
   + (plan.findings.unreserved?.length ?? 0) + (plan.findings.changed?.length ?? 0) + (plan.findings.static_in_dhcp?.length ?? 0)
-  + (plan.findings.outside?.length ?? 0) + (plan.findings.shared?.length ?? 0), 0);
+  + (plan.findings.outside?.length ?? 0) + (plan.findings.shared?.length ?? 0)
+  + (plan.findings.reserved_elsewhere?.length ?? 0) + (plan.findings.reservation_missing?.length ?? 0), 0);
 
 const addressNumber = (address: string) => address.split(".").reduce((total, part) => total * 256 + Number(part), 0);
 const addressText = (value: number) => [value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255, value & 255].join(".");
@@ -47,6 +60,10 @@ const privateAddress = (address: string) => {
   const [a, b] = parts.map(Number);
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 };
+
+/** The addresses of a plan in order: those in use, and those its router keeps while nobody uses them. */
+const planCells = (plan: AddressPlan): {ip: string; kind: AddressKind | "kept"; node_id?: string; name?: string}[] =>
+  [...plan.addresses, ...(plan.kept ?? []).map(item => ({...item, kind: "kept" as const}))].sort((x, y) => addressNumber(x.ip) - addressNumber(y.ip));
 
 /** The words and small builders the plan and its findings share. */
 function planTools(nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: AddressPlanHandlers) {
@@ -83,7 +100,7 @@ function planTools(nodes: TopologyNode[], locale: ReturnType<typeof topologyLoca
 
 /** What the declarations of one plan contradict, as cards; nothing when they contradict nothing. */
 function planFindingCards(plan: AddressPlan, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>, handlers: AddressPlanHandlers) {
-  const {words, language, plural, byId, button, link, equipment} = planTools(nodes, locale, handlers);
+  const {words, language, format, plural, byId, button, link, equipment} = planTools(nodes, locale, handlers);
   const finding = (tone: string, title: string, text: string, items: HTMLElement[], action?: HTMLElement) => {
     const card = document.createElement("section");
     card.className = "plan-finding";
@@ -105,9 +122,18 @@ function planFindingCards(plan: AddressPlan, nodes: TopologyNode[], locale: Retu
   const ipOf = (id: string) => byId.get(id)?.ip ?? "";
   const findings = document.createElement("div");
   findings.className = "plan-findings";
+  if (found.reserved_elsewhere?.length) {
+    findings.append(finding("warning", words.f_elsewhere_title, words.f_elsewhere_text, found.reserved_elsewhere.map(item =>
+      equipment(item.node_id, format(words.f_elsewhere_line, {ip: ipOf(item.node_id), reserved: item.reserved})))));
+  }
+  if (found.reservation_missing?.length) {
+    findings.append(finding("warning", words.f_missing_title, words.f_missing_text, found.reservation_missing.map(id => equipment(id, ipOf(id)))));
+  }
   if (found.unreserved?.length) {
-    findings.append(finding("warning", words.f_unreserved_title, words.f_unreserved_text, found.unreserved.map(id => equipment(id, ipOf(id))),
-      handlers.declareReserved ? button(plural(pluralForms(words, "f_unreserved_action"), found.unreserved.length),
+    // Where the reservations are read, reserving on the router is all there is to do.
+    findings.append(finding("warning", words.f_unreserved_title, plan.reservations ? words.f_unreserved_read : words.f_unreserved_text,
+      found.unreserved.map(id => equipment(id, ipOf(id))),
+      handlers.declareReserved && !plan.reservations ? button(plural(pluralForms(words, "f_unreserved_action"), found.unreserved.length),
         "secondary", () => handlers.declareReserved!(found.unreserved!)) : undefined));
   }
   if (found.changed?.length) {
@@ -133,16 +159,21 @@ function planFindingCards(plan: AddressPlan, nodes: TopologyNode[], locale: Retu
   if (found.outside?.length) {
     findings.append(finding("warning", words.f_outside_title, words.f_outside_text, found.outside.map(id => equipment(id, ipOf(id)))));
   }
+  // A device without a record: its address, and what is known of it.
+  const stranger = (ip: string, detail: string) => {
+    const item = document.createElement("li"), address = document.createElement("span"), note = document.createElement("small");
+    address.textContent = ip;
+    note.textContent = detail;
+    item.append(address, note);
+    return item;
+  };
+  if (found.reservation_unknown?.length) {
+    findings.append(finding("plain", words.f_orphan_title, words.f_orphan_text,
+      found.reservation_unknown.map(item => stranger(item.ip, [item.name, item.mac.toUpperCase()].filter(Boolean).join(" · ")))));
+  }
   if (found.unknown?.length) {
-    findings.append(finding("plain", words.f_unknown_title, words.f_unknown_text, found.unknown.map(device => {
-      const item = document.createElement("li");
-      const address = document.createElement("span");
-      address.textContent = device.ip;
-      const note = document.createElement("small");
-      note.textContent = [device.name || words.unknown_name, device.in_static ? words.in_static : ""].filter(Boolean).join(" · ");
-      item.append(address, note);
-      return item;
-    })));
+    findings.append(finding("plain", words.f_unknown_title, words.f_unknown_text, found.unknown.map(device =>
+      stranger(device.ip, [device.name || words.unknown_name, device.in_static ? words.in_static : ""].filter(Boolean).join(" · ")))));
   }
   return findings.childElementCount ? findings : undefined;
 }
@@ -186,8 +217,9 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
     card.append(head);
 
     // The declared ranges, each with what it holds.
-    const kindAt = new Map(plan.addresses.map(item => [addressNumber(item.ip), item]));
-    const within = (first: string, last: string) => plan.addresses.filter(item =>
+    const cells = planCells(plan);
+    const kindAt = new Map(cells.map(item => [addressNumber(item.ip), item]));
+    const within = (items: {ip: string}[], first: string, last: string) => items.filter(item =>
       addressNumber(item.ip) >= addressNumber(first) && addressNumber(item.ip) <= addressNumber(last)).length;
     const ranges = document.createElement("ul");
     ranges.className = "plan-ranges";
@@ -198,14 +230,13 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
       name.textContent = label;
       const span = document.createElement("span");
       const size = addressNumber(last) - addressNumber(first) + 1;
-      const used = within(first, last);
+      const used = within(plan.addresses, first, last);
       // In the DHCP range, the addresses the router keeps for one equipment are told apart.
-      const reserved = kind === "dhcp" ? plan.addresses.filter(entry => entry.kind === "reserved"
-        && addressNumber(entry.ip) >= addressNumber(first) && addressNumber(entry.ip) <= addressNumber(last)).length : 0;
+      const reserved = kind === "dhcp" ? within(plan.addresses.filter(entry => entry.kind === "reserved"), first, last) : 0;
       span.textContent = [format(words.span, {first, last}), plural(pluralForms(words, "addresses"), size),
         used.toLocaleString(language) + " " + count("occupied", used),
         ...(reserved ? [plural(pluralForms(words, "of_reserved"), reserved)] : []),
-        count("free", size - used)].join(" · ");
+        count("free", size - used - within(plan.kept ?? [], first, last))].join(" · ");
       item.append(name, span);
       ranges.append(item);
     };
@@ -225,13 +256,27 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
       item.append(name, span);
       ranges.append(item);
     }
-    if (ranged) card.append(ranges);
-    else {
+    const listed = plan.reservations;
+    if (listed) {
+      // Where the reservations come from: the integration that reads them, and when it last did once it no longer does.
+      const item = document.createElement("li"), name = document.createElement("strong"), said = document.createElement("span");
+      const source = handlers.source(listed.source);
+      item.dataset.range = "reservations";
+      name.textContent = words.reservations;
+      said.textContent = [format(words.reservations_count, {count: listed.count}),
+        listed.at == null ? format(words.reservations_read, {source})
+          : format(words.reservations_last, {source, when: formatTopologyNearMoment(language, listed.at * 1000, locale.messages.addresses.moment_at)}),
+        ...(listed.count ? [plural(pluralForms(words, "reservations_matched"), listed.matched)] : [])].join(" · ");
+      item.append(name, said);
+      ranges.append(item);
+    }
+    if (!ranged) {
       const none = document.createElement("p");
       none.className = "plan-note";
       none.textContent = words.no_ranges;
       card.append(none);
     }
+    if (ranges.childElementCount) card.append(ranges);
 
     // The counts, each with its tone.
     const figures = document.createElement("dl");
@@ -260,16 +305,18 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
     if (counts.ignored) figure(counts.ignored, "ignored");
     card.append(figures);
 
-    const kindLabels: Record<AddressKind | "free", string> = {router: words.kind_router, reserved: words.kind_reserved, static: words.kind_static,
+    const kindLabels: Record<AddressKind | "kept" | "free", string> = {router: words.kind_router, reserved: words.kind_reserved, kept: words.kind_kept, static: words.kind_static,
       dynamic: words.kind_dynamic, unreserved: words.kind_unreserved, unknown: words.kind_unknown, ignored: words.kind_ignored, free: words.kind_free};
-    const nameOf = (item: AddressPlan["addresses"][number]) => item.node_id ? byId.get(item.node_id)?.name ?? "" : item.name || words.unknown_name;
-    // The addresses in use as a list: the only form of a network too large for a grid, and
-    // the form a narrow card shows in place of cells too small to press.
+    const nameOf = (item: {node_id?: string; name?: string}) => item.node_id ? byId.get(item.node_id)?.name ?? "" : item.name || words.unknown_name;
+    // Whether the equipment that holds an address does not answer. One kept for it says nothing of the sort.
+    const quiet = (item: typeof cells[number] | undefined) => item?.kind !== "kept" && planSilent(item?.node_id ? byId.get(item.node_id) : undefined);
+    // The addresses in use or kept as a list: the only form of a network too large for a grid,
+    // and the form a narrow card shows in place of cells too small to press.
     const list = document.createElement("ul");
     list.className = "plan-list";
-    for (const item of plan.addresses) {
+    for (const item of cells) {
       const node = item.node_id ? byId.get(item.node_id) : undefined;
-      const detail = [item.ip, kindLabels[item.kind], ...(planSilent(node) ? [words.cell_silent] : [])].join(" · ");
+      const detail = [item.ip, kindLabels[item.kind], ...(quiet(item) ? [words.cell_silent] : [])].join(" · ");
       const line = node ? equipment(node.node_id, detail) : document.createElement("li");
       if (!node) {
         // A device without a record, or a record the tree no longer shows: a name that opens nothing.
@@ -282,7 +329,7 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
       const mark = document.createElement("span");
       mark.className = "plan-cell";
       mark.dataset.kind = item.kind;
-      if (planSilent(node)) mark.dataset.silent = "";
+      if (quiet(item)) mark.dataset.silent = "";
       line.prepend(mark);
       list.append(line);
     }
@@ -301,17 +348,17 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
         const cell = document.createElement(node ? "button" : "span");
         cell.className = "plan-cell";
         cell.dataset.kind = item?.kind ?? "free";
-        if (planSilent(node)) cell.dataset.silent = "";
+        if (quiet(item)) cell.dataset.silent = "";
         if (plan.dhcp_range && inRange(value, plan.dhcp_range)) cell.dataset.range = "dhcp";
         else if (plan.static_ranges.some(span => inRange(value, span))) cell.dataset.range = "static";
         const label = [addressText(value), item ? nameOf(item) : "", kindLabels[item?.kind ?? "free"],
-          ...(planSilent(node) ? [words.cell_silent] : [])].filter(Boolean).join(" · ");
+          ...(quiet(item) ? [words.cell_silent] : [])].filter(Boolean).join(" · ");
         cell.title = label;
         if (node) {
           const control = cell as HTMLButtonElement;
           control.type = "button";
           control.setAttribute("aria-label", label);
-          if (node.node_id === handlers.selected) control.setAttribute("aria-current", "true");
+          if (node.node_id === handlers.selected && item?.kind !== "kept") control.setAttribute("aria-current", "true");
           control.onclick = () => handlers.inspect(node.node_id);
           stops.push(control);
         }
@@ -341,8 +388,8 @@ function drawAddressPlans(page: HTMLElement, plans: AddressPlan[] | null, nodes:
     }
     const legend = document.createElement("ul");
     legend.className = "plan-legend";
-    const shown = new Set<string>(plan.addresses.map(item => item.kind));
-    for (const kind of ["router", "reserved", "static", "dynamic", "unreserved", "unknown", "ignored", "free"] as const) {
+    const shown = new Set<string>(cells.map(item => item.kind));
+    for (const kind of ["router", "reserved", "kept", "static", "dynamic", "unreserved", "unknown", "ignored", "free"] as const) {
       if (kind !== "free" && !shown.has(kind)) continue;
       const item = document.createElement("li");
       const mark = document.createElement("span");
@@ -496,8 +543,10 @@ type AddressAssignment = "dynamic" | "reserved" | "static";
  * knows (the plan's finding declares reservations); without one nothing is chosen in advance.
  */
 function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNode[], locale: ReturnType<typeof topologyLocale>,
-                              preset?: AddressAssignment, saved?: (text: string) => void) {
+                              plans: AddressPlan[] | null | undefined, preset?: AddressAssignment, saved?: (text: string) => void) {
   const m = locale.messages, words = m.plan, language = locale.language;
+  // Where the reservations are read on the router, there is one thing left to say here: that an address is set on the equipment.
+  const read = readAssignments(plans), listed = nodes.filter(node => read.has(node.node_id)).length, all = listed === nodes.length;
   const plural = (forms: PluralForms, count: number) =>
     formatTopologyMessage(pluralText(forms, language, count), language, {count});
   const chosen = new Set(nodes.map(node => node.node_id));
@@ -508,14 +557,14 @@ function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNod
   const shell = declaration.shell;
   const note = document.createElement("p");
   note.className = "nc-field-help";
-  note.textContent = words.assign_text;
+  note.textContent = all ? words.assign_read : listed ? words.assign_text + " " + words.assign_read : words.assign_text;
   // How the address is assigned: one answer for every ticked equipment.
   const choices = document.createElement("fieldset");
   choices.className = "nc-assign-choices";
   const legend = document.createElement("legend");
   legend.textContent = words.assign_choice;
   choices.append(legend);
-  for (const value of ["reserved", "static", "dynamic"] as const) {
+  for (const value of all ? ["dynamic", "static"] as const : ["reserved", "static", "dynamic"] as const) {
     const label = document.createElement("label");
     const radio = document.createElement("input");
     radio.type = "radio";
@@ -524,9 +573,10 @@ function showAssignmentWindow(root: Node, hass: TopologyHass, nodes: TopologyNod
     radio.checked = assignment === value;
     radio.onchange = () => { assignment = value; footer(); };
     const text = document.createElement("span");
-    text.textContent = words.assignments[value];
+    const router = all && value === "dynamic";
+    text.textContent = router ? words.assign_router : words.assignments[value];
     const hint = document.createElement("small");
-    hint.textContent = words[("assign_hint_" + value) as "assign_hint_reserved"];
+    hint.textContent = router ? words.assign_hint_router : words[("assign_hint_" + value) as "assign_hint_reserved"];
     label.append(radio, text, hint);
     choices.append(label);
   }
@@ -580,7 +630,7 @@ function showPlanFindingsWindow(root: Node, plans: AddressPlan[], nodes: Topolog
   shell.onClosed = () => shell.dialog.remove();
   const closing = <T extends unknown[]>(action?: (...values: T) => void) => action && ((...values: T) => { shell.dialog.close(); action(...values); });
   const within: AddressPlanHandlers = {
-    inspect: closing(handlers.inspect)!, openRanges: closing(handlers.openRanges),
+    source: handlers.source, inspect: closing(handlers.inspect)!, openRanges: closing(handlers.openRanges),
     declareReserved: closing(handlers.declareReserved), acknowledgeFixed: closing(handlers.acknowledgeFixed),
   };
   const byId = new Map(nodes.map(node => [node.node_id, node]));

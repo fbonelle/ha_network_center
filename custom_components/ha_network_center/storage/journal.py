@@ -25,6 +25,8 @@ KINDS = ("recurring_latency", "recurring_wan", "recurring_lan", "recurring_degra
          "band_changed", "medium_changed", "ap_named_changed",
          # What a declared radio announces, as the Wi-Fi listeners hear it, held the same way.
          "radio_channel_changed", "network_security_changed",
+         # An access point that goes on by Wi-Fi without its cable, and its cable found again.
+         "uplink_lost", "uplink_restored",
          # The same change reported by one router for many of its clients at once, and its end.
          "clients_reassigned", "clients_reassigned_ended",
          # What the integration did by itself after a setting or a registry changed.

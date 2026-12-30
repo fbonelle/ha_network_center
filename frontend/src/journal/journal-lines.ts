@@ -250,6 +250,10 @@ class JournalWording {
         : this.format(lines.network_security, {ssid: String(detail.ssid ?? ""), before: protection(before), after: protection(after)});
       return others.length ? text + " (" + this.format(lines.also_on, {names: listText(language, others)}) + ")" : text;
     }
+    // An access point that goes on by Wi-Fi, then the end of it with how long it lasted.
+    if (entry.kind === "uplink_lost") return this.m.uplink.journal_lost;
+    if (entry.kind === "uplink_restored") return this.format(this.m.uplink.journal_restored,
+      {duration: journalDuration(entry.at - Number(entry.detail.since ?? entry.at), this.hass.language)});
     // A radio that kept changing channel without holding one: one line for its day, with how many times
     // it changed and the channels it went through.
     if (entry.kind === "radio_channel_unstable") return unsettledRadioText(this.m, this.hass.language, entry.detail);
@@ -478,7 +482,7 @@ class JournalWording {
     if (lasted !== undefined) parts.push(this.format(back ? d.after : d.for, {duration: journalDuration(lasted, this.hass.language)}));
     else if (["fault", "offline", "unreachable", "sleeping", "maintenance", "internet_down", "internet_degraded"].includes(entry.kind)
              && dayEnd * 1000 > Date.now()) parts.push(d.ongoing);
-    if (typeof detail.since === "number") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
+    if (typeof detail.since === "number" && entry.kind !== "uplink_restored") parts.push(this.format(d.since, {when: this.moment(detail.since)}));
     if (Array.isArray(detail.affected) && detail.affected.length) parts.push(this.format(d.also, {names: detail.affected.join(", ")}));
     if (typeof detail.absence_alert === "number") parts.push(this.format(d.alert_sent, {time: this.time(detail.absence_alert)}));
     if (detail.long_absence) parts.push(d.long_absence);

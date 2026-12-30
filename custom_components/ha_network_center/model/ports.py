@@ -13,7 +13,7 @@ left out and counted.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -202,19 +202,21 @@ def port_facts(topology: Topology) -> tuple[dict[UUID, dict[str, Any]], dict[UUI
     return ports, issues
 
 
-def path_rates(topology: Topology, wifi_parents: Mapping[UUID, str], radio_rates: Mapping[UUID, int]) -> dict[UUID, dict[str, Any]]:
+def path_rates(topology: Topology, wifi_parents: Mapping[UUID, str], radio_rates: Mapping[UUID, int],
+               cableless: Collection[UUID] = ()) -> dict[UUID, dict[str, Any]]:
     """The smallest declared capacity between each equipment and the top of its network.
 
     A hop is the link of one record towards what carries it: its declared parent, else the
     access point a reading or a deduction places it under (`wifi_parents`). Its capacity is
     the declared speed of a cable, or the declared rate of the radio that serves a Wi-Fi
-    client (`radio_rates`). The result names the hops from the equipment upwards, the
+    client (`radio_rates`); the cable of an access point that goes on without it (`cableless`)
+    says nothing. The result names the hops from the equipment upwards, the
     smallest capacity and the record whose link holds it; an equipment whose path declares
     no capacity at all gets none.
     """
     def hop(node: Node) -> tuple[UUID | None, int | None]:
         if node.parent_id is not None:
-            capacity = node.speed_mbps if node.link == "wired" else radio_rates.get(node.node_id)
+            capacity = radio_rates.get(node.node_id) if node.link != "wired" else None if node.node_id in cableless else node.speed_mbps
             return node.parent_id, capacity
         if node.node_id in wifi_parents:
             try:

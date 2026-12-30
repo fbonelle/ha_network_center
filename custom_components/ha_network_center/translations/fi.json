@@ -279,7 +279,12 @@
               "interrogation_requested": "Kysely pyydetty paneelista",
               "discovery_failed": "Etsintäkierros epäonnistui",
               "source_failed": "Lähde ei enää vastaa",
-              "source_recovered": "Lähde vastaa jälleen"
+              "source_recovered": "Lähde vastaa jälleen",
+              "uplink_lost": "Tukiasema ilman kaapeliaan",
+              "uplink_restored": "Tukiasema taas kaapelin päässä",
+              "radio_channel_changed": "Radion kanava vaihtui",
+              "network_security_changed": "Verkon suojaus muuttui",
+              "mac_replaced": "Uusi MAC-osoite, aiempi poistettu"
             }
           }
         }
@@ -433,6 +438,30 @@
     },
     "alert_date": {
       "message": "{day}.{month}. {time}"
+    },
+    "alert_uplink_down": {
+      "message": "{name} menetti kaapelinsa"
+    },
+    "alert_uplink_since": {
+      "message": "Yhdistetty Wi-Fillä, alkaen {time}. Se toimii, mutta usein hitaammin."
+    },
+    "alert_uplink_back": {
+      "message": "{name} on taas kaapelin päässä"
+    },
+    "alert_uplink_without": {
+      "message": "Ilman kaapelia {duration}, {start}–{end}"
+    },
+    "alert_uplink_was": {
+      "message": "{name} oli ilman kaapelia {duration}"
+    },
+    "alert_uplink_down_line": {
+      "message": "{name} jatkaa Wi-Fillä ilman kaapelia, alkaen {time}."
+    },
+    "alert_uplink_back_line": {
+      "message": "{name} on taas kaapelin päässä, alkaen {time}."
+    },
+    "alert_uplink_was_line": {
+      "message": "{name} oli ilman kaapelia {duration}, {start}–{end}."
     },
     "remove_device_network": {
       "message": "Tämä laite sisältää koko verkkoa koskevat asiat. Se poistuu integraation mukana."
