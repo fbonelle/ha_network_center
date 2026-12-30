@@ -848,6 +848,7 @@ const dialogShellStyles = `
   .nc-radio-rate input {width:min(7.5rem,100%);text-align:end}
   .nc-radio-grid-box {overflow-x:auto}
   .nc-radio-grid {width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--divider-color);border-radius:16px;overflow:hidden}
+  .nc-radio-grid .nc-icon-button:focus-visible {outline-offset:-2px}
   .nc-radio-grid th {padding:8px 10px;text-align:start;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color);
     background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
   .nc-radio-grid td {padding:8px 10px;border-top:1px solid var(--divider-color);vertical-align:top}

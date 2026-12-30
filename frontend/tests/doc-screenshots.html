@@ -38,6 +38,12 @@ async function enlargeText() {
   document.body.style.fontSize = "32px";
   await new Promise(resolve => setTimeout(resolve, 300));
 }
+/** On a wide window too, what a control draws around itself keeps clear of what it holds and is never cut. */
+async function checkFrames() {
+  const {frameProblems} = await import("./layout-check.js"), problems = frameProblems();
+  document.body.dataset.problems = String(problems.length);
+  if (problems.length) throw new Error("Frames at " + innerWidth + " px: " + problems.slice(0, 8).join(" ; "));
+}
 const view = params.get("shot") || "overview";
 // The alert rules that cannot be read at first (see the check of that name).
 if (params.get("check") === "rules") window.refuseRules = true;
@@ -1012,6 +1018,7 @@ if (cardViews[view]) {
     }
     // A card shown alone holds at phone width as the panel does: nothing beyond the window,
     // no word cut in two, no control under 24 px, no text under 4.5:1 against its background.
+    if (params.get("check") === "frames") await checkFrames();
     if (params.get("check") === "layout") {
       const {layoutProblems} = await import("./layout-check.js");
       // The constellation scrolls in its stage by design and checks its targets with its own
@@ -3014,6 +3021,7 @@ if (cardViews[view]) {
       if (!/\d\s?(AM|PM)\b/.test(text(document.body))) throw new Error("Times must read in 12 hours on " + view);
     }
   }
+  if (params.get("check") === "frames") await checkFrames();
   await settle(200);
   document.body.dataset.result = "passed";
 } catch (error) { document.body.dataset.failure = error.message; }

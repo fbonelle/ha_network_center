@@ -281,7 +281,7 @@ const settingsStyles = `
   .nc-settings-list button small {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
   .nc-settings-list button small[data-attention] {color:color-mix(in srgb,var(--warning-color,#b17822) 70%,var(--primary-text-color,#212121))}
   .nc-settings-list button[aria-selected=true] {background:color-mix(in srgb,var(--topology-accent) 14%,transparent)}
-  .nc-settings-list button:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .nc-settings-list button:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
   .nc-settings-device {display:grid;gap:4px;padding:12px;border:1px dashed var(--divider-color);border-radius:12px;font-size:var(--nc-font-s)}
   .nc-settings-device p {margin:0;color:var(--secondary-text-color)}
   .nc-settings-content {display:grid;gap:16px;min-width:0}

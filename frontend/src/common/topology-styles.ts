@@ -209,7 +209,10 @@ const designStyles = `
   select {max-width:100%}
   input[type="search"] {border-radius:20px;padding:0 16px}
   textarea {padding:12px}
-  :is(input,select,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:1px}
+  /* A frame around a control keeps clear of what the control holds, and is never cut: a field takes it
+     on its own border, a box or a radio button, too small for it, around it. */
+  :is(input,select,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
+  input:where([type="checkbox"],[type="radio"]):focus-visible {outline-offset:1px}
   /* Plain action buttons only: buttons with a class keep their own component styling. */
   button:where(:not([class])) {border:0;border-radius:18px;min-height:36px;padding:8px 14px;font-weight:500;cursor:pointer;
     color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
@@ -343,7 +346,7 @@ const designStyles = `
   /* Explorer: a column browser. One column per level of the selected path, older
      levels folded into rails, the selected row tinted with the accent. */
   .explorer {container-type:inline-size;display:flex;flex-direction:column;gap:10px;padding:4px}
-  .explorer-path {position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;
+  .explorer-path {position:sticky;top:-4px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;
     padding-block:4px;background:var(--topology-surface)}
   .explorer-path button {position:relative;display:inline-flex;align-items:center;border:0;background:transparent;
     color:var(--secondary-text-color);font:inherit;font-size:var(--nc-font-s);min-height:32px;padding:4px 10px;border-radius:16px;cursor:pointer;max-width:100%}
@@ -364,7 +367,7 @@ const designStyles = `
   .explorer-column-head {display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px 6px;
     padding:2px 6px 8px;margin-bottom:4px;border-bottom:1px solid color-mix(in srgb,var(--topology-wire) 16%,transparent);outline:none}
   .explorer-column-head > * {min-width:0}
-  .explorer-owner {box-sizing:border-box;min-height:24px;border:0;padding:3px 0;text-align:start;background:transparent;color:inherit;cursor:pointer}
+  .explorer-owner {box-sizing:border-box;min-height:24px;margin-inline:-6px;border:0;padding:3px 6px;text-align:start;background:transparent;color:inherit;cursor:pointer}
   .explorer-owner:hover {text-decoration:underline}
   .explorer-column-head :is(strong,.explorer-owner) {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .explorer-column-head .radio-band {justify-self:start}
@@ -822,7 +825,7 @@ const designStyles = `
   details.fold-menu {position:relative;flex:none;margin:0;padding:0}
   details.fold-menu > summary {box-sizing:border-box;min-height:36px;padding:0 14px;border-radius:18px;font-size:var(--nc-font-s);color:var(--primary-text-color);background:var(--lt-raised);white-space:nowrap}
   details.fold-menu > summary:hover {background:var(--lt-raised-hover)}
-  details.fold-menu > summary:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  details.fold-menu > summary:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
   details.fold-menu[data-used] > summary {color:var(--lt-accent-ink);background:color-mix(in srgb,var(--topology-accent) 15%,transparent)}
   .fold-menu > .fold-menu-body {position:absolute;z-index:12;inset-block-start:calc(100% + 6px);inset-inline-end:0;box-sizing:border-box;
     width:max-content;max-width:min(26rem,80vw);max-height:60dvh;overflow:auto;padding:14px;border:1px solid var(--divider-color);border-radius:14px;
@@ -1152,7 +1155,7 @@ const designStyles = `
   .quality-facts dd {margin:0}
   .quality-list {display:grid;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .quality-list li {display:grid;gap:2px;min-width:0;margin:0}
-  .quality-outage {display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:2px 0;border:0;font:inherit;font-size:var(--nc-font-m);
+  .quality-outage {display:flex;align-items:center;gap:8px;box-sizing:border-box;width:calc(100% + 16px);min-height:32px;margin-inline:-8px;padding:2px 8px;border:0;font:inherit;font-size:var(--nc-font-m);
     color:inherit;text-align:start;background:none}
   button.quality-outage {cursor:pointer;border-radius:8px}
   button.quality-outage:hover {background:var(--lt-raised-hover)}
@@ -1230,12 +1233,12 @@ const designStyles = `
   :is(.point-legend,.point-bar) i[data-band="6"] {background:color-mix(in srgb,var(--topology-accent) 55%,var(--primary-text-color,CanvasText))}
   :is(.point-legend,.point-bar) i[data-band="0"] {background:color-mix(in srgb,var(--secondary-text-color) 45%,transparent)}
   .overview-points {display:flex;flex-wrap:wrap;gap:8px;font-size:var(--nc-font-m)}
-  .point-group {container:points / inline-size;flex:1 1 24em;min-width:min(100%,18em);box-sizing:border-box;padding:6px 14px 8px;border-radius:12px;
+  .point-group {container:points / inline-size;flex:1 1 24em;min-width:min(100%,18em);box-sizing:border-box;padding:6px 8px 8px;border-radius:12px;
     background:color-mix(in srgb,var(--primary-text-color,CanvasText) 6%,var(--topology-surface))}
   /* A long list takes a row of its own, to spread on columns. */
   .point-group:is([data-columns="3"],[data-columns="4"]) {flex-basis:100%}
   .overview-point {position:relative;display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(24px,auto);align-items:center;gap:0 10px;width:100%;min-height:28px;
-    box-sizing:border-box;margin:0;padding:0;border:0;border-radius:8px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;color:var(--primary-text-color);background:none}
+    box-sizing:border-box;margin:0;padding:0 6px;border:0;border-radius:8px;font:inherit;font-size:var(--nc-font-s);text-align:start;cursor:pointer;color:var(--primary-text-color);background:none}
   .overview-point:hover {background:var(--lt-raised-hover)}
   .overview-point:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .overview-point[data-head] {min-height:32px;font-size:var(--nc-font-m)}
@@ -1258,12 +1261,12 @@ const designStyles = `
   .overview-point:is([data-health="offline"],[data-health="unreachable"]) .point-state {font-weight:500;color:color-mix(in srgb,var(--error-color,#b94444) 70%,var(--primary-text-color))}
   .point-bar {display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,transparent)}
   .point-bar i {flex:none}
-  .point-lost {display:flex;align-items:center;gap:8px;min-height:32px;margin:0;font-weight:500}
+  .point-lost {display:flex;align-items:center;gap:8px;min-height:32px;margin:0;padding-inline:6px;font-weight:500}
   .point-lost ha-icon {--mdc-icon-size:18px;color:var(--secondary-text-color)}
   /* The lines go down each column in turn. The two numbers of lines a group shows, and what each of
      its connectors comes from, are both on the page: the width chooses. */
-  .point-list {position:relative;display:grid;grid-auto-columns:minmax(0,1fr);gap:0 28px;overflow:hidden}
-  .point-list > [role="listitem"] {--span:var(--span-narrow);--start:var(--start-narrow);position:relative;display:flex;min-width:0;padding-inline-start:calc(28px + var(--depth) * 23px)}
+  .point-list {position:relative;display:grid;grid-auto-columns:minmax(0,1fr);gap:0 22px;margin-inline-start:6px;overflow:hidden}
+  .point-list > [role="listitem"] {--span:var(--span-narrow);--start:var(--start-narrow);position:relative;display:flex;min-width:0;padding-inline-start:calc(22px + var(--depth) * 23px)}
   .point-list > [data-fold="narrow"] {display:none}
   .overview-points [data-only="wide"] {display:none}
   /* From the middle of a line up to the one it comes after; what goes above the list is cut with it. */
@@ -1276,9 +1279,9 @@ const designStyles = `
   .point-list > :has(> :is([data-health="offline"],[data-health="unreachable"]))::before {border-block-end-color:var(--error-color,#b94444)}
   .point-list > [data-air]::before {border-block-end-style:dotted}
   .point-list > [data-loose]::before {content:none}
-  .point-group > .overview-watch-more {margin-inline-start:16px}
+  .point-group > .overview-watch-more {margin-inline-start:22px}
   /* Little room: the name, the bar and the count; how it is linked stays in what is read aloud and in its record. */
-  @container points (max-width:23.7em) {
+  @container points (max-width:24.6em) {
     .overview-point {grid-template-columns:minmax(0,1fr) 56px minmax(24px,auto)}
     .overview-point:not([data-head]) small:not(.point-state),.point-named em {display:none}
     .point-named > .point-mark {display:inline-flex}
@@ -1286,23 +1289,23 @@ const designStyles = `
     .overview-point[data-head] > [data-loaded] > .overview-point-name {max-width:calc(100% - 44px)}
   }
   /* Two columns, then three and four: a line across their top joins them, and the words that would crowd them leave. */
-  @container points (min-width:37.5em) {
+  @container points (min-width:38.4em) {
     .point-group:not([data-columns="1"]) > .point-list {--columns:2;grid-auto-flow:column;grid-template-rows:repeat(var(--rows-2),auto);margin-top:2px;padding-top:5px}
     .point-group:not([data-columns="1"]) > .point-list[data-trunk]::before {content:"";position:absolute;top:0;inset-inline-start:8px;height:2px;
-      width:calc((100% + 28px) / var(--columns) * (var(--columns) - 1) + 2px);background:var(--point-wire)}
+      width:calc((100% + 22px) / var(--columns) * (var(--columns) - 1) + 2px);background:var(--point-wire)}
     .point-group:not([data-columns="1"]) .overview-point:not([data-head]) {grid-template-columns:minmax(0,1fr) 56px minmax(24px,auto)}
     .point-group:not([data-columns="1"]) .overview-point:not([data-head]) :is(small:not(.point-state),em) {display:none}
     .point-group:not([data-columns="1"]) .overview-point:not([data-head]) .point-mark {display:inline-flex}
     .point-group:not([data-columns="1"]) .overview-point:not([data-head]) > [data-loaded] > .overview-point-name {max-width:calc(100% - 24px)}
   }
-  @container points (min-width:57.2em) {
+  @container points (min-width:58.1em) {
     .point-group:is([data-columns="3"],[data-columns="4"]) > .point-list {--columns:3;grid-template-rows:repeat(var(--rows-3),auto)}
     .point-list > [role="listitem"] {--span:var(--span-wide);--start:var(--start-wide)}
     .point-list > [data-fold="narrow"] {display:flex}
     .point-group > .overview-watch-more[data-only="narrow"],.overview-points [data-only="narrow"] {display:none}
     .overview-points [data-only="wide"] {display:inline}
   }
-  @container points (min-width:77em) {.point-group[data-columns="4"] > .point-list {--columns:4;grid-template-rows:repeat(var(--rows-4),auto)}}
+  @container points (min-width:77.9em) {.point-group[data-columns="4"] > .point-list {--columns:4;grid-template-rows:repeat(var(--rows-4),auto)}}
   /* The information sources (see network-sources.ts): the counts alone on a phone, the groups in
      two columns with more room, around Network Center with links where the block is wide. */
   .overview-sources {container:sources / inline-size;order:1}
@@ -1444,7 +1447,7 @@ const designStyles = `
   .view-tool {display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:36px;padding:0 14px;border:0;border-radius:18px;
     font:inherit;font-size:var(--nc-font-s);white-space:nowrap;color:var(--primary-text-color);background:var(--lt-raised);cursor:pointer;--mdc-icon-size:18px}
   .view-tool:hover {background:var(--lt-raised-hover)}
-  .view-tool:focus-visible {outline:2px solid var(--primary-color);outline-offset:1px}
+  .view-tool:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
   .view-tool[aria-disabled="true"] {opacity:.5;cursor:default}
   .view-tools[data-narrow] .view-tool {min-height:40px;border-radius:20px}
   .analysis-state {min-width:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
@@ -1762,7 +1765,9 @@ const designStyles = `
   .inventory-table thead :is(th,td) {position:sticky;top:0;z-index:1;padding:6px 16px 8px 0;text-align:start;overflow-wrap:normal;font-size:var(--nc-font-s);font-weight:400;
     color:var(--secondary-text-color);background:var(--lt-raised);box-shadow:inset 0 -1px var(--divider-color)}
   .inventory-table tbody td {padding:4px 16px 4px 0;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent);overflow-wrap:break-word}
-  .inventory-table :is(th,td):last-child {padding-inline-end:0}
+  /* What tints a line goes past its first and its last word. */
+  .inventory-table :is(th,td):first-child {padding-inline-start:8px}
+  .inventory-table :is(th,td):last-child {padding-inline-end:8px}
   .inventory-table tbody tr:last-child td {border-bottom:0}
   .inventory-line {cursor:pointer}
   .inventory-line:hover {background:var(--lt-raised-hover)}
@@ -1775,9 +1780,8 @@ const designStyles = `
   .inventory-table .inventory-tracking > .inventory-question {display:block}
   .inventory-table .inventory-tracking > .inventory-question {margin-block-start:4px}
   /* The box of a line, and the lines ticked. */
-  .inventory-table .inventory-tick {width:36px;padding-inline:0 4px;vertical-align:middle}
-  .inventory-table thead .inventory-tick {padding-inline:0 4px}
-  .inventory-tick input {display:block;width:20px;height:20px;margin:0 auto;accent-color:var(--topology-accent);cursor:pointer}
+  .inventory-table .inventory-tick {width:20px;padding-inline:8px;vertical-align:middle}
+  .inventory-tick input {display:block;width:20px;height:20px;margin:0;accent-color:var(--topology-accent);cursor:pointer}
   .inventory-line[data-selected] {background:color-mix(in srgb,var(--topology-accent) 8%,transparent)}
   .inventory-unseen {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
   .inventory-unseen button {min-height:32px;margin:0;padding:4px 12px;border:1px solid var(--divider-color);border-radius:16px;background:transparent;
@@ -1817,11 +1821,11 @@ const designStyles = `
     .inventory-shortcuts button {padding-inline:10px}
     .inventory-table,.inventory-table tbody,.inventory-table tr,.inventory-table td {display:block}
     .inventory-table thead,.inventory-line > :not(.inventory-device,.inventory-actions,.inventory-tick) {display:none}
-    .inventory-table tr {padding-block:10px;border-bottom:1px solid var(--divider-color)}
+    .inventory-table tr {padding:10px 8px;border-bottom:1px solid var(--divider-color)}
     .inventory-line:has(> .inventory-tick) {display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start}
-    .inventory-table .inventory-tick {padding-block-start:4px}
     .inventory-table tbody tr:last-child {border-bottom:0}
-    .inventory-table tbody td {padding:0;border:0}
+    .inventory-table tbody tr > td {padding:0;border:0}
+    .inventory-table tbody tr > .inventory-tick {padding-block-start:4px}
     .inventory-table .inventory-name {min-height:28px}
     .inventory-folded {display:grid;justify-items:start;gap:4px}
     .inventory-address:empty {display:none}

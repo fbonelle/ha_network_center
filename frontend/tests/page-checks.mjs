@@ -63,6 +63,10 @@ export function pageChecks() {
   // The information sources on the first page: the drawing, its counts on a phone, their detail,
   // a switch and its refusal, and the line of a source that fails.
   for (const [language,width] of [["en",1300],["fr",1300],["fr",390],["uk",360]]) pages.push({language,width,height:900,shot:"sourcefailure",check:"sources"});
+  // What a control draws around itself when it is chosen, under the pointer or reached by the
+  // keyboard, on a wide window; every screen is checked for it at phone width with its layout.
+  for (const shot of ["overview","points-office","infrastructure","inventory","sorting","quality","incidents","wifitab","journal","providers","radios","alerts","explorer-card","tree-card"])
+    pages.push({language:"en",width:1300,height:900,shot,check:"frames"});
   // The access points of ten networks of every shape, under their routers.
   for (const [language,width] of [["en",1300],["fr",390],["uk",360],["en",2000],["fr",820]]) pages.push({language,width,height:900,shot:"overview",check:"points"});
   // The backend tells what changed alone: every screen then shows what it would show drawn whole.

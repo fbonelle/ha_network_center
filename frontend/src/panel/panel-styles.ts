@@ -57,7 +57,7 @@ const panelStyleSheet = `
           .nc-workshop-panel[data-tab=equipment]:has(.inventory-results):not([hidden]),
           .nc-workshop-panel[data-tab=equipment]:has(.inventory-results) :is(.wifi-inventory,.inventory-body,.inventory-main) {flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
           .administration > .nc-workshop > .nc-workshop-nav,.nc-workshop-panel[data-tab=equipment] .inventory-top {flex:none}
-          .nc-workshop-panel[data-tab=equipment] .inventory-results {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+          .nc-workshop-panel[data-tab=equipment] .inventory-results {flex:0 1 auto;min-height:0;margin-inline:-4px;padding-inline:4px;overflow:auto;overscroll-behavior:contain}
         }
       }
       /* The Quality tab is a page of its own: its title heads it, and its cards stand on the page. */
@@ -402,7 +402,8 @@ const panelStyleSheet = `
       .diagram-kind > ha-icon {--mdc-icon-size:29px;color:var(--primary-text-color)}
       .diagram-node[data-state="offline"] .diagram-kind {background:color-mix(in srgb,var(--topology-critical) 13%,var(--topology-surface))}
       .incident-row {display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;border-bottom:1px solid var(--divider-color);padding:8px}
-      .incident-row button {font-weight:600;background:transparent;border:0;padding:2px}
+      .incident-row button {font-weight:600;background:transparent;border:0;padding:2px 8px}
+      .incident-row > button:first-child {margin-inline-start:-8px}
       .incident-meta {flex-basis:100%}
       .incident-actions-hint {margin:12px 4px 0;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
       .incident-row .incident-action {font-weight:500;padding:6px 14px;border:1px solid color-mix(in srgb,var(--topology-accent) 55%,transparent)}
@@ -684,6 +685,10 @@ const panelStyleSheet = `
       :host(ha-network-center-panel) > nav,:host(ha-network-center-panel) > .card-header {flex:none}
       :host(ha-network-center-panel) > :is(.administration,.changes-area) {flex:1;min-height:0;overflow:auto}
       :host([data-embedded]) {height:auto;min-height:0;flex:1;border:none;padding:0;overflow:hidden}
+      /* What scrolls or cuts leaves room for the frame of a control that stands at its edge. Nothing
+         above nor below in what scrolls: the lines would show past a bar that stays in view. */
+      :host([data-embedded]:not([data-record-window])) {margin:-4px;padding:4px}
+      :host(ha-network-center-panel) > :is(.administration,.changes-area) {margin-inline:-4px;padding-inline:4px}
       :host([data-embedded]) .workspace :is(.scroll-list,.diagram-viewport) {max-block-size:none}
       /* In the panel a drawing keeps a useful height on a short window: the view then
          scrolls as a whole instead of squeezing the drawing into what is left. */
