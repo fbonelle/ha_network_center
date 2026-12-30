@@ -577,9 +577,12 @@ function fitColumn(column: HTMLElement) {
   if (column.scrollTop !== place) column.scrollTop = place;
 }
 
-/** Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and the control in use the focus. */
-function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string) {
-  const top = host.querySelector(list)?.scrollTop ?? 0;
+/**
+ * Draws a page again without moving the reader: the list that scrolls inside it keeps its place, and
+ * the control in use the focus. `top` is that place, read before the new page takes a field from the
+ * one in view, which leaves that list more room and moves it.
+ */
+function replaceInPlace(host: HTMLElement, page: HTMLElement, list: string, top: number) {
   replaceShown(host, [page]);
   fitColumn(host);
   const drawn = page.querySelector(list);

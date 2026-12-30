@@ -255,6 +255,8 @@ class LanTopologyView extends HTMLElement {
   // Withdraws a declared intentional power off from the device detail.
   deviceSwitchedOff = document.createElement("button");
   switchedOffError = "";
+  /** The block of the overview the record in view was opened from: closing it gives the focus back there. */
+  openedIn?: OverviewBlock;
   diagramContentWidth = 0;
   diagramHostWidth = 0;
   moveButton = document.createElement("button");

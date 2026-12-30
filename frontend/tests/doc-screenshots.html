@@ -554,6 +554,20 @@ async function checkAttention(devices) {
   fail(true);
   await settle(300);
   if (!watch()?.querySelector('[data-group="down"]') || filter("all").getAttribute("aria-pressed") !== "true") throw new Error("A failure does not come first and whole");
+  // An access point that does not answer is named twice: closing its record gives the focus back to the line that opened it.
+  const lost = calm.nodes.find(node => node.node_type === "access_point").node_id;
+  publish({nodes: calm.nodes.map(node => node.node_id === lost ? {...node, effective_status: "offline"} : node)});
+  await settle(300);
+  for (const block of [points, watch]) {
+    block().querySelector('[data-live-node="' + lost + '"]').click();
+    await settle(400);
+    find(".inspector-close").click();
+    await settle(300);
+    const back = find(".overview-access-points").getRootNode().activeElement;
+    if (back !== block().querySelector('[data-live-node="' + lost + '"]')) throw new Error("Closing the record gave the focus to " + back?.closest(".overview-block")?.className);
+  }
+  fail(true);
+  await settle(300);
   // Further down the page, what comes and goes above moves nothing.
   if (!card) {
     page().parentElement.style.paddingBottom = "900px";
@@ -568,6 +582,13 @@ async function checkAttention(devices) {
       if (!!watch() !== on) throw new Error("The block did not follow the network");
       if (Math.abs(box(points()).top - stood) > 1) throw new Error((on ? "A failure" : "Its end") + " moved the access points by " + Math.round(box(points()).top - stood) + " px");
     }
+    // Nor does an access point that joins the list being read, whatever stands below it.
+    const parent = calm.nodes.find(node => node.node_id === lost).parent_id;
+    publish({nodes: [...calm.nodes.map(node => node.node_id === lively[1].node_id ? {...node, effective_status: "offline"} : node),
+      {node_id: "joined", name: "Zz access point", node_type: "access_point", parent_id: parent, effective_status: "online", own_status: "online", link: "ethernet"}]});
+    await settle(300);
+    if (![...points().querySelectorAll(".overview-point-name")].some(name => name.textContent === "Zz access point")) throw new Error("The access point did not join the list");
+    if (Math.abs(box(points()).top - stood) > 1) throw new Error("An access point that joins moved the list by " + Math.round(box(points()).top - stood) + " px");
     // One who was reading what needed attention is back at the top once it left.
     zone.scrollTop = 40;
     fail(false);
