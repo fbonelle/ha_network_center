@@ -303,7 +303,8 @@ class NetworkInventory {
   /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
   async decide(decision: Record<string, unknown>) {
     return this.onCurrent([decision.key, decision.owner, decision.target], async () => {
-      this.undoToken = this.refusal = undefined;
+      this.undoToken = undefined;
+      this.refusal = undefined;
       const result = await this.load({...decision, token: this.data?.token ?? ""});
       return this.refusal ?? (result ? undefined : this.lastError || "failed");
     });
