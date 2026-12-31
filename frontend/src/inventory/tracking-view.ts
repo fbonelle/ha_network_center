@@ -483,6 +483,12 @@ class TrackingTab extends TrackingView {
   /** The tab is no longer in view: it reads the inventory again when it comes back. */
   leave() { this.node = ""; }
 
+  /** The record closed: opened anew, its details start from what is saved. */
+  closed() {
+    this.leave();
+    this.forgetDetails();
+  }
+
   /** Follows a new reading of the inventory, or another language, while the tab is in view. */
   refresh() { if (this.shown) this.render(); }
 

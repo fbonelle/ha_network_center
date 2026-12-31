@@ -2048,6 +2048,37 @@
         await settle();
         await settle();
         assert(!saveButton() && part().querySelector('.nc-segmented [data-value="supervise"]').getAttribute("aria-checked")==="true", "A choice given up must be forgotten");
+        // What is typed in the identity of the equipment stays through a revision of the network, a new reading and another tab, until the record closes.
+        {
+          window.identityServer = {profile:{}, moves:0, asked:[]};
+          const fold = () => part().querySelector("details.nc-fold"), typing = () => fold().querySelectorAll(".inventory-identity form input")[1];
+          const showing = tab => overInventory.shadowRoot.querySelector('.record-tabs [data-tab="'+tab+'"]').click();
+          fold().open = true;
+          fold().querySelector(".inventory-identity").open = true;
+          await settle();
+          typing().focus();
+          typing().value = "Modèle tapé";
+          typing().setSelectionRange(2, 2);
+          for (const again of [() => publishAll({...snapshot, revision: 76.5, configuration_revision: 1.5, nodes}), () => panelRoot.host.networkInventory.load()]) {
+            await again();
+            await settle();
+            await settle();
+            assert(fold().open && typing()?.value==="Modèle tapé" && overInventory.shadowRoot.activeElement===typing() && typing().selectionStart===2,
+              "What is typed must stay, with its caret: "+typing()?.value+" / "+overInventory.shadowRoot.activeElement?.outerHTML.slice(0,120)+" / "+typing()?.selectionStart);
+          }
+          showing("overview");
+          await settle();
+          showing("tracking");
+          await settle();
+          await settle();
+          assert(typing()?.value==="Modèle tapé", "Another tab must leave what is typed");
+          await closeRecord();
+          wiredRow().querySelector(".nc-seen-by").click();
+          await settle();
+          await settle();
+          assert(!fold().open, "A record opened anew must start from what is saved");
+          window.identityServer = undefined;
+        }
         // A tracking set elsewhere meanwhile is followed: Save proposes nothing nobody chose here.
         await closeRecord();
         window.wiredPolicy = "observe";
@@ -3954,11 +3985,11 @@
             assert(drawnBusy.length===4 && drawnBusy.every(Boolean), "The actions must stay drawn as busy until the answer is over: "+drawnBusy.join());
             // The device itself changed: nothing is added in silence, the record shows what it is now and the next press adds it.
             living.moves = 1;
-            living.meanwhile = () => { living.meanwhile = undefined; window.newDevices = window.newDevices.map(item => item.key==="w5" ? {...item, macs:[...item.macs,"00:00:5e:00:53:99"]} : item); };
+            living.meanwhile = () => { living.meanwhile = undefined; window.newDevices = window.newDevices.map(item => item.key==="w5" ? {...item, macs:[...item.macs,"02:00:5e:00:53:99"]} : item); };
             living.sent = [];
             add().click();
             await answered();
-            assert(title()==="Enceinte" && /Rien n’a été enregistré/.test(warned()) && record().textContent.includes("00:00:5E:00:53:99") && living.sent.length===1,
+            assert(title()==="Enceinte" && /Rien n’a été enregistré/.test(warned()) && record().textContent.includes("02:00:5E:00:53:99") && living.sent.length===1,
               "A device that changed must be shown again before it is added: "+title()+" / "+warned()+" / "+living.sent.join());
             await inventory.load();
             assert(/Rien n’a été enregistré/.test(warned()), "The reason of a refusal must stay while the inventory is read again");

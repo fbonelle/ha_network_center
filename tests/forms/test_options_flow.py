@@ -182,6 +182,31 @@ class MenuTests(unittest.TestCase):
         result, stored, _ = self.edited(before, {**before, "ip": "192.0.2.50"}, {**form, "presence": {**form["presence"], "ip": "192.0.2.50"}})
         self.assertEqual((result["type"], stored["ip"]), (FlowResultType.CREATE_ENTRY, "192.0.2.50"))
 
+    def test_an_answer_nobody_can_read_is_refused_by_the_form_when_the_record_changed(self):
+        """What is typed is compared before it is checked: nothing typed in any field ends the form with an error of its own."""
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT},
+                "radios": {"radio_bssids": "02:00:00:00:00:01@5GHz"}}
+        before = {"node_type": "access_point", "radio_bssids": "02:00:00:00:00:01@5", "ip": "192.0.2.9"}
+        for meanwhile in ({**before, "ip": "192.0.2.44"}, {**before, "radio_bssids": "02:00:00:00:00:01@5 02:00:00:00:00:02@2.4"}):
+            with self.subTest(meanwhile=meanwhile):
+                result, stored, _ = self.edited(before, meanwhile, form)
+                self.assertIn(result.get("errors", result.get("reason")), ({"base": "invalid_topology"}, "configuration_changed"))
+                self.assertEqual(stored["radio_bssids"], meanwhile["radio_bssids"])
+        fields = [name for names in equipment_form.NODE_SECTIONS.values() for name in names]
+        kept = {"radio_bssids": "02:00:00:00:00:01@5", "mac_addresses": ["02:00:00:00:00:01"], "speed_mbps": 1000, "label_ids": ["iot"]}
+        for field in fields:
+            for typed in ("", " ", "?", "@", "02:00:00:00:00:01@x", "-1", 0, -1, 10**40, 1.5, True, False, [], [""], ["?"]):
+                if isinstance(typed, list) != (field in ("mac_addresses", "label_ids", "service_entities")):
+                    continue
+                was = kept.get(field, "former")
+                with self.subTest(field=field, typed=typed):
+                    # Another field changed: what is typed is kept as it is, for the form to check.
+                    self.assertEqual(equipment_form.rebased({field: was, "usual_ssid": "a"} if field != "usual_ssid" else {field: was},
+                                                            {field: was, "usual_ssid": "b"} if field != "usual_ssid" else {field: was},
+                                                            {field: typed, **({"usual_ssid": "a"} if field != "usual_ssid" else {})}, fields)[field], typed)
+                    # The same field changed: both are never written over each other.
+                    self.assertIn(equipment_form.rebased({field: was}, {}, {field: typed}, fields), (None, {}, {field: typed}))
+
     def test_a_form_whose_field_somebody_else_changed_ends_without_a_change(self):
         form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}, "presence": {"ip": "192.0.2.10"}}
         for meanwhile in ({"ip": "192.0.2.44"}, {"ip": "192.0.2.9", "name": "Renamed elsewhere"}, None):

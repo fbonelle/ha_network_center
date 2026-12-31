@@ -25,7 +25,7 @@ from ..model.address_plan import ASSIGNMENTS, without_ranges
 from ..model.document import NODE
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
-from ..model.tree_yaml import meaning
+from ..model.tree_yaml import RADIO_FIELDS, meaning
 from ..sources.organization import missing_organization
 from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
@@ -446,7 +446,14 @@ class EquipmentForm(FlowBase):
 
 
 def _said(field: str, value: Any) -> dict[str, Any]:
-    """What an answer, or the value a record keeps, says of one field, however each writes it."""
+    """What an answer, or the value a record keeps, says of one field, however each writes it.
+
+    An answer is compared before it is checked: one nobody can read is only another value here,
+    and the form then refuses it by its field.
+    """
+    if field in RADIO_FIELDS:
+        # Compared as it is written: reading the radios of an answer is for its check to do.
+        return {field: value} if value else {}
     if field == "mac_addresses":
         typed = {field: list(value or ())}
         _normalized_macs(typed)
