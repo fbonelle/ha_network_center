@@ -238,8 +238,13 @@ class MenuTests(unittest.TestCase):
         form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT}}
         before = {"node_type": "access_point", "broadcast_ssids": "Synthetic"}
         described = {"node_type": "access_point", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
-        result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic, Other"}})
-        self.assertEqual((result["reason"], stored.get("broadcast_ssids")), ("configuration_changed", None))
+        # Typed over an older list, or where there was none.
+        for shown in (before, {"node_type": "access_point"}):
+            for typed in ({"broadcast_ssids": "Synthetic, Other"}, {"radio_bssids": "02:00:00:00:00:01@5"}):
+                with self.subTest(shown=shown, typed=typed):
+                    result, stored, _ = self.edited(shown, described, {**form, "radios": {**{key: value for key, value in shown.items() if key != "node_type"}, **typed}})
+                    self.assertEqual((result.get("reason"), stored["wifi_radios"], stored.keys() & {"broadcast_ssids", "radio_bssids"}),
+                                     ("configuration_changed", described["wifi_radios"], set()))
         result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic"}})
         self.assertEqual((result["type"], stored["wifi_radios"], "broadcast_ssids" in stored), (FlowResultType.CREATE_ENTRY, described["wifi_radios"], False))
 
