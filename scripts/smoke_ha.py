@@ -816,7 +816,7 @@ async def verify_addresses(request, entry, client):
     await verify_alert_settings(request, hass, entry)
     await verify_listener_versions(request, hass, entry)
     await verify_source_health(request, hass, entry)
-    await verify_insights(request, entry)
+    await verify_insights(request, hass, entry)
     await verify_channel_analysis(request, hass, entry)
     await verify_agents(request, hass, entry)
     await verify_direct_agent(request, hass, entry)
@@ -886,7 +886,7 @@ async def verify_listener_versions(request, hass, entry):
     print("Listener versions verified: behind, told once, set aside, ahead, then the same")
 
 
-async def verify_insights(request, entry):
+async def verify_insights(request, hass, entry):
     """What the panel concludes from the published network: the commands answer on the exact Core, and refuse an unknown equipment."""
     rows = entry.runtime_data.get_snapshot()["nodes"]
     weak = (await request("failure_impact"))["result"]
@@ -896,12 +896,31 @@ async def verify_insights(request, entry):
     unknown = await request("failure_impact", node_id="00000000-0000-4000-8000-0000000000ff")
     assert unknown["error"]["code"] == "not_found", unknown
     print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
-    advice = (await request("wifi_advice", arranged=True))["result"]
-    assert set(advice) == {"advice", "home", "radios", "fine"}, advice
-    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, arranged=True)
+    asked = {"arranged": True, "modes": True}
+    advice = (await request("wifi_advice", **asked))["result"]
+    assert set(advice) == {"advice", "home", "radios", "bands", "fine"}, advice
+    refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, **asked)
     assert refused["error"]["code"] == "not_found", refused
-    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, arranged=True))["result"] == advice
+    assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, **asked))["result"] == advice
+    # A page of an earlier version asks without the modes, or without the arrangements.
+    for known in ({"arranged": True}, {}):
+        assert set((await request("wifi_advice", **known))["result"]) == set(advice)
     print("Wi-Fi advice verified: read, refused for advice nobody gives, taken back", flush=True)
+    # What a band is for: kept only when it differs from the default, published at once, a pause of supervision included.
+    usual, modes = {"2.4": "compatibility", "5": "performance", "6": "performance"}, lambda: entry.runtime_data.get_snapshot()["wifi_modes"]
+    assert modes() == usual and "wifi_modes" not in entry.options, modes()
+    for control in (False, True):
+        assert (await request("set_network_control", key="supervision_enabled", enabled=control))["success"]
+        for band, mode in ((2.4, "performance"), (5, "compatibility")):
+            assert (await request("set_wifi_mode", band_ghz=band, mode=mode))["success"]
+            await hass.async_block_till_done()
+        assert modes() == {**usual, "2.4": "performance", "5": "compatibility"} and entry.options["wifi_modes"] == {"2.4": "performance", "5": "compatibility"}, entry.options
+        for band, mode in ((2.4, "compatibility"), (5, "performance")):
+            assert (await request("set_wifi_mode", band_ghz=band, mode=mode))["success"]
+            await hass.async_block_till_done()
+        assert modes() == usual and "wifi_modes" not in entry.options, entry.options
+    assert (await request("set_wifi_mode", band_ghz=60, mode="performance"))["error"]["code"] == "invalid_format"
+    print("Wi-Fi modes verified: chosen, published while supervision is paused too, back to the default, and a band nobody knows refused", flush=True)
     week = (await request("week_summary"))["result"]
     assert {"internet", "faults", "absences", "look", "changes"} <= set(week) and week["end"] > week["start"], week
     turned = (await request("set_alerts", week=True, week_day=0, week_hour=7))["result"]
@@ -950,7 +969,7 @@ async def verify_channel_analysis(request, hass, entry):
         channel = {"band": "2.4", "channel": 6, "frequency": 2437, "heard": 21, "own": 8, "counted": None, "announced": 55, "networks": 5}
         done = await read("done", started_ts=now - 114, finished_ts=now, channels=[channel])
         assert done == {"hourly": False, "ready": True, "at": now, "passes": 1}, done
-        advice = (await request("wifi_advice", arranged=True))["result"]
+        advice = (await request("wifi_advice", arranged=True, modes=True))["result"]
         assert advice["channels"] == [{"band_ghz": 2.4, "channel": 6, "busy": 55, "own": 8, "networks": 5, "peak": 55}], advice
         assert (await request("analyze_channels", hourly=True))["success"]
         await hass.async_block_till_done()

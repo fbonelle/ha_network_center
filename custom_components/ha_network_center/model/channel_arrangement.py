@@ -4,21 +4,33 @@ Pure functions on the radios heard, on the channels of Zigbee and Thread and on 
 of the channels found. Every network of a band is placed at once, so that two pieces of advice
 never contradict each other: moving one counts for the others.
 
-What an arrangement costs, in points, is what is known of it: networks of the home that share
-some frequencies, the time the *others* take on a channel (the traffic of the home follows it
-wherever it goes, and is never held against a channel), a Zigbee or Thread network covered, and
-what each change asks of the administrator. A change is therefore only proposed when it is worth
-the trouble, and the present arrangement wins at equal cost.
+What an arrangement costs, in points, depends on what the band is for (``wifi_modes``):
+
+- in ``compatibility`` each network has a place of its own, at the width every device knows
+  (20 MHz on 2.4 GHz, 80 MHz at most on 5 GHz), and the main one stands on the channels of
+  5 GHz every device sees and no radar can stop. Zigbee and Thread stay where they are;
+- in ``performance`` a point is one percent of the time a network loses: half of its width is
+  half of its speed, and sharing a place costs the traffic of the others there, which is often
+  less. A wide channel is offered where there is room, and the main network of 2.4 GHz keeps
+  40 MHz as long as the others can leave it the place and its second half is quiet.
+
+In both, the time the *others* take on a channel counts, the traffic of the home follows it
+wherever it goes and is never held against a channel, a Zigbee or Thread network covered has a
+cost, and so has what each change asks of the administrator: a change is only proposed when it is
+worth the trouble, and the present arrangement wins at equal cost.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
-from .channel_plan import CLEAR_24, HOME_FIRST, RADAR, HomeNetwork, Span, Unit, open_blocks, overlap, possible_spans, room_24
+from .channel_plan import CLEAR_24, HOME_FIRST, RADAR, HomeNetwork, Span, Unit, open_blocks, overlap, possible_spans
+from .channel_usage import reached_24
+from .wifi_modes import COMPATIBILITY
 
 if TYPE_CHECKING:
     from .channel_usage import Channels
@@ -26,24 +38,43 @@ if TYPE_CHECKING:
 # Two networks of the home on the same frequencies take turns; astride each other they do not even
 # hear when to wait. The access points of one network brought together hear each other at least.
 _TOGETHER, _ASTRIDE, _SAME_NETWORK = 100, 140, 60
+# In performance, sharing a place costs the time each one takes from the other, and a little for the turns themselves.
+_TURNS = 10
 # What changing the channel of a network asks, and what each of its radios and clients adds.
 _MOVE, _MOVE_RADIO, _MOVE_CLIENT = 26, 1, 0.1
-# Half of a wide channel is half of its top speed: worth it only to leave another network.
+# Half of a wide channel is half of its top speed. On 2.4 GHz many devices never use 40 MHz: a
+# network that is not the main one gives it up more easily there.
+_HALF, _HALF_24 = 50, 15
+# The main network of 2.4 GHz keeps 40 MHz while the others take less than this share of the time on its
+# second half, and while the networks of the home that share a channel take less than this together.
+_QUIET_HALF, _SHARED_WELL = 30, 50
+# A width some devices only can use, that the network does not have yet: it takes a quiet place to be worth it.
+_WIDER = 25
+# Where no other place is left in compatibility, a narrower channel is asked only to leave another network.
 _NARROWER = 30
 # A Zigbee or Thread network under a Wi-Fi channel: these transmit far more weakly.
 _COVERED = 40
-# A channel the analysis could not listen to is no quiet one: it stands between the free and the busy ones.
+# A channel the analysis could not listen to is no quiet one to go to: it stands between the free and the busy
+# ones. Where a network already stands, nothing says that it is busy.
 _UNHEARD = 30
+# The share of the time a network is taken to fill when nothing measured it: what a home network usually does.
+_USUAL = 20
 # Listening for radars delays each start of an access point; a neighbour less counts between two equal channels.
 _RADAR_WAIT, _NEIGHBOUR = 5, 0.5
+# In compatibility: some devices only see channels 36 to 48, and the main network has the most to lose elsewhere.
+_LESS_SEEN, _MAIN_LESS_SEEN = 25, 75
 # Between two networks one of which has to move, the one that stands on none of channels 1, 6 and 11 leaves.
 _OFF_GRID = 2
 # How many arrangements are tried at most: the best one found then is kept. The present one is the first.
 _TRIES = 20_000
 # A channel taken less than this share of the time, without a neighbour, has room.
 _QUIET = 15
-# Under 80 MHz a half costs more than sharing.
-_NARROWEST_HALF = 80
+# Every device of 5 and 6 GHz knows 80 MHz: under it, a half costs more than sharing.
+_COMMON_WIDTH = 80
+# The channels of 5 GHz every device sees, wherever it was sold.
+_SEEN_BY_ALL = frozenset((36, 40, 44, 48))
+# The widest channel each Wi-Fi generation is offered on, beyond what every device knows.
+_WIDEST = {5: {"wifi6": 160, "wifi6e": 160, "wifi7": 160}, 6: {"wifi6e": 160, "wifi7": 320}}
 
 
 @dataclass(frozen=True)
@@ -64,6 +95,7 @@ class Arrangement:
     """The networks of a band, where each stands and where it would stand best."""
 
     band: float
+    mode: str
     units: list[Unit]
     now: list[Stand]
     then: list[Stand]
@@ -78,42 +110,104 @@ class Arrangement:
         return [unit for unit, now, then in zip(self.units, self.now, self.then, strict=True) if (now.channel, now.width) != (then.channel, then.width)]
 
     def meetings(self, stands: Sequence[Stand]) -> list[tuple[Unit, Unit, bool]]:
-        """The networks of the home that share some frequencies, and whether they do so on two different channels."""
-        return [(one, two, here.channel != there.channel) for (one, here), (two, there) in combinations(zip(self.units, stands, strict=True), 2)
-                if one.group != two.group and here.touches(there)]
+        """The networks of the home that share some frequencies, and whether they do so on two different channels.
 
-    def others(self, stand: Stand) -> int | None:
-        """How much of the time others take where a network would stand, once an analysis told it."""
-        return others_on(self.usage, self.band, stand)
+        The access points of one network on one channel are one network here, which shares it on
+        purpose; on two channels that overlap they are in each other's way like any two networks.
+        """
+        return [(one, two, here.channel != there.channel) for (one, here), (two, there) in combinations(zip(self.units, stands, strict=True), 2) if here.touches(there)]
+
+    @property
+    def main(self) -> int:
+        """The place of the main network among those of the band."""
+        return main_of(self.units)
+
+    def main_astride(self) -> bool:
+        """Whether the main network would share some frequencies with another one on another channel."""
+        main = self.units[self.main]
+        return any(astride and main in (one, two) for one, two, astride in self.meetings(self.then))
+
+    def narrowed(self) -> list[Unit]:
+        """The networks asked to give up some of their width."""
+        return [unit for unit, now, then in zip(self.units, self.now, self.then, strict=True) if then.width < now.width]
+
+    def kept_wide(self) -> list[Unit]:
+        """The networks of 2.4 GHz that stay at 40 MHz."""
+        return [unit for unit, now, then in zip(self.units, self.now, self.then, strict=True) if self.band == 2.4 and now.width == then.width == 40]
+
+    def in_reach(self) -> int | None:
+        """How many networks of others an analysis heard on the channels a network kept at 40 MHz reaches.
+
+        The standard has it go back to 20 MHz because of a single one (20/40 MHz coexistence): an
+        access point that follows it does so by itself. None without such a network or an analysis.
+        """
+        wide = self.kept_wide()
+        counts = [neighbours_in_reach(self.usage, then) for unit, then in zip(self.units, self.then, strict=True) if unit in wide]
+        return max((count for count in counts if count is not None), default=None)
+
+    def main_seen(self) -> bool:
+        """Whether the main network ends on the channels of 5 GHz every device sees, which no radar can stop."""
+        channels = _channels(self.band, self.then[self.main])
+        return self.band == 5 and bool(channels) and _SEEN_BY_ALL.issuperset(channels)
+
+    def main_leaves_radar(self) -> bool:
+        """Whether the main network leaves a channel a radar can stop for one every device sees."""
+        return self.main_seen() and _on_radar(self.band, self.now[self.main])
+
+    def main_leaves_less_seen(self) -> int | None:
+        """The channel of 5 GHz the main network leaves for one every device sees, when no radar can stop it but some devices do not see it."""
+        now = self.now[self.main]
+        return now.channel if self.main_seen() and _less_seen(self.band, now) and not _on_radar(self.band, now) else None
+
+    def main_less_seen(self) -> int | None:
+        """The channel the main network ends on when no radar can stop it but some devices do not see it."""
+        then = self.then[self.main]
+        return then.channel if _less_seen(self.band, then) and not _on_radar(self.band, then) else None
+
+    def main_on_radar(self) -> bool:
+        """Whether the main network ends on a channel a radar can stop, which some devices do not see."""
+        return _on_radar(self.band, self.then[self.main])
 
     def places(self) -> list[dict[str, Any]]:
         """Each network, where it stands, and where it should when that is elsewhere."""
         found = []
         for unit, now, then in zip(self.units, self.now, self.then, strict=True):
-            place: dict[str, Any] = {"radios": [item.reference() for item in unit.radios], "from": {"channel": now.channel, "width": now.width}}
+            place: dict[str, Any] = {"radios": [item.reference() for item in unit.radios], "from": {"channel": now.channel, "width": now.width},
+                                     **({"main": True} if unit is self.units[self.main] else {})}
             if (now.channel, now.width) != (then.channel, then.width):
                 place["to"] = {"channel": then.channel, "width": then.width}
                 heard = [item for step in _channels(self.band, then) if (item := self.usage.get((self.band, step))) is not None]
                 if heard:
                     place["neighbours"] = sum(item.networks for item in heard)
-                if _on_radar(self.band, then) and then.channel != now.channel:
+                if _on_radar(self.band, then) and (then.channel != now.channel or not _on_radar(self.band, now)):
                     place["radar"] = True
             found.append(place)
         return found
 
+    def wide_busy(self) -> bool:
+        """Whether the others take a 40 MHz channel a network gives up for more of the time than its second half is worth."""
+        narrowed = self.narrowed()
+        # The first half may be a channel nobody listened to: the second one still counts.
+        return any(max(others_on(self.usage, self.band, now) or 0, _on_second_half(self.usage, now)) >= _HALF_24 for unit, now in zip(self.units, self.now, strict=True) if unit in narrowed)
+
     def relieved(self) -> bool:
-        """Whether a Zigbee or Thread network the Wi-Fi may cover now is out of it once the changes are made."""
-        return any(_reaches(self.now, item) and (item in self.home_to or not _reaches(self.then, item)) for item in self.home)
+        """Whether a Zigbee or Thread network the Wi-Fi certainly covers now is no longer once the changes are made."""
+        return any(_covers(self.now, item) and (item in self.home_to or not _covers(self.then, item)) for item in self.home)
+
+    def covers(self, network: HomeNetwork) -> bool:
+        """Whether the Wi-Fi certainly stays over a Zigbee or Thread network once the changes are made."""
+        return _covers(self.then, network)
 
     def home_places(self) -> list[dict[str, Any]]:
         """Each Zigbee and Thread network, with the channel it should take or what the Wi-Fi leaves it once the changes are made.
 
         ``state`` reads ``clear`` (out of the Wi-Fi, as now), ``freed`` (out of it from then on) or
         ``under`` (still covered). It is left out while the second half of a wide channel may stand there.
+        ``covered`` says that the Wi-Fi certainly stands over it now.
         """
         found = []
         for item in self.home:
-            told: dict[str, Any] = {**item.reference()}
+            told: dict[str, Any] = {**item.reference(), **({"covered": True} if _covers(self.now, item) else {})}
             if item in self.home_to:
                 told["to"] = self.home_to[item]
             elif _covers(self.then, item):
@@ -124,19 +218,42 @@ class Arrangement:
         return found
 
 
-def _channels(band: float, stand: Stand) -> range:
+def main_of(units: Sequence[Unit]) -> int:
+    """The place of the main network among those of a band: the first of the highest rank."""
+    return max(range(len(units)), key=lambda index: (units[index].rank, -index))
+
+
+def _channels(band: float, stand: Stand) -> list[int]:
     """The channels of 20 MHz a place is made of; on 2.4 GHz the one it is centred on."""
-    return range(stand.channel, stand.channel + 1) if band == 2.4 else _block_of(band, stand)
-
-
-def _block_of(band: float, stand: Stand) -> range:
+    if band == 2.4:
+        return [stand.channel]
     base = 5000 if band == 5 else 5950
-    low, high = stand.spans[0]
-    return range((low + 10 - base) // 5, (high - 10 - base) // 5 + 1, 4)
+    return sorted({channel for low, high in stand.spans for channel in range((low + 10 - base) // 5, (high - 10 - base) // 5 + 1, 4)})
+
+
+def _second_halves(stand: Stand) -> list[int]:
+    """The channels the second half of a 40 MHz channel of 2.4 GHz may be centred on."""
+    middle = 2407 + 5 * stand.channel
+    return [stand.channel + (4 if high > middle + 10 else -4) for low, high in stand.spans if high - low > 20]
+
+
+def neighbours_in_reach(usage: Channels, stand: Stand) -> int | None:
+    """The networks of others on the channels a 40 MHz place reaches, its own excepted, on the side where they are the fewest."""
+    counts = []
+    for second in _second_halves(stand):
+        heard = [usage[2.4, step] for step in reached_24(stand.channel, second) if step != stand.channel and (2.4, step) in usage]
+        if heard:
+            counts.append(sum(item.networks for item in heard))
+    return min(counts, default=None)
 
 
 def _on_radar(band: float, stand: Stand) -> bool:
-    return band == 5 and any(channel in RADAR for channel in _block_of(band, stand))
+    return band == 5 and any(channel in RADAR for channel in _channels(band, stand))
+
+
+def _less_seen(band: float, stand: Stand) -> bool:
+    """Whether a place of 5 GHz holds a channel some devices do not see: one a radar can stop, or one above them."""
+    return band == 5 and not _SEEN_BY_ALL.issuperset(_channels(band, stand))
 
 
 def _covers(stands: Sequence[Stand], network: HomeNetwork) -> bool:
@@ -150,9 +267,22 @@ def _reaches(stands: Sequence[Stand], network: HomeNetwork) -> bool:
 
 
 def others_on(usage: Channels, band: float, stand: Stand) -> int | None:
-    """The share of the time the others take on the busiest channel of a place; None when no analysis listened there."""
-    heard = [max(0, item.busy - item.own) for step in _channels(band, stand) if (item := usage.get((band, step))) is not None]
-    return max(heard) if heard else None
+    """The share of the time the others take on the busiest channel of a place; None when no analysis listened there.
+
+    The two halves of a 40 MHz channel of 2.4 GHz have to be free together: what the others take
+    on the second one adds to the first, on the side where they take the least.
+    """
+    def taken(channels: Sequence[int]) -> int | None:
+        return max((max(0, item.busy - item.own) for step in channels if (item := usage.get((band, step))) is not None), default=None)
+
+    first = taken(_channels(band, stand))
+    return first if first is None or band != 2.4 else first + _on_second_half(usage, stand)
+
+
+def _on_second_half(usage: Channels, stand: Stand) -> int:
+    """The share of the time the others take on the second half of a 40 MHz channel of 2.4 GHz, on the side where they take the least."""
+    return min((max((max(0, item.busy - item.own) for step in range(second - 3, second + 4) if (item := usage.get((2.4, step))) is not None), default=0)
+                for second in _second_halves(stand)), default=0)
 
 
 def _search(choices: Sequence[Sequence[Stand]], alone: Callable[[int, Stand], float], pair: Callable[[int, Stand, int, Stand], float],
@@ -185,96 +315,203 @@ def _search(choices: Sequence[Sequence[Stand]], alone: Callable[[int, Stand], fl
     return [stands[taken] for stands, taken in zip(choices, best, strict=True)]
 
 
-def _pair_cost(units: Sequence[Unit], now: Sequence[Stand]) -> Callable[[int, Stand, int, Stand], float]:
-    """What two networks on the same frequencies cost. The access points of one network are only counted once a change would bring them together."""
+type _Alone = Callable[[int, Stand], float]
+type _Pair = Callable[[int, Stand, int, Stand], float]
+
+
+def _separate(units: Sequence[Unit]) -> _Pair:
+    """In compatibility, what two networks on the same frequencies cost: enough for each to have its own place whenever one is left."""
     def cost(one: int, here: Stand, two: int, there: Stand) -> float:
         if not here.touches(there):
             return 0
-        if units[one].group == units[two].group:
-            return 0 if now[one].touches(now[two]) else _SAME_NETWORK
+        if units[one].group == units[two].group and here.channel == there.channel:
+            return _SAME_NETWORK
         # A wide channel of 5 or 6 GHz is a fixed block: two of them always hear each other.
         return _ASTRIDE if units[one].radios[0].band == 2.4 and here.channel != there.channel else _TOGETHER
     return cost
 
 
-def _alone_cost(band: float, units: Sequence[Unit], now: Sequence[Stand], usage: Channels) -> Callable[[int, Stand], float]:
-    """What a place costs by itself: the others there, the change it asks and its speed."""
-    analysed = any(where == band for where, _ in usage)
+def _crowding(found: Arrangement) -> tuple[int, float]:
+    """What an arrangement of 2.4 GHz leaves crowded: the networks astride each other, then the share of the time taken on the channels the home fills."""
+    own, together = _own_time(found.band, found.units, found.usage), Counter[int]()
+    for stand, time in zip(found.then, own, strict=True):
+        together[stand.channel] += round(time)
+    sharing = Counter(stand.channel for stand in found.then)
+    return (sum(astride for *_, astride in found.meetings(found.then)),
+            sum(together[channel] for channel, count in sharing.items() if count > 1 and together[channel] >= _SHARED_WELL))
 
-    def cost(index: int, stand: Stand) -> float:
-        unit, stands = units[index], now[index]
-        others = others_on(usage, band, stand)
-        price = float(others) if others is not None else float(_UNHEARD if analysed else 0)
-        price += _NEIGHBOUR * min(10, sum(usage[band, step].networks for step in _channels(band, stand) if (band, step) in usage))
-        if stand.width < stands.width:
-            price += _NARROWER
-        if band == 2.4 and stand.channel not in CLEAR_24:
-            price += _OFF_GRID
-        if stand.channel != stands.channel:
-            radios, clients = unit.weight
-            price += _MOVE + _MOVE_RADIO * min(5, radios) + _MOVE_CLIENT * min(40, clients)
-            if _on_radar(band, stand) and not _on_radar(band, stands):
-                price += _RADAR_WAIT
-        return price
+
+def _own_time(band: float, units: Sequence[Unit], usage: Channels) -> list[float]:
+    """The share of the time each network takes: its part of what the home takes on its channel, else at most what its radios say of it."""
+    there = Counter(unit.channel for unit in units)
+    found = []
+    for unit in units:
+        measured = usage.get((band, unit.channel))
+        told = [item.utilization for item in unit.radios if item.utilization is not None]
+        found.append((measured.own if measured is not None else max(told, default=_USUAL)) / there[unit.channel])
+    return found
+
+
+def _taking_turns(band: float, units: Sequence[Unit], usage: Channels) -> _Pair:
+    """In performance, what two networks on the same frequencies cost: the time each takes from the other, twice as much with the main one."""
+    own, main = _own_time(band, units, usage), main_of(units)
+
+    def cost(one: int, here: Stand, two: int, there: Stand) -> float:
+        if not here.touches(there):
+            return 0
+        # Astride each other they do not hear when to wait: what is lost then is not the traffic alone.
+        return _ASTRIDE if band == 2.4 and here.channel != there.channel else max(_TURNS, own[one] + own[two]) * (2 if main in (one, two) else 1)
     return cost
 
 
-def _nothing(_stands: Sequence[Stand]) -> float:
-    return 0
+def _halvings(width: int, wider: int) -> list[int]:
+    """The widths given up from one to another, half after half: 160 then 80 from 160 to 40."""
+    found = []
+    while wider > width:
+        found.append(wider)
+        wider //= 2
+    return found
+
+
+def _place_cost(band: float, mode: str, units: Sequence[Unit], now: Sequence[Stand], start: Sequence[Stand], choices: Sequence[Sequence[Stand]], usage: Channels) -> _Alone:
+    """What a place costs by itself: the others there, the change it asks, its speed, and who sees it."""
+    analysed, main = any(where == band for where, _ in usage), main_of(units)
+    widest = [max(stand.width for stand in stands) for stands in choices]
+
+    def width_cost(index: int, stand: Stand) -> float:
+        if mode == COMPATIBILITY:
+            return _NARROWER * len(_halvings(stand.width, start[index].width))
+        if band == 2.4:
+            return _HALF_24 * len(_halvings(stand.width, widest[index]))
+        # Every device knows 80 MHz; what is wider, and is not there yet, serves some of them only.
+        return sum(_WIDER if width > max(_COMMON_WIDTH, now[index].width) else _HALF for width in _halvings(stand.width, widest[index]))
+
+    def seen_cost(index: int, stand: Stand) -> float:
+        if mode == COMPATIBILITY:
+            return _LESS_SEEN + (_MAIN_LESS_SEEN if index == main else 0) if _less_seen(band, stand) else 0
+        return _RADAR_WAIT if _on_radar(band, stand) and not _on_radar(band, now[index]) else 0
+
+    def cost(index: int, stand: Stand) -> float:
+        others = others_on(usage, band, stand)
+        price = float(others) if others is not None else float(_UNHEARD if analysed and stand.channel != start[index].channel else 0)
+        price += _NEIGHBOUR * min(10, sum(usage[band, step].networks for step in _channels(band, stand) if (band, step) in usage))
+        price += width_cost(index, stand) + seen_cost(index, stand)
+        if band == 2.4 and stand.channel not in CLEAR_24:
+            price += _OFF_GRID
+        if stand.channel != start[index].channel:
+            radios, clients = units[index].weight
+            price += _MOVE + _MOVE_RADIO * min(5, radios) + _MOVE_CLIENT * min(40, clients)
+        return price
+    return cost
 
 
 def _heard(unit: Unit) -> Stand:
     return Stand(unit.channel, unit.width, unit.spans)
 
 
-def arrange_24(units: list[Unit], narrowed: Sequence[Unit], home: Sequence[HomeNetwork], usage: Channels) -> Arrangement:
-    """The 2.4 GHz band. ``narrowed`` are the networks whose 40 MHz channel meets somebody: they are placed at 20 MHz.
+def _at(band: float, channel: int, width: int) -> Stand:
+    """A channel at a width, wherever its block is."""
+    return Stand(channel, width, possible_spans(band, channel, width))
 
-    Each network keeps its channel or takes one of the three that do not touch each other. A
-    Zigbee or Thread network that stays under the Wi-Fi is told a channel out of its reach.
+
+def _places_24(unit: Unit, stand: Stand) -> list[Stand]:
+    """Where a network of 2.4 GHz may stand: its place first, then the three channels that do not touch each other.
+
+    One at 40 MHz may keep them on channel 1 or 11, the ends of the band, where the second half has one place only.
     """
-    now = [_heard(unit) for unit in units]
-    slim = [Stand(unit.channel, 20, (room_24(unit.channel),)) if unit in narrowed else stand for unit, stand in zip(units, now, strict=True)]
-    choices = [[stand, *(Stand(channel, 20, (room_24(channel),)) for channel in CLEAR_24 if channel != stand.channel)] if stand.width == 20 else [stand] for stand in slim]
-
-    def covered(stands: Sequence[Stand]) -> float:
-        return _COVERED * sum(_covers(stands, network) for network in home)
-
-    # The width is settled before: only the channel is weighed here.
-    then = _search(choices, _alone_cost(2.4, units, slim, usage), _pair_cost(units, slim), covered)
-    found = Arrangement(2.4, units, now, then, usage, home)
-    rooms = [span for stand in then for span in stand.spans]
-    clear = [channel for channel in HOME_FIRST if not any(overlap(HomeNetwork("", channel).span, room) for room in rooms)]
-    for channel in sorted({item.channel for item in home if _covers(then, item)}):
-        # The networks that share a channel today move together, away from those that stay.
-        moving = [item for item in home if item.channel == channel]
-        taken = {found.home_to.get(item, item.channel) for item in home if item not in moving}
-        if (free := next((item for item in clear if item not in taken), next(iter(clear), None))) is not None:
-            found.home_to.update(dict.fromkeys(moving, free))
-    return found
+    wide = [_at(2.4, channel, 40) for channel in (CLEAR_24[0], CLEAR_24[2]) if channel != unit.channel] if stand.width == 40 else []
+    slim = [_at(2.4, channel, 20) for channel in dict.fromkeys((unit.channel, *CLEAR_24))]
+    return [stand, *wide, *(place for place in slim if place != stand)]
 
 
-def _wide_places(band: float, unit: Unit, stand: Stand) -> list[Stand]:
-    """Where a network of 5 or 6 GHz may stand: its place first, then the others as wide, then half as wide.
+def _wide_places(band: float, unit: Unit, stand: Stand, wider: int) -> list[Stand]:
+    """Where a network of 5 or 6 GHz may stand: its place first, then the others as wide, half as wide, and wider where it is.
 
-    A block that holds the present channel keeps its number: the radio then only gives up its width.
+    A block that holds the present channel keeps its number: the radio then only changes its width.
     """
     places = [stand]
     for width in (stand.width, stand.width // 2):
-        if width < stand.width and (width < _NARROWEST_HALF or len(stand.spans) > 1):
+        if width < stand.width and (width < _COMMON_WIDTH or len(stand.spans) > 1):
             continue
-        kept = Stand(unit.channel, width, possible_spans(band, unit.channel, width))
+        kept = _at(band, unit.channel, width)
         if width < stand.width:
             places.append(kept)
         places += [Stand(channel, width, (span,)) for channel, span in open_blocks(band, width) if not any(overlap(span, mine) for mine in kept.spans)]
-    return places
+    width = stand.width * 2
+    while width <= wider:
+        places.append(_at(band, unit.channel, width))
+        width *= 2
+    return [place for place in places if place.spans]
 
 
-def arrange_wide(band: float, units: list[Unit], usage: Channels) -> Arrangement:
-    """The 5 or the 6 GHz band: each network keeps its width where a place is left, else takes half of it."""
-    now = [_heard(unit) for unit in units]
-    choices = [_wide_places(band, unit, stand) for unit, stand in zip(units, now, strict=True)]
-    return Arrangement(band, units, now, _search(choices, _alone_cost(band, units, now, usage), _pair_cost(units, now), _nothing), usage)
+def _offered_width(band: float, unit: Unit, main: bool, usage: Channels) -> int:
+    """The widest channel a network may be offered where it stands.
+
+    Up to 80 MHz any network may be; beyond, the main one alone, as far as every one of its radios
+    announces a Wi-Fi generation that has it. The channels it would add have to be quiet: a place no
+    analysis listened to whole is not offered, who stands there is not known. Neither is a width
+    that does not fit where the channel stands.
+    """
+    mine = set(_channels(band, _heard(unit)))
+    known = [_WIDEST.get(int(band), {}).get(item.standard or "", _COMMON_WIDTH) for item in unit.radios]
+    width = min(known) if main else _COMMON_WIDTH
+    while width > unit.width:
+        place = _at(band, unit.channel, width)
+        added = [usage.get((band, step)) for step in _channels(band, place) if step not in mine]
+        if place.spans and all(high - low == width for low, high in place.spans) and all(item is not None and item.busy < _QUIET for item in added):
+            return width
+        width //= 2
+    return unit.width
+
+
+def arrange(band: float, mode: str, units: list[Unit], usage: Channels, home: Sequence[HomeNetwork] = ()) -> Arrangement:
+    """The best arrangement of a band for what it is for. ``home`` are the Zigbee and Thread networks, on 2.4 GHz only."""
+    now, main = [_heard(unit) for unit in units], main_of(units)
+    if mode == COMPATIBILITY:
+        # The width comes first, and is not weighed: the one every device knows.
+        limit = 20 if band == 2.4 else _COMMON_WIDTH if band == 5 else None
+        start = [_at(band, unit.channel, limit) if limit and unit.width > limit else stand for unit, stand in zip(units, now, strict=True)]
+    else:
+        start = now
+    if band == 2.4:
+        choices = [_places_24(unit, stand) for unit, stand in zip(units, start, strict=True)]
+    else:
+        choices = [_wide_places(band, unit, stand, _offered_width(band, unit, index == main, usage) if mode != COMPATIBILITY else 0)
+                   for index, (unit, stand) in enumerate(zip(units, start, strict=True))]
+
+    def best(offered: Sequence[Sequence[Stand]]) -> Arrangement:
+        pair = _separate(units) if mode == COMPATIBILITY else _taking_turns(band, units, usage)
+        then = _search(offered, _place_cost(band, mode, units, now, start, offered, usage), pair,
+                       lambda stands: _COVERED * sum(_covers(stands, network) for network in home))
+        return Arrangement(band, mode, units, now, then, usage, home)
+
+    if band == 2.4 and start[main].width == 40:
+        # Performance: the main network keeps its width where it stands, else at an end of the band, where its second half is quiet and nobody astride it.
+        quiet = [stand for stand in choices[main] if stand.width == 40 and _on_second_half(usage, stand) < _QUIET_HALF]
+        kept = next((item for stand in quiet if not (item := best([*choices[:main], [stand], *choices[main + 1:]])).main_astride()), None)
+        found = best([*choices[:main], [stand for stand in choices[main] if stand.width == 20], *choices[main + 1:]])
+        # Unless the others then fill a channel, or stand astride each other, while 20 MHz would spare them that.
+        if kept is not None and _crowding(kept) <= _crowding(found):
+            found = kept
+    else:
+        found = best(choices)
+    if mode != COMPATIBILITY:
+        found.home_to = _home_moves(found)
+    return found
+
+
+def _home_moves(found: Arrangement) -> dict[HomeNetwork, int]:
+    """A channel out of reach of the Wi-Fi for each Zigbee or Thread network that stays under it."""
+    rooms = [span for stand in found.then for span in stand.spans]
+    clear = [channel for channel in HOME_FIRST if not any(overlap(HomeNetwork("", channel).span, room) for room in rooms)]
+    moves: dict[HomeNetwork, int] = {}
+    for channel in sorted({item.channel for item in found.home if _covers(found.then, item)}):
+        # The networks that share a channel today move together, away from those that stay.
+        moving = [item for item in found.home if item.channel == channel]
+        taken = {moves.get(item, item.channel) for item in found.home if item not in moving}
+        if (free := next((item for item in clear if item not in taken), next(iter(clear), None))) is not None:
+            moves.update(dict.fromkeys(moving, free))
+    return moves
 
 
 def free_rooms(usage: Channels, taken: Mapping[float, Sequence[Span]]) -> list[dict[str, Any]]:

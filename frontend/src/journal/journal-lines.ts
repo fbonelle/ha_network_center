@@ -51,6 +51,8 @@ const journalDaySettings = ["incident_retention_days", "stale_fault_days"];
 interface JournalSettingChange {key: string; before: unknown; after: unknown; subject?: string}
 /** The radio a Wi-Fi listener follows is told listener by listener: this prefix, then the listener. */
 const journalListenerRadio = "listener_radio.";
+/** What each Wi-Fi band is for is told band by band: this prefix, then the band. */
+const journalWifiMode = "wifi_modes.";
 // What one agent is asked: this, the agent, then a function, "followed", "name" or a setting. A line written by
 // 2026.12.3.18 lists the functions of an agent together instead, and how many equipment it follows.
 const journalAgentSettings = "agent.", journalAgentFunctions = "agent_functions.", journalAgentFollowed = "agent_followed.";
@@ -335,6 +337,7 @@ class JournalWording {
     const system = this.m.journal.system, threshold = change.key.startsWith("thresholds.") ? change.key.slice(11) : "";
     // The radio a listener follows is named with its listener.
     const name = threshold ? (this.m.thresholds.fields as Record<string, string>)[threshold] ?? threshold
+      : change.key.startsWith(journalWifiMode) ? this.format(system.names.wifi_mode, {band: bandText(this.hass.language, Number(change.key.slice(journalWifiMode.length)))})
       : change.key.startsWith(journalListenerRadio) ? [system.names.listener_radio, change.subject].filter(Boolean).join(" · ")
       // What an agent is asked is named with that agent.
       : change.key.startsWith(journalAgentSettings) ? [this.agentSettingName(change.key), change.subject].filter(Boolean).join(" · ")
@@ -387,6 +390,7 @@ class JournalWording {
       if (journalDaySettings.includes(key)) return periodText(language, raw, "day");
       return raw.toLocaleString(language);
     }
+    if (key.startsWith(journalWifiMode)) return raw === "compatibility" || raw === "performance" ? this.m.wifi_advice[raw] : String(raw);
     if (key === "appearance") return (system.appearances as Record<string, string>)[String(raw)] ?? String(raw);
     return this.settingItem(key, String(raw));
   }

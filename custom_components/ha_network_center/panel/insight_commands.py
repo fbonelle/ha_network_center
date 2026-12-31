@@ -3,7 +3,7 @@
 All are for administrators: they work on the rows of the current snapshot, ask
 nothing of the network and change nothing on it. The channels of Zigbee and Thread, and the
 updates of the equipment, come from what Home Assistant holds. What is written is which advice
-an administrator set aside, and whether the listeners analyse the channels every hour; an
+an administrator set aside, what each Wi-Fi band is for, and whether the listeners analyse the channels every hour; an
 analysis is asked of the Wi-Fi listeners, which only listen. They are registered with the other commands of the `ha_network_center/`
 namespace.
 """
@@ -11,6 +11,7 @@ namespace.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from functools import partial
 from time import monotonic, time
 from typing import TYPE_CHECKING, Any
@@ -24,7 +25,8 @@ from ..model.document import _uuid
 from ..model.impact import node_impact, weak_points
 from ..model.wifi_advice import MAX_ASIDE
 from ..model.wifi_advice import wifi_advice as read_advice
-from ..model.wifi_advice_former import told_before
+from ..model.wifi_advice_former import told_before, told_without_modes
+from ..model.wifi_modes import MODES, WIFI_MODES, modes_in_force, with_mode
 from ..runtime.radio_changes import seen_tokens_in_order
 from ..sources.equipment_updates import equipment_updates as read_updates
 from ..sources.home_radios import read_home_networks
@@ -78,8 +80,12 @@ def equipment_updates(hass: HomeAssistant, connection: ActiveConnection, msg: di
     connection.send_result(msg["id"], {"equipment": found})
 
 
-async def _advice(hass: HomeAssistant, entry: ConfigEntry, arranged: bool) -> dict[str, Any]:
-    """The Wi-Fi advice of the current snapshot, beside the Zigbee and Thread networks, with what the administrator set aside."""
+async def _advice(hass: HomeAssistant, entry: ConfigEntry, msg: Mapping[str, Any]) -> dict[str, Any]:
+    """The Wi-Fi advice of the current snapshot, beside the Zigbee and Thread networks, with what the administrator set aside.
+
+    It is told in the words the page that asks knows: one of an earlier version names neither
+    ``modes`` nor, before the arrangements, ``arranged``.
+    """
     # Held before the reading: an unload meanwhile takes it from the entry.
     runtime = entry.runtime_data
     home = await read_home_networks(hass, entry)
@@ -87,13 +93,17 @@ async def _advice(hass: HomeAssistant, entry: ConfigEntry, arranged: bool) -> di
     # The rows published are never changed again: the arrangement of a large network is worked out beside the event loop.
     found = await hass.async_add_executor_job(partial(
         read_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-        snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now)))
-    return found if arranged else told_before(found)
+        snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
+        modes_in_force(entry.options.get(WIFI_MODES)), sharing=not msg.get("modes", True)))
+    if msg.get("modes", True):
+        return found
+    return told_without_modes(found) if msg["arranged"] else told_before(told_without_modes(found))
 
 
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/wifi_advice",
     vol.Optional("arranged", default=False): bool,
+    vol.Optional("modes", default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -101,7 +111,7 @@ async def wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: di
     """What the radios heard and the signals read suggest changing in the Wi-Fi."""
     if not (entry := _entry(hass, connection, msg)):
         return
-    found = await _advice(hass, entry, msg["arranged"])
+    found = await _advice(hass, entry, msg)
     _LOGGER.debug("Wi-Fi advice read: advice=%d, to_do=%d, aside=%d, radios=%d, home=%d", len(found["advice"]),
                   sum(item["level"] == "act" and not item["aside"] for item in found["advice"]),
                   sum(item["aside"] for item in found["advice"]), len(found["radios"]), len(found["home"]))
@@ -113,6 +123,7 @@ async def wifi_advice(hass: HomeAssistant, connection: ActiveConnection, msg: di
     vol.Required("token"): vol.Match(r"^[0-9a-f]{16}$"),
     vol.Required("aside"): bool,
     vol.Optional("arranged", default=False): bool,
+    vol.Optional("modes", default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -125,7 +136,7 @@ async def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnectio
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    if msg["aside"] and not any(item["token"] == msg["token"] for item in (await _advice(hass, entry, msg["arranged"]))["advice"]):
+    if msg["aside"] and not any(item["token"] == msg["token"] for item in (await _advice(hass, entry, msg))["advice"]):
         connection.send_error(msg["id"], "not_found", "Advice does not exist")
         return
     # Read once the advice is known: another answer may have been saved meanwhile.
@@ -135,7 +146,26 @@ async def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnectio
     if stored != entry.options.get(WIFI_ADVICE_ASIDE, []):
         hass.config_entries.async_update_entry(entry, options={**entry.options, WIFI_ADVICE_ASIDE: stored})
         _LOGGER.info("Wi-Fi advice reviewed: aside=%s, stored=%d", msg["aside"], len(stored))
-    connection.send_result(msg["id"], await _advice(hass, entry, msg["arranged"]))
+    connection.send_result(msg["id"], await _advice(hass, entry, msg))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_network_center/set_wifi_mode",
+    vol.Required("band_ghz"): vol.All(vol.Any(int, float), vol.In((2.4, 5, 6))),
+    vol.Required("mode"): vol.In(MODES),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def set_wifi_mode(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Say what a Wi-Fi band is for: every device on the market, or the most speed; the answer is the advice as it then reads."""
+    if not (entry := _entry(hass, connection, msg)):
+        return
+    chosen = with_mode(entry.options.get(WIFI_MODES), msg["band_ghz"], msg["mode"])
+    if modes_in_force(chosen) != modes_in_force(entry.options.get(WIFI_MODES)):
+        options = {key: value for key, value in entry.options.items() if key != WIFI_MODES}
+        hass.config_entries.async_update_entry(entry, options={**options, **({WIFI_MODES: chosen} if chosen else {})})
+        _LOGGER.info("Wi-Fi mode changed: band=%s, mode=%s", msg["band_ghz"], msg["mode"])
+    connection.send_result(msg["id"], await _advice(hass, entry, msg))
 
 
 @websocket_api.websocket_command({

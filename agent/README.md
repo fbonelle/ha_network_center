@@ -75,7 +75,7 @@ secrets:
 network of the containers.
 
 `latest` follows the highest version released. To stay on a version you chose, put its number
-instead (`2026.12.4.10`), the one of the integration.
+instead (`2026.12.4.11`), the one of the integration.
 
 ### Without a broker: the direct connection
 
@@ -242,7 +242,7 @@ topic, at any level.
 | `DEBUG` | Its decisions: each sweep and each question with its counts, each pass over the Wi-Fi channels. |
 
 ```text
-2026-12-26 09:00:01 INFO    Agent 2026.12.4.10 starting: language=en wifi_card=none level=INFO
+2026-12-26 09:00:01 INFO    Agent 2026.12.4.11 starting: language=en wifi_card=none level=INFO
 2026-12-26 09:00:01 INFO    Taken back from the last run: functions=mdns,sweep followed=0
 2026-12-26 09:00:01 INFO    Connected to Network Center: networks=1 functions=mdns,sweep
 2026-12-26 09:00:01 INFO    Function sweep: on

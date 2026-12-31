@@ -1088,8 +1088,8 @@ const designStyles = `
   .quality-read {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .quality-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
   .quality-tools select {min-width:0;max-width:min(16rem,100%);min-height:36px}
-  .quality-period.nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
-  .quality-period.nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
+  :is(.quality-period,.advice-band-head > .nc-segmented).nc-segmented {display:inline-grid;border-radius:20px;padding:3px;gap:2px}
+  :is(.quality-period,.advice-band-head > .nc-segmented).nc-segmented button {min-height:32px;padding:4px 14px;border-radius:17px;white-space:nowrap}
   .quality-output {display:grid;gap:16px;transition:opacity .15s}
   .quality-output[aria-busy=true] {opacity:.6}
   .quality-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -1470,9 +1470,14 @@ const designStyles = `
   .wifi-dbm {font-variant-numeric:tabular-nums}
   .wifi-weak {border:1px solid color-mix(in srgb,var(--error-color,#c4553a) 70%,transparent);background:none}
   .wifi-weak[aria-pressed="true"] {background:color-mix(in srgb,var(--error-color,#c4553a) 16%,transparent)}
-  /* Wi-Fi advice: what to change on one side, the bands to scale and what is fine on the other. */
+  /* Wi-Fi advice: a part per band, what it is for above what to change there and the band to scale, then what is fine. */
   .wifi-advice {container:advice / inline-size;display:block}
   .wifi-advice-intro {margin:12px 0 0;padding:0 8px 8px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .advice-band {display:grid;gap:12px;margin-block-end:20px;padding:12px;border:1px solid var(--divider-color);border-radius:16px;align-items:start}
+  .advice-band-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0}
+  .advice-band-head > .nc-segmented button {font-size:var(--nc-font-s)}
+  .advice-band-head h3 {margin:0;font-size:var(--nc-font-l);font-weight:500}
+  .advice-band-head p {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
   .advice-side {margin-block-start:12px}
   .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
@@ -1495,18 +1500,11 @@ const designStyles = `
     .advice-plan :is(th,td) {display:block;padding:0;border:0;text-align:start}
     .advice-plan td {font-size:var(--nc-font-s)}
   }
-  /* The channels another choice would take read as lines of their own. */
-  .advice-card .advice-moves {display:grid;gap:4px;font-weight:500}
-  .advice-moves li {overflow-wrap:break-word}
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
   .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
   .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
   .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
-  .advice-fold {margin:0;padding:0;border:0;color:var(--secondary-text-color)}
-  .advice-fold[open] {flex:1 0 100%}
-  .advice-fold summary {min-height:24px;font-size:var(--nc-font-s);cursor:pointer}
-  .advice-fold > :not(summary) {margin-block-start:6px}
   .advice-none {margin:0;color:var(--secondary-text-color)}
   .advice-aside {display:grid;gap:12px}
   .advice-aside summary {min-height:32px;font-size:var(--nc-font-m);cursor:pointer}
@@ -1525,7 +1523,7 @@ const designStyles = `
   .channel-axis span {position:absolute;transform:translateX(-50%)}
   /* A column per channel, as many as fit on a line: the share of the time, the bar, the channel and the networks of others. */
   .advice-card .busy-title {color:var(--primary-text-color)}
-  .advice-card .busy-chart {display:grid;grid-template-columns:repeat(auto-fit,minmax(1.8em,1fr));gap:10px 2px;font-size:var(--nc-font-s)}
+  .advice-card .busy-chart {display:grid;grid-template-columns:repeat(auto-fit,minmax(1.5em,1fr));gap:10px 2px;font-size:var(--nc-font-s)}
   .advice-card .busy-chart[data-long] {grid-template-columns:repeat(auto-fit,minmax(2.3em,1fr))}
   .advice-card .busy-chart li {display:block;position:relative;font-variant-numeric:tabular-nums}
   .busy-told {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1543,6 +1541,8 @@ const designStyles = `
   .busy-legend [data-share]::before {content:"";display:inline-block;width:10px;height:10px;margin-inline-end:6px;border-radius:2px;background:var(--share);vertical-align:-1px}
   .busy-legend [data-share="peak"]::before {height:2px;border-radius:0;vertical-align:.25em}
   @container advice (min-width:760px) {
+    .advice-band {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .advice-band-head {grid-column:1/-1}
     .advice-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
     .advice-side {margin:0}
   }

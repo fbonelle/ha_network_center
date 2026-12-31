@@ -57,6 +57,7 @@ from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import LATENCY_FAILED_MS
 from ..model.topology import Topology
 from ..model.uplinks import Uplinks
+from ..model.wifi_modes import modes_in_force
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.direct_listeners import DirectListener
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
@@ -110,7 +111,7 @@ _LOGGER = logging.getLogger(__name__)
 PUBLISHED_FIELDS = frozenset({
     "address_sweep", "probe_cycle", "reverse_dns", "identity_probes", "address_findings", "last_export",
     "paused_since", "discovery_settings", "network_controls", "address_alert", "alert_settings", "alerts_unreached",
-    "storage_failed_at", "sources", "channel_analysis", "agents",
+    "storage_failed_at", "sources", "channel_analysis", "wifi_modes", "agents",
 })
 
 
@@ -125,6 +126,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Display preference published with each snapshot for the panel and the cards.
         self.animations = True
         self.appearance = "integration"
+        self.wifi_modes = modes_in_force(None)
         self.paused_since: float | None = None
         self.resumed_at = 0.0
         self.topology = topology
@@ -921,7 +923,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 self.hass, self.listener_cache.get(entities), dr.async_get(self.hass),
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
             agents=agents,
-            listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), sources=self.sources,
+            listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), wifi_modes=self.wifi_modes, sources=self.sources,
             radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),

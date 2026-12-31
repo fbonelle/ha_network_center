@@ -22,6 +22,7 @@ from ..const import WIFI_ADVICE_ASIDE
 from ..inventory.network_inventory import neighbor_reader, presentation
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.wifi_advice import wifi_advice
+from ..model.wifi_modes import WIFI_MODES, modes_in_force
 from ..runtime.radio_changes import MAX_CHANNELS, seen_tokens_in_order
 from ..sources.home_radios import read_home_networks
 from ..sources.provider_settings import DISABLED_SOURCES
@@ -201,7 +202,8 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     snapshot, now = runtime.get_snapshot(), dt_util.utcnow().timestamp()
     advice = (await hass.async_add_executor_job(partial(
         wifi_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
-        snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now))))["advice"]
+        snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
+        modes_in_force(entry.options.get(WIFI_MODES)))))["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)
     _LOGGER.debug("Week summarized: faults=%d, outages=%d, absences=%d, to_look_at=%d, changes=%d", found["faults"]["count"],
                   found["internet"]["outages"], found["absences"]["count"], len(found["look"]), len(found["changes"]))

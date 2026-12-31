@@ -725,22 +725,31 @@ The signal a listener reads is how well it hears the client, never the quality o
 
 In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
 
-**One plan per band.** Network Center looks at all your networks together and says where each one should stand: a line per network, what changes first (*channel 1 · 40 MHz → channel 1 · 20 MHz*), then what stays. Two pieces of advice therefore never contradict each other. It rests on:
+**Say what each band is for.** Each band has its part, with a choice that applies at once and changes the advice of that band alone:
 
-- **2.4 GHz at 40 MHz.** Such a channel takes the room of two and gets in the way of the one next to it: the plan brings it back to 20 MHz, on channel 1, 6 or 11;
-- **networks in one place.** They take turns to talk, which matters once the channel is busy. On 5 GHz, a narrower channel often gives each one its own place;
+| | **Compatibility**: every device connects and stays connected, even an old one | **Performance**: recent devices go as fast as they can |
+| --- | --- | --- |
+| **2.4 GHz** | everything at 20 MHz, a channel each (1, 6 or 11); Zigbee and Thread do not move, your Wi-Fi leaves them the place | your main network keeps 40 MHz when the others can leave it the room, even if one of them has to change channel; Zigbee or Thread may be given another channel |
+| **5 GHz** | 80 MHz at most, a place each, and your main network on channels 36 to 48: every device sees them, and no radar can stop your Wi-Fi there | widths are kept, and networks may share a place as long as it is hardly busy; a wider channel is offered to your main network where there is room |
+| **6 GHz** | a place each; a name broadcast on 6 GHz only is told, since most devices do not see it | as on 5 GHz |
+
+At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both are fit for any home: the advice goes by what your access points and your devices are, never by a brand. Your main network is the one you declared as such (**Main** in the radio window), else the one with the most access points and devices.
+
+**One plan per band.** Network Center looks at all your networks together and says where each one should stand: a line per network, what changes first (*channel 1 · 40 MHz → channel 1 · 20 MHz*), then what stays. Two pieces of advice therefore never contradict each other. Beside what the band is for, it rests on:
+
+- **networks in one place.** They take turns to talk, which matters once the channel is busy;
 - **the others’ traffic**, once the channels were [analysed](#channel-analysis). Yours follows your networks wherever they go: it never counts against a channel;
-- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, or the channel it should take when the Wi-Fi cannot leave it. Changing that one may mean pairing some devices again.
+- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again.
 
-A change is only told when it is worth the trouble. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
+A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: networks that go on sharing a place, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
 
 Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. When their access point has a 2.4 GHz network with a name of its own, it is proposed: it reaches further.
 
-A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so. When nothing would be better, **What is fine** says so.
+A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so.
 
 **The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
 
-**To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits under **Set aside**.
+**To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits in its band, under **Set aside**. What you set aside for one choice comes back for the other.
 
 Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured.
 
@@ -748,12 +757,13 @@ Without a listener, only the advice about the signals remains.
 
 ### Channel analysis
 
-![Channel analysis: the answer about 40 MHz and how busy each channel is](screenshots/wifi-channels-en.png)
+![Channel analysis: how busy each channel is, and what that allows](screenshots/wifi-channels-en.png)
 
 **Analyse now** asks your [Wi-Fi listener](#wi-fi-listeners) to go once through every channel and to measure how much of the time each one is busy, **neighbours included**. It takes about two minutes, and it follows your devices less well meanwhile. It listens and transmits nothing. **Every hour** (off by default) repeats it, to see the evening as well as the morning: the figures then cover the last 24 hours. Both stand above the advice once a listener that can do it is installed, with the time of the last analysis.
 
 - **The bars** give the share of the time each channel is busy: your Wi-Fi in green, and hatched above it the neighbours and everything else. The light line is the highest reading of the day, and the number under the channel is how many neighbouring networks are heard there.
-- **Stay at 40 MHz?** The Wi-Fi standard (IEEE 802.11) has a 2.4 GHz network go back to 20 MHz as soon as another network stands on the channels it covers. Under the plan that asks for 20 MHz, unfold this line to know why: **not as things stand** when moving your own networks would be enough (the channel of each one is given, with what it costs), and **no** when a neighbour is there, since you cannot move that one. When nobody is there, a card says that 40 MHz may stay.
+- **40 MHz on 2.4 GHz.** The Wi-Fi standard (IEEE 802.11) has such a network go back to 20 MHz as soon as another network stands on the channels it covers. With **Performance**, the band says how many neighbouring networks are heard there: an access point that follows the standard then goes back to 20 MHz by itself. When these channels are too busy, the plan asks for 20 MHz.
+- **A wider channel on 5 or 6 GHz.** With **Performance**, your main network is offered 160 MHz, or 320 MHz for Wi-Fi 7 on 6 GHz, only where the analysis heard almost nothing beside it.
 - **Room on 5 or 6 GHz** names neighbouring channels where almost nothing is heard, and that none of your networks takes.
 
 The plan above then counts the neighbours as well, and says how many networks are heard where each of yours should go.
