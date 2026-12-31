@@ -184,6 +184,19 @@ class AnswerTests(unittest.TestCase):
         moved[1] = access_point("hall", (2.4, 5, 20, "One"))
         self.assertNotEqual(read(*moved)["advice"][0]["token"], token)
 
+    def test_a_token_is_the_one_the_versions_before_the_modes_gave(self):
+        """What was set aside then stays aside, and a page left open over the update sets aside what it shows."""
+        rows = [gateway((2.4, 1, 40, "Demo", {"utilization": 30, "stations": 4}), (5, 36, 80, "Demo", {"utilization": 90, "stations": 6}),
+                        (6, 37, 160, "Demo", {"utilization": 55, "stations": 0})),
+                access_point("hall", (2.4, 3, 20, "Demo-IoT", {"utilization": 20, "stations": 9})), client("phone", "router", -82)]
+        thread = [("Demo Thread", 15)]
+        # As 2026.12.4.10 gave them for these very rows.
+        former = {"plan": "1056f28b4688e5de", "weak": "2262f453f1a1ac63", "loaded": "c6f8731d0407f68f", "idle": "58df3a4476e9d777"}
+        self.assertEqual({item["kind"]: item["token"] for item in read(*rows, home=thread)["advice"]}, former)
+        fast = {item["kind"]: item["token"] for item in read(*rows, home=thread, modes=FAST)["advice"]}
+        self.assertNotEqual(fast.pop("plan"), former["plan"], "what the band is for makes another advice of its arrangement")
+        self.assertEqual(fast, {kind: token for kind, token in former.items() if kind != "plan"}, "and of nothing else")
+
     def test_the_protection_is_fine_only_when_it_is_heard_and_nothing_is_to_review(self):
         row = gateway((5, 36, 80, "Demo", {"security": "wpa3"}))
         self.assertTrue(read(row)["fine"]["protected"])

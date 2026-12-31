@@ -52,10 +52,15 @@ class Advice:
     def payload(self, aside: frozenset[str]) -> dict[str, Any]:
         # The same advice keeps its token while it tells the same situation: a load that moves changes
         # nothing, nor the channel to take, which follows the loads. Set aside, it would otherwise
-        # come back at each analysis that finds another channel a little quieter.
+        # come back at each analysis that finds another channel a little quieter. What a band is for
+        # makes another advice once it is not the default, and names count for the advice that tells
+        # them: any other keeps the token it had before these existed, and what was set aside with it.
+        mode, networks = self.facts.get("mode"), self.facts.get("networks")
         said = [self.kind, sorted(self.about) or sorted([item.node_id, item.band, item.channel, item.width] for item in self.radios),
-                self.facts.get("band_ghz"), self.facts.get("mode"), self.facts.get("networks"), sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
-                sorted([item["name"], item["channel"]] for item in self.facts.get("home", ()))]
+                self.facts.get("band_ghz"), sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
+                sorted([item["name"], item["channel"]] for item in self.facts.get("home", ())),
+                *([{"mode": mode}] if mode is not None and mode != DEFAULT_MODES[band_key(self.facts["band_ghz"])] else ()),
+                *([{"networks": networks}] if networks else ())]
         token = hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
         return {"token": token, "kind": self.kind, "level": self.level, "aside": token in aside,
                 **({"band_ghz": self.radios[0].band} if self.radios else {}),
