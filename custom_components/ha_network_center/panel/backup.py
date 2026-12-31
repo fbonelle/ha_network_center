@@ -53,6 +53,7 @@ from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import updated as updated_thresholds
 from ..model.tree_yaml import unpack
 from ..model.wifi_advice import MAX_ASIDE
+from ..model.wifi_modes import DEFAULT_MODES, MODES, WIFI_MODES
 from ..runtime.radio_changes import MAX_SEEN
 from ..runtime.setting_changes import effective_setting
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, MAX_VERSIONS_SEEN, SEEN_PATTERN
@@ -113,6 +114,8 @@ CARRIED_OPTIONS: dict[str, Any] = {
     REPORT_REVIEWS: {str: {vol.Required("owner"): vol.All(str, _uuid), vol.Required("status"): vol.In(("confirmed", "rejected"))}},
     BACKBONE_IP_ALERT: bool,
     CHANNEL_ANALYSIS_HOURLY: bool,
+    # What each Wi-Fi band is for, where it differs from the default.
+    WIFI_MODES: {vol.Optional(band): vol.In(MODES) for band in DEFAULT_MODES},
     BACKBONE_IP_ALERT_TARGET: vol.Match(NOTIFY),
     **ALERT_SCHEMA,
     ALERT_RULES: {vol.Match(ALERT_SCOPE): ALERT_RULE},

@@ -40,6 +40,7 @@ from ..model.access_point_names import left_access_points
 from ..model.thresholds import DEFAULTS as THRESHOLD_DEFAULTS
 from ..model.thresholds import THRESHOLDS
 from ..model.thresholds import resolve as resolve_thresholds
+from ..model.wifi_modes import WIFI_MODES, modes_in_force
 from ..sources.listener_versions import LISTENER_VERSIONS_SEEN, seen_versions
 from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.network_sources import NetworkSources
@@ -216,6 +217,7 @@ class OptionUpdates:
                 self.request_refresh(None)
         self._apply_disabled_sources(options, refresh)
         self.channel_watch.hourly = options.get(CHANNEL_ANALYSIS_HOURLY) is True
+        self.wifi_modes = modes_in_force(options.get(WIFI_MODES))
         self.network_controls = {key: options.get(key, default) for key, default in NETWORK_CONTROLS.items()}
         self.discovery_settings = {"targets": list(options.get(DISCOVERY_NOTIFY_TARGETS, [])),
                                    "virtual_neighbors": options.get(VIRTUAL_NEIGHBORS, False)}
@@ -223,7 +225,8 @@ class OptionUpdates:
         self.address_alert = {"enabled": options.get(BACKBONE_IP_ALERT) is True,
                               "target": target if isinstance(target, str) else None}
         panel_settings = {"discovery_settings": self.discovery_settings, "network_controls": self.network_controls,
-                          "address_alert": self.address_alert, "alert_settings": self.read_alert_settings()}
+                          "address_alert": self.address_alert, "alert_settings": self.read_alert_settings(),
+                          "wifi_modes": self.wifi_modes}
         enabled = self.network_controls[SUPERVISION_ENABLED]
         if enabled and not refresh:
             self.resumed_at = options.get(SUPERVISION_CHANGED_AT, 0)

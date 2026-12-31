@@ -15,9 +15,11 @@ from custom_components.ha_network_center.model.impact import ImpactMap
 from custom_components.ha_network_center.runtime.radio_loads import RadioLoads
 from custom_components.ha_network_center.model.thresholds import DEFAULTS
 from custom_components.ha_network_center.model.wifi_advice import MAX_ASIDE, wifi_advice
+from custom_components.ha_network_center.model.wifi_modes import COMPATIBILITY, DEFAULT_MODES, PERFORMANCE, WIFI_MODES, modes_in_force, with_mode
 from custom_components.ha_network_center.panel import insight_commands
 
 LIMITS = dict(DEFAULTS)
+COMPATIBLE, FAST = dict.fromkeys(DEFAULT_MODES, COMPATIBILITY), dict.fromkeys(DEFAULT_MODES, PERFORMANCE)
 
 
 def access_point(key, *radios, parent="router", kind="access_point"):
@@ -41,8 +43,8 @@ def client(key, parent, dbm, level="weak", band=5, **fields):
             "effective_status": "online", "link_quality": {"signal_dbm": dbm, "signal_level": level}, **fields}
 
 
-def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, **limits):
-    return wifi_advice(rows, {**LIMITS, **limits}, aside, findings, [HomeNetwork(name, channel) for name, channel in home], usage, loads)
+def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, modes=None, **limits):
+    return wifi_advice(rows, {**LIMITS, **limits}, aside, findings, [HomeNetwork(name, channel) for name, channel in home], usage, loads, modes)
 
 
 def told(answer, kind):
@@ -194,8 +196,8 @@ class AnswerTests(unittest.TestCase):
                                  "network": 0, "utilization": 12, "stations": 0})
 
     def test_nothing_heard_and_nothing_read(self):
-        self.assertEqual(read(), {"advice": [], "home": [], "radios": [],
-                                  "fine": {"good": 0, "fair": 0, "protected": False, "spread": False, "clear": [], "together": []}})
+        self.assertEqual(read(), {"advice": [], "home": [], "radios": [], "bands": [],
+                                  "fine": {"good": 0, "fair": 0, "protected": False, "clear": [], "together": []}})
 
 
 class CommandTests(unittest.IsolatedAsyncioTestCase):
@@ -213,7 +215,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def ask(self, command, **message):
         target = MagicMock()
-        await inspect.unwrap(getattr(insight_commands, command))(self.hass, target, {"id": 1, "arranged": True, **message})
+        await inspect.unwrap(getattr(insight_commands, command))(self.hass, target, {"id": 1, "arranged": True, "modes": True, **message})
         return target
 
     async def test_advice_is_set_aside_and_taken_back(self):
@@ -237,10 +239,45 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_browser_of_an_earlier_version_is_given_the_card_it_knows(self):
         [plan] = (await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"]
-        [card] = (await self.ask("wifi_advice", arranged=False)).send_result.call_args.args[1]["advice"]
+        [card] = (await self.ask("wifi_advice", arranged=False, modes=False)).send_result.call_args.args[1]["advice"]
         self.assertEqual((plan["kind"], card["kind"] == "plan", card["token"], card["level"]), ("plan", False, plan["token"], plan["level"]))
-        [card] = (await self.ask("set_aside_wifi_advice", token=card["token"], aside=True, arranged=False)).send_result.call_args.args[1]["advice"]
+        [card] = (await self.ask("set_aside_wifi_advice", token=card["token"], aside=True, arranged=False, modes=False)).send_result.call_args.args[1]["advice"]
         self.assertTrue(card["aside"], "set aside on one page, it is on the other")
+
+    async def test_a_browser_that_knows_no_mode_is_given_the_arrangements_it_has_words_for(self):
+        rows = self.entry.runtime_data.get_snapshot()["nodes"]
+        for mode, former in ((COMPATIBILITY, "wide"), (PERFORMANCE, "overlap")):
+            await self.ask("set_wifi_mode", band_ghz=2.4, mode=mode)
+            [plan] = (await self.ask("wifi_advice", modes=False)).send_result.call_args.args[1]["advice"]
+            self.assertEqual((plan["kind"], plan["why"]), ("plan", former))
+        rows[:] = [gateway((6, 5, 160, "Demo-6"), (5, 100, 160, "Demo"))]
+        for band in (5, 6):
+            await self.ask("set_wifi_mode", band_ghz=band, mode=COMPATIBILITY)
+        self.assertEqual([item["kind"] for item in (await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"]], ["plan", "unseen"])
+        self.assertEqual((await self.ask("wifi_advice", modes=False)).send_result.call_args.args[1]["advice"], [])
+
+    async def test_a_band_is_given_a_mode_and_only_what_differs_is_kept(self):
+        said = (await self.ask("wifi_advice")).send_result.call_args.args[1]
+        self.assertEqual([(band["band_ghz"], band["mode"]) for band in said["bands"]], [(2.4, COMPATIBILITY)])
+        self.assertEqual(said["advice"][0]["why"], "wide")
+        with self.assertLogs(insight_commands._LOGGER, "INFO") as logs:
+            answer = (await self.ask("set_wifi_mode", band_ghz=2.4, mode=PERFORMANCE)).send_result.call_args.args[1]
+        self.assertEqual([line.split(":", 2)[2] for line in logs.output], ["Wi-Fi mode changed: band=2.4, mode=performance"])
+        self.assertEqual((answer["bands"][0]["mode"], answer["advice"][0]["why"], self.entry.options), (PERFORMANCE, "keep", {WIFI_MODES: {"2.4": PERFORMANCE}}))
+        self.assertNotEqual(answer["advice"][0]["token"], said["advice"][0]["token"], "set aside in one mode, it is not in the other")
+        await self.ask("set_wifi_mode", band_ghz=2.4, mode=PERFORMANCE)
+        self.assertEqual(self.hass.config_entries.async_update_entry.call_count, 1, "the same answer writes nothing")
+        await self.ask("set_wifi_mode", band_ghz=6, mode=COMPATIBILITY)
+        await self.ask("set_wifi_mode", band_ghz=2.4, mode=COMPATIBILITY)
+        self.assertEqual(self.entry.options, {WIFI_MODES: {"6": COMPATIBILITY}})
+        await self.ask("set_wifi_mode", band_ghz=6, mode=PERFORMANCE)
+        self.assertEqual(self.entry.options, {})
+
+    def test_a_stored_mode_that_cannot_be_one_is_set_aside_alone(self):
+        for stored in (None, [], "performance", 3, {"5": ["compatibility"], "2.4": 1, "7": PERFORMANCE, 6: COMPATIBILITY}):
+            self.assertEqual(modes_in_force(stored), DEFAULT_MODES)
+        self.assertEqual(modes_in_force({"2.4": "fast", "5": COMPATIBILITY}), {**DEFAULT_MODES, "5": COMPATIBILITY})
+        self.assertEqual(with_mode({"2.4": "fast", "5": COMPATIBILITY}, 6.0, COMPATIBILITY), {"5": COMPATIBILITY, "6": COMPATIBILITY})
 
     async def test_the_load_of_the_last_minutes_is_what_the_advice_rests_on(self):
         row = gateway((2.4, 1, 20, "Demo", {"utilization": 95, "stations": 4}))

@@ -3,13 +3,13 @@
 interface LanTopologyView {
   renderWifiList: typeof lanTopologyRenderWifiList;
   readWifiAdvice: typeof lanTopologyReadWifiAdvice;
-  setAsideAdvice: typeof lanTopologySetAsideAdvice;
+  answerAdvice: typeof lanTopologyAnswerAdvice;
   askAnalysis: typeof lanTopologyAskAnalysis;
 }
 
 LanTopologyView.prototype.renderWifiList = lanTopologyRenderWifiList;
 LanTopologyView.prototype.readWifiAdvice = lanTopologyReadWifiAdvice;
-LanTopologyView.prototype.setAsideAdvice = lanTopologySetAsideAdvice;
+LanTopologyView.prototype.answerAdvice = lanTopologyAnswerAdvice;
 LanTopologyView.prototype.askAnalysis = lanTopologyAskAnalysis;
 
 /** Asks for the advice when what it is worked out from changed; the former answer stays until the new one. */
@@ -22,7 +22,7 @@ function lanTopologyReadWifiAdvice(this: LanTopologyView) {
   const reading = this.advice.reading = {};
   this.advice.key = key;
   this.advice.failed = false;
-  hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice", arranged: true}).then(answer => {
+  hass.callWS<WifiAdvice>({type: "ha_network_center/wifi_advice", arranged: true, modes: true}).then(answer => {
     if (this.advice.reading !== reading) return;
     this.advice.reading = undefined;
     this.advice.answer = answer;
@@ -37,8 +37,8 @@ function lanTopologyReadWifiAdvice(this: LanTopologyView) {
   });
 }
 
-/** Sets a piece of advice aside or takes it back, one at a time; the focus goes to what follows it. */
-async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, aside: boolean) {
+/** Saves an answer about the advice (one set aside or taken back, what a band is for), one at a time; the focus stays on it, or goes to what follows it. */
+async function lanTopologyAnswerAdvice(this: LanTopologyView, answer: {type: string} & Record<string, unknown>, control: string) {
   const hass = this.current;
   if (!hass || this.advice.saving) return;
   this.advice.saving = true;
@@ -46,19 +46,18 @@ async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, a
   // A reading still under way does not know this answer: it is given up, and made again once this one is saved.
   if (this.advice.reading) this.advice.key = this.advice.reading = undefined;
   try {
-    this.advice.answer = await hass.callWS<WifiAdvice>({type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true});
+    this.advice.answer = await hass.callWS<WifiAdvice>(answer);
   } catch (error) {
-    console.warn("[ha_network_center] Wi-Fi advice could not be set aside: code=%s", requestErrorCode(error));
+    console.warn("[ha_network_center] An answer about the Wi-Fi advice was not saved: code=%s", requestErrorCode(error));
     this.advice.refused = true;
     // What was told no longer stands: it is asked again at once.
     this.advice.key = undefined;
   }
   this.advice.saving = false;
   this.render();
-  const fold = this.list.querySelector<HTMLDetailsElement>(".advice-aside");
+  const button = this.list.querySelector<HTMLElement>(control), fold = button?.closest<HTMLDetailsElement>(".advice-aside");
   // Inside the folded list its command is out of reach: the focus goes to the list itself.
-  const button = this.list.querySelector<HTMLElement>('[data-advice-token="' + token + '"]');
-  (button && fold?.contains(button) && !fold.open ? fold.querySelector("summary") : button)?.focus();
+  (fold && !fold.open ? fold.querySelector("summary") : button)?.focus();
 }
 
 /** Asks the Wi-Fi listeners to analyse the channels, now or every hour; where they stand comes with the snapshot. */
@@ -90,7 +89,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const top = this.list.scrollTop, open = new Set([...this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")].filter(fold => fold.open).map(fold => fold.dataset.fold));
       const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined;
       this.list.replaceChildren(drawWifiAdvice(this.advice, snapshot, this.locale, {
-        inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.setAsideAdvice(token, aside),
+        inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.answerAdvice(
+          {type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true, modes: true}, '[data-advice-token="' + token + '"]'),
+        setMode: (band, mode) => void this.answerAdvice({type: "ha_network_center/set_wifi_mode", band_ghz: band, mode}, '[data-advice-band="' + band + '"] .nc-segmented [aria-checked="true"]'),
         saving: this.advice.saving, refused: this.advice.refused}));
       for (const fold of this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) fold.open = open.has(fold.dataset.fold);
       if (held) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held)}"]`)?.focus({preventScroll: true});

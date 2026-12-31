@@ -7,8 +7,9 @@ certain; how much it slows the network is not known, and is never claimed. How b
 is, neighbours included, is known once a listener analysed the channels (``channel_usage``).
 
 The room each radio takes comes from ``channel_plan`` and where each network would stand best from
-``channel_arrangement``: one arrangement per band, told as one piece of advice that names every
-network, the Zigbee and Thread ones included.
+``channel_arrangement``: one arrangement per band, for what the administrator expects of that band
+(``wifi_modes``), told as one piece of advice that names every network, the Zigbee and Thread ones
+included.
 """
 
 from __future__ import annotations
@@ -19,11 +20,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .channel_arrangement import Arrangement, arrange_24, arrange_wide, free_rooms
+from .channel_arrangement import Arrangement, arrange, free_rooms, neighbours_in_reach
 from .channel_plan import HeardRadio, HomeNetwork, Unit, heard_radios, overlap, room_24, units_of
-from .channel_usage import Channels, keep_wide
+from .channel_usage import Channels
 from .impact import ImpactMap, Row, names_of_radio
 from .thresholds import RADIO_LOADED_PERCENT, SIGNAL_FAIR_DBM
+from .wifi_modes import COMPATIBILITY, DEFAULT_MODES, band_key
 
 # A radio whose channel is busy at least this share of the time while it serves nobody: the load is not its own.
 BUSY_WITHOUT_CLIENT = 50
@@ -52,7 +54,7 @@ class Advice:
         # nothing, nor the channel to take, which follows the loads. Set aside, it would otherwise
         # come back at each analysis that finds another channel a little quieter.
         said = [self.kind, sorted(self.about) or sorted([item.node_id, item.band, item.channel, item.width] for item in self.radios),
-                self.facts.get("band_ghz"), sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
+                self.facts.get("band_ghz"), self.facts.get("mode"), self.facts.get("networks"), sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
                 sorted([item["name"], item["channel"]] for item in self.facts.get("home", ()))]
         token = hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
         return {"token": token, "kind": self.kind, "level": self.level, "aside": token in aside,
@@ -66,24 +68,25 @@ def _load(radios: Iterable[HeardRadio]) -> dict[str, Any]:
     return {"utilization": [min(told), max(told)]} if told else {}
 
 
-def _narrowed(radios: list[HeardRadio], units: list[Unit], home: Sequence[HomeNetwork], prevented: Sequence[dict[str, Any]]) -> list[Unit]:
-    """The 40 MHz networks of 2.4 GHz that stand over another radio, or over a Zigbee or Thread network 20 MHz would leave free.
+def _in_the_way(found: Arrangement, radios: Iterable[HeardRadio]) -> bool:
+    """Whether a 40 MHz network of 2.4 GHz asked to give up its half stands over somebody now.
 
-    Where the side of the second half is not known, each side may meet a radio of its own: the
-    overlap is then certain while the radio it meets is not. ``prevented`` are the radios an
-    analysis found another network in the way of, neighbours included: the standard asks 20 MHz
-    of them where they stand now, whoever they meet.
+    That is another radio of the home, a Zigbee or Thread network 20 MHz would leave free, or the
+    networks of others an analysis heard on the channels it reaches. Where the side of the second
+    half is not known, each side may meet a radio of its own: the overlap is then certain while
+    the radio it meets is not.
     """
     band = [item for item in radios if item.band == 2.4]
 
     def meets(item: HeardRadio) -> bool:
         around = [other for other in band if other.channel != item.channel]
         return (any(item.touches(other) for other in around)
-                or any(overlap(item.certain, network.span) and not overlap(room_24(item.channel), network.span) for network in home)
-                or all(any(overlap(mine, theirs) for other in around for theirs in other.spans) for mine in item.spans)
-                or item.reference() in prevented)
+                or any(overlap(item.certain, network.span) and not overlap(room_24(item.channel), network.span) for network in found.home)
+                or all(any(overlap(mine, theirs) for other in around for theirs in other.spans) for mine in item.spans))
 
-    return [unit for unit in units if any(item.width == 40 and meets(item) for item in unit.radios)]
+    narrowed = found.narrowed()
+    return (any(meets(item) for unit in narrowed for item in unit.radios if item.width == 40)
+            or any(neighbours_in_reach(found.usage, now) for unit, now in zip(found.units, found.now, strict=True) if unit in narrowed))
 
 
 def _radios_of(units: Iterable[Unit]) -> list[HeardRadio]:
@@ -91,68 +94,112 @@ def _radios_of(units: Iterable[Unit]) -> list[HeardRadio]:
     return [item for unit in units for item in unit.radios]
 
 
-def _why(found: Arrangement, before: Sequence[Meeting], solved: Sequence[Meeting], narrowed: Sequence[Unit]) -> str:
+def _why(found: Arrangement, before: Sequence[Meeting], solved: Sequence[Meeting]) -> str:
     """What makes an arrangement worth telling, the first reason that holds.
 
-    ``wide`` for a 40 MHz channel in the way, ``shared`` for networks in one place of 5 or 6 GHz,
-    ``overlap`` for channels astride each other, ``crowded`` for networks on one channel, ``near``
-    for a Zigbee or Thread network the changes take out of the Wi-Fi, else ``load``: the others
-    keep a channel busy.
+    On 2.4 GHz ``keep`` for a main network that can stay at 40 MHz because the others move, and
+    ``wide`` for a 40 MHz channel brought down to 20 MHz; then ``overlap`` for channels astride each
+    other, ``crowded`` for networks on one channel and ``near`` for a Zigbee or Thread network the
+    changes take out of the Wi-Fi. On 5 and 6 GHz ``narrow`` for the width every device knows,
+    ``shared`` for networks in one place, ``room`` for a wider channel where there is room, and
+    ``radar`` for a main network that leaves the channels a radar can stop. Else ``load``: the
+    others keep a channel busy.
     """
-    if narrowed:
-        return "wide"
-    if found.band != 2.4 and before:
+    if found.band == 2.4:
+        main = found.units[found.main]
+        if main in found.kept_wide() and any(main in (one, two) for one, two, _ in solved):
+            return "keep"
+        # In performance a half may be given up for a network that moves, or for Zigbee and Thread: the 40 MHz itself is then no trouble.
+        if (narrowed := found.narrowed()) and (found.mode == COMPATIBILITY or found.wide_busy() or any(unit in pair[:2] for unit in narrowed for pair in before)):
+            return "wide"
+        if any(astride for *_, astride in solved):
+            return "overlap"
+        if solved:
+            return "crowded"
+        return "near" if found.relieved() else "load"
+    if found.band == 5 and found.mode == COMPATIBILITY and found.narrowed():
+        return "narrow"
+    if before and solved:
         return "shared"
-    if any(astride for *_, astride in solved):
-        return "overlap"
-    if solved:
-        return "crowded"
-    return "near" if found.relieved() else "load"
+    if any(then.width > now.width for now, then in zip(found.now, found.then, strict=True)):
+        return "room"
+    if found.mode == COMPATIBILITY and found.main_leaves_radar():
+        return "radar"
+    return "load"
 
 
-def _to_do(found: Arrangement, why: str, busy: float, loaded: float) -> bool:
+def _solved(band: float, before: Iterable[Meeting], after: Iterable[Meeting]) -> list[Meeting]:
+    """The networks that no longer get in each other's way.
+
+    Two networks that share a place in both arrangements are not parted; on 2.4 GHz, two that were
+    astride each other and now share a channel at least hear when to wait.
+    """
+    still = {(id(one), id(two)): astride for one, two, astride in after}
+    return [meeting for meeting in before if (left := still.get((id(meeting[0]), id(meeting[1])))) is None or (band == 2.4 and meeting[2] and not left)]
+
+
+def _to_do(why: str, crowding: bool, busy: float, limit: float) -> bool:
     """Whether an arrangement is to do, and not only to know.
 
-    A wide channel in the way and channels astride each other always are. Any other change is
-    once a channel concerned is busy enough: half of the time on 2.4 GHz, the loaded threshold
-    on 5 and 6 GHz.
+    A wide channel in the way and channels astride each other always are; more speed, or a better
+    place that nothing presses for, never is. Any other change is once a channel concerned is busy
+    enough: half of the time on 2.4 GHz, the loaded threshold on 5 and 6 GHz.
     """
-    if why in ("wide", "overlap"):
+    if why in ("overlap", "keep"):
         return True
-    return bool(found.changes or found.home_to) and busy >= (loaded if found.band != 2.4 else BUSY_WITHOUT_CLIENT)
+    return crowding or (why not in ("room", "radar") and busy >= limit)
 
 
 def _beyond_places(found: Arrangement, before: Sequence[Meeting], after: Sequence[Meeting]) -> dict[str, Any]:
-    """What an arrangement tells beyond its places: Zigbee and Thread, the width some go down to, and networks parted at last."""
+    """What an arrangement tells beyond its places: Zigbee and Thread, the width some go down or up to, networks parted at last, and the radars."""
     told: dict[str, Any] = {}
     if home := found.home_places():
         told["home"] = home
-    narrower = [then.width for now, then in zip(found.now, found.then, strict=True) if then.width < now.width]
-    if narrower:
-        told["width"] = narrower[0]
-    if before and not after:
-        told["apart"] = True
+    # Two networks that go down to two widths have none in common to tell.
+    if len(narrower := {then.width for now, then in zip(found.now, found.then, strict=True) if then.width < now.width}) == 1:
+        told["width"] = narrower.pop()
+    if wider := [then.width for now, then in zip(found.now, found.then, strict=True) if then.width > now.width]:
+        told["wider"] = max(wider)
+    if not after and len(found.units) > 1:
+        told["each"] = True
+        if before:
+            told["apart"] = True
+    if found.mode == COMPATIBILITY and found.main_seen() and found.units[found.main] not in found.changes:
+        told["no_radar"] = True
+    if found.mode == COMPATIBILITY and found.main_leaves_radar():
+        told["off_radar"] = True
     return told
 
 
-def _plan(found: Arrangement, loaded: float, narrowed: Sequence[Unit] = ()) -> Advice | None:
+def _plan(found: Arrangement, loaded: float, radios: Sequence[HeardRadio]) -> Advice | None:
     """The one piece of advice about the channels of a band: every network, where it stands and where it would stand best.
 
-    ``why`` says what makes it worth it, and ``apart`` that no two networks share a place any more. Networks of 5 or 6 GHz that share a place nothing can
-    part are told as well, without a change; elsewhere an arrangement that changes nothing is none.
+    ``why`` says what makes it worth it, for the ``mode`` of the band. An arrangement that changes nothing is no advice.
     """
     changing, before, after = found.changes, found.meetings(found.now), found.meetings(found.then)
-    if not changing and not found.home_to and not (before and found.band != 2.4):
+    if not changing and not found.home_to:
         return None
-    why = _why(found, before, [meeting for meeting in before if meeting not in after], narrowed)
-    everyone, radios = _radios_of(found.units), _radios_of(changing)
+    why = _why(found, before, _solved(found.band, before, after))
+    everyone, moving = _radios_of(found.units), _radios_of(changing)
     meeting = _radios_of(unit for unit in found.units if any(unit in pair[:2] for pair in before))
-    load = _load(meeting or radios or everyone)
-    act = _to_do(found, why, load.get("utilization", (0, 0))[1], loaded)
-    # Without a change, the advice is about the networks that share a place.
-    return Advice("plan", "act" if act else "info", radios or meeting or everyone,
-                  facts={**load, "band_ghz": found.band, "why": why, "places": found.places(), **_beyond_places(found, before, after)},
+    load = _load(meeting or moving or everyone)
+    act = _to_do(why, why == "wide" and _in_the_way(found, radios), load.get("utilization", (0, 0))[1], loaded if found.band != 2.4 else BUSY_WITHOUT_CLIENT)
+    return Advice("plan", "act" if act else "info", moving or everyone,
+                  facts={**load, "band_ghz": found.band, "mode": found.mode, "why": why, "places": found.places(), **_beyond_places(found, before, after)},
                   about=[[unit.channel, unit.width, sorted(item.node_id for item in unit.radios)] for unit in found.units])
+
+
+def _unseen(network: ImpactMap, radios: Iterable[HeardRadio]) -> list[Advice]:
+    """The networks broadcast on 6 GHz alone: in compatibility, most devices do not see them."""
+    names: dict[tuple[str | None, bool], set[str]] = {}
+    for key, row in network.rows.items():
+        for radio in row.get("wifi_radios") or ():
+            names.setdefault((network.owner(key), radio.get("band_ghz") == 6), set()).update(names_of_radio(radio))
+    alone = {owner: found - names.get((owner, False), set()) for (owner, fast), found in names.items() if fast}
+    only = [item for item in radios if item.band == 6 and alone.get(item.group[0], set()) & set(item.group[1])]
+    if not only:
+        return []
+    return [Advice("unseen", "info", only, facts={"networks": sorted({name for item in only for name in alone[item.group[0]] & set(item.group[1])})})]
 
 
 def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadio], usage: Channels, faster: bool) -> list[Advice]:
@@ -200,24 +247,30 @@ def _weak(network: ImpactMap, fair: float) -> list[Advice]:
             for name, clients in sorted(sides.items(), key=lambda item: item[0] or "")]
 
 
-def _wide_networks(radios: list[HeardRadio], slow: list[Unit], beside: Sequence[HomeNetwork], usage: Channels) -> tuple[dict[str, Any] | None, list[Unit]]:
-    """Whether 40 MHz can stay on 2.4 GHz, and the networks the arrangement of that band places at 20 MHz.
-
-    The answer is left out when the standard would let a wide network stay while the arrangement
-    narrows it all the same, for a Zigbee or Thread network it covers or another wide one it
-    meets: the arrangement then says so, and the two never contradict each other.
-    """
-    wide = keep_wide(radios, beside, usage)
-    narrowed = _narrowed(radios, slow, beside, wide["radios"] if wide and wide["answer"] != "now" else ())
-    if wide and wide["answer"] == "now" and any(wide["radios"] == [item.reference() for item in unit.radios] for unit in narrowed):
-        return None, narrowed
-    return wide, narrowed
-
-
-def _arrangements(radios: list[HeardRadio], slow: list[Unit], narrowed: Sequence[Unit], beside: Sequence[HomeNetwork], usage: Channels) -> list[Arrangement]:
+def _arrangements(radios: list[HeardRadio], modes: Mapping[str, str], beside: Sequence[HomeNetwork], usage: Channels) -> list[Arrangement]:
     """One arrangement per band heard: two pieces of advice never send a network to two places."""
-    return [*([arrange_24(slow, narrowed, beside, usage)] if slow else []),
-            *(arrange_wide(band, units, usage) for band in (5, 6) if (units := units_of(radios, band)))]
+    return [arrange(band, modes[band_key(band)], units, usage, beside if band == 2.4 else ()) for band in (2.4, 5, 6) if (units := units_of(radios, band))]
+
+
+def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
+    """What each band is for, and what is left there once it is arranged: networks that go on sharing a place, and what stays under the Wi-Fi.
+
+    ``wide`` says that a network of 2.4 GHz stays at 40 MHz, and ``reach`` how many networks of
+    others were heard on the channels it reaches, once these were analysed: the standard has it go
+    back to 20 MHz because of a single one. ``radar`` says that the main network of a band meant for
+    every device ends on a channel some of them do not see.
+    """
+    found = []
+    for item in arranged:
+        sharing = _radios_of(unit for unit in item.units if any(unit in pair[:2] for pair in item.meetings(item.then)))
+        under = [network.reference() for network in item.home if network not in item.home_to and item.covers(network)]
+        reach = item.in_reach()
+        found.append({"band_ghz": item.band, "mode": item.mode,
+                      **({"shared": {"radios": [radio.reference() for radio in sharing], **_load(sharing)}} if sharing else {}),
+                      **({"under": under} if under else {}),
+                      **({"radar": True} if item.mode == COMPATIBILITY and item.main_on_radar() else {}),
+                      **({"wide": True} if item.kept_wide() else {}), **({"reach": reach} if reach is not None else {})})
+    return found
 
 
 def _broadcasts_faster(network: ImpactMap) -> bool:
@@ -261,16 +314,13 @@ def _channel_rows(usage: Channels, arranged: Sequence[Arrangement]) -> dict[str,
                          for (band, channel), item in usage.items()], "rooms": free_rooms(usage, taken)}
 
 
-def _fine(network: ImpactMap, radios: Sequence[HeardRadio], slow: Sequence[Unit], plans: Sequence[Advice],
-          beside: Sequence[HomeNetwork], findings: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
-    """What is fine as it is: the signals, the protection, the channels of 2.4 GHz, Zigbee and Thread, and the meshes."""
+def _fine(network: ImpactMap, radios: Sequence[HeardRadio], beside: Sequence[HomeNetwork], findings: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """What is fine as it is: the signals, the protection, Zigbee and Thread, and the meshes."""
     levels = _signal_levels(network)
     heard = any(item.get("security") for row in network.rows.values() for item in row.get("heard_radios") or ())
     wifi = [item for item in radios if item.band == 2.4]
     return {"good": levels.count("good"), "fair": levels.count("fair"),
             "protected": heard and not list(findings),
-            # Several networks on 2.4 GHz, and no channel that would serve one of them better.
-            "spread": len(slow) > 1 and not any(plan.facts["band_ghz"] == 2.4 for plan in plans),
             # Zigbee and Thread out of every place the Wi-Fi of the home may take.
             "clear": [item.reference() for item in beside if wifi and not any(overlap(item.span, room) for radio in wifi for room in radio.spans)],
             "together": [sorted(nodes, key=lambda key: str(network.rows[key].get("name", "")).casefold()) for nodes in _meshes(radios)]}
@@ -278,7 +328,7 @@ def _fine(network: ImpactMap, radios: Sequence[HeardRadio], slow: Sequence[Unit]
 
 def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Iterable[str] = (),
                 findings: Iterable[Mapping[str, Any]] = (), home: Iterable[HomeNetwork] = (), usage: Channels | None = None,
-                loads: Mapping[str, int] | None = None) -> dict[str, Any]:
+                loads: Mapping[str, int] | None = None, modes: Mapping[str, str] | None = None) -> dict[str, Any]:
     """What to change in the Wi-Fi, the radios it was read from, and what is fine as it is.
 
     ``findings`` are those about the protection of the networks, told elsewhere: with one of
@@ -286,18 +336,19 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     the Zigbee and Thread networks of the home, which share 2.4 GHz with the Wi-Fi. ``usage`` is
     how busy each channel was found by the analyses of the last day, neighbours included.
     ``loads`` is how busy the channel of each radio was on average over the last minutes.
+    ``modes`` is what each band is for, by its name (``wifi_modes``).
     """
     usage = usage or {}
     network = ImpactMap.of(rows, None)
     radios = heard_radios(network, loads)
     loaded = thresholds[RADIO_LOADED_PERCENT]
     beside = sorted(home, key=lambda item: (item.name.casefold(), item.channel))
-    slow = units_of(radios, 2.4)
-    wide, narrowed = _wide_networks(radios, slow, beside, usage)
-    arranged = _arrangements(radios, slow, narrowed, beside, usage)
-    plans = [plan for found in arranged if (plan := _plan(found, loaded, narrowed if found.band == 2.4 else ())) is not None]
+    arranged = _arrangements(radios, modes or DEFAULT_MODES, beside, usage)
+    plans = [plan for found in arranged if (plan := _plan(found, loaded, radios)) is not None]
     changing = _radios_of(unit for found in arranged for unit in found.changes)
-    advice = [*plans, *_weak(network, thresholds[SIGNAL_FAIR_DBM]), *_loads(radios, loaded, changing, usage, _broadcasts_faster(network))]
+    fast = next((found for found in arranged if found.band == 6 and found.mode == COMPATIBILITY), None)
+    advice = [*plans, *(_unseen(network, radios) if fast else []), *_weak(network, thresholds[SIGNAL_FAIR_DBM]),
+              *_loads(radios, loaded, changing, usage, _broadcasts_faster(network))]
     advice.sort(key=lambda item: item.level != "act")
     marked = frozenset(aside)
     return {
@@ -305,7 +356,6 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
         "home": [{**item.reference(), "low": item.span[0], "high": item.span[1]} for item in beside],
         "radios": _radio_rows(radios),
         **(_channel_rows(usage, arranged) if usage else {}),
-        # Whether 40 MHz can stay on 2.4 GHz.
-        **({"wide": wide} if wide else {}),
-        "fine": _fine(network, radios, slow, plans, beside, findings),
+        "bands": _band_rows(arranged),
+        "fine": _fine(network, radios, beside, findings),
     }

@@ -251,6 +251,9 @@ test("the System family tells each saved setting, a discovery asked by hand, a f
     {key:"listener_radio.020000000001",before:{name:"Routeur",band_ghz:2.4},after:null},{key:"channel_analysis_hourly",before:false,after:true}]});
   assert.equal(wording.action(freed),"Agents","the radio to follow belongs to the agents");
   assert.match(wording.details(freed,0).replace(/\s/g," "),/^Radio à suivre : Routeur · 2,4 GHz → automatique · .+ : désactivé → activé · depuis le panneau$/);
+  // What a Wi-Fi band is for, in the words of the choice.
+  const mode=line("settings_changed",{count:1,sources:["panel"],settings:[{key:"wifi_modes.2.4",before:"compatibility",after:"performance"}]});
+  assert.equal(wording.action(mode).replace(/\s/g," "),"Wi-Fi 2,4 GHz : Compatibilité → Performance");
   // What an agent is asked is named with that agent: a function on or off, a setting with its unit, what it takes back as its own.
   const agentSet=line("settings_changed",{count:6,sources:["panel"],settings:[
     {key:"agent.02005e00aa01.upnp",subject:"Garage",before:false,after:true},{key:"agent.02005e00aa01.followed",subject:"Garage",before:0,after:3},

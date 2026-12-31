@@ -57,7 +57,7 @@ CANDIDATES = (
     1, 7, 0, 1.5, True, False, None, [], [NODE], ["192.168.50.10", "192.168.50.20"], [[NODE, "wifi"]], {}, {NODE: None},
     {NODE: {"parent_id": None, "link": None}}, {"count": 8}, {"key": "synthetic", "owner": NODE, "token": "t", "report_action": "confirm"},
     100, 300, "recipient", "0123456789ab", ["0123456789ab"], {"tracking": "observe"}, {"dhcp_range": None, "static_ranges": []}, {"ports": None},
-    {"ports": None, "assignments": {}}, {"ports": None, "uplink": None}, "skip", ["02:00:00:00:00:21"],
+    {"ports": None, "assignments": {}}, {"ports": None, "uplink": None}, "skip", ["02:00:00:00:00:21"], 2.4, "performance",
 )
 # Values of a type no field of a command takes.
 WRONG = (object(), {1, 2}, b"bytes", lambda: None)

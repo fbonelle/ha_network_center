@@ -83,6 +83,9 @@ class HeardRadio:
     stations: int | None
     # The router and the names it belongs to: the radios of a mesh share them, and a channel, on purpose.
     group: tuple[str | None, tuple[str, ...]]
+    # What its networks are for, as declared (``main``, ``iot`` or ``guest``), and the Wi-Fi generation it announces.
+    purposes: frozenset[str] = frozenset()
+    standard: str | None = None
 
     @property
     def certain(self) -> Span:
@@ -127,7 +130,9 @@ def heard_radios(network: ImpactMap, loads: Mapping[str, int] | None = None) -> 
             counts = [item["stations"] for item in heard if item.get("stations") is not None]
             found.append(HeardRadio(key, band, told["channel"], width, spans, places[band] if several else None,
                                     max(busy) if busy else None, sum(counts) if counts else None,
-                                    (network.owner(key), names or (key,))))
+                                    (network.owner(key), names or (key,)),
+                                    frozenset(item.get("purpose") or "" for item in radio.get("networks") or ()),
+                                    next((item["standard"] for item in heard if item.get("standard")), None)))
     return found
 
 
@@ -172,6 +177,12 @@ class Unit:
     def weight(self) -> tuple[int, int]:
         """What a change of channel moves: the lightest one is asked first."""
         return len(self.radios), sum(item.stations or 0 for item in self.radios)
+
+    @property
+    def rank(self) -> tuple[bool, bool, int, int]:
+        """What makes a network the main one of its band: declared so, else not only for objects or guests, then the most radios and clients."""
+        purposes = frozenset().union(*(item.purposes for item in self.radios))
+        return "main" in purposes, not purposes or bool(purposes - {"iot", "guest"}), *self.weight
 
 
 def units_of(radios: Iterable[HeardRadio], band: float) -> list[Unit]:

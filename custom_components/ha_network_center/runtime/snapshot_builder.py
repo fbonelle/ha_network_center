@@ -52,6 +52,7 @@ class SnapshotInputs:
     agents: list[dict[str, Any]]
     listener_versions: list[dict[str, Any]]
     channel_analysis: dict[str, Any] | None
+    wifi_modes: Mapping[str, str]
     sources: list[dict[str, Any]] | None
     radio_proposals: list[dict[str, Any]]
     refused_proposals: frozenset[tuple[str, str, str | None]]
@@ -116,6 +117,8 @@ def build_snapshot(inputs: SnapshotInputs, rows: list[dict[str, Any]]) -> dict[s
         "agents": inputs.agents,
         "listener_versions": inputs.listener_versions,
         "channel_analysis": inputs.channel_analysis,
+        # What each Wi-Fi band is for: the advice about its channels follows it.
+        "wifi_modes": inputs.wifi_modes,
         # Each source with its state: active, silent, failing in part or whole, or turned off.
         "sources": inputs.sources,
         # Networks the clients report that an access point does not declare yet.

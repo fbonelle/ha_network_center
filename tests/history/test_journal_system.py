@@ -112,6 +112,15 @@ class SettingLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((second[0]["before"], second[0]["after"]), ({"name": "Router", "band_ghz": 5, "index": 2}, None),
                          "a listener that follows no radio any more shares its time again")
 
+    async def test_what_a_wifi_band_is_for_is_told_band_by_band(self):
+        before = watched({}, {})
+        self.assertEqual({key: value for key, value in before.items() if key.startswith("wifi_modes.")},
+                         {"wifi_modes.2.4": "compatibility", "wifi_modes.5": "performance", "wifi_modes.6": "performance"}, "a band nobody set reads as it acts")
+        entry = SimpleNamespace(entry_id="test", options={"wifi_modes": {"2.4": "performance", "5": "nothing it knows"}}, data={}, runtime_data=SimpleNamespace(settings_seen=before))
+        with patch.object(integration, "record_change") as record:
+            integration._tell_settings(MagicMock(), entry)
+        self.assertEqual(record.call_args.kwargs["facts"]["settings"], [{"key": "wifi_modes.2.4", "before": "compatibility", "after": "performance"}])
+
     async def test_the_settings_of_an_agent_are_told_with_its_name(self):
         agent, server = "02005e00aa01", str(UUID(int=2))
         before = watched({"agents": {agent: {"functions": []}, "no agent": {"functions": ["sweep"]}}}, {})

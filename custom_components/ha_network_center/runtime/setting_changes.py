@@ -3,7 +3,7 @@
 Every saved change of a setting of Configuration (the Operation switches, the supervision
 delays, the thresholds, the alerts and their rules, the recipients, the
 network sources, what an agent is asked, the radio a Wi-Fi listener
-follows and the analysis of the channels every hour, the display, the Internet access and the observer) becomes one Journal line,
+follows, the analysis of the channels every hour and what each Wi-Fi band is for, the display, the Internet access and the observer) becomes one Journal line,
 whatever the way it was saved: the panel, the integration options, or a Configuration switch
 entity of Home Assistant (an automation included). A save that changes several settings at once
 (a bar of thresholds or delays) is one line that lists them, each with its value before and
@@ -53,6 +53,7 @@ from ..const import (
     VIRTUAL_NEIGHBORS,
 )
 from ..model.thresholds import THRESHOLDS
+from ..model.wifi_modes import WIFI_MODES, modes_in_force
 from ..sources.listeners import LISTENER_RADIOS, chosen_radios
 from ..sources.provider_settings import DISABLED_SOURCES
 from ..sources.wan import WAN_AGES, WAN_FIELDS, WAN_LINE
@@ -130,12 +131,14 @@ def effective_setting(key: str, value: Any) -> Any:
 def watched(options: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
     """The settings an entry holds now, as they act, for the next comparison.
 
-    The thresholds are told one by one, and so are the radio each Wi-Fi listener follows and the settings of each agent.
+    The thresholds are told one by one, and so are what each Wi-Fi band is for, the radio each Wi-Fi
+    listener follows and the settings of each agent.
     """
     found = {key: effective_setting(key, options.get(key)) for key in OPTION_SETTINGS}
     thresholds = options.get(THRESHOLDS)
     for key, value in (thresholds.items() if isinstance(thresholds, Mapping) else ()):
         found[f"{THRESHOLDS}.{key}"] = value
+    found |= {f"{WIFI_MODES}.{band}": mode for band, mode in modes_in_force(options.get(WIFI_MODES)).items()}
     for listener, address in chosen_radios(options.get(LISTENER_RADIOS)).items():
         found[f"{LISTENER_RADIO}{listener}"] = address
     for agent_id, settings in read_settings(options).items():

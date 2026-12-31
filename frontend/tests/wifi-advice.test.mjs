@@ -1,4 +1,4 @@
-// Wi-Fi advice: the sentences of each kind in every language, the lines of a band and its scale,
+// Wi-Fi advice: the sentences of each kind, for each of the two things a band may be for, in every language, the lines of a band and its scale,
 // and what makes the answer of the backend out of date.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,9 +6,9 @@ import { runInNewContext } from "node:vm";
 
 import { bundle, languages } from "./bundle-source.mjs";
 
-const panel = runInNewContext(bundle + "\n({adviceWords, adviceToDo, adviceSignature, channelBars, channelScale, topologyLocale})",
+const panel = runInNewContext(bundle + "\n({adviceWords, adviceToDo, adviceSignature, bandNotes, channelBars, channelScale, topologyLocale})",
   {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date});
-const {adviceWords, adviceToDo, adviceSignature, channelBars, channelScale, topologyLocale} = panel;
+const {adviceWords, adviceToDo, adviceSignature, bandNotes, channelBars, channelScale, topologyLocale} = panel;
 const plain = value => JSON.parse(JSON.stringify(value));
 const spaces = text => text.replace(/[\u00a0\u202f]/g, " ");
 const names = {box: "Passerelle", router: "Routeur", hall: "Hall", speaker: "Enceinte"}, limits = {radio_loaded_percent: 70, signal_fair_dbm: -70};
@@ -16,48 +16,114 @@ const say = (item, language = "fr") => plain(adviceWords(topologyLocale(language
 
 const lines = told => told.plan.map(line => [line.name, line.from, line.to, line.state].filter(Boolean).map(spaces).join(" | "));
 const home = [{name: "Thread", channel: 15, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}];
-const wide = {kind: "plan", why: "wide", band_ghz: 2.4, width: 20, utilization: [31, 55], home, places: [
-  {radios: [{node_id: "box"}], from: {channel: 6, width: 20}}, {radios: [{node_id: "router"}, {node_id: "hall"}], from: {channel: 1, width: 40}, to: {channel: 1, width: 20}, neighbours: 0}]};
-const shared = {kind: "plan", why: "shared", level: "info", band_ghz: 5, width: 80, apart: true, utilization: [18, 27], places: [
-  {radios: [{node_id: "box"}], from: {channel: 100, width: 160}, to: {channel: 52, width: 80}, neighbours: 3, radar: true}, {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}}]};
+const compatible = {mode: "compatibility"}, fast = {mode: "performance"};
+const box = {radios: [{node_id: "box"}], from: {channel: 6, width: 20}}, main = {radios: [{node_id: "router"}, {node_id: "hall"}], main: true, from: {channel: 1, width: 40}};
+const wide = {kind: "plan", why: "wide", band_ghz: 2.4, ...compatible, width: 20, each: true, utilization: [31, 55], home, places: [box, {...main, to: {channel: 1, width: 20}, neighbours: 0}]};
+const fiveBox = {radios: [{node_id: "box"}], from: {channel: 100, width: 160}}, fiveMain = {radios: [{node_id: "router", index: 2}], main: true, from: {channel: 100, width: 160}};
+const shared = {kind: "plan", why: "shared", level: "info", band_ghz: 5, ...fast, width: 80, each: true, apart: true, utilization: [18, 27], places: [
+  {...fiveBox, to: {channel: 52, width: 80}, neighbours: 3, radar: true}, fiveMain]};
+const read = item => { const words = say(item); return [words.title, words.text, words.notes].map(spaces); };
 
 test("a band is one arrangement: what changes first, what does not, then Zigbee and Thread", () => {
-  const told = say(wide);
-  assert.equal(spaces(told.title), "2,4 GHz : tout en 20 MHz");
-  assert.equal(told.text, "En 40 MHz, une borne prend la place de deux canaux et gêne ses voisines.");
-  assert.deepEqual(lines(told), ["Routeur et Hall | canal 1 · 40 MHz | canal 1 · 20 MHz", "Passerelle | canal 6 · 20 MHz", "Thread | canal 15 | sera dégagé", "Zigbee ZHA | canal 25 | déjà dégagé"]);
-  assert.deepEqual([told.plan.map(line => line.good), told.notes, told.todo], [[false, false, true, true], "", ""]);
+  const words = say(wide);
+  assert.equal(spaces(words.title), "Tout en 20 MHz, chacun son canal");
+  assert.equal(spaces(words.text), "Tous les appareils savent utiliser 20 MHz, et beaucoup rien d’autre en 2,4 GHz. En 40 MHz, une borne prend la place de deux canaux et gêne ses voisines.");
+  assert.deepEqual(lines(words), ["Routeur et Hall | canal 1 · 40 MHz | canal 1 · 20 MHz", "Passerelle | canal 6 · 20 MHz", "Thread | canal 15 | sera dégagé", "Zigbee ZHA | canal 25 | déjà dégagé"]);
+  assert.deepEqual([words.plan.map(line => line.good), spaces(words.notes), words.todo], [[false, false, true, true], "Zigbee et Thread ne bougent pas : c’est le Wi-Fi qui leur laisse la place.", ""]);
+  assert.equal(say({...wide, home: [...home, {name: "C", channel: 12, covered: true, state: "under"}]}).notes, "", "the Wi-Fi does not leave the place to all of them");
+  assert.equal(spaces(say({...wide, each: undefined}).title), "Tout en 20 MHz", "two networks still share a channel: each is not said to have its own");
 });
 
 test("without an analysis the neighbours are said not to be counted, with one they are", () => {
-  const [box, main] = wide.places, notes = neighbours => spaces(say({...wide, places: [box, {...main, neighbours}]}).notes);
-  assert.match(notes(undefined), /^Les réseaux voisins ne sont pas comptés/);
-  assert.equal(notes(2), "Réseaux voisins entendus sur le canal 1 : 2.");
+  const notes = place => spaces(say({...wide, home: [], places: [box, {...main, ...place}]}).notes);
+  assert.match(notes({to: {channel: 11, width: 20}}), /^Les réseaux voisins ne sont pas comptés/);
+  assert.equal(notes({to: {channel: 11, width: 20}, neighbours: 2}), "Réseaux voisins entendus sur le canal 11 : 2.");
+  assert.equal(notes({to: {channel: 1, width: 20}, neighbours: 2}), "", "it stays on its channel: its neighbours are no news");
+});
+
+test("2.4 GHz at the most speed: 40 MHz stays when the others can leave the place, or goes when its channels are busy", () => {
+  const keep = {...wide, ...fast, why: "keep", width: undefined, each: undefined, home: [{name: "Thread", channel: 15, to: 20}, home[1]],
+    places: [{...box, to: {channel: 11, width: 20}, neighbours: 2}, main]};
+  const words = say(keep);
+  assert.deepEqual([words.title, words.text].map(spaces), ["Garder 40 MHz, en déplaçant les autres", "Votre réseau principal garde ses 40 MHz si les autres lui laissent la place."]);
+  assert.deepEqual(lines(words), ["Passerelle | canal 6 · 20 MHz | canal 11 · 20 MHz", "Routeur et Hall | canal 1 · 40 MHz", "Thread | canal 15 | canal 20", "Zigbee ZHA | canal 25 | déjà dégagé"]);
+  assert.equal(spaces(words.notes), "Réseaux voisins entendus sur le canal 11 : 2. Seuls les appareils qui savent utiliser 40 MHz y gagnent."
+    + " Quand un réseau Zigbee ou Thread change de canal, certains de ses appareils doivent parfois être associés de nouveau.");
+  // A main network that moves itself does not keep its width by moving the others.
+  assert.equal(spaces(say({...keep, places: [box, {...main, to: {channel: 11, width: 40}}]}).title), "Garder 40 MHz, sur un autre canal");
+  const [title, text, notes] = read({...wide, ...fast});
+  assert.deepEqual([title, notes], ["Passer en 20 MHz", ""], "Zigbee and Thread are not said to stay where they are: in this mode they may be asked to move");
+  assert.match(text, /^Les canaux que recouvre le 40 MHz sont trop occupés/);
+});
+
+test("5 GHz for every device: 80 MHz at most, the main network away from the radars", () => {
+  const narrow = {...shared, ...compatible, why: "narrow", no_radar: true};
+  const [title, text, notes] = read(narrow);
+  assert.deepEqual([title, text], ["80 MHz au plus, chacun sa place", "Beaucoup d’appareils ne vont pas au-delà de 80 MHz. En 160 MHz, des réseaux se partagent la même place. En 80 MHz, chacun a la sienne."]);
+  assert.match(notes, /^Réseaux voisins entendus sur le canal 52 : 3\. Votre réseau principal est bien placé : tous les appareils voient les canaux 36 à 48.*radars/);
+  // Asked to leave a channel a radar can stop, it is not said to stand well: the reason is told.
+  assert.match(read({...narrow, no_radar: undefined, off_radar: true})[2], /^Réseaux voisins entendus sur le canal 52 : 3\. Certains appareils ne voient pas les canaux 52 à 144, et un radar/);
+  assert.deepEqual(read({...narrow, each: undefined, apart: undefined}).slice(0, 2), ["80 MHz au plus", "Beaucoup d’appareils ne vont pas au-delà de 80 MHz."]);
+  const radar = read({...narrow, why: "radar", no_radar: undefined, off_radar: true, width: undefined, apart: undefined, places: [{...fiveMain, from: {channel: 100, width: 80}, to: {channel: 36, width: 80}, neighbours: 0}]});
+  assert.deepEqual(radar, ["Votre réseau principal, à l’abri des radars", "Certains appareils ne voient pas les canaux 52 à 144, et un radar peut y couper le Wi-Fi.", ""], "the reason is not repeated under it");
+});
+
+test("5 GHz at the most speed: a wider channel where there is room", () => {
+  const room = {...shared, why: "room", width: undefined, apart: undefined, each: undefined, wider: 160,
+    places: [{...fiveMain, from: {channel: 48, width: 80}, to: {channel: 48, width: 160}, neighbours: 2, radar: true}, fiveBox]};
+  const [title, text, notes] = read(room);
+  assert.deepEqual([title, text], ["Votre réseau principal peut passer en 160 MHz", "La place est libre à côté : presque rien n’y est entendu."]);
+  assert.equal(notes, "Possible si votre borne le propose. Les appareils limités à 80 MHz gardent leur vitesse. Sur ces fréquences, une borne écoute d’abord les radars : elle peut mettre quelques minutes à revenir.");
+  assert.equal(read({...room, places: [{...room.places[0], main: undefined}, fiveBox]})[0], "De la place pour 160 MHz");
 });
 
 test("two networks in one place: a narrower channel each, useful only once it slows down", () => {
-  const told = say(shared);
-  assert.equal(spaces(told.title), "5 GHz : passer en 80 MHz");
-  assert.equal(spaces(told.text), "En 160 MHz, des réseaux se partagent la même place. En 80 MHz, chacun a la sienne. Canal occupé 18 % – 27 % du temps, sous le seuil de 70 %. Utile seulement si ça ralentit.");
-  assert.deepEqual(lines(told), ["Passerelle | canal 100 · 160 MHz | canal 52 · 80 MHz", "Routeur (5 GHz – 2) | canal 100 · 160 MHz"]);
-  assert.match(spaces(told.notes), /^Réseaux voisins entendus sur le canal 52 : 3\..*radars/);
+  const words = say(shared);
+  assert.equal(spaces(words.title), "Passer en 80 MHz");
+  assert.equal(spaces(words.text), "En 160 MHz, des réseaux se partagent la même place. En 80 MHz, chacun a la sienne. Canal occupé 18 % – 27 % du temps, sous le seuil de 70 %. Utile seulement si ça ralentit.");
+  assert.deepEqual(lines(words), ["Passerelle | canal 100 · 160 MHz | canal 52 · 80 MHz", "Routeur (5 GHz – 2) | canal 100 · 160 MHz"]);
+  assert.match(spaces(words.notes), /^Réseaux voisins entendus sur le canal 52 : 3\..*radars/);
   const busy = say({...shared, level: "act", utilization: [82, 82], apart: undefined});
   assert.equal(spaces(busy.text), "Des réseaux utilisent les mêmes fréquences et parlent chacun leur tour. Canal occupé 82 % du temps, au-dessus du seuil de 70 %.");
-  const stuck = say({...shared, width: undefined, places: shared.places.map(({radios, from}) => ({radios, from}))});
-  assert.match(spaces(stuck.title), /plusieurs réseaux au même endroit/);
-  assert.match(stuck.text, /Aucune autre place ne convient mieux pour l’instant\.$/);
-  assert.equal(stuck.notes, "", "nothing changes: nothing is left to say of a channel to take");
+  assert.equal(spaces(say({...shared, width: undefined, places: [{...fiveBox, to: {channel: 36, width: 160}}, fiveMain]}).title), "Mieux répartir vos réseaux", "as wide elsewhere");
+});
+
+test("what a band leaves as it is: a place shared, what stays under the Wi-Fi, and what 40 MHz depends on", () => {
+  const notes = (band, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 5, ...fast, ...band})).map(spaces);
+  const place = {radios: [{node_id: "box"}], utilization: [18, 27]}, under = [{name: "Thread", channel: 15}], covered = "Sous votre Wi-Fi, qui n’a pas d’autre place : Thread (canal 15).";
+  assert.deepEqual(notes({}), []);
+  assert.deepEqual(notes({shared: place}), ["Des réseaux se partagent la même place, occupée 27 % du temps au plus : réduire leur largeur leur ferait perdre plus que ce partage."]);
+  // Half of the width costs half of the speed, which a busy place shared may cost too; nor is it said without a load, for every device, or at 20 MHz.
+  for (const band of [{shared: {...place, utilization: [18, 60]}}, {shared: {radios: place.radios}}, {...compatible, shared: place}, {band_ghz: 2.4, shared: place}])
+    assert.match(notes(band).join(), /parlent chacun leur tour\. Aucune autre place ne convient mieux/);
+  assert.deepEqual(notes({band_ghz: 2.4, ...compatible, under}), [covered, "Si ces appareils répondent tard, le mode Performance cherche un canal à leur donner."]);
+  assert.deepEqual(notes({band_ghz: 2.4, under}), [covered], "this mode has looked already");
+  assert.deepEqual(notes({...compatible, radar: true}), ["Certains appareils ne voient pas les canaux 52 à 144, et un radar peut y couper le Wi-Fi."], "the main network finds no place off the radars");
+  assert.deepEqual(notes({band_ghz: 2.4, wide: true}), ["Si votre borne entend un réseau voisin tout près, elle peut repasser d’elle-même en 20 MHz."], "nobody listened to its channels");
+  assert.deepEqual(notes({band_ghz: 2.4, wide: true, reach: 0}), []);
+  assert.deepEqual(notes({band_ghz: 2.4, wide: true, reach: 3}), ["Réseaux voisins entendus à portée du 40 MHz : 3. Une borne qui suit la norme repasse alors d’elle-même en 20 MHz."]);
+  for (const language of languages) for (const mode of [compatible, fast]) {
+    const text = [...notes({...mode, shared: place, under, wide: true, reach: 2}, language), ...notes({band_ghz: 2.4, ...mode, shared: place, wide: true}, language)].join(" ");
+    assert.ok(text && !/\{\w+\}|undefined/.test(text), language + ": " + text);
+  }
+});
+
+test("a network on 6 GHz alone is told as one, or as several", () => {
+  const words = networks => { const item = say({kind: "unseen", level: "info", band_ghz: 6, networks}); return [item.title, item.text, item.lead + " " + item.todo].map(spaces); };
+  assert.deepEqual(words(["Demo-6"]), ["Un nom en 6 GHz seulement", "Le réseau Demo-6 n’est diffusé qu’en 6 GHz : la plupart des appareils ne le voient pas.", "À faire : diffuser aussi le même nom en 5 GHz ou en 2,4 GHz."]);
+  assert.match(words(["A", "B"])[1], /^Les réseaux A et B ne sont diffusés qu’en 6 GHz/);
 });
 
 test("Zigbee and Thread under the Wi-Fi: which side moves", () => {
   const stays = [{radios: [{node_id: "router"}], from: {channel: 1, width: 20}}];
-  const told = say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, places: stays, home: [{name: "Thread", channel: 12, to: 25}, {name: "Zigbee2MQTT", channel: 20, state: "under"}]});
-  assert.equal(told.title, "Sous votre Wi-Fi : Thread (canal 12)");
-  assert.match(told.text, /^Votre Wi-Fi recouvre Thread \(canal 12\)\./);
-  assert.deepEqual(lines(told), ["Routeur | canal 1 · 20 MHz", "Thread | canal 12 | canal 25", "Zigbee2MQTT | canal 20 | sous votre Wi-Fi"]);
-  assert.match(told.notes, /^Quand un réseau Zigbee ou Thread change de canal/);
-  const wifi = say({kind: "plan", why: "near", band_ghz: 2.4, home: [{name: "Thread", channel: 12, state: "freed"}], places: [{...stays[0], to: {channel: 6, width: 20}, neighbours: 0}]});
-  assert.equal(spaces(wifi.title), "2,4 GHz : mieux répartir vos réseaux");
+  const words = say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, ...fast, places: stays, home: [{name: "Thread", channel: 12, covered: true, to: 25}, {name: "Zigbee2MQTT", channel: 20, state: "under"}]});
+  assert.equal(spaces(words.title), "Sous votre Wi-Fi : Thread (canal 12)");
+  assert.match(words.text, /^Votre Wi-Fi recouvre Thread \(canal 12\)\./);
+  assert.deepEqual(lines(words), ["Routeur | canal 1 · 20 MHz", "Thread | canal 12 | canal 25", "Zigbee2MQTT | canal 20 | sous votre Wi-Fi"]);
+  assert.match(words.notes, /^Quand un réseau Zigbee ou Thread change de canal/);
+  const wifi = say({kind: "plan", why: "near", band_ghz: 2.4, ...compatible, home: [{name: "Thread", channel: 12, covered: true, state: "freed"}, {name: "Zigbee", channel: 20, state: "freed"}], places: [{...stays[0], to: {channel: 6, width: 20}, neighbours: 0}]});
+  assert.equal(spaces(wifi.title), "Mieux répartir vos réseaux");
+  assert.match(spaces(wifi.notes), /c’est le Wi-Fi qui leur laisse la place\.$/);
   assert.match(wifi.text, /recouvre Thread \(canal 12\)/);
   assert.deepEqual(lines(say({...wide, home: [{name: "Thread", channel: 22}]})).at(-1), "Thread | canal 22", "nothing is said of what is not known");
 });
@@ -82,15 +148,17 @@ test("a weak signal is said to drop only far under the fair level, and names a n
 
 test("every kind reads whole in every language", () => {
   const radios = [{node_id: "router"}], place = {radios, from: {channel: 6, width: 20}}, moved = {...place, to: {channel: 11, width: 20}};
-  const plan = {kind: "plan", band_ghz: 2.4, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under"}, {name: "C", channel: 14}]};
-  const kinds = [wide, shared, {...shared, apart: undefined}, {...shared, width: undefined, places: [place]}, ...["overlap", "crowded", "near", "load"].map(why => ({...plan, why})),
+  const plan = {kind: "plan", band_ghz: 2.4, ...fast, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under"}, {name: "C", channel: 14}]};
+  const whys = ["wide", "keep", "overlap", "crowded", "near", "load", "shared", "narrow", "room", "radar"];
+  const kinds = [wide, shared, ...[compatible, fast].flatMap(mode => whys.flatMap(why => [{...plan, ...mode, why}, {...shared, ...mode, why, wider: 160, each: undefined, apart: undefined}])),
+    ...[["A"], ["A", "B"], ["A", "B", "C", "D", "E"]].map(networks => ({kind: "unseen", band_ghz: 6, networks})),
     {...plan, why: "near", places: [place]}, {...plan, why: "crowded", level: "info", places: [{...moved, neighbours: 4, radar: true}]},
     ...[{own: true}, {unknown: true}, {}, {faster: true}].map(whose => ({kind: "loaded", band_ghz: 2.4, radios, channel: 1, utilization: [80, 80], ...whose})),
     {kind: "idle", band_ghz: 2.4, radios, channel: 6, utilization: [55, 55]},
     ...[1, 3, 5].map(count => ({kind: "weak", clients: Array(count).fill({node_id: "speaker", signal_dbm: -90}), network: "Demo"}))];
   for (const language of languages) for (const item of kinds) {
-    const told = say(item, language), text = JSON.stringify(told);
-    assert.ok(told.title && !/\{\w+\}|undefined/.test(text), language + " " + item.kind + ": " + text);
+    const words = say(item, language), text = JSON.stringify(words);
+    assert.ok(words.title && (item.kind !== "plan" || words.text) && !/\{\w+\}|undefined/.test(text), language + " " + item.kind + ": " + text);
   }
 });
 
@@ -125,6 +193,7 @@ test("a load and a state never ask again, a channel, a width or a signal that fa
   const signature = (heard = {}, link = {}) => adviceSignature({thresholds: limits, nodes: [{node_id: "a", heard_radios: [{bssid: "b", channel: 1, utilization: 41, stations: 2, ...heard}],
     link_quality: {signal_level: "weak", signal_dbm: -81, ...link}, effective_status: "online"}]});
   assert.equal(signature({utilization: 87, stations: 3}, {signal_dbm: -80}), signature(), "the loads are averages over ten minutes: the time of the reading follows them");
+  assert.notEqual(adviceSignature({nodes: [], wifi_modes: {"2.4": "performance"}}), adviceSignature({nodes: [], wifi_modes: {"2.4": "compatibility"}}), "what a band is for was chosen on another page");
   assert.notEqual(signature({channel_width_mhz: 40}), signature());
   assert.notEqual(signature({channel: 6}), signature());
   assert.notEqual(signature({stations: 0}), signature());

@@ -1,6 +1,6 @@
 [project]
 name = "hnc-agent"
-version = "2026.12.4.10"
+version = "2026.12.4.11"
 description = "Agent of Network Center: sees the devices around it, on this network or on another one, and tells Home Assistant."
 readme = "README.md"
 license = "GPL-3.0-only"
