@@ -67,7 +67,7 @@ function inventoryButton(label:string, action:()=>void) {
  * configured is attached as a report instead of being merged.
  */
 function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessages,
-    kept:InventoryRow, rows:InventoryRow[], token:string, onComplete:()=>void) {
+    kept:InventoryRow, rows:InventoryRow[], decide:(decision:Record<string,unknown>)=>Promise<string|undefined>, onComplete:()=>void) {
   const labels=mergePresentation(hass.language,m);
   const g=m.merge_dialog;
   const language=hass.language;
@@ -140,14 +140,16 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
       shell.body.replaceChildren(sides,evidence);
       shell.setActions([back,{label:m.workflow.same+" "+kept.name,kind:"primary",onClick:async()=>{
         shell.setBusy(true);
-        try {
-          await hass.callWS({type:"ha_network_center/network_inventory",decision:{report_action:"attach",owner:kept.key,key:candidate.key,token}});
+        // The answer gives the inventory back: there is nothing left to read after it.
+        const code=await decide({report_action:"attach",owner:kept.key,key:candidate.key});
+        shell.setBusy(false);
+        if (code===undefined) {
           console.info("[ha_network_center] Attached a device as a report from the merge dialog");
-          shell.dialog.close(); onComplete();
-        } catch (error) {
-          console.warn("[ha_network_center] Attaching a report from the merge dialog failed: code=%s", requestErrorCode(error));
-          shell.showBanner("critical",m.record.failed_title,m.inventory.failed);
-        } finally { shell.setBusy(false); }
+          shell.dialog.close();
+          return;
+        }
+        console.warn("[ha_network_center] Attaching a report from the merge dialog failed: code=%s", code);
+        shell.showBanner("critical",m.record.failed_title,m.inventory.failed);
       }}]);
       return;
     }
@@ -156,6 +158,15 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     const command=()=>({type:"ha_network_center/merge_equipment",keep:kept.key,remove:candidate.key,choices:{...choices}});
     shell.setHeader({icon:"mdi:call-merge",title:g.title,
       subtitle:fillText(g.subtitle, {removed: candidate.name, kept: kept.name})});
+    // The differences in view: a choice holds while the values it was made on do.
+    let shown:EquipmentMergePreview["conflicts"]={};
+    /** The two records changed under the confirmation: they are shown as they are now, with the choices that still hold. */
+    async function changed() {
+      const now=(await hass.callWS<EquipmentMergePreview>({...command(),choices:{}})).conflicts;
+      for (const field of Object.keys(choices)) if (JSON.stringify(now[field])!==JSON.stringify(shown[field])) delete choices[field];
+      if (await preview()) shell.showBanner("warning",m.record.conflict_title,m.record.conflict_text);
+    }
+    /** Draws what the merge does; resolves with true once it is in view. */
     async function preview() {
       const current=++seq;
       shell.setBusy(true);
@@ -167,6 +178,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
         sides.className="nc-merge-sides";
         sides.append(side(g.kept,kept,true),side(g.removed,candidate,false));
         const parts:HTMLElement[]=[sides];
+        shown=plan.conflicts;
         const conflicts=Object.entries(plan.conflicts);
         const open=conflicts.filter(([field])=>!choices[field]).length;
         if (conflicts.length) {
@@ -228,9 +240,11 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
             shell.dialog.close(); onComplete();
           } catch (error) {
             console.warn("[ha_network_center] Merging two configured records failed: code=%s", requestErrorCode(error));
+            if (requestErrorCode(error)==="inventory_changed") { await changed().catch(()=>preview()); return; }
             shell.showBanner("critical",m.record.failed_title,m.inventory.failed,{label:m.record.retry,onClick:()=>void preview()});
           } finally { shell.setBusy(false); }
         }}],open ? plural(open,pluralForms(g, "open")) : g.note);
+        return true;
       } catch (error) {
         if (selected===selection && current===seq) {
           console.warn("[ha_network_center] Merge preview failed: code=%s", requestErrorCode(error));

@@ -2140,6 +2140,7 @@ if (cardViews[view]) {
     view().querySelector('[data-advice-token="00000000000000a1"]').click();
     await settle(200);
     if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,weak,plan") throw new Error("A refusal is not told");
+    if (window.adviceAsked.length !== 2) throw new Error("What was refused is not asked again: " + window.adviceAsked.length);
     window.refuseAdvice = false;
     view().querySelector('[data-advice-token="00000000000000a1"]').click();
     await settle(200);

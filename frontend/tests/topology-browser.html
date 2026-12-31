@@ -233,7 +233,17 @@
         }
         if (type === "ha_network_center/diagnose") return {checks:[{check:"device",result:"ok",target:"192.0.2.1",
           at:"2026-03-29T15:00:00Z",duration_ms:12}]};
-        if (type === "ha_network_center/inventory_identity") return {profile:message.profile ?? {},
+        // The identity somebody typed, kept as the backend keeps it: refused on another one, or while the device changes.
+        const typedBy = window.identityServer;
+        if (type === "ha_network_center/inventory_identity" && typedBy) {
+          typedBy.asked.push(message.profile ? "save" : "read");
+          if (message.profile) {
+            if (typedBy.fault) throw {code:typedBy.fault};
+            if (typedBy.moves-- > 0 || JSON.stringify(message.expected) !== JSON.stringify(typedBy.profile)) throw {code:"stale"};
+            typedBy.profile = Object.fromEntries(Object.entries(message.profile).filter(([, value]) => value));
+          }
+        }
+        if (type === "ha_network_center/inventory_identity") return {profile:typedBy ? {...typedBy.profile} : message.profile ?? {},
           candidates:[{field:"model",value:"Camera 4",sources:["registry"]}],facts:[{field:"model",value:"Camera 4",source:"registry"}],
           read_at:"2026-03-29T15:00:00Z",router:"Archer",ap:null,band:null,link:"wifi",observations:{}};
         if (type === "ha_network_center/network_sources") {
@@ -259,10 +269,20 @@
                           {id:"020000000002",name:"Attic listener",state:"offline",since:"2026-03-29T14:02:00Z",can_follow:true}]}])];
         }
         if (type === "ha_network_center/merge_equipment") {
+          // Two records that live: a confirmation of what they were is refused, and so is a choice about a difference that is gone.
+          const pair = window.mergePair;
+          if (pair && Object.keys(message.choices).some(field => !pair.conflicts[field])) throw {code:"invalid_association"};
+          if (pair && message.confirmation) {
+            pair.sent.push({...message.choices});
+            const changed = pair.meanwhile;
+            pair.meanwhile = undefined;
+            if (changed) { pair.conflicts = changed; pair.version++; }
+            if (message.confirmation !== "v" + pair.version) throw {code:"inventory_changed"};
+          }
           if (message.confirmation) window.mergedDevice = message.remove;
-          const conflicts=screenshot==="panel-tasks" ? {absence_alert_minutes:[5,1440],
+          const conflicts=pair ? pair.conflicts : screenshot==="panel-tasks" ? {absence_alert_minutes:[5,1440],
             device_alert_rule:[{minutes:5,recovery:true},{minutes:1440,recovery:false}]} : {};
-          return {token:"merge",ready:Object.keys(conflicts).length===0,conflicts,moved:["Leaf"],services:[],retired_entities:["sensor.demo_status"]};
+          return {token:pair ? "v" + pair.version : "merge",ready:Object.keys(conflicts).length===Object.keys(pair ? message.choices : {}).length,conflicts,moved:["Leaf"],services:[],retired_entities:["sensor.demo_status"]};
         }
         if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
         if (type === "ha_network_center/tracking_preview") {
@@ -488,6 +508,16 @@
         if (type === "ha_network_center/network_inventory") {
           window.inventoryReads = (window.inventoryReads ?? 0) + 1;
           if (window.inventoryUnreadable) throw {code:"failed"};
+          // An inventory that lives: each answer finds it changed since it was read, and one made on another token is refused.
+          const living = window.livingInventory;
+          if (living && message.decision) {
+            living.version += living.moves-- > 0 ? 1 : 0;
+            living.sent = [...(living.sent ?? []), message.decision.key];
+            living.meanwhile?.();
+            if (message.decision.token !== "v" + living.version) throw {code:"inventory_changed"};
+            window.newDevices = window.newDevices.map(item => item.key===message.decision.key ? {...item, node:item.key, policy:message.decision.policy} : item);
+            living.version++;
+          }
           window.inventoryDecision = message.decision ?? window.inventoryDecision;
           const sample = {key:"sample", name:language==="fr"?"Station météo":"Weather station",
             node:"sample", device:"station", macs:["02:00:00:00:00:10"], ips:["192.0.2.10"], sources:["dhcp","arp"],
@@ -499,7 +529,7 @@
           else if (action) window.reportStatus = {confirm:"confirmed",reject:"rejected",clear:null}[action];
           const alias = {...sample, key:"alias", name:"ESP32", device:"alias", mac_group:"02:00:00:00:00:10", policy:"review", report_review:window.reportStatus ? {owner:"sample",status:window.reportStatus} : undefined, node:null, sources:["registry"], providers:["tplink_router"]};
           const gps = {...alias, key:"gps", name:"GPS", policy:"review"};
-          return {token:"synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},...(window.interfaceAttached ? [] : [{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}])] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",policy:window.wiredPolicy ?? "supervise",macs:["02:00:00:00:00:30"],publish:["band"]},
+          return {token:living ? "v" + living.version : "synthetic", scan_status:window.didScan ? {last:"2026-01-02T10:00:00Z",next:null,changes:0,error:false} : null, arp_available:true, rows:[...(window.reportStatus==="rejected"?[sample,alias]:[{...sample,reports:window.testMultiple ? [alias,{...alias,key:"secondAlias",name:"Second alias"},{...alias,key:"sure",name:"Sure alias",mac_group:undefined,report_review:{owner:"sample",status:"confirmed",auto:true}}] : [alias]}]), ...(window.testMultiple ? [{...gps,conflict:true},...(window.interfaceAttached ? [] : [{...gps,key:"iface",name:"Uplink interface",mac_group:undefined,suggested_owner:"sample",vendor:"Synthetic Networks"}])] : []), ...(message.include_optional?[gps]:[]), ...(window.showMergeTarget?[{...sample,key:"other",node:"other",name:"Second fixture"}]:[]), ...(window.wiredRecord?[{...sample,key:"wired",node:"3",name:"Wired fixture",policy:window.wiredPolicy ?? "supervise",macs:["02:00:00:00:00:30"],publish:["band"]},
             {...sample,key:"hidden",node:null,device:"hidden",name:"Hidden bridge",policy:"ignore",macs:["02:00:00:00:00:20"]}]:[]),
             // Records an administrator ignores keep their line, whether a source sees them or not.
             ...(window.ignoredRecords ?? []).map(([node,name]) => ({...sample,key:node,node,device:null,name,policy:"ignore",sources:["topology"],macs:[],ips:[]})),
@@ -1671,15 +1701,14 @@
         assert(!radioWindow.isConnected && !strip.closest("dialog") && !strip.hidden && strip.getBoundingClientRect().bottom > innerHeight / 2 &&
           strip.textContent.includes("Cet appareil n’est plus dans l’inventaire."), "A message must stay once the window in front closes");
         declaring.node_type = declaredType;
-        // A device nothing sees can be removed from its record, in the window of every removal; one that
-        // is connected can only be ignored.
+        // A device can be removed from its record, by a command always in sight, in the window of every removal; there,
+        // one that is connected can only be ignored.
         const removalInventory = panelRoot.host.networkInventory, strayRow = removalInventory.data.rows.find(item => !item.node && item.policy === "review");
         removalInventory.record.open([strayRow.key], strayRow.key, "new_devices");
         await settle();
         const strayRecord = panelRoot.querySelector("dialog.inventory-record");
         const strayFates = () => [...strayRecord.querySelectorAll(".nc-choice > label input")];
-        assert(strayFates().length===4, "A device nothing sees offers four answers: "+strayRecord.textContent);
-        strayFates()[3].click();
+        assert(strayFates().length===3, "A new device asks a question with three answers: "+strayRecord.textContent);
         strayRecord.querySelector(".nc-dialog-footer [data-kind=danger]").click();
         await settle();
         const strayWindow = panelRoot.querySelector("dialog.nc-removal-window");
@@ -1690,12 +1719,19 @@
         assert(!strayWindow.isConnected && !strayRecord.open && window.removals.at(-1).keys.join()===strayRow.key && !("branch" in window.removals.at(-1)),
           "Once removed, the device gives way to the next one, or its record closes: "+JSON.stringify(window.removals.at(-1)));
         window.removalSeen = ["wifi_listener"];
-        removalInventory.remove(strayRow);
+        removalInventory.record.open([strayRow.key], strayRow.key, "new_devices");
+        await settle();
+        strayRecord.querySelector(".nc-dialog-footer [data-kind=danger]").click();
         await settle();
         const seenWindow = panelRoot.querySelector("dialog.nc-removal-window");
         assert(!seenWindow.querySelector("[data-kind=destructive]") && /Vu par : /.test(seenWindow.textContent) &&
           seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").textContent==="Ignorer", "A connected device can only be ignored: "+seenWindow.textContent);
-        seenWindow.querySelector(".nc-dialog-close").click();
+        const refusedBefore = window.inventoryDecision;
+        seenWindow.querySelector(".nc-dialog-footer [data-kind=primary]").click();
+        await settle();
+        await settle();
+        assert(!seenWindow.isConnected && window.inventoryDecision!==refusedBefore && window.inventoryDecision.key===strayRow.key && window.inventoryDecision.policy==="ignore" && !strayRecord.open,
+          "Ignored from there, the device gives way to the next one, or its record closes: "+JSON.stringify(window.inventoryDecision)+" / "+strayRecord.open);
         window.removalSeen = undefined;
         // A device known by its address alone is named here as in the list it comes from.
         window.removalName = "02:00:5e:00:00:4d";
@@ -1897,10 +1933,35 @@
         [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Second fixture").click();
         await settle();
         assert(mergeDialog.textContent.includes("sensor.demo_status") && !window.mergedDevice,"Merge must show retiring entities before confirmation");
+        // The two records changed under the confirmation: the window says so and shows them as they are, with the choices that still hold.
+        {
+          const pair = window.mergePair = {version:1, sent:[], conflicts:{ip:["192.0.2.10","192.0.2.11"], icon:["mdi:lan","mdi:cube"], usual_ssid:["Demo","Demo-2"]}};
+          const press = text => [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent===text), confirmMerge = () => press("Fusionner ces fiches");
+          const chosen = () => [...mergeDialog.querySelectorAll("input:checked")].map(input=>input.name.replace("merge-", "")+"="+input.value).join();
+          press("Choisir une autre fiche").click();
+          [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Second fixture").click();
+          await settle();
+          for (const [field, value] of [["ip","secondary"],["icon","primary"],["usual_ssid","secondary"]]) {
+            mergeDialog.querySelector(`input[name="merge-${field}"][value="${value}"]`).click();
+            await settle();
+          }
+          assert(!confirmMerge().disabled && chosen()==="ip=secondary,icon=primary,usual_ssid=secondary", "Every difference answered, the merge can be confirmed: "+chosen());
+          pair.meanwhile = {ip:["192.0.2.10","192.0.2.44"], icon:["mdi:lan","mdi:cube"]};
+          confirmMerge().click();
+          await settle();
+          await settle();
+          const why = mergeDialog.querySelector(".nc-dialog-banner:not([hidden])")?.textContent ?? "";
+          assert(!window.mergedDevice && /Rien n’a été enregistré/.test(why) && mergeDialog.textContent.includes("192.0.2.44") && chosen()==="icon=primary" && confirmMerge().disabled,
+            "The records must be shown as they are now, with the choices that hold: "+why+" / "+chosen());
+          mergeDialog.querySelector('input[name="merge-ip"][value="secondary"]').click();
+          await settle();
+          assert(!confirmMerge().disabled && pair.sent.length===1, "The choice made again, the merge can be confirmed");
+        }
         [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Fusionner ces fiches").click();
         await settle();
         assert(window.mergedDevice==="other" && !mergeDialog.isConnected, "Wrong configured record merged");
         window.showMergeTarget=false;
+        window.mergePair=undefined;
         recordDialog.querySelector(".nc-dialog-close").click();
         await settle();
         // A wired equipment is not offered the Wi-Fi entities; one it already publishes keeps
@@ -2127,8 +2188,8 @@
         const newLines = () => [...networkInventory.querySelectorAll(".inventory-line")].filter(row => row.querySelector(".inventory-question")?.textContent.startsWith("Que faire"));
         assert(newLines().length === 1, "One new device must wait to be sorted: " + newLines().length);
         newLines()[0].querySelector("[data-item]").click();
-        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===4 &&
-          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer four answers, Add first");
+        assert(recordDialog.querySelectorAll(".nc-choice input[type=radio]").length===3 && recordAction(/^Supprimer…$/) &&
+          recordDialog.querySelector(".nc-choice input").checked,"A new device must offer three answers, Add first, and its removal");
         assert(recordDialog.querySelector('.nc-segmented [aria-checked="true"]').dataset.value==="observe","A new device must default to observe");
         recordDialog.querySelector('.nc-switch[aria-label="Présence réseau"]').click();
         recordAction(/^Ajouter$/).click();
@@ -3871,6 +3932,138 @@
           record().querySelector(".nc-dialog-close").click();
           await settle();
           assert(!record().open && over().activeElement===watchedLines("sorting")[0] && inView(), "The focus must come back to the list: "+over().activeElement?.outerHTML.slice(0,160));
+          // On a network at work the inventory changes by itself while the reader thinks: several devices are
+          // added one after the other all the same, each one once, without a word about it.
+          {
+            const untouched = window.newDevices, count = inventory.waiting, title = () => record().querySelector(".nc-dialog-title").textContent;
+            const add = () => record().querySelector('.nc-dialog-actions [data-kind="primary"]'), warned = () => record().querySelector(".nc-dialog-banner:not([hidden])")?.textContent ?? "";
+            // An answer sent again takes three calls: it is over once the window is no longer busy.
+            const answered = async () => { for (let turn = 0; turn < 40 && (!turn || record().hasAttribute("aria-busy")); turn++) await settle(); };
+            const drawnBusy = [], living = window.livingInventory = {version:1, moves:1, meanwhile: () => drawnBusy.push(add().hasAttribute("data-busy"))};
+            await inventory.load();
+            watchedLines("sorting")[0].click();
+            await settle();
+            for (const [name, next] of [["Balance","Prise du salon"],["Prise du salon","Enceinte"]]) {
+              assert(title()===name && add().textContent==="Ajouter, puis suivant", "The device must ask its question: "+title()+" / "+add().textContent);
+              add().click();
+              await answered();
+              living.moves = 1;
+              assert(title()===next && !warned() && new RegExp(name+"\\s»\\sajouté au réseau").test(record().textContent), "Added while the inventory changed, a device must give way to the next one: "+title()+" / "+warned());
+            }
+            assert(living.sent.join()==="w4,w4,w2,w2" && inventory.waiting===count-2, "Each device must be added once: "+living.sent.join()+" / "+inventory.waiting);
+            assert(drawnBusy.length===4 && drawnBusy.every(Boolean), "The actions must stay drawn as busy until the answer is over: "+drawnBusy.join());
+            // The device itself changed: nothing is added in silence, the record shows what it is now and the next press adds it.
+            living.moves = 1;
+            living.meanwhile = () => { living.meanwhile = undefined; window.newDevices = window.newDevices.map(item => item.key==="w5" ? {...item, macs:[...item.macs,"00:00:5e:00:53:99"]} : item); };
+            living.sent = [];
+            add().click();
+            await answered();
+            assert(title()==="Enceinte" && /Rien n’a été enregistré/.test(warned()) && record().textContent.includes("00:00:5E:00:53:99") && living.sent.length===1,
+              "A device that changed must be shown again before it is added: "+title()+" / "+warned()+" / "+living.sent.join());
+            await inventory.load();
+            assert(/Rien n’a été enregistré/.test(warned()), "The reason of a refusal must stay while the inventory is read again");
+            record().querySelector(".nc-dialog-nav .nc-icon-button:last-child").click();
+            assert(title()==="Liseuse" && !warned(), "Another device must not carry the refusal of the former one: "+title()+" / "+warned());
+            record().querySelector(".nc-dialog-nav .nc-icon-button").click();
+            add().click();
+            await answered();
+            assert(title()==="Liseuse" && !warned() && inventory.waiting===count-3, "The answer made on what the device is now must be taken: "+title()+" / "+warned());
+            // Refused, an answer about a probable interface says why, and its own command stays at hand; so does the question about a known device.
+            for (const [more, said] of [[{suggested_owner:"sample"},"La rattacher"],[{known_as:"sample"},""]]) {
+              window.newDevices = window.newDevices.map(item => item.key==="w6" ? {...item, suggested_owner:undefined, known_as:undefined, ...more} : item);
+              await inventory.load();
+              living.moves = 2;
+              living.sent = [];
+              if (more.known_as) await inventory.record.send({key:"w6", policy:"observe", publish:[]}, () => {});
+              else record().querySelector(".nc-dialog-banner button").click();
+              await answered();
+              assert(living.sent.join()==="w6,w6" && /Rien n’a été enregistré/.test(warned()) && warned().includes(said) && title()==="Liseuse",
+                "Why an answer was refused must be told in every question: "+JSON.stringify(more)+" / "+warned()+" / "+living.sent.join());
+            }
+            record().querySelector(".nc-dialog-close").click();
+            await settle();
+            window.livingInventory = undefined;
+            window.newDevices = untouched;
+            await inventory.load();
+            await settle();
+            // What is typed in the identity of a device, what is unfolded and the focus stay through every drawing of its record.
+            const typed = window.identityServer = {profile:{manufacturer:"Demo"}, moves:0, asked:[]};
+            const details = () => record().querySelector("details.nc-fold"), block = () => details().querySelector("details.inventory-identity");
+            const field = place => block().querySelectorAll("form input")[place], said = () => block().querySelector('form [role="status"]').textContent;
+            const focused = () => record().getRootNode().activeElement, save = async () => { block().querySelector("form button[type=submit]").click(); await answered(); await settle(); };
+            watchedLines("sorting")[0].click();
+            await settle();
+            details().open = true;
+            block().open = true;
+            await settle();
+            assert(field(0)?.value==="Demo" && !field(1).value, "The identity already typed must be shown: "+block().textContent.slice(0,200));
+            field(1).focus();
+            field(1).value = "Modèle tapé";
+            field(1).setSelectionRange(3, 3);
+            window.newDevices = window.newDevices.map(item => item.key===inventory.record.key ? {...item, ips:["192.0.2.199"]} : item);
+            await inventory.load();
+            await settle();
+            assert(details().open && block().open && field(1).value==="Modèle tapé" && focused()===field(1) && field(1).selectionStart===3 && details().textContent.includes("192.0.2.199"),
+              "An inventory read again must leave what is typed, with its caret, and show the address of now: "+focused()?.outerHTML.slice(0,120)+" / "+details().textContent.slice(0,160));
+            record().querySelectorAll('input[name^="fate-"]')[1].click();
+            await settle();
+            assert(details().open && field(1).value==="Modèle tapé", "Another answer must leave what is typed");
+            block().open = false;
+            await settle();
+            block().open = true;
+            await settle();
+            assert(field(1).value==="Modèle tapé" && typed.asked.join()==="read", "Folded and unfolded again, the block must keep what is typed: "+typed.asked.join());
+            // The device changed since: the answer goes once more by itself.
+            typed.moves = 1;
+            await save();
+            assert(typed.profile.model==="Modèle tapé" && typed.asked.join()==="read,save,read,save" && said()==="Réglages enregistrés.", "An identity must be saved while the device changes: "+typed.asked.join()+" / "+said());
+            // Somebody else typed another manufacturer: nothing is written over it, and what is typed here stays.
+            typed.profile = {manufacturer:"Autre", model:"Modèle tapé"};
+            field(2).value = "Prise";
+            await save();
+            assert(!typed.profile.type && field(0).value==="Autre" && field(2).value==="Prise" && /enregistrez de nouveau/.test(said()), "Another identity saved meanwhile must be shown before anything is written: "+said());
+            await save();
+            assert(typed.profile.type==="Prise" && typed.profile.manufacturer==="Autre" && said()==="Réglages enregistrés.", "Saved again, it must be taken: "+JSON.stringify(typed.profile)+" / "+said());
+            typed.fault = "failed";
+            field(2).value = "Lampe";
+            await save();
+            assert(typed.profile.type==="Prise" && field(2).value==="Lampe" && said() && said()!=="Réglages enregistrés.", "A refusal must be told and keep what is typed: "+said());
+            typed.fault = undefined;
+            // Another device, and the same one opened anew, start from what is saved.
+            record().querySelector(".nc-dialog-nav .nc-icon-button:last-child").click();
+            await settle();
+            assert(!details().open && !block().open, "Another device must not show the details of the former one");
+            record().querySelector(".nc-dialog-close").click();
+            await settle();
+            watchedLines("sorting")[0].click();
+            await settle();
+            assert(!details().open, "A record opened anew must start folded");
+            // The removal is in sight under the question, whether something sees the device or not, and leaves the record as it is.
+            const removing = () => record().querySelector('.nc-dialog-actions [data-kind="danger"]'), box = () => removing().getBoundingClientRect();
+            for (const seen of [[], ["arp"]]) {
+              window.newDevices = window.newDevices.map(item => item.key===inventory.record.key ? {...item, seen_now:seen} : item);
+              window.removalSeen = seen.length ? seen : undefined;
+              await inventory.load();
+              await settle();
+              assert(removing()?.textContent==="Supprimer…" && !removing().disabled && box().top>0 && box().bottom<=innerHeight && record().querySelectorAll('input[name^="fate-"]').length===3,
+                "The removal must be in sight under the three answers: "+record().querySelector(".nc-dialog-footer").textContent);
+              removing().focus();
+              removing().click();
+              await settle();
+              const window_ = panelRoot.querySelector("dialog.nc-removal-window[open]"), last = [...window_.querySelectorAll(".nc-dialog-footer button")].at(-1);
+              assert(last.textContent===(seen.length ? "Ignorer" : "Supprimer") && record().open, "The removal window must open over the record, and offer to ignore a device seen now: "+last.textContent);
+              window_.querySelector(".nc-dialog-close").click();
+              await settle();
+              assert(record().open && focused()===removing(), "Closed, the removal window must give the focus back to its command");
+            }
+            window.removalSeen = undefined;
+            record().querySelector(".nc-dialog-close").click();
+            await settle();
+            window.identityServer = undefined;
+            window.newDevices = untouched;
+            await inventory.load();
+            await settle();
+          }
           // A problem opens the window it opens in Administration, which follows the network and gives the focus back.
           const problem = pattern => watchedLines("todo").find(line => pattern.test(lineName(line)));
           problem(/^Adresses manquantes/).focus();

@@ -30,7 +30,7 @@ from ..inventory.inventory_insights import (
 )
 from ..inventory.known_devices import annotate_known
 from ..inventory.lost_sources import with_tree
-from ..inventory.network_inventory import as_association, neighbor_reader, presentation
+from ..inventory.network_inventory import as_association, neighbor_reader, presentation, settled
 from ..inventory.network_inventory import decision as inventory_decision
 from ..inventory.network_inventory import preview as inventory_preview
 from ..model.document import _uuid, fingerprint
@@ -386,16 +386,15 @@ async def inventory_identity(hass: HomeAssistant, connection: ActiveConnection, 
     ip = unique_address(row, reports, node, nodes, rows)
     router = router or reported_network(subnet_rules(entry.data.get("nodes", [])), [ip] if ip else [])
     runtime = entry.runtime_data
-    configuration = entry.data
     info = await describe_network_identity(hass, {m for r in reports for m in r["macs"]}, ip, disabled, detailed=True)
     facts = identity_facts(reports, info)
     if entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Inventory changed")
         return
-    if (entry.runtime_data is not runtime or entry.data is not configuration
-            or entry.options.get(DISABLED_SOURCES, ()) != disabled
-            or next((r for r in presentation(inventory_preview(hass, entry, neighbors), True)["rows"]
-                     if r["key"] == msg["key"]), None) != row):
+    # The device is the same as long as its addresses, its answer and its reports are: who sees it, and when, moves by itself.
+    current = next((r for r in presentation(inventory_preview(hass, entry, neighbors), True)["rows"] if r["key"] == msg["key"]), None)
+    if (entry.runtime_data is not runtime or entry.options.get(DISABLED_SOURCES, ()) != disabled
+            or current is None or settled(current) != settled(row)):
         connection.send_error(msg["id"], "stale", "Refresh identity")
         return
     profiles = entry.options.get("identity_profiles", {})

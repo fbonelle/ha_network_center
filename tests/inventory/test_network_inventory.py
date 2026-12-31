@@ -256,6 +256,25 @@ class InventoryTests(TestCase):
         self.assertEqual({row["key"] for row in presentation(preview(self.hass, self.entry))["rows"]}, {self.node, "router"},
                          "the row that stands for the device does not follow what its tracker says now")
 
+    def test_an_answer_holds_while_the_sources_come_and_go(self):
+        self.phone()
+        address = self.entry.data["nodes"]
+        shown = preview(self.hass, self.entry)
+        request = {"key": "router", "policy": "observe", "publish": [], "token": shown["token"]}
+        # The neighbour table sees the phone at the address its router gives, as it does every other minute.
+        seen = preview(self.hass, self.entry, [(self.mac, "192.0.2.61")])
+        rows = [{row["key"]: row for row in view["rows"]}["router"] for view in (shown, seen)]
+        self.assertNotEqual(rows[0]["ip_sources"], rows[1]["ip_sources"])
+        self.assertNotEqual(rows[0]["sources"], rows[1]["sources"])
+        records, _options = decision(self.hass, self.entry, request, [(self.mac, "192.0.2.61")])
+        self.assertEqual(len(records), len(address) + 1, "who sees a device now refuses no answer about it")
+        # What identifies a device, or a record, still does.
+        for change in ({"neighbors": [("02:00:00:00:00:77", "192.0.2.77")]}, {"name": "Renamed meanwhile"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "inventory_changed"):
+                if "name" in change:
+                    self.entry.data["nodes"] = [{**address[0], **change}, *address[1:]]
+                decision(self.hass, self.entry, request, change.get("neighbors", ()))
+
     def test_a_new_device_keeps_the_name_that_tells_the_most(self):
         self.phone()
         def name():

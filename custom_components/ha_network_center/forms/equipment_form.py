@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -25,6 +25,7 @@ from ..model.address_plan import ASSIGNMENTS, without_ranges
 from ..model.document import NODE
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
+from ..model.tree_yaml import meaning
 from ..sources.organization import missing_organization
 from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
@@ -358,18 +359,24 @@ class EquipmentForm(FlowBase):
             description_placeholders={"detected": await self._detected_link_text()},
         )
 
-    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the equipment form, or check its answers and save the record.
-
-        The answers are refused whole, and the form shown again with them, while one of them
-        cannot be kept; the flow ends without a change when what led to the form, or the
-        record itself, changed meanwhile.
-        """
+    def _offered_fields(self) -> dict[Any, Any]:
+        """The fields the form shows for the record it edits, as that record is."""
         parents = self._node_choices(self.node_id)
         router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
                       if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
         fields = self._node_fields(parents, router_ids)
         self._fit_node_fields(fields, bool(parents), bool(router_ids))
+        return fields
+
+    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the equipment form, or check its answers and save the record.
+
+        The answers are refused whole, and the form shown again with them, while one of them
+        cannot be kept. A record that changed meanwhile keeps what changed, beside the answers;
+        the flow ends without a change when both changed one field, when the record left, or when
+        what led to the form no longer holds.
+        """
+        fields = self._offered_fields()
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = flatten_sections(user_input)
@@ -377,16 +384,22 @@ class EquipmentForm(FlowBase):
                 return self.async_abort(reason="configuration_changed")
             data = self.config_entry.data
             records = {node["node_id"]: node for node in data.get("nodes", [])}
-            if self.node_id and records.get(self.node_id) != self.original:
-                return self.async_abort(reason="configuration_changed")
+            offered = {field.schema for field in fields}
+            if self.node_id and (current := records.get(self.node_id)) != self.original:
+                followed = None if current is None else rebased(self.original, current, user_input, offered)
+                if current is None or followed is None:
+                    return self.async_abort(reason="configuration_changed")
+                _LOGGER.debug("Equipment form carried over to the record as it is now")
+                self.original, user_input = dict(current), followed
             node_id = self.node_id or str(uuid4())
-            proposed = self._proposed(user_input, {field.schema for field in fields})
+            proposed = self._proposed(user_input, offered)
             errors = self._answer_errors(proposed, user_input, records, node_id)
             if not errors:
                 if self._save_node(node_id, proposed, records, data):
                     return self.async_create_entry(title="", data=dict(self.config_entry.options))
                 errors["base"] = "invalid_topology"
             _LOGGER.warning("Equipment form rejected: reason=%s", next(iter(errors.values())))
+            fields = self._offered_fields()
         return await self._show_node(fields, user_input, errors)
 
     async def _detected_link_text(self) -> str:
@@ -430,6 +443,37 @@ class EquipmentForm(FlowBase):
             record_change(self.hass, entry_id, "equipment_moved", key=node_id, name=proposed["name"], sources=["options"],
                           node=node_id, before=names.get(self.original.get("parent_id") or ""),
                           after=names.get(proposed.get("parent_id") or ""))
+
+
+def _said(field: str, value: Any) -> dict[str, Any]:
+    """What an answer, or the value a record keeps, says of one field, however each writes it."""
+    if field == "mac_addresses":
+        typed = {field: list(value or ())}
+        _normalized_macs(typed)
+        value = sorted(typed.get(field, ()))
+    elif field == "speed_mbps" and value is not None:
+        value = str(value)
+    return meaning({field: value})
+
+
+def rebased(original: Mapping[str, Any], current: Mapping[str, Any], answers: Mapping[str, Any], offered: Collection[str]) -> dict[str, Any] | None:
+    """The answers of a form opened on ``original``, for the record as it is now; None when both changed one field.
+
+    An address reading writes a record at any time. A field it changed, and that the answers leave
+    as the form showed it, follows the record: neither what was typed nor what was read is lost.
+    """
+    result = dict(answers)
+    for field in sorted((original.keys() | current.keys()) & set(offered)):
+        was, now, answer = (_said(field, source.get(field)) for source in (original, current, answers))
+        if now in (was, answer):
+            continue
+        if answer != was:
+            return None
+        if field in current:
+            result[field] = current[field]
+        else:
+            result.pop(field, None)
+    return result
 
 
 def _normalized_macs(proposed: dict[str, Any]) -> dict[str, str]:

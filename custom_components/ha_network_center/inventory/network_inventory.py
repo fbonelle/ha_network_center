@@ -688,6 +688,18 @@ def _gathered(row: dict[str, Any]) -> None:
         row["located_at"] = max(located)
 
 
+# What moves by itself on a network at work and that no answer rests on: who sees a device, when, the
+# IP address it has now (the record takes the one of the moment) and what it says of itself. An answer
+# is never refused because of it; an address two devices claim is told apart (``ip_conflict``).
+MOVING_FIELDS = frozenset({"observations", "identity", "sources", "agents", "ips", "ip_sources", "ip_rank", "address_gaps", "located_at", "seen_now", "macs_now"})
+
+
+def settled(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The row, and the reports it gathers, without what moves by itself: what an answer about the device rests on."""
+    return {field: [settled(report) for report in value] if field == "reports" else value
+            for field, value in row.items() if field not in MOVING_FIELDS}
+
+
 def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | None = ()) -> dict[str, Any]:
     aside: list[dict[str, Any]] = []
     rows = inventory_rows(hass, entry, neighbors, aside)
@@ -710,8 +722,7 @@ def preview(hass: HomeAssistant, entry: ConfigEntry, neighbors: Sequence[Any] | 
             "arp_available": neighbors is not None,
             # The rows of the removed devices, for the monitor alone: no view shows them.
             "set_aside": aside,
-            "token": fingerprint(records, {k: {f: v for f, v in row.items() if f not in {"observations", "identity", "ip_rank", "address_gaps", "located_at", "seen_now", "macs_now"}}
-                                           for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
+            "token": fingerprint(records, {k: settled(row) for k, row in rows.items()}, entry.options.get(EXCLUDED_DEVICES, []))}
 
 
 def presentation(snapshot: Mapping[str, Any], include_optional: bool = False) -> dict[str, Any]:

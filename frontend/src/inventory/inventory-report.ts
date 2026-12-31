@@ -170,11 +170,13 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
 function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
   const fold=document.createElement("details"),heading=document.createElement("summary"),body=document.createElement("div");
   fold.className="inventory-identity";heading.textContent=m.insights.identity;fold.append(heading,body);
+  type Field="type"|"manufacturer"|"model";
+  type Profile=Partial<Record<Field,string>>;
+  // Whether something typed waits to be saved: the block folded and unfolded again keeps it.
+  let waiting=()=>false;
   fold.ontoggle=async()=>{
-    if(!fold.open)return;
+    if(!fold.open || waiting())return;
     try {
-      type Field="type"|"manufacturer"|"model";
-      type Profile=Partial<Record<Field,string>>;
       const data=await hass.callWS<{profile:Profile;candidates:{field:Field;value:string;sources:string[]}[];facts:{field:string;value:string;source:string;report?:string;at?:number}[];read_at:string;
         router:string|null;ap:string|null;band:number|null;link:string|null;observations:Record<string,number>}>({
         type:"ha_network_center/inventory_identity",key});
@@ -213,16 +215,33 @@ function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
       const save=document.createElement("button"),feedback=document.createElement("p");
       save.type="submit";save.textContent=m.supervision_save;feedback.setAttribute("role","status");
       form.append(save,feedback);body.prepend(form);
+      const fields=Object.entries(edits) as [Field,HTMLInputElement][];
+      waiting=()=>fields.some(([field,input])=>input.value.trim()!==(saved[field] ?? ""));
+      const send=async()=>{
+        const profile=Object.fromEntries(fields.map(([field,input])=>[field,input.value.trim()]));
+        saved=(await hass.callWS<{profile:Profile}>({type:"ha_network_center/inventory_identity",key,profile,expected:saved})).profile;
+      };
       form.onsubmit=async event=>{
         event.preventDefault();
         if (save.disabled) return;
         save.disabled=true;
-        const profile=Object.fromEntries(Object.entries(edits).map(([field,input])=>[field,input.value.trim()]));
         try {
-          const result=await hass.callWS<{profile:Profile}>({type:"ha_network_center/inventory_identity",key,profile,expected:saved});
-          saved=result.profile;
-          feedback.textContent=m.supervision_saved;
-        } catch {feedback.textContent=m.setting_save_failed;}
+          let said=m.supervision_saved;
+          try {await send();} catch(error) {
+            if(requestErrorCode(error)!=="stale")throw error;
+            // The device changed since the block was read. The answer goes once more when nobody saved another
+            // identity; else the fields left alone take the one saved, and the reader decides.
+            const former=saved;
+            saved=(await hass.callWS<{profile:Profile}>({type:"ha_network_center/inventory_identity",key})).profile ?? {};
+            for(const [field,input] of fields)if(input.value.trim()===(former[field] ?? ""))input.value=saved[field] ?? "";
+            if(fields.some(([field])=>(former[field] ?? "")!==(saved[field] ?? "")))said=m.record.conflict_text;
+            else await send();
+          }
+          feedback.textContent=said;
+        } catch(error) {
+          console.warn("[ha_network_center] An assisted identity was not saved: code=%s",requestErrorCode(error));
+          feedback.textContent=m.setting_save_failed;
+        }
         finally {save.disabled=false;}
       };
     } catch {body.textContent=m.inventory.failed;}

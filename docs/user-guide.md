@@ -352,7 +352,7 @@ One line of tools stands above the list: the search, **Filters**, **Run discover
 
 ![The devices to sort](screenshots/inventory-list-en.png)
 
-**To sort.** Press a line to open its record. Under the name stands the manufacturer; without a reported one, the vendor of the network interface is named, with its origin. A device whose MAC address is private (made up by a phone or a watch, and liable to change) says so, and new devices of one name that only carry private addresses share one line that unfolds them. A new device that several integrations report shows **once**, under the name that says the most, with all its sources: your answer is for all its reports. The record opens in a dialog above the list, a bottom sheet on a phone, with **Previous** and **Next** to go through the devices to sort without closing it; a report that shares a MAC with a single possible equipment is accepted on its own and shows under that equipment, where **Dissociate** rejects it; a new address next to one of a configured router, switch or access point waits there as a probable interface, with **Attach to it**.
+**To sort.** Press a line to open its record. Under the name stands the manufacturer; without a reported one, the vendor of the network interface is named, with its origin. A device whose MAC address is private (made up by a phone or a watch, and liable to change) says so, and new devices of one name that only carry private addresses share one line that unfolds them. A new device that several integrations report shows **once**, under the name that says the most, with all its sources: your answer is for all its reports. The record opens in a dialog above the list, a bottom sheet on a phone, with **Previous** and **Next** to go through the devices to sort without closing it; a report that shares a MAC with a single possible equipment is accepted on its own and shows under that equipment, where **Dissociate** rejects it; a new address next to one of a configured router, switch or access point waits there as a probable interface, with **Attach to it**. You can take your time: the network goes on living behind the record, and your answer is refused only when the device itself changed meanwhile. The record then says that nothing was saved and shows what the device is now.
 
 **Several at once.** Tick several new devices, or all of them with the box above the list, and answer once for all: **Add…** with one tracking, **Associate…** with one of your devices, **Ignore** or **Remove…**. A question about a device you may already have is answered on its own. If one device cannot be saved, the others are, and it stays ticked.
 
@@ -859,7 +859,7 @@ In a YAML tree, a switch writes `ports` and a plugged device `uplink.port`: see 
 
 - in the record of a device, last command of **More**;
 - in **Administration → Devices**, for one or several selected devices;
-- in **Administration → Devices**, as the fourth answer of a new device under **To sort**, and on each line under **Ignored**;
+- in the window of a new device, at the foot of it, and on each line under **Ignored** in **Administration → Devices**;
 - on the [page of its device](#the-devices-in-home-assistant) in Home Assistant, for an equipment no other depends on.
 
 ![Removal window](screenshots/removal-window-en.png)
@@ -1093,7 +1093,7 @@ Nothing is recorded for this tab. Home Assistant keeps ten days of history by de
 
 Open **Network → equipment → Diagnostics → Run diagnostics** to check from Home Assistant Core. The two local probes send one ICMP echo to the configured equipment and router. The other checks resolve `www.home-assistant.io` and establish TLS on port 443. A device can ignore ICMP while its services remain online. A missing IP or disabled Ping source skips the local check. The checks run only on request. The DNS and TLS checks are the only point where Network Center reaches outside the local network: they contact the public `www.home-assistant.io` server and send it nothing about the network. Every other function stays on the local network.
 
-Open a device of **Administration → Devices**, then **Identity and attachment**, for assisted identification. Choose a reported type, manufacturer or model, or enter your own. The buttons identify the sources. Save your choices, or clear a field and save to remove the override. Changes affect the inventory description only.
+Open a device of **Administration → Devices**, then **Identity and attachment**, for assisted identification. Choose a reported type, manufacturer or model, or enter your own. The buttons identify the sources. Save your choices, or clear a field and save to remove the override. What you type stays while the network goes on; if somebody else saved another description meanwhile, it is shown and you save again. Changes affect the inventory description only.
 
 ## Network discovery in device details
 

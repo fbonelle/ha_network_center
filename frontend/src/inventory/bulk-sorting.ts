@@ -94,9 +94,7 @@ class BulkSorting {
     shell?.clearBanner();
     shell?.setBusy(true);
     for (const row of [...rows]) {
-      let code = await this.host.decide(decision(row));
-      // Something else changed the inventory: it is read again, and the device asked once more.
-      if (code === "inventory_changed" && await this.host.read()) code = await this.host.decide(decision(row));
+      const code = await this.host.decide(decision(row));
       if (code === undefined) {
         saved.push(row.name);
         rows.splice(rows.indexOf(row), 1);
@@ -105,7 +103,7 @@ class BulkSorting {
       }
       refused ??= code;
       // What is refused for one device alone leaves the others their chance; anything else would be the same for each.
-      if (!["invalid_association", "invalid_topology", "existing_tracker"].includes(code)) break;
+      if (!["inventory_changed", "invalid_association", "invalid_topology", "existing_tracker"].includes(code)) break;
     }
     shell?.setBusy(false);
     const done = saved.length;

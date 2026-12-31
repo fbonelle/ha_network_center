@@ -50,6 +50,8 @@ async function lanTopologySetAsideAdvice(this: LanTopologyView, token: string, a
   } catch (error) {
     console.warn("[ha_network_center] Wi-Fi advice could not be set aside: code=%s", requestErrorCode(error));
     this.advice.refused = true;
+    // What was told no longer stands: it is asked again at once.
+    this.advice.key = undefined;
   }
   this.advice.saving = false;
   this.render();

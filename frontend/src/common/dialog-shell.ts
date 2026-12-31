@@ -5,6 +5,7 @@
 // it. Below 600 px the dialog becomes a bottom sheet with a handle.
 
 type ShellTone = "info" | "positive" | "warning" | "critical" | "neutral";
+interface ShellBanner {tone: ShellTone; title: string; text: string; action?: {label: string; onClick: () => void}}
 
 interface ShellChip { text: string; tone?: ShellTone }
 
@@ -102,6 +103,8 @@ class ShellSurface {
       };
       return button;
     }));
+    // Drawn again under a save, they stay drawn as busy until it ends.
+    if (this.frame.hasAttribute("aria-busy")) this.setBusy(true);
     if (kind !== null) {
       const buttons = [...this.actions.querySelectorAll<HTMLButtonElement>("button")].filter(button => !button.disabled);
       (buttons.find(button => (button.dataset.kind ?? "") === kind) ?? buttons[0])?.focus({preventScroll: true});
@@ -943,6 +946,9 @@ const dialogShellStyles = `
     .nc-dialog-note {flex-basis:100%;text-align:start}
     .nc-dialog-actions {flex:1}
     .nc-dialog-actions .nc-button[data-kind=primary] {flex:1}
+    /* The removal of a device stands beside the count of the queue: the answers keep a line of their own. */
+    .nc-dialog-nav:not([hidden]) ~ .nc-dialog-actions:has(> [data-kind=danger]) {display:contents}
+    .nc-dialog-nav:not([hidden]) ~ .nc-dialog-actions > [data-kind=danger] {margin-inline-start:auto}
     .nc-dialog-position {min-width:44px}
     .nc-choice-detail {padding-inline-start:16px}
     .nc-evidence-sides {grid-template-columns:minmax(0,1fr)}

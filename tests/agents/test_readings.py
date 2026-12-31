@@ -75,11 +75,14 @@ class Inventory(ReadingCase):
     def test_two_agents_that_see_one_device_make_one_line(self):
         introduce(self.hub, self.link, networks=ALONE)
         introduce(self.hub, self.link, GARAGE, networks=ALONE)
+        tokens = []
         for agent in (OFFICE, GARAGE):
             self.says(agent, sweep=[device(11, PHONE, self.now)])
+            tokens.append(preview(self.hass, self.entry)["token"])
         rows = inventory_rows(self.hass, self.entry)
         self.assertEqual(rows["mac:" + PHONE]["agents"], [OFFICE, GARAGE])
         self.assertEqual(rows["mac:" + PHONE]["seen_now"], ["agent"])
+        self.assertEqual(*tokens, "another agent that sees the device refuses no answer about it")
 
     def elsewhere(self, router_id=None):
         """The network of an agent is another one, of the same addresses."""
