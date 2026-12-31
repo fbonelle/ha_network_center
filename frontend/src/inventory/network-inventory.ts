@@ -102,7 +102,7 @@ function newDevice(item:InventoryRow) {
  */
 function answeredOn(rows: InventoryRow[] | undefined, keys: unknown[]) {
   const all = (rows ?? []).flatMap(row => [row, ...(row.reports ?? [])]);
-  return JSON.stringify(all.filter(row => keys.includes(row.key)).map(row => [row.key, row.node, row.device, row.policy, row.publish, row.macs,
+  return JSON.stringify(keys.flatMap(key => all.find(row => row.key === key) ?? []).map(row => [row.key, row.node, row.device, row.policy, row.publish, row.macs,
     row.conflict, row.mac_group, row.suggested_owner, row.known_as, row.report_review, (row.reports ?? []).map(report => [report.key, report.report_review])]));
 }
 
@@ -300,23 +300,29 @@ class NetworkInventory {
   private undoToken?: string;
   // Why the last decision was refused, whatever was read since.
   private refusal?: string;
-  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
-  async decide(decision: Record<string, unknown>) {
+  /**
+   * Sends one decision with the token of the inventory in view; resolves with the refusal code. A
+   * window that keeps the devices it was opened on gives them as `shown`: an inventory read since,
+   * over it, may say something else of them.
+   */
+  async decide(decision: Record<string, unknown>, shown = this.data?.rows) {
     return this.onCurrent([decision.key, decision.owner, decision.target], async () => {
       this.undoToken = undefined;
       this.refusal = undefined;
       const result = await this.load({...decision, token: this.data?.token ?? ""});
       return this.refusal ?? (result ? undefined : this.lastError || "failed");
-    });
+    }, shown);
   }
   /**
    * Asks something that rests on the inventory in view; resolves with the refusal code. The token
    * covers the whole inventory, which a network at work changes by itself while the reader thinks.
    * Refused for that, the inventory is read again, and the same answer goes once more when nothing
-   * changed about the devices it is for (`keys`); else the reader decides on what they are now.
+   * changed about the devices it is for (`keys`) since they were `shown`; else the reader decides
+   * on what they are now.
    */
-  private async onCurrent(keys: unknown[], ask: () => Promise<string | undefined>) {
-    const before = answeredOn(this.data?.rows, keys);
+  private async onCurrent(keys: unknown[], ask: () => Promise<string | undefined>, shown = this.data?.rows) {
+    const before = answeredOn(shown, keys);
+    if (answeredOn(this.data?.rows, keys) !== before) return "inventory_changed";
     const code = await ask();
     if (code !== "inventory_changed") return code;
     if (!await this.load()) return this.lastError || "failed";
@@ -365,7 +371,7 @@ class NetworkInventory {
   }
   private compare(row:InventoryRow) {
     const hass = this.hass();
-    if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,decision=>this.decide(decision),()=>void this.load());
+    if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,()=>this.data?.rows ?? [],(decision,shown)=>this.decide(decision,shown),()=>void this.load());
   }
   /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
   private removeTicked() {

@@ -64,10 +64,11 @@ function inventoryButton(label:string, action:()=>void) {
  * Merging two records, in two steps within one dialog: choose the record to absorb, then
  * read what the merge does. Each difference is an explicit choice with no default; what
  * is carried over without a choice is listed before the button. A device that is not yet
- * configured is attached as a report instead of being merged.
+ * configured is attached as a report instead of being merged. `rows` gives the inventory read
+ * last; `decide` sends an answer made on the two devices it is given, as this window shows them.
  */
 function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessages,
-    kept:InventoryRow, rows:InventoryRow[], decide:(decision:Record<string,unknown>)=>Promise<string|undefined>, onComplete:()=>void) {
+    kept:InventoryRow, rows:()=>InventoryRow[], decide:(decision:Record<string,unknown>,shown:InventoryRow[])=>Promise<string|undefined>, onComplete:()=>void) {
   const labels=mergePresentation(hass.language,m);
   const g=m.merge_dialog;
   const language=hass.language;
@@ -90,6 +91,9 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     box.append(small,name,detail);
     return box;
   };
+  // A configured record can be merged; a device nobody answered about yet can be attached.
+  const eligible=(row:InventoryRow)=>Boolean(row.node || (row.device && !row.conflict && !row.report_review && row.policy==="review"))
+    && row.key!==kept.key && row.policy!=="ignore";
   function search() {
     selection++;
     shell.clearBanner();
@@ -102,8 +106,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     list.className="nc-menu-list";
     const filter=()=>{
       const term=input.value.toLocaleLowerCase(language);
-      const matches=rows.filter(row=>(row.node || (row.device && !row.conflict && !row.report_review && row.policy==="review"))
-        && row.key!==kept.key && row.policy!=="ignore" && row.name.toLocaleLowerCase(language).includes(term));
+      const matches=rows().filter(row=>eligible(row) && row.name.toLocaleLowerCase(language).includes(term));
       list.replaceChildren(...matches.map(row=>{
         const button=document.createElement("button");
         button.type="button";
@@ -141,7 +144,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
       shell.setActions([back,{label:m.workflow.same+" "+kept.name,kind:"primary",onClick:async()=>{
         shell.setBusy(true);
         // The answer gives the inventory back: there is nothing left to read after it.
-        const code=await decide({report_action:"attach",owner:kept.key,key:candidate.key});
+        const code=await decide({report_action:"attach",owner:kept.key,key:candidate.key},[kept,candidate]);
         shell.setBusy(false);
         if (code===undefined) {
           console.info("[ha_network_center] Attached a device as a report from the merge dialog");
@@ -149,7 +152,12 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
           return;
         }
         console.warn("[ha_network_center] Attaching a report from the merge dialog failed: code=%s", code);
-        shell.showBanner("critical",m.record.failed_title,m.inventory.failed);
+        if (code!=="inventory_changed") { shell.showBanner("critical",m.record.failed_title,m.inventory.failed); return; }
+        // One of the two changed since it was shown: they are shown as they are now, and the reader answers again.
+        const now=rows().find(row=>row.key===candidate.key);
+        kept=rows().find(row=>row.key===kept.key) ?? kept;
+        if (now && eligible(now)) choose(now); else search();
+        shell.showBanner("warning",m.record.conflict_title,m.record.conflict_text);
       }}]);
       return;
     }
@@ -196,7 +204,7 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
           for (const [index,sideName] of ["primary","secondary"].entries()) {
             const value=values[index];
             const named=["parent_id","assigned_router_id","tracker_router_id"].includes(field)
-              ? rows.find(row=>row.key===value)?.name : undefined;
+              ? rows().find(row=>row.key===value)?.name : undefined;
             const label=document.createElement("label");
             const input=document.createElement("input");
             input.type="radio";

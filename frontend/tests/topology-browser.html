@@ -1926,13 +1926,58 @@
         panelRoot.host.networkInventory.record.open(["sample"], "sample", "known");
         await settle();
         recordAction(/^Fusionner avec une autre fiche…$/).click();
-        const mergeDialog = panelRoot.querySelector("dialog.inventory-compare");
+        let mergeDialog = panelRoot.querySelector("dialog.inventory-compare");
         const search = mergeDialog.querySelector('input[type="search"]');
         search.value="Second";
         search.dispatchEvent(new Event("input"));
         [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent==="Second fixture").click();
         await settle();
         assert(mergeDialog.textContent.includes("sensor.demo_status") && !window.mergedDevice,"Merge must show retiring entities before confirmation");
+        // A device that is not configured joins the record as the window shows it: one that changed since, whatever the
+        // panel read meanwhile over the window, is shown as it is now and waits for another answer.
+        {
+          const press = text => [...mergeDialog.querySelectorAll("button")].find(b=>b.textContent===text), join = () => mergeDialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+          const said = () => mergeDialog.querySelector(".nc-dialog-banner:not([hidden])")?.textContent ?? "";
+          const inventory = panelRoot.host.networkInventory, former = window.interfaceAttached;
+          const device = {key:"late", node:null, device:"late", name:"Balance", policy:"review", publish:[], sources:["registry"], providers:["demo"], ips:["192.0.2.71"],
+            macs:["02:00:5e:00:53:71"], trackers:[], reports:[], conflict:false, optional:false};
+          window.newDevices = [device];
+          window.inventoryDecision = undefined;
+          await inventory.load();
+          press("Choisir une autre fiche").click();
+          press("Balance").click();
+          window.newDevices = [{...device, macs:[...device.macs, "02:00:5e:00:53:72"]}];
+          await inventory.load();
+          assert(!mergeDialog.textContent.includes("02:00:5E:00:53:72"), "The window keeps the device it was opened on");
+          join().click();
+          await settle();
+          assert(!window.inventoryDecision && mergeDialog.open && mergeDialog.textContent.includes("02:00:5E:00:53:72") && /Rien n’a été enregistré/.test(said()),
+            "An address that was never shown must not be attached: "+JSON.stringify(window.inventoryDecision)+" / "+said());
+          // One that somebody ignored meanwhile cannot join: the choice is asked again.
+          window.newDevices = [{...device, policy:"ignore"}];
+          await inventory.load();
+          join().click();
+          await settle();
+          assert(!window.inventoryDecision && mergeDialog.querySelector('input[type="search"]') && !press("Balance") && /Rien n’a été enregistré/.test(said()), "A device that left must be chosen no more: "+said());
+          window.newDevices = [{...device, macs:[...device.macs, "02:00:5e:00:53:72"]}];
+          await inventory.load();
+          mergeDialog.querySelector('input[type="search"]').dispatchEvent(new Event("input"));
+          press("Balance").click();
+          // What moves by itself refuses nothing.
+          window.newDevices = [{...window.newDevices[0], ips:["192.0.2.88"], sources:["registry","arp"]}];
+          await inventory.load();
+          join().click();
+          await settle();
+          assert(window.inventoryDecision?.report_action==="attach" && window.inventoryDecision.key==="late" && !mergeDialog.isConnected, "Shown as it is, the device is attached: "+JSON.stringify(window.inventoryDecision)+" / "+said());
+          window.newDevices = undefined;
+          window.inventoryDecision = undefined;
+          window.interfaceAttached = former;
+          await inventory.load();
+          recordAction(/^Fusionner avec une autre fiche…$/).click();
+          mergeDialog = panelRoot.querySelector("dialog.inventory-compare");
+          press("Second fixture").click();
+          await settle();
+        }
         // The two records changed under the confirmation: the window says so and shows them as they are, with the choices that still hold.
         {
           const pair = window.mergePair = {version:1, sent:[], conflicts:{ip:["192.0.2.10","192.0.2.11"], icon:["mdi:lan","mdi:cube"], usual_ssid:["Demo","Demo-2"]}};

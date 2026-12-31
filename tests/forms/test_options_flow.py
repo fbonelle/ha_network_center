@@ -207,6 +207,42 @@ class MenuTests(unittest.TestCase):
                     # The same field changed: both are never written over each other.
                     self.assertIn(equipment_form.rebased({field: was}, {}, {field: typed}, fields), (None, {}, {field: typed}))
 
+    def test_a_form_shown_again_keeps_the_fields_it_was_answered_in(self):
+        """Another edit may take a section out of the form: refused for one answer, the form still shows the others, and saves them."""
+        base = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
+        cases = (("wifi", "usual_ssid", "Synthetic", {}, {"link": "wired"}),
+                 ("wifi", "usual_ssid", "Synthetic", {}, {"node_type": "switch"}),
+                 ("alerts", "absence_alert_minutes", 0, {}, {"importance": "ignored"}),
+                 ("alerts", "absence_alert_minutes", 15, {"absence_alert_minutes": 30}, {"absence_alert_minutes": 30, "importance": "ignored"}))
+        for section, field, typed, before, meanwhile in cases:
+            for last in (typed, None):
+                with self.subTest(field=field, meanwhile=meanwhile, last=last):
+                    shown = []
+                    self.edited(before, meanwhile, {**base, section: {field: typed}, "presence": {"mac_addresses": ["no address"]}}, shown=shown)
+                    flow, form = shown[0]
+                    self.assertEqual(form["errors"], {"mac_addresses": "invalid_mac"})
+                    offered = {str(marker): marker for part in form["data_schema"].schema.values() for marker in part.schema.schema}
+                    self.assertEqual(offered[field].description, {"suggested_value": typed})
+                    self.assertNotIn("importance", offered if "importance" in meanwhile else ())
+                    with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), patch.object(equipment_form, "record_change"):
+                        # The record keeps what the other edit gave it, beside the answer as it was last left.
+                        again = {marker: value.description["suggested_value"] for marker, value in offered.items()
+                                 if value.description and "suggested_value" in value.description and marker not in (field, "mac_addresses")}
+                        saved = run(flow.async_step_node({**again, **({field: last} if last is not None else {})}))
+                    self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+                    stored = next(node for node in flow.config_entry.data["nodes"] if node["node_id"] == PRINTER)
+                    self.assertEqual(stored.get(field), last)
+                    self.assertEqual({key: stored.get(key) for key in meanwhile if key != field}, {key: value for key, value in meanwhile.items() if key != field})
+
+    def test_radios_described_in_their_window_are_never_written_over_by_the_older_lists(self):
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT}}
+        before = {"node_type": "access_point", "broadcast_ssids": "Synthetic"}
+        described = {"node_type": "access_point", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
+        result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic, Other"}})
+        self.assertEqual((result["reason"], stored.get("broadcast_ssids")), ("configuration_changed", None))
+        result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic"}})
+        self.assertEqual((result["type"], stored["wifi_radios"], "broadcast_ssids" in stored), (FlowResultType.CREATE_ENTRY, described["wifi_radios"], False))
+
     def test_a_form_whose_field_somebody_else_changed_ends_without_a_change(self):
         form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}, "presence": {"ip": "192.0.2.10"}}
         for meanwhile in ({"ip": "192.0.2.44"}, {"ip": "192.0.2.9", "name": "Renamed elsewhere"}, None):
