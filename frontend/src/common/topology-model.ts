@@ -560,7 +560,13 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
     place = controls.filter(control => controlKey(control) === key).indexOf(active);
     position = controls.indexOf(active);
   }
-  host.replaceChildren(...drawn);
+  // What both drawings hold stays where it is, with the text being typed in it and its focus.
+  for (const former of [...host.childNodes]) if (!drawn.includes(former)) former.remove();
+  let next = host.firstChild;
+  for (const node of drawn) {
+    if (node === next) next = next.nextSibling;
+    else host.insertBefore(node, next);
+  }
   // A control the new drawing holds too (a search field) is its own view's to focus again: only one that left is stood in for.
   if (key !== undefined && !(active && host.contains(active))) {
     const controls = [...host.querySelectorAll<HTMLElement>(focusableControls)].filter(control => !(control as HTMLButtonElement).disabled && control.tabIndex >= 0);

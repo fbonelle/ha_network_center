@@ -384,6 +384,28 @@ class IdentityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hass.config_entries.async_update_entry.call_args.kwargs["options"]["identity_profiles"],
                          {"demo": {"model": "Synthetic"}})
 
+    async def test_an_identity_is_saved_while_the_network_goes_on(self):
+        """Who sees a device moves while its services are looked up, and an address reading may write another record."""
+        report = {"key": "cast", "node": None, "ips": [], "macs": ["02:00:00:00:00:01"], "identity": [], "sources": ["registry"], "seen_now": []}
+        row = {"key": "demo", "node": None, "ips": [], "macs": ["02:00:00:00:00:01"], "identity": [], "ip_conflict": False,
+               "sources": ["dhcp"], "located_at": 1, "reports": [report]}
+        moved = {**row, "sources": ["dhcp", "arp"], "located_at": 2, "seen_now": ["arp"], "reports": [{**report, "seen_now": ["agent"], "located_at": 3}]}
+        request = inspect.unwrap(inventory_commands.inventory_identity)
+        for now, refused in ((moved, []), ({**moved, "macs": ["02:00:00:00:00:02"]}, [(1, "stale")]), ({**row, "reports": []}, [(1, "stale")]),
+                             ({**row, "key": "other"}, [(1, "stale")])):
+            hass, entry, _ = self.loaded()
+
+            async def looked_up(*_args, entry=entry, **_kwargs):
+                entry.data = {"nodes": []}
+                return {}
+            target = connection()
+            with self.subTest(now=now), patch.object(inventory_commands, "inventory_preview"), \
+                    patch.object(inventory_commands, "presentation", side_effect=[{"rows": [row]}, {"rows": [now]}]), \
+                    patch.object(inventory_commands, "describe_network_identity", looked_up):
+                await request(hass, target, {"id": 1, "key": "demo", "profile": {"model": "Synthetic"}, "expected": {}})
+                self.assertEqual(errors(target), refused)
+                self.assertEqual(hass.config_entries.async_update_entry.called, not refused)
+
 
 class InventoryReportTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_stale_review_is_refused_and_live_host_facts_respect_disabled_sources(self):

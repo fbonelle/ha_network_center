@@ -94,6 +94,28 @@ class MergeTests(unittest.TestCase):
             self.assertTrue(plan["ready"])
             self.assertEqual(options["alert_rules"][f"device:{self.keep}"]["minutes"], minutes)
 
+    def test_a_confirmation_holds_while_another_equipment_changes(self):
+        """What a third record keeps of itself decides nothing in a merge; what hangs from what, and the two records, do."""
+        choices = {"device_id": "primary"}
+        def token():
+            return merge_plan(self.data, {}, self.keep, self.old, choices)[0]["token"]
+        first, second, leaf = self.data["nodes"]
+        shown = token()
+        leaf.update(ip="192.0.2.44", name="Renamed leaf")
+        self.assertEqual(token(), shown)
+        self.assertEqual(next(node for node in merge_plan(self.data, {}, self.keep, self.old, choices)[1]["nodes"]
+                              if node["node_id"] == self.child)["ip"], "192.0.2.44", "and it is merged as it is now")
+        for record, change in ((leaf, {"parent_id": self.keep}), (first, {"ip": "192.0.2.1"}), (second, {"icon": "mdi:lan"}),
+                               (self.data, {"observer_node_id": self.keep})):
+            with self.subTest(change=change):
+                former = dict(record)
+                record.update(change)
+                self.assertNotEqual(token(), shown)
+                record.clear()
+                record.update(former)
+        self.data["nodes"].append({"node_id": str(UUID(int=8)), "name": "Newcomer"})
+        self.assertNotEqual(token(), shown)
+
     def test_refuse_invalid_pair_and_stale_field_choices(self):
         for other, choices in [(self.keep, {}), ("missing", {}), (self.old, {"invalid": "primary"})]:
             with self.assertRaises(ValueError):

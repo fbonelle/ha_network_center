@@ -97,6 +97,16 @@ function newDevice(item:InventoryRow) {
 }
 
 /**
+ * What an answer about these devices rests on: whose each one is, the addresses that identify it and
+ * what is asked about it, never what moves by itself (its IP address, who sees it now).
+ */
+function answeredOn(rows: InventoryRow[] | undefined, keys: unknown[]) {
+  const all = (rows ?? []).flatMap(row => [row, ...(row.reports ?? [])]);
+  return JSON.stringify(keys.flatMap(key => all.find(row => row.key === key) ?? []).map(row => [row.key, row.node, row.device, row.policy, row.publish, row.macs,
+    row.conflict, row.mac_group, row.suggested_owner, row.known_as, row.report_review, (row.reports ?? []).map(report => [report.key, report.report_review])]));
+}
+
+/**
  * The address shown beside a record's name: its first IP address, or else its first MAC
  * address, unless the record is named by that MAC address and would read it twice.
  */
@@ -282,22 +292,50 @@ class NetworkInventory {
   }
   /** Answers whether a new device is the equipment proposed, then reads the inventory again. */
   private async answerKnown(row: InventoryRow, same: boolean) {
-    return row.known_as ? this.ask({type: "ha_network_center/known_device", key: row.key, node_id: row.known_as, same}, "Known device answered") : "failed";
+    const known = row.known_as;
+    return known ? this.onCurrent([row.key, known], () =>
+      this.ask({type: "ha_network_center/known_device", key: row.key, node_id: known, same}, "Known device answered")) : "failed";
   }
   // Names the last association, or its end, while it can be undone.
   private undoToken?: string;
-  /** Sends one decision with the token of the inventory in view; resolves with the refusal code. */
-  async decide(decision: Record<string, unknown>) {
-    this.undoToken = undefined;
-    const result = await this.load({...decision, token: this.data?.token ?? ""});
-    this.undoToken = result?.undo;
-    return result ? undefined : this.lastError || "failed";
+  // Why the last decision was refused, whatever was read since.
+  private refusal?: string;
+  /**
+   * Sends one decision with the token of the inventory in view; resolves with the refusal code. A
+   * window that keeps the devices it was opened on gives them as `shown`: an inventory read since,
+   * over it, may say something else of them.
+   */
+  async decide(decision: Record<string, unknown>, shown = this.data?.rows) {
+    return this.onCurrent([decision.key, decision.owner, decision.target], async () => {
+      this.undoToken = undefined;
+      this.refusal = undefined;
+      const result = await this.load({...decision, token: this.data?.token ?? ""});
+      return this.refusal ?? (result ? undefined : this.lastError || "failed");
+    }, shown);
+  }
+  /**
+   * Asks something that rests on the inventory in view; resolves with the refusal code. The token
+   * covers the whole inventory, which a network at work changes by itself while the reader thinks.
+   * Refused for that, the inventory is read again, and the same answer goes once more when nothing
+   * changed about the devices it is for (`keys`) since they were `shown`; else the reader decides
+   * on what they are now.
+   */
+  private async onCurrent(keys: unknown[], ask: () => Promise<string | undefined>, shown = this.data?.rows) {
+    const before = answeredOn(shown, keys);
+    if (answeredOn(this.data?.rows, keys) !== before) return "inventory_changed";
+    const code = await ask();
+    if (code !== "inventory_changed") return code;
+    if (!await this.load()) return this.lastError || "failed";
+    const same = answeredOn(this.data?.rows, keys) === before;
+    console.debug("[ha_network_center] The inventory changed under an answer and was read again: sent_again=%s", same);
+    return same ? ask() : code;
   }
   /** Takes apart a device an equipment gathers, then reads the inventory again. */
   private async separate(row: InventoryRow, part: GatheredDevice) {
     this.undoToken = undefined;
-    return this.ask<{undo: string}>({type: "ha_network_center/separate_device", node_id: row.node, mac_addresses: part.macs, token: this.data?.token ?? ""},
-      "Device taken apart", answer => { this.undoToken = answer.undo; });
+    return this.onCurrent([row.key], () =>
+      this.ask<{undo: string}>({type: "ha_network_center/separate_device", node_id: row.node, mac_addresses: part.macs, token: this.data?.token ?? ""},
+        "Device taken apart", answer => { this.undoToken = answer.undo; }));
   }
   /** Gives back what an association, or its end, wrote, then reads the inventory again. */
   private undoAnswer(token: string) {
@@ -314,7 +352,6 @@ class NetworkInventory {
     } catch (error) {
       const code = requestErrorCode(error);
       console.warn("[ha_network_center] Inventory answer refused: what=%s, code=%s", what, code);
-      if (code === "inventory_changed") void this.load();
       return code;
     }
     console.info("[ha_network_center] %s", what);
@@ -334,7 +371,7 @@ class NetworkInventory {
   }
   private compare(row:InventoryRow) {
     const hass = this.hass();
-    if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,this.data.rows,this.data.token,()=>void this.load());
+    if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,()=>this.data?.rows ?? [],(decision,shown)=>this.decide(decision,shown),()=>void this.load());
   }
   /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
   private removeTicked() {
@@ -492,8 +529,10 @@ class NetworkInventory {
     // under the record of an equipment for instance, it stays in use: a decision made meanwhile on what
     // changed since is refused, and the list read again.
     if (decision || scan || !this.data) this.body.inert = true;
+    let refused = false;
     try {
       const result = await hass.callWS<NetworkInventoryResult>({type:"ha_network_center/network_inventory", scan, include_optional:includeOptional, ...(decision ? {decision} : {})});
+      if (decision) this.undoToken = result.undo;
       if (generation === this.generation) await learnIntegrationNames(hass, this.messages!,
         result.rows.flatMap(row => [row, ...(row.reports ?? [])]).flatMap(row => row.providers ?? []));
       if (generation !== this.generation) return this.superseding(generation);
@@ -503,22 +542,28 @@ class NetworkInventory {
       if (decision?.report_action && decision.report_action !== "clear") {
         // A device that joined an equipment gave it more than an answer: its token gives everything back.
         this.status.append(" ",inventoryButton(this.messages!.workflow.undo,async ()=>{
-          if (!result.undo) { void this.load({report_action:former,key:decision.key,owner:decision.owner,token:result.token}); return; }
-          if (await this.undoAnswer(result.undo)) this.status.textContent = this.messages!.record.not_undone;
+          const code = await (result.undo ? this.undoAnswer(result.undo) : this.decide({report_action:former,key:decision.key,owner:decision.owner}));
+          // Said last: the inventory read again in between clears the line.
+          if (code) this.status.textContent = this.messages!.record.not_undone;
         }));
       }
       return result;
     } catch (error) {
+      const code = requestErrorCode(error);
+      if (decision) { refused = true; this.refusal = code; }
       if (generation !== this.generation) return this.superseding(generation);
-      this.lastError = requestErrorCode(error);
+      this.lastError = code;
       // A refused decision is explained inside the open record; the list keeps its status line.
       if (!this.record.isOpen) this.status.textContent = this.lastError === "inventory_in_use" ? this.messages!.inventory.in_use : this.messages!.inventory.failed;
     } finally {
       this.reading--;
       if (generation === this.generation) {
-        this.readAt = Date.now();
-        // An answer changes the configuration itself: what it gives back already knows it.
-        this.readRevision = decision ? this.revision : revision;
+        // A refused answer read nothing: what is in view stays as old as it was.
+        if (!refused) {
+          this.readAt = Date.now();
+          // An answer changes the configuration itself: what it gives back already knows it.
+          this.readRevision = decision ? this.revision : revision;
+        }
         this.body.inert = false;
         this.draw();
         this.configured?.changed();

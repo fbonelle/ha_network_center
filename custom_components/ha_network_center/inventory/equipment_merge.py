@@ -148,7 +148,10 @@ def merge_plan(data: Mapping[str, Any], options: Mapping[str, Any], keep: str, r
         if device and device != result.get("device_id"):
             reviews[device] = {"owner": keep, "status": "confirmed"}
     updated_options[REPORT_REVIEWS] = reviews
-    token = fingerprint(state, [options.get(REPORT_REVIEWS), options.get(MERGED_NODES), keep, remove, choices, options.get("alert_rules")], "merge_nodes")
+    # The confirmation holds for the two records as they were shown and for what hangs from what: what
+    # another equipment keeps of itself, its IP address first, decides nothing here and is kept as it is.
+    links = {key: record if key in (keep, remove) else {ref: record.get(ref) for ref in REFERENCES} for key, record in records.items()}
+    token = fingerprint([links, observer], [options.get(REPORT_REVIEWS), options.get(MERGED_NODES), keep, remove, choices, options.get("alert_rules")], "merge_nodes")
     preview = {"token": token, "conflicts": conflicts, "moved": [records[k]["name"] for k in moved],
                "rule_scopes": transferred, "services": result.get("service_entities", []), "ready": conflicts.keys() == choices.keys()}
     if preview["ready"]:

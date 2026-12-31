@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -25,6 +25,7 @@ from ..model.address_plan import ASSIGNMENTS, without_ranges
 from ..model.document import NODE
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
+from ..model.tree_yaml import RADIO_FIELDS, meaning
 from ..sources.organization import missing_organization
 from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
@@ -94,14 +95,18 @@ class EquipmentForm(FlowBase):
     tracker_device_id: str
     tracker_defaults: dict[str, Any]
     presence_warning: str
+    # The fields this form has shown. One that holds a value stays when the form is shown again,
+    # whatever the record became meanwhile: an answer is never dropped out of sight.
+    shown_fields: frozenset[str] = frozenset()
 
     if TYPE_CHECKING:
         # Defined by the discovery steps, which lead to this form.
         def _discovered(self, *, include_excluded: bool = False) -> dict[str, dict[str, Any]]: ...
         def _trackers(self) -> dict[str, Any]: ...
 
-    def _fit_node_fields(self, fields: dict[Any, Any], has_parents: bool, has_routers: bool) -> None:
-        """Drop the equipment form's fields that do not apply to this record or this way in."""
+    def _fit_node_fields(self, fields: dict[Any, Any], has_parents: bool, has_routers: bool, answers: Mapping[str, Any]) -> None:
+        """Drop the equipment form's fields that do not apply to this record or this way in, but for those already shown that hold a value."""
+        kept = {field for field in self.shown_fields if _said(field, answers.get(field)) or _said(field, self.original.get(field))}
         if getattr(self, "selected_tracker", None):
             fields.pop(vol.Optional("router_tracker"))
             fields[vol.Required("router_tracker", default=self.selected_tracker)] = select_field([self.selected_tracker])
@@ -115,21 +120,21 @@ class EquipmentForm(FlowBase):
         # An equipment that is only observed has no importance to choose, and absence alerts
         # skip it: its alert settings stay as stored and are not offered.
         if self.original.get("importance") == "ignored":
-            for key in NODE_SECTIONS["alerts"]:
+            for key in set(NODE_SECTIONS["alerts"]) - (kept - {"importance"}):
                 fields.pop(vol.Optional(key), None)
         # The sources of a Wi-Fi client are not offered to a switch nor to a record that
         # declares a wired link, unless the record already sets one.
         wifi = NODE_SECTIONS["wifi"]
         if ((self.original.get("node_type") == "switch" or self.original.get("link") == "wired")
                 and not any(self.original.get(key) for key in wifi)):
-            for key in wifi:
+            for key in set(wifi) - kept:
                 fields.pop(vol.Optional(key), None)
         # Radio identities are offered to access points, routers and gateways, to a new record,
         # or to a record that already sets one.
         radios = NODE_SECTIONS["radios"]
         if (self.original and self.original.get("node_type", "device") not in RADIO_TYPES
                 and not any(self.original.get(key) for key in radios)):
-            for key in radios:
+            for key in set(radios) - kept:
                 fields.pop(vol.Optional(key), None)
         # Once the radios are described with their networks (the panel's window), the two
         # older lists no longer say everything: they are not offered, and the radios are kept.
@@ -358,35 +363,49 @@ class EquipmentForm(FlowBase):
             description_placeholders={"detected": await self._detected_link_text()},
         )
 
-    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the equipment form, or check its answers and save the record.
-
-        The answers are refused whole, and the form shown again with them, while one of them
-        cannot be kept; the flow ends without a change when what led to the form, or the
-        record itself, changed meanwhile.
-        """
+    def _offered_fields(self, answers: Mapping[str, Any]) -> dict[Any, Any]:
+        """The fields the form shows for the record it edits, as that record is, with those answered in it."""
         parents = self._node_choices(self.node_id)
         router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
                       if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
         fields = self._node_fields(parents, router_ids)
-        self._fit_node_fields(fields, bool(parents), bool(router_ids))
-        errors: dict[str, str] = {}
+        self._fit_node_fields(fields, bool(parents), bool(router_ids), answers)
+        self.shown_fields |= {field.schema for field in fields}
+        return fields
+
+    async def async_step_node(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the equipment form, or check its answers and save the record.
+
+        The answers are refused whole, and the form shown again with them, while one of them
+        cannot be kept. A record that changed meanwhile keeps what changed, beside the answers;
+        the flow ends without a change when both changed one field, when the record left, or when
+        what led to the form no longer holds.
+        """
         if user_input is not None:
             user_input = flatten_sections(user_input)
+        fields = self._offered_fields(user_input or {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
             if self._way_in_gone(user_input):
                 return self.async_abort(reason="configuration_changed")
             data = self.config_entry.data
             records = {node["node_id"]: node for node in data.get("nodes", [])}
-            if self.node_id and records.get(self.node_id) != self.original:
-                return self.async_abort(reason="configuration_changed")
+            offered = {field.schema for field in fields}
+            if self.node_id and (current := records.get(self.node_id)) != self.original:
+                followed = None if current is None else rebased(self.original, current, user_input, offered)
+                if current is None or followed is None:
+                    return self.async_abort(reason="configuration_changed")
+                _LOGGER.debug("Equipment form carried over to the record as it is now")
+                self.original, user_input = dict(current), followed
             node_id = self.node_id or str(uuid4())
-            proposed = self._proposed(user_input, {field.schema for field in fields})
+            proposed = self._proposed(user_input, offered)
             errors = self._answer_errors(proposed, user_input, records, node_id)
             if not errors:
                 if self._save_node(node_id, proposed, records, data):
                     return self.async_create_entry(title="", data=dict(self.config_entry.options))
                 errors["base"] = "invalid_topology"
             _LOGGER.warning("Equipment form rejected: reason=%s", next(iter(errors.values())))
+            fields = self._offered_fields(user_input)
         return await self._show_node(fields, user_input, errors)
 
     async def _detected_link_text(self) -> str:
@@ -430,6 +449,48 @@ class EquipmentForm(FlowBase):
             record_change(self.hass, entry_id, "equipment_moved", key=node_id, name=proposed["name"], sources=["options"],
                           node=node_id, before=names.get(self.original.get("parent_id") or ""),
                           after=names.get(proposed.get("parent_id") or ""))
+
+
+def _said(field: str, value: Any) -> dict[str, Any]:
+    """What an answer, or the value a record keeps, says of one field, however each writes it.
+
+    An answer is compared before it is checked: one nobody can read is only another value here,
+    and the form then refuses it by its field.
+    """
+    if field in RADIO_FIELDS:
+        # Compared as it is written: reading the radios of an answer is for its check to do.
+        return {field: value} if value else {}
+    if field == "mac_addresses":
+        typed = {field: list(value or ())}
+        _normalized_macs(typed)
+        value = sorted(typed.get(field, ()))
+    elif field == "speed_mbps" and value is not None:
+        value = str(value)
+    return meaning({field: value})
+
+
+def rebased(original: Mapping[str, Any], current: Mapping[str, Any], answers: Mapping[str, Any], offered: Collection[str]) -> dict[str, Any] | None:
+    """The answers of a form opened on ``original``, for the record as it is now; None when both changed one field.
+
+    An address reading writes a record at any time. A field it changed, and that the answers leave
+    as the form showed it, follows the record: neither what was typed nor what was read is lost.
+    """
+    result = dict(answers)
+    lists = RADIO_FIELDS & set(offered)
+    if "wifi_radios" in current and "wifi_radios" not in original and any(_said(field, answers.get(field)) != _said(field, original.get(field)) for field in lists):
+        # The radios were described in their window while their older lists were typed here: one declaration, changed on both sides.
+        return None
+    for field in sorted((original.keys() | current.keys()) & set(offered)):
+        was, now, answer = (_said(field, source.get(field)) for source in (original, current, answers))
+        if now in (was, answer):
+            continue
+        if answer != was:
+            return None
+        if field in current:
+            result[field] = current[field]
+        else:
+            result.pop(field, None)
+    return result
 
 
 def _normalized_macs(proposed: dict[str, Any]) -> dict[str, str]:

@@ -4,3 +4,5 @@ b33d507ebe52a49e8802340c584773d9f809346c:agent/tests/core/test_config.py:generic
 b33d507ebe52a49e8802340c584773d9f809346c:agent/tests/test_agent.py:generic-api-key:309
 cd3262be04e3fda9bdabda31701b7fc0c3dedb5f:agent/tests/test_agent.py:generic-api-key:314
 fe22a54c18b73bf20af092b001a4abe82a5af303:frontend/tests/doc-screenshots.html:generic-api-key:618
+# Two fields emptied in one statement of the bundle, in a commit of the 2026.12.4.10 branch: no key, and written apart since.
+bb3934af9ab26e8bbac3cb8541c941dc5e274b53:custom_components/ha_network_center/frontend/ha_network_center.js:generic-api-key:484

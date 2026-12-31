@@ -132,7 +132,7 @@ function lanTopologyMayCloseRecord(this: LanTopologyView) {
 // body, which shows the parts of the tab in view.
 function lanTopologyRenderRecordTabs(this: LanTopologyView, node: TopologyNode | undefined) {
   if (!node) {
-    this.tracking?.tab.leave();
+    this.tracking?.tab.closed();
     this.recordTabs.hidden = true;
     delete this.detailContent.dataset.tab;
     // Without tabs the body is no tab panel.

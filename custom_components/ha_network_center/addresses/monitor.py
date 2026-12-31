@@ -456,7 +456,7 @@ class AddressMonitor(Interruptible):
             if self.closed or self.entry.runtime_data is not runtime:
                 return
             if runtime.import_lock.locked():
-                # An import or a form is changing the records: the next reading follows them.
+                # An import is changing the records: the next reading follows them. A form open meanwhile follows this one (``rebased``).
                 _LOGGER.debug("Address reading postponed: the configuration is being changed")
                 return
             now = dt_util.utcnow()

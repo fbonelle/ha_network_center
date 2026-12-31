@@ -8,7 +8,7 @@
 // another category never breaks Previous and Next.
 
 type RecordKind = "triage" | "review" | "configured" | "ignored";
-type RecordFate = "add" | "associate" | "ignore" | "remove";
+type RecordFate = "add" | "associate" | "ignore";
 
 interface InventoryRecordHost {
   rows(): InventoryRow[];
@@ -110,6 +110,8 @@ class InventoryRecordDialog extends TrackingView {
     this.key = key;
     this.separating = "";
     this.warnedClose = false;
+    this.refused = undefined;
+    this.forgetDetails();
     const shell = this.ensureShell(m);
     this.render();
     shell.show(this.parent());
@@ -172,6 +174,7 @@ class InventoryRecordDialog extends TrackingView {
     if (!target) return;
     this.key = target;
     this.warnedClose = false;
+    this.refused = undefined;
     this.shell?.clearBanner();
     this.render();
     this.shell?.focusTitle();
@@ -264,6 +267,8 @@ class InventoryRecordDialog extends TrackingView {
   private show(key: string) {
     this.key = key;
     this.separating = "";
+    this.refused = undefined;
+    this.shell?.clearBanner();
     this.render();
     this.shell?.focusTitle();
   }
@@ -321,10 +326,11 @@ class InventoryRecordDialog extends TrackingView {
       box.append(label);
       choices.append(box);
     }
-    shell.clearBanner();
-    shell.body.replaceChildren(about, choices, this.details(row, m));
+    this.banner();
+    replaceShown(shell.body, [about, choices, this.details(row, m)]);
     const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
     shell.setActions([
+      this.removing(row, m),
       // Later: the question stays in the review queue.
       {label: k.later, kind: "secondary", onClick: () => { staged.known = undefined; if (last) shell.requestClose(); else this.later(row.key); }},
       {label: m.record.save, kind: "primary", disabled: !staged.known, onClick: () => void this.send(
@@ -334,6 +340,18 @@ class InventoryRecordDialog extends TrackingView {
           this.advance(row.key, fillText(k.done, {name: known.name}));
         })},
     ], staged.known ? "" : k.nothing_chosen);
+  }
+
+  /** The banner of a new device: why its last answer was refused, else what the inventory proposes, whose command stays at hand. */
+  private banner(proposal?: ShellBanner) {
+    const said = this.refused ?? proposal;
+    if (said) this.shell!.showBanner(said.tone, said.title, said.text, said.action ?? proposal?.action);
+    else this.shell!.clearBanner();
+  }
+
+  /** The removal, in sight under every question about a new device: its own window says what it changes, and offers to ignore one something still sees. */
+  private removing(row: InventoryRow, m: TopologyMessages): ShellAction {
+    return {label: m.removal.menu, kind: "danger", onClick: () => this.host.remove(row)};
   }
 
   private renderTriage(row: InventoryRow, m: TopologyMessages) {
@@ -349,12 +367,10 @@ class InventoryRecordDialog extends TrackingView {
     // An address next to one of a configured router, switch or access point: probably
     // another interface of it, offered as one press.
     const near = row.suggested_owner ? this.host.rows().find(other => other.key === row.suggested_owner) : undefined;
-    if (near) {
-      shell.showBanner("info", fillText(r.interface_title, {name: near.name}), r.interface_text,
-        {label: r.interface_action, onClick: () => void this.send(
-          {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key,
-            fillText(r.associated, {name: macLike(row.name) ? r.unidentified : row.name, target: near.name}), this.undoing(row.key)))});
-    } else shell.clearBanner();
+    this.banner(near && {tone: "info", title: fillText(r.interface_title, {name: near.name}), text: r.interface_text,
+      action: {label: r.interface_action, onClick: () => void this.send(
+        {report_action: "attach", key: row.key, owner: near.key}, () => this.advance(row.key,
+          fillText(r.associated, {name: macLike(row.name) ? r.unidentified : row.name, target: near.name}), this.undoing(row.key)))}});
     const choices = document.createElement("fieldset");
     choices.className = "nc-choices";
     const legend = document.createElement("legend");
@@ -419,10 +435,6 @@ class InventoryRecordDialog extends TrackingView {
       : row.conflict ? r.invalid_association_text : r.fate_associate_none,
       associateDetail, !candidates.length);
     choice("ignore", r.fate_ignore, r.fate_ignore_hint);
-    // A device something sees now would come back at once: only ignoring it keeps it out.
-    const seen = [row, ...row.reports ?? []].some(part => part.seen_now?.length);
-    if (seen && staged.fate === "remove") staged.fate = "add";
-    if (!seen) choice("remove", m.removal.fate, m.removal.fate_hint);
     // An answer or a list chosen draws the question again: the control just used keeps the focus.
     replaceShown(shell.body, [choices, this.details(row, m)]);
     const last = !this.live().slice(this.live().indexOf(row.key) + 1).some(key => !this.handled.has(key));
@@ -434,12 +446,7 @@ class InventoryRecordDialog extends TrackingView {
       this.staged.delete(row.key);
       if (last) shell.requestClose(); else this.later(row.key);
     }};
-    // Its own window says what the removal changes; the record stays open under it.
-    if (staged.fate === "remove") {
-      shell.setActions([later, {label: m.removal.menu, kind: "danger", onClick: () => this.host.remove(row)}]);
-      return;
-    }
-    shell.setActions([later, {
+    shell.setActions([this.removing(row, m), later, {
       label, kind: "primary", trailingIcon: last ? undefined : "mdi:chevron-right",
       disabled: staged.fate === "associate" && !target,
       onClick: () => {
@@ -531,7 +538,7 @@ class InventoryRecordDialog extends TrackingView {
       parts.push(more);
     }
     parts.push(this.details(row, m));
-    shell.body.replaceChildren(...parts);
+    replaceShown(shell.body, parts);
     const answer = (action: "confirm" | "reject") => {
       void this.send({report_action: action, key: report.key, owner: row.key}, () => {
         console.info("[ha_network_center] Answered an inventory report: action=%s", action);
@@ -561,8 +568,8 @@ class InventoryRecordDialog extends TrackingView {
     text.className = "nc-field-help";
     text.style.fontSize = "var(--nc-font-m)";
     text.textContent = r.ignored_text;
-    shell.body.replaceChildren(text, ...this.rejection(row, m), this.details(row, m));
-    shell.setActions([{label: m.removal.menu, kind: "danger", onClick: () => this.host.remove(row)},
+    replaceShown(shell.body, [text, ...this.rejection(row, m), this.details(row, m)]);
+    shell.setActions([this.removing(row, m),
       {label: r.unignore, kind: "secondary", onClick: () => {
         this.unignoring.add(row.key);
         this.staged.delete(row.key);

@@ -99,7 +99,21 @@ abstract class TrackingView {
       {count: count.toLocaleString(language)});
   }
 
+  // The details of the record in view, unfolded or not, with what is being typed in them.
+  private kept?: {key: string; m: TopologyMessages; fold: HTMLDetailsElement; evidence: HTMLElement};
+
+  /** The details of a record. Drawn again, the same record keeps them as they are, but for the addresses it has now. */
   protected details(row: InventoryRow, m: TopologyMessages) {
+    if (this.kept?.key !== row.key || this.kept.m !== m) this.kept = {key: row.key, m, ...this.detailsOf(row, m)};
+    this.kept.evidence.textContent = [...row.ips, ...row.macs.map(macLabel), ...row.trackers,
+      ...(row.conflict ? [m.inventory.conflict] : []), ...(row.ip_conflict ? [m.inventory.shared_ip] : [])].join(" · ");
+    return this.kept.fold;
+  }
+
+  /** Another record, or the same one opened anew, starts from what is saved. */
+  protected forgetDetails() { this.kept = undefined; }
+
+  private detailsOf(row: InventoryRow, m: TopologyMessages) {
     const fold = document.createElement("details");
     fold.className = "nc-fold";
     const summary = document.createElement("summary");
@@ -110,18 +124,26 @@ abstract class TrackingView {
     summary.append(title, hint);
     const evidence = document.createElement("p");
     evidence.className = "nc-field-help";
-    evidence.textContent = [...row.ips, ...row.macs.map(macLabel), ...row.trackers,
-      ...(row.conflict ? [m.inventory.conflict] : []), ...(row.ip_conflict ? [m.inventory.shared_ip] : [])].join(" · ");
     fold.append(summary, evidence);
     const identity = this.host.identity(row.key);
     if (identity) fold.append(identity);
-    return fold;
+    return {fold, evidence};
+  }
+
+  /** Why the last answer was refused. A window whose question draws its own banner says it again at each drawing, until the next answer or another record. */
+  protected refused?: ShellBanner;
+
+  private refuse(shell: ShellSurface, said: ShellBanner) {
+    this.refused = said;
+    shell.showBanner(said.tone, said.title, said.text, said.action);
+    this.render();
   }
 
   protected async send(decision: Record<string, unknown> | (() => Promise<string | undefined>), success: () => void) {
     const m = this.host.messages();
     const shell = this.surface;
     if (!m || !shell) return;
+    this.refused = undefined;
     shell.clearBanner();
     shell.setBusy(true);
     const code = await (typeof decision === "function" ? decision() : this.host.decide(decision));
@@ -129,12 +151,11 @@ abstract class TrackingView {
     if (code === undefined) { success(); return; }
     const r = m.record;
     console.info("[ha_network_center] Inventory decision refused: code=%s", code);
-    if (code === "inventory_changed") shell.showBanner("warning", r.conflict_title, r.conflict_text);
-    else if (code === "inventory_in_use") shell.showBanner("warning", r.in_use_title, r.in_use_text);
-    else if (code === "existing_tracker") shell.showBanner("warning", r.conflict_title, r.existing_tracker_text);
-    else if (code === "invalid_association") shell.showBanner("warning", r.conflict_title, r.invalid_association_text);
-    else shell.showBanner("critical", r.failed_title, r.failed_text, {label: r.retry, onClick: () => void this.send(decision, success)});
-    this.render();
+    this.refuse(shell, code === "inventory_changed" ? {tone: "warning", title: r.conflict_title, text: r.conflict_text}
+      : code === "inventory_in_use" ? {tone: "warning", title: r.in_use_title, text: r.in_use_text}
+      : code === "existing_tracker" ? {tone: "warning", title: r.conflict_title, text: r.existing_tracker_text}
+      : code === "invalid_association" ? {tone: "warning", title: r.conflict_title, text: r.invalid_association_text}
+      : {tone: "critical", title: r.failed_title, text: r.failed_text, action: {label: r.retry, onClick: () => void this.send(decision, success)}});
   }
 
   /** The way back from the association just made, or from its end: the record of `key` then asks again. */
@@ -145,6 +166,7 @@ abstract class TrackingView {
 
   private async takeBack(token: string, key: string) {
     const surface = this.shown ? this.surface : undefined, r = this.host.messages()!.record;
+    this.refused = undefined;
     surface?.clearBanner();
     surface?.setBusy(true);
     const code = await this.host.undoAnswer(token);
@@ -152,8 +174,7 @@ abstract class TrackingView {
     if (code !== undefined) {
       if (!surface) { this.host.told(r.not_undone); return; }
       const changed = code === "settings_changed" || code === "not_found";
-      surface.showBanner("warning", changed ? r.not_undone : r.failed_title, changed ? "" : r.failed_text);
-      this.render();
+      this.refuse(surface, {tone: "warning", title: changed ? r.not_undone : r.failed_title, text: changed ? "" : r.failed_text});
       return;
     }
     this.undone(key);
@@ -461,6 +482,12 @@ class TrackingTab extends TrackingView {
 
   /** The tab is no longer in view: it reads the inventory again when it comes back. */
   leave() { this.node = ""; }
+
+  /** The record closed: opened anew, its details start from what is saved. */
+  closed() {
+    this.leave();
+    this.forgetDetails();
+  }
 
   /** Follows a new reading of the inventory, or another language, while the tab is in view. */
   refresh() { if (this.shown) this.render(); }

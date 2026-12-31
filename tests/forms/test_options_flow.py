@@ -151,6 +151,126 @@ class MenuTests(unittest.TestCase):
         self.assertEqual((stored["importance"], stored["absence_alert_minutes"]), ("ignored", 30))
         self.assertIn("alerts", self.sections_offered({"absence_alert_minutes": 30})[0])
 
+    def edited(self, before, meanwhile, answer, *, shown=None):
+        """The outcome of the form of the printer, opened on ``before``, when its record becomes ``meanwhile`` before Save."""
+        base = {"node_id": PRINTER, "name": "Synthetic Printer", "parent_id": CLIENT}
+        flow, entry = options_flow(data={"nodes": [*records()[:2], {**base, **before}]})
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), patch.object(equipment_form, "record_change") as told:
+            run(flow.async_step_choose_node({"node_id": PRINTER}))
+            entry.data = {**entry.data, "nodes": [*records()[:2], *([{**base, **meanwhile}] if meanwhile is not None else [])]}
+            result = run(flow.async_step_node(answer))
+            if shown is not None:
+                shown.append((flow, result))
+        return result, next((node for node in entry.data["nodes"] if node["node_id"] == PRINTER), None), told
+
+    def test_an_address_read_while_the_form_is_open_loses_no_answer(self):
+        """An address reading writes the record while somebody types: what was typed and what was read are both kept."""
+        identity, position = {"name": "Renamed Printer", "node_type": "device"}, {"parent_id": CLIENT}
+        form = {"identity": identity, "position": {**position, "link": "wired", "speed_mbps": "1000"},
+                "presence": {"ip": "192.0.2.9", "mac_addresses": ["02-00-00-00-00-02", "02:00:00:00:00:01"], "strict": False}}
+        before = {"ip": "192.0.2.9", "mac_addresses": ["02:00:00:00:00:02", "02:00:00:00:00:01"], "link": "wired", "speed_mbps": 1000}
+        after = {"ip": "192.0.2.44", "mac_addresses": ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:03"], "link": "wired",
+                 "speed_mbps": 2500, "hostname": "synthetic", "inventory_entities": ["presence"], "strict": True}
+        result, stored, _ = self.edited(before, after, form)
+        self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
+        self.assertEqual({key: stored.get(key) for key in ("name", *after)}, {"name": "Renamed Printer", **after})
+        # What left the record meanwhile leaves the answers that repeat it.
+        result, stored, _ = self.edited(before, {}, form)
+        self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
+        self.assertEqual((stored["name"], stored.keys() & {"ip", "mac_addresses", "link", "speed_mbps"}), ("Renamed Printer", set()))
+        # The same change made on both sides is one change, whoever made it.
+        result, stored, _ = self.edited(before, {**before, "ip": "192.0.2.50"}, {**form, "presence": {**form["presence"], "ip": "192.0.2.50"}})
+        self.assertEqual((result["type"], stored["ip"]), (FlowResultType.CREATE_ENTRY, "192.0.2.50"))
+
+    def test_an_answer_nobody_can_read_is_refused_by_the_form_when_the_record_changed(self):
+        """What is typed is compared before it is checked: nothing typed in any field ends the form with an error of its own."""
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT},
+                "radios": {"radio_bssids": "02:00:00:00:00:01@5GHz"}}
+        before = {"node_type": "access_point", "radio_bssids": "02:00:00:00:00:01@5", "ip": "192.0.2.9"}
+        for meanwhile in ({**before, "ip": "192.0.2.44"}, {**before, "radio_bssids": "02:00:00:00:00:01@5 02:00:00:00:00:02@2.4"}):
+            with self.subTest(meanwhile=meanwhile):
+                result, stored, _ = self.edited(before, meanwhile, form)
+                self.assertIn(result.get("errors", result.get("reason")), ({"base": "invalid_topology"}, "configuration_changed"))
+                self.assertEqual(stored["radio_bssids"], meanwhile["radio_bssids"])
+        fields = [name for names in equipment_form.NODE_SECTIONS.values() for name in names]
+        kept = {"radio_bssids": "02:00:00:00:00:01@5", "mac_addresses": ["02:00:00:00:00:01"], "speed_mbps": 1000, "label_ids": ["iot"]}
+        for field in fields:
+            for typed in ("", " ", "?", "@", "02:00:00:00:00:01@x", "-1", 0, -1, 10**40, 1.5, True, False, [], [""], ["?"]):
+                if isinstance(typed, list) != (field in ("mac_addresses", "label_ids", "service_entities")):
+                    continue
+                was = kept.get(field, "former")
+                with self.subTest(field=field, typed=typed):
+                    # Another field changed: what is typed is kept as it is, for the form to check.
+                    self.assertEqual(equipment_form.rebased({field: was, "usual_ssid": "a"} if field != "usual_ssid" else {field: was},
+                                                            {field: was, "usual_ssid": "b"} if field != "usual_ssid" else {field: was},
+                                                            {field: typed, **({"usual_ssid": "a"} if field != "usual_ssid" else {})}, fields)[field], typed)
+                    # The same field changed: both are never written over each other.
+                    self.assertIn(equipment_form.rebased({field: was}, {}, {field: typed}, fields), (None, {}, {field: typed}))
+
+    def test_a_form_shown_again_keeps_the_fields_it_was_answered_in(self):
+        """Another edit may take a section out of the form: refused for one answer, the form still shows the others, and saves them."""
+        base = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
+        cases = (("wifi", "usual_ssid", "Synthetic", {}, {"link": "wired"}),
+                 ("wifi", "usual_ssid", "Synthetic", {}, {"node_type": "switch"}),
+                 ("alerts", "absence_alert_minutes", 0, {}, {"importance": "ignored"}),
+                 ("alerts", "absence_alert_minutes", 15, {"absence_alert_minutes": 30}, {"absence_alert_minutes": 30, "importance": "ignored"}))
+        for section, field, typed, before, meanwhile in cases:
+            for last in (typed, None):
+                with self.subTest(field=field, meanwhile=meanwhile, last=last):
+                    shown = []
+                    self.edited(before, meanwhile, {**base, section: {field: typed}, "presence": {"mac_addresses": ["no address"]}}, shown=shown)
+                    flow, form = shown[0]
+                    self.assertEqual(form["errors"], {"mac_addresses": "invalid_mac"})
+                    offered = {str(marker): marker for part in form["data_schema"].schema.values() for marker in part.schema.schema}
+                    self.assertEqual(offered[field].description, {"suggested_value": typed})
+                    self.assertNotIn("importance", offered if "importance" in meanwhile else ())
+                    with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), patch.object(equipment_form, "record_change"):
+                        # The record keeps what the other edit gave it, beside the answer as it was last left.
+                        again = {marker: value.description["suggested_value"] for marker, value in offered.items()
+                                 if value.description and "suggested_value" in value.description and marker not in (field, "mac_addresses")}
+                        saved = run(flow.async_step_node({**again, **({field: last} if last is not None else {})}))
+                    self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY)
+                    stored = next(node for node in flow.config_entry.data["nodes"] if node["node_id"] == PRINTER)
+                    self.assertEqual(stored.get(field), last)
+                    self.assertEqual({key: stored.get(key) for key in meanwhile if key != field}, {key: value for key, value in meanwhile.items() if key != field})
+
+    def test_radios_described_in_their_window_are_never_written_over_by_the_older_lists(self):
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT}}
+        before = {"node_type": "access_point", "broadcast_ssids": "Synthetic"}
+        described = {"node_type": "access_point", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
+        # Typed over an older list, or where there was none.
+        for shown in (before, {"node_type": "access_point"}):
+            for typed in ({"broadcast_ssids": "Synthetic, Other"}, {"radio_bssids": "02:00:00:00:00:01@5"}):
+                with self.subTest(shown=shown, typed=typed):
+                    result, stored, _ = self.edited(shown, described, {**form, "radios": {**{key: value for key, value in shown.items() if key != "node_type"}, **typed}})
+                    self.assertEqual((result.get("reason"), stored["wifi_radios"], stored.keys() & {"broadcast_ssids", "radio_bssids"}),
+                                     ("configuration_changed", described["wifi_radios"], set()))
+        result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic"}})
+        self.assertEqual((result["type"], stored["wifi_radios"], "broadcast_ssids" in stored), (FlowResultType.CREATE_ENTRY, described["wifi_radios"], False))
+
+    def test_a_form_whose_field_somebody_else_changed_ends_without_a_change(self):
+        form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}, "presence": {"ip": "192.0.2.10"}}
+        for meanwhile in ({"ip": "192.0.2.44"}, {"ip": "192.0.2.9", "name": "Renamed elsewhere"}, None):
+            with self.subTest(meanwhile=meanwhile):
+                result, stored, _ = self.edited({"ip": "192.0.2.9"}, meanwhile, form)
+                self.assertEqual(result.get("reason"), "configuration_changed")
+                self.assertNotEqual((stored or {}).get("name"), "Renamed Printer")
+
+    def test_a_move_made_meanwhile_is_not_told_twice_and_a_refused_form_shows_what_holds(self):
+        form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
+        result, stored, told = self.edited({}, {"parent_id": ROUTER}, form)
+        self.assertEqual((result["type"], stored["parent_id"], stored["name"]), (FlowResultType.CREATE_ENTRY, ROUTER, "Renamed Printer"))
+        told.assert_not_called()
+        # Refused for one answer, the form comes back with the others and with the fields the record has now.
+        shown = []
+        result, stored, _ = self.edited({}, {"link": "wired", "ip": "192.0.2.44"}, {**form, "presence": {"mac_addresses": ["nothing"]}}, shown=shown)
+        self.assertEqual(result["errors"], {"mac_addresses": "invalid_mac"})
+        sections = {str(marker): section.schema.schema for marker, section in result["data_schema"].schema.items()}
+        self.assertNotIn("wifi", sections, "a record cabled meanwhile is offered no Wi-Fi client field")
+        suggested = {str(marker): marker.description["suggested_value"] for fields in sections.values() for marker in fields if (marker.description or {}).get("suggested_value") is not None}
+        self.assertEqual((suggested["name"], suggested["ip"], suggested["link"], suggested["mac_addresses"]),
+                         ("Renamed Printer", "192.0.2.44", "wired", ["nothing"]))
+
     def test_linking_another_device_warns_once_before_the_adopted_tracker_stops_counting(self):
         nodes = [{**record, "device_id": "first-device", "inventory_tracker": "device_tracker.synthetic_printer"}
                  if record["node_id"] == PRINTER else record for record in records()]
