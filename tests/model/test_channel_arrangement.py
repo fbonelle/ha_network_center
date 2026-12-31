@@ -283,7 +283,25 @@ class ModeTests(unittest.TestCase):
         answer = read(gateway((5, 100, 80, "Demo")), usage={**busy, **{key: Usage(100, 0, 9, 100) for key in busy if key[1] < 52}}, modes=COMPATIBLE)
         self.assertEqual((answer["advice"], answer["bands"]), ([], [{"band_ghz": 5, "mode": "compatibility", "radar": True}]))
         # Channel 149 is no radar channel, and is not one every device sees either.
-        self.assertEqual(read(gateway((5, 149, 80, "Demo")), modes=COMPATIBLE)["bands"], [{"band_ghz": 5, "mode": "compatibility"}])
+        answer = read(gateway((5, 149, 80, "Demo")), usage={**busy, **{key: Usage(100, 0, 9, 100) for key in busy if key[1] < 52}}, modes=COMPATIBLE)
+        self.assertEqual((answer["advice"], answer["bands"]), ([], [{"band_ghz": 5, "mode": "compatibility", "less_seen": 149}]))
+
+    def test_a_main_network_on_a_channel_some_devices_do_not_see_is_asked_to_leave_it(self):
+        answer = read(gateway((5, 149, 80, "Demo", {"stations": 9})), access_point("box", (5, 165, 20, "Box")), modes=COMPATIBLE)
+        [item] = told(answer, "plan")
+        self.assertEqual((item["why"], item["level"], item["less_seen"], "off_radar" in item, places(item)),
+                         ("seen", "info", 149, False, [(["router"], (149, 80), (36, 80)), (["box"], (165, 20), None)]), "the main one only")
+        self.assertEqual(answer["bands"], [{"band_ghz": 5, "mode": "compatibility"}])
+        # Another reason comes first, and the channel is told with it.
+        [item] = told(read(gateway((5, 149, 160, "Demo")), modes=COMPATIBLE), "plan")
+        self.assertEqual((item["why"], item["less_seen"], places(item)), ("narrow", 149, [(["router"], (149, 160), (36, 80))]))
+        self.assertEqual(read(gateway((5, 149, 80, "Demo")), modes=FAST)["advice"], [], "nor for speed")
+
+    def test_a_channel_nobody_listened_to_is_not_said_to_be_busy(self):
+        """A card may not listen everywhere: a network that stands there has no reason to leave, and one that moves goes elsewhere."""
+        quiet = usage(5, **{f"c{channel}": 2 for channel in (*range(36, 65, 4), *range(100, 129, 4))})
+        self.assertEqual(read(gateway((5, 149, 80, "Demo")), usage=quiet, modes=FAST)["advice"], [])
+        self.assertEqual(read(gateway((2.4, 13, 20, "Demo")), usage=usage(2.4, c1=2, c6=2, c11=2), modes=FAST)["advice"], [])
 
     def test_a_network_at_the_other_end_keeps_its_place_when_the_present_one_is_not_quiet(self):
         [item] = told(read(gateway((2.4, 1, 40, "Demo")), access_point("one", (2.4, 4, 20, "One")), usage=every_24(c2=60), modes=FAST), "plan")

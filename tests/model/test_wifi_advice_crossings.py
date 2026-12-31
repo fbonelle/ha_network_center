@@ -95,7 +95,8 @@ class CrossingTests(unittest.TestCase):
             if analysis := chance.choice(ANALYSES[band]):
                 usual, more = analysis
                 found |= {(band, channel): Usage(*more.get(channel, usual), more.get(channel, usual)[0] + 4) for channel in CHANNELS[band]}
-        return found
+        # A card may not listen everywhere: some channels are left without a figure.
+        return found if chance.random() < .7 else {key: heard for key, heard in found.items() if chance.random() < .6}
 
     def test_what_is_told_is_true_whatever_is_crossed(self):
         chance, reasons = random.Random(31122026), Counter()
@@ -120,7 +121,7 @@ class CrossingTests(unittest.TestCase):
             self.assertEqual(len(told_before(former)["advice"]), len(former["advice"]), f"case {case}: a page of 2026.12.3.17 has a card for each")
         # Every reason was met, for each of the modes that can give it: none of them goes unchecked.
         self.assertEqual(set(reasons), {("performance", why) for why in ("keep", "wide", "overlap", "crowded", "near", "load", "shared", "room")}
-                         | {("compatibility", why) for why in ("wide", "overlap", "crowded", "near", "load", "shared", "narrow", "radar")})
+                         | {("compatibility", why) for why in ("wide", "overlap", "crowded", "near", "load", "shared", "narrow", "radar", "seen")})
 
     def what_changes(self, band):
         plan = band.plan
@@ -148,6 +149,10 @@ class CrossingTests(unittest.TestCase):
             self.assertTrue(seen and "to" not in main, "the main network stands well")
         if "off_radar" in band.plan:
             self.assertTrue(seen and "to" in main, "the main network goes where no radar stops it")
+        if "less_seen" in band.plan:
+            self.assertTrue(seen and band.plan["less_seen"] == main["from"]["channel"] > 144, "the main network goes where every device sees it")
+        if band.mode == "compatibility" and band.band == 5:
+            self.assertEqual(seen, "radar" not in band.row and "less_seen" not in band.row, "a main network some devices do not see is never left unsaid")
 
     def the_reason(self, band):
         plan, why = band.plan, band.plan["why"]
@@ -158,14 +163,14 @@ class CrossingTests(unittest.TestCase):
         checks = {
             "overlap": lambda: any(parted.values()), "crowded": lambda: not all(parted.values()), "shared": lambda: bool(parted),
             "load": lambda: quieter >= 20, "narrow": lambda: plan["width"] == 80 and band.mode == "compatibility",
-            "radar": lambda: "off_radar" in plan,
+            "radar": lambda: "off_radar" in plan, "seen": lambda: "less_seen" in plan,
             "near": lambda: any(home.get("covered") and home.get("state") != "under" for home in plan["home"]) or not moving,
             "keep": lambda: (band.now[main]["width"], band.then[main]["width"]) == (40, 40) and not any(astride and main in pair for pair, astride in band.after.items()),
             "wide": lambda: plan["width"] == 20 and (band.mode == "compatibility" or any(
                 then["width"] < now["width"] and (max(band.others(now["channel"]), band.second_half(now)) >= 15 or any(index in pair for pair in band.before)) for now, then, index in moving)),
             "room": lambda: all(band.usage[band.band, channel].busy < 15 for now, then, _ in moving if then["width"] > now["width"] for channel in set(band.channels(then)) - set(band.channels(now)))}
         self.assertTrue(checks[why](), plan)
-        if why in ("room", "radar"):
+        if why in ("room", "radar", "seen"):
             self.assertEqual(plan["level"], "info", "nothing presses")
 
     def zigbee_and_thread(self, band):
@@ -182,7 +187,10 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual("shared" in band.row, bool(band.after))
         self.assertEqual("wide" in band.row, band.band == 2.4 and any(stand["width"] == 40 for stand in band.then))
         self.assertTrue("reach" not in band.row or "wide" in band.row)
-        self.assertTrue("radar" not in band.row or band.mode == "compatibility")
+        elsewhere = [bool(set(band.channels(stand)) - {36, 40, 44, 48}) for stand in band.then]
+        self.assertTrue(band.row.keys().isdisjoint(("radar", "less_seen")) or (band.mode == "compatibility" and band.band == 5 and any(elsewhere)))
+        if band.mode == "compatibility" and band.band == 5 and all(elsewhere):
+            self.assertTrue("radar" in band.row or band.row["less_seen"] > 144, "whichever the main network is, some devices do not see it")
         for home in band.row.get("under", ()):
             self.assertTrue(band.covered(band.then, home["channel"])[0])
 

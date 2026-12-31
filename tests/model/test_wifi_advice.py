@@ -269,6 +269,28 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item["kind"] for item in (await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"]], ["plan", "unseen"])
         self.assertEqual((await self.ask("wifi_advice", modes=False)).send_result.call_args.args[1]["advice"], [])
 
+    async def test_a_browser_that_knows_no_mode_is_still_told_the_networks_that_share_a_place(self):
+        """The band says it now; such a page reads it in the advice, as 2026.12.4.10 gave it."""
+        rows = self.entry.runtime_data.get_snapshot()["nodes"]
+        rows[:] = [gateway((5, 100, 160, "Demo", {"utilization": 27, "stations": 1})), access_point("hall", (5, 100, 160, "Hall", {"utilization": 18, "stations": 1})),
+                   access_point("attic", (5, 36, 160, "Attic"))]
+        answer = (await self.ask("wifi_advice")).send_result.call_args.args[1]
+        self.assertEqual((answer["advice"], names(answer["bands"][0]["shared"]["radios"])), ([], ["router", "hall"]))
+        former = (await self.ask("wifi_advice", modes=False)).send_result.call_args.args[1]
+        [card] = former["advice"]
+        self.assertEqual((card["kind"], card["why"], card["level"], card["utilization"], names(card["radios"]), any("to" in place for place in card["places"])),
+                         ("plan", "shared", "info", [18, 27], ["router", "hall"], False))
+        [older] = (await self.ask("wifi_advice", arranged=False, modes=False)).send_result.call_args.args[1]["advice"]
+        self.assertEqual((older["kind"], names(older["radios"])), ("shared", ["router", "hall"]))
+        [aside] = (await self.ask("set_aside_wifi_advice", token=card["token"], aside=True, modes=False)).send_result.call_args.args[1]["advice"]
+        self.assertTrue(aside["aside"])
+        # With an arrangement to tell it, that band has one card, and two networks of 2.4 GHz well placed are told as fine.
+        rows[:] = [gateway((5, 100, 160, "Demo", {"utilization": 90, "stations": 1}), (2.4, 1, 20, "Demo")),
+                   access_point("hall", (5, 100, 160, "Hall", {"utilization": 90, "stations": 1}), (2.4, 6, 20, "Hall"))]
+        former = (await self.ask("wifi_advice", modes=False)).send_result.call_args.args[1]
+        self.assertEqual(([item["kind"] for item in former["advice"] if item["band_ghz"] == 5].count("plan"), former["fine"]["spread"]), (1, True))
+        self.assertTrue(any("to" in place for item in former["advice"] if item["kind"] == "plan" for place in item["places"]))
+
     async def test_a_band_is_given_a_mode_and_only_what_differs_is_kept(self):
         said = (await self.ask("wifi_advice")).send_result.call_args.args[1]
         self.assertEqual([(band["band_ghz"], band["mode"]) for band in said["bands"]], [(2.4, COMPATIBILITY)])

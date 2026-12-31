@@ -66,6 +66,11 @@ test("5 GHz for every device: 80 MHz at most, the main network away from the rad
   assert.deepEqual(read({...narrow, each: undefined, apart: undefined}).slice(0, 2), ["80 MHz au plus", "Beaucoup d’appareils ne vont pas au-delà de 80 MHz."]);
   const radar = read({...narrow, why: "radar", no_radar: undefined, off_radar: true, width: undefined, apart: undefined, places: [{...fiveMain, from: {channel: 100, width: 80}, to: {channel: 36, width: 80}, neighbours: 0}]});
   assert.deepEqual(radar, ["Votre réseau principal, à l’abri des radars", "Certains appareils ne voient pas les canaux 52 à 144, et un radar peut y couper le Wi-Fi.", ""], "the reason is not repeated under it");
+  // Channel 149 is stopped by no radar, and some devices do not see it either.
+  const from149 = {...narrow, no_radar: undefined, less_seen: 149, places: [{...fiveMain, from: {channel: 149, width: 80}, to: {channel: 36, width: 80}, neighbours: 0}]};
+  assert.deepEqual(read({...from149, why: "seen", width: undefined, apart: undefined}),
+    ["Votre réseau principal, vu de tous les appareils", "Certains appareils ne voient pas le canal 149. Tous voient les canaux 36 à 48.", ""]);
+  assert.match(read(from149)[2], /Certains appareils ne voient pas le canal 149\. Tous voient les canaux 36 à 48\./, "told under another reason");
 });
 
 test("5 GHz at the most speed: a wider channel where there is room", () => {

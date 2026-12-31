@@ -2,7 +2,8 @@
 
 A page left open over an update runs the bundle of the version it was opened with. One of
 2026.12.4.10 and before does not know what a band is for (``told_without_modes``): it is given the
-arrangements it has words for. One of 2026.12.3.17 and before does not know an arrangement either
+arrangements it has words for; whether 40 MHz can stay on 2.4 GHz, a question such a page asked
+apart, is left out, since what that band is for answers it. One of 2026.12.3.17 and before does not know an arrangement either
 (``plan``) and would say that there is no advice: it is given the card it knows for the main
 reason of the arrangement, the networks that meet and the channel each should take (``told_before``).
 The token is the one of the arrangement, so that what is set aside on one page is on the other.
@@ -18,11 +19,15 @@ from .channel_plan import Span, overlap, possible_spans
 Place = Mapping[str, Any]
 
 # The reasons of an arrangement a page that does not know the modes has no words for.
-_NEW_WHY = ("room", "radar")
+_NEW_WHY = ("room", "radar", "seen")
 
 
 def told_without_modes(answer: Mapping[str, Any]) -> dict[str, Any]:
-    """The advice for a page that does not know what a band is for: what it has no words for is left out."""
+    """The advice for a page that does not know what a band is for: what it has no words for is left out.
+
+    ``answer`` holds the networks that share a place as advice (``sharing``): such a page reads
+    them there, once per band, and only where the band has no arrangement it is given.
+    """
     def known(item: Mapping[str, Any]) -> bool:
         if item["kind"] == "unseen":
             return False
@@ -37,7 +42,17 @@ def told_without_modes(answer: Mapping[str, Any]) -> dict[str, Any]:
             return "overlap" if any(_meet(item, main, place, astride=True) for place in item["places"] if place is not main) else "crowded"
         return "shared" if item["why"] == "narrow" else str(item["why"])
 
-    return {**answer, "advice": [{**item, "why": reason(item)} if item["kind"] == "plan" else item for item in answer["advice"] if known(item)]}
+    advice, planned = [], set()
+    # The arrangement of a band comes before the places its networks share.
+    for item in filter(known, answer["advice"]):
+        if item["kind"] != "plan":
+            advice.append(item)
+        elif item["band_ghz"] not in planned:
+            planned.add(item["band_ghz"])
+            advice.append({**item, "why": reason(item)})
+    # Several networks on 2.4 GHz, and no change to make there.
+    slow = {(radio["network"], radio["channel"]) for radio in answer["radios"] if radio["band_ghz"] == 2.4}
+    return {**answer, "advice": advice, "fine": {**answer["fine"], "spread": len(slow) > 1 and 2.4 not in planned}}
 
 
 def told_before(answer: Mapping[str, Any]) -> dict[str, Any]:
@@ -76,7 +91,10 @@ def _card(plan: Mapping[str, Any], answer: Mapping[str, Any]) -> dict[str, Any] 
     if why == "load":
         for place in changing:
             channel = place["from"]["channel"]
-            busy = next((item["busy"] for item in answer.get("channels", ()) if (item["band_ghz"], item["channel"]) == (plan["band_ghz"], channel)), None)
+            measured = {item["channel"]: item["busy"] for item in answer.get("channels", ()) if item["band_ghz"] == plan["band_ghz"]}
+            # A wide channel may be busy elsewhere than on its first one, where the analysis may not have listened.
+            beside = [figure for step, figure in measured.items() if any(overlap(mine, theirs) for mine in _rooms(plan, place) for theirs in possible_spans(plan["band_ghz"], step, 20))]
+            busy = measured.get(channel, max(beside, default=None))
             if busy is not None or "utilization" in card:
                 return {**card, "kind": "loaded", "channel": channel, "radios": place["radios"], **({"utilization": [busy, busy]} if busy is not None else {})}
     return None

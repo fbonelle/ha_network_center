@@ -48,7 +48,7 @@ interface AdviceItem {
   radios?: AdviceRadio[];
   /** What makes the arrangement of a band worth it, for the mode of that band. */
   mode?: WifiMode;
-  why?: "wide" | "keep" | "overlap" | "crowded" | "near" | "load" | "shared" | "narrow" | "room" | "radar";
+  why?: "wide" | "keep" | "overlap" | "crowded" | "near" | "load" | "shared" | "narrow" | "room" | "radar" | "seen";
   places?: AdvicePlace[];
   home?: HomePlace[];
   /** The width some networks go down to, or up to, and whether no two of them share a place any more. */
@@ -60,6 +60,8 @@ interface AdviceItem {
   /** The main network stands on the channels of 5 GHz no radar can stop, or is asked to go there. */
   no_radar?: boolean;
   off_radar?: boolean;
+  /** The channel the main network is asked to leave because some devices do not see it, although no radar can stop it. */
+  less_seen?: number;
   /** The names broadcast on 6 GHz alone. */
   networks?: string[];
   channel?: number;
@@ -91,8 +93,9 @@ interface AdviceBand {
   shared?: {radios: AdviceRadio[]; utilization?: [number, number]};
   /** The Zigbee and Thread networks that stay under the Wi-Fi. */
   under?: HomeRadioNetwork[];
-  /** The main network of a band meant for every device ends on a channel of 5 GHz some of them do not see. */
+  /** The main network of a band meant for every device ends on a channel of 5 GHz some of them do not see: one a radar can stop, or this other one. */
   radar?: boolean;
+  less_seen?: number;
   /** A network of 2.4 GHz stays at 40 MHz, and how many networks of others an analysis heard on the channels it reaches. */
   wide?: boolean;
   reach?: number;
@@ -208,7 +211,7 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
   // On 5 and 6 GHz sharing costs nothing until the channel is busy: the threshold in force says where that starts.
   const share = item.why === "shared" && item.utilization && limits ? say(item.utilization[1] >= limits.radio_loaded_percent ? w.load_over : w.load_under,
     {load, limit: percentText(language, limits.radio_loaded_percent)}) : "";
-  const spread: [string, string] = [w.plan_spread, w.why_shared];
+  const spread: [string, string] = [w.plan_spread, w.why_shared], lessSeen = item.less_seen ? say(w.why_less_seen, {channel: item.less_seen}) : "";
   const [title, why] = !moving.length ? [say(w.near_title, {home: homeText(m, language, leaving)}), say(w.why_near, {home: homeText(m, language, leaving)})]
     : ({
       wide: compatible ? [item.each ? w.plan_all_each : w.plan_all, w.why_all] : [say(w.plan_width, {width}), w.why_wide],
@@ -221,6 +224,7 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
       narrow: [say(item.each ? w.plan_narrow_each : w.plan_narrow, {width}), [say(w.why_narrow, {width}), parted].filter(Boolean).join(" ")],
       room: [say(wider.some(place => place.main) ? w.plan_room_main : w.plan_room, {width: item.wider ?? 0}), w.why_room],
       radar: [w.plan_radar, w.why_radar],
+      seen: [w.plan_seen, lessSeen],
     } as Record<NonNullable<AdviceItem["why"]>, [string, string]>)[item.why ?? "shared"];
   const channel = (value: number) => say(m.radios.heard_channel, {channel: value});
   const states = {clear: w.home_clear, freed: w.home_freed, under: w.home_under};
@@ -236,7 +240,7 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
       // Without an analysis, whether a neighbour is there is not known.
       moving.some(place => place.neighbours == null) ? w.no_analysis : "",
       item.why === "keep" ? w.note_40 : "", item.wider ? say(w.note_wider, {width: Math.max(...wider.map(place => place.from.width))}) : "",
-      item.no_radar ? w.note_no_radar : item.off_radar && item.why !== "radar" ? w.why_radar : "", moving.some(place => place.radar) ? w.radar_note : "",
+      item.no_radar ? w.note_no_radar : item.off_radar && item.why !== "radar" ? w.why_radar : item.why !== "seen" ? lessSeen : "", moving.some(place => place.radar) ? w.radar_note : "",
       leaving.length ? w.pair_again : compatible && home.some(network => network.state === "freed") && !home.some(network => network.state === "under") ? w.note_home_stays : ""].filter(Boolean).join(" ")};
 }
 
@@ -249,7 +253,7 @@ function bandNotes(m: TopologyMessages, language: string, band: AdviceBand): str
     !band.shared ? "" : band.mode === "performance" && band.band_ghz !== 2.4 && busy != null && busy < 50 ? say(w.share_better, {load: percentText(language, busy)}) : w.why_shared + " " + w.stuck,
     band.under?.length ? say(w.under_stays, {home: homeText(m, language, band.under)}) : "",
     band.under?.length && band.mode === "compatibility" ? w.under_hint : "",
-    band.radar ? w.why_radar : "",
+    band.radar ? w.why_radar : band.less_seen ? say(w.why_less_seen, {channel: band.less_seen}) : "",
     // Heard or not, a neighbour within its reach may take 40 MHz away: an analysis that heard none leaves nothing to say.
     band.reach ? say(w.reach, {count: band.reach}) : band.wide && band.reach == null ? w.reach_unknown : "",
   ].filter(Boolean);

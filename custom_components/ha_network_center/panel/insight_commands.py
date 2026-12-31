@@ -94,7 +94,7 @@ async def _advice(hass: HomeAssistant, entry: ConfigEntry, msg: Mapping[str, Any
     found = await hass.async_add_executor_job(partial(
         read_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
-        modes_in_force(entry.options.get(WIFI_MODES))))
+        modes_in_force(entry.options.get(WIFI_MODES)), sharing=not msg.get("modes", True)))
     if msg.get("modes", True):
         return found
     return told_without_modes(found) if msg["arranged"] else told_before(told_without_modes(found))

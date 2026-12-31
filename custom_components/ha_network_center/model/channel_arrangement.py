@@ -54,14 +54,15 @@ _WIDER = 25
 _NARROWER = 30
 # A Zigbee or Thread network under a Wi-Fi channel: these transmit far more weakly.
 _COVERED = 40
-# A channel the analysis could not listen to is no quiet one: it stands between the free and the busy ones.
+# A channel the analysis could not listen to is no quiet one to go to: it stands between the free and the busy
+# ones. Where a network already stands, nothing says that it is busy.
 _UNHEARD = 30
 # The share of the time a network is taken to fill when nothing measured it: what a home network usually does.
 _USUAL = 20
 # Listening for radars delays each start of an access point; a neighbour less counts between two equal channels.
 _RADAR_WAIT, _NEIGHBOUR = 5, 0.5
-# In compatibility: some devices do not see the channels a radar can stop, and the main network has the most to lose there.
-_RADAR_UNSEEN, _RADAR_MAIN = 25, 75
+# In compatibility: some devices only see channels 36 to 48, and the main network has the most to lose elsewhere.
+_LESS_SEEN, _MAIN_LESS_SEEN = 25, 75
 # Between two networks one of which has to move, the one that stands on none of channels 1, 6 and 11 leaves.
 _OFF_GRID = 2
 # How many arrangements are tried at most: the best one found then is kept. The present one is the first.
@@ -153,6 +154,16 @@ class Arrangement:
         """Whether the main network leaves a channel a radar can stop for one every device sees."""
         return self.main_seen() and _on_radar(self.band, self.now[self.main])
 
+    def main_leaves_less_seen(self) -> int | None:
+        """The channel of 5 GHz the main network leaves for one every device sees, when no radar can stop it but some devices do not see it."""
+        now = self.now[self.main]
+        return now.channel if self.main_seen() and _less_seen(self.band, now) and not _on_radar(self.band, now) else None
+
+    def main_less_seen(self) -> int | None:
+        """The channel the main network ends on when no radar can stop it but some devices do not see it."""
+        then = self.then[self.main]
+        return then.channel if _less_seen(self.band, then) and not _on_radar(self.band, then) else None
+
     def main_on_radar(self) -> bool:
         """Whether the main network ends on a channel a radar can stop, which some devices do not see."""
         return _on_radar(self.band, self.then[self.main])
@@ -176,7 +187,8 @@ class Arrangement:
     def wide_busy(self) -> bool:
         """Whether the others take a 40 MHz channel a network gives up for more of the time than its second half is worth."""
         narrowed = self.narrowed()
-        return any((others_on(self.usage, self.band, now) or 0) >= _HALF_24 for unit, now in zip(self.units, self.now, strict=True) if unit in narrowed)
+        # The first half may be a channel nobody listened to: the second one still counts.
+        return any(max(others_on(self.usage, self.band, now) or 0, _on_second_half(self.usage, now)) >= _HALF_24 for unit, now in zip(self.units, self.now, strict=True) if unit in narrowed)
 
     def relieved(self) -> bool:
         """Whether a Zigbee or Thread network the Wi-Fi certainly covers now is no longer once the changes are made."""
@@ -237,6 +249,11 @@ def neighbours_in_reach(usage: Channels, stand: Stand) -> int | None:
 
 def _on_radar(band: float, stand: Stand) -> bool:
     return band == 5 and any(channel in RADAR for channel in _channels(band, stand))
+
+
+def _less_seen(band: float, stand: Stand) -> bool:
+    """Whether a place of 5 GHz holds a channel some devices do not see: one a radar can stop, or one above them."""
+    return band == 5 and not _SEEN_BY_ALL.issuperset(_channels(band, stand))
 
 
 def _covers(stands: Sequence[Stand], network: HomeNetwork) -> bool:
@@ -357,7 +374,7 @@ def _halvings(width: int, wider: int) -> list[int]:
 
 
 def _place_cost(band: float, mode: str, units: Sequence[Unit], now: Sequence[Stand], start: Sequence[Stand], choices: Sequence[Sequence[Stand]], usage: Channels) -> _Alone:
-    """What a place costs by itself: the others there, the change it asks, its speed, and the radars."""
+    """What a place costs by itself: the others there, the change it asks, its speed, and who sees it."""
     analysed, main = any(where == band for where, _ in usage), main_of(units)
     widest = [max(stand.width for stand in stands) for stands in choices]
 
@@ -369,18 +386,16 @@ def _place_cost(band: float, mode: str, units: Sequence[Unit], now: Sequence[Sta
         # Every device knows 80 MHz; what is wider, and is not there yet, serves some of them only.
         return sum(_WIDER if width > max(_COMMON_WIDTH, now[index].width) else _HALF for width in _halvings(stand.width, widest[index]))
 
-    def radar_cost(index: int, stand: Stand) -> float:
-        if not _on_radar(band, stand):
-            return 0
+    def seen_cost(index: int, stand: Stand) -> float:
         if mode == COMPATIBILITY:
-            return _RADAR_UNSEEN + (_RADAR_MAIN if index == main else 0)
-        return 0 if _on_radar(band, now[index]) else _RADAR_WAIT
+            return _LESS_SEEN + (_MAIN_LESS_SEEN if index == main else 0) if _less_seen(band, stand) else 0
+        return _RADAR_WAIT if _on_radar(band, stand) and not _on_radar(band, now[index]) else 0
 
     def cost(index: int, stand: Stand) -> float:
         others = others_on(usage, band, stand)
-        price = float(others) if others is not None else float(_UNHEARD if analysed else 0)
+        price = float(others) if others is not None else float(_UNHEARD if analysed and stand.channel != start[index].channel else 0)
         price += _NEIGHBOUR * min(10, sum(usage[band, step].networks for step in _channels(band, stand) if (band, step) in usage))
-        price += width_cost(index, stand) + radar_cost(index, stand)
+        price += width_cost(index, stand) + seen_cost(index, stand)
         if band == 2.4 and stand.channel not in CLEAR_24:
             price += _OFF_GRID
         if stand.channel != start[index].channel:
