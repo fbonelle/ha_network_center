@@ -430,6 +430,8 @@ class HomeNetworkTests(unittest.TestCase):
         narrow = [("ZHA", 12, False, True), ("Thread", 12, True, True, frozenset(range(11, 25)))]
         [item] = told(read(*rows, home=narrow, modes=FAST), "plan")
         self.assertEqual([one["to"] for one in item["home"]], [20, 20])
+        # One radio runs both: when one of the two does not answer, neither is asked to move.
+        self.assertEqual(told(read(*rows, home=[("ZHA", 12, False, True, None, True), ("Thread", 12, True, True)], modes=FAST), "plan"), [])
         answer = read(*rows, home=[*shared, ("A", 15), ("B", 20), ("C", 25)], modes=FAST)
         self.assertEqual(answer["bands"][0]["under"], [{"name": name, "channel": 12, "none": True} for name in ("Thread", "ZHA")])
 
@@ -467,6 +469,28 @@ class HomeNetworkTests(unittest.TestCase):
         [item] = read(gateway((2.4, 11, 40, "Demo")), home=[*three, *held], modes=FAST)["advice"]
         self.assertEqual((item["why"], places(item)), ("near", [(["router"], (11, 40), (11, 20))]))
         self.assertEqual({one["name"]: one["state"] for one in item["home"]}, {"Zigbee ZHA": "freed", "Thread": "freed", "Zigbee2MQTT": "clear", **dict.fromkeys((name for name, _ in held), "clear")})
+
+    def test_a_bridge_that_does_not_answer_never_arranges_the_wifi_another_way_and_is_asked_nothing(self):
+        dice = random.Random(194)
+        for _round in range(300):
+            rows = [access_point("router" if place == 0 else f"ap{place}", (2.4, dice.choice((1, 3, 6, 11)), dice.choice((20, 40)), dice.choice("ABC"), {"utilization": dice.randrange(90)}),
+                                 **({"parent": None, "kind": "router"} if place == 0 else {})) for place in range(dice.randrange(1, 5))]
+            home = [(f"H{place}", dice.randrange(11, 27), dice.random() < .5) for place in range(dice.randrange(1, 4))]
+            modes, away = dice.choice((FAST, COMPATIBLE)), dice.randrange(len(home))
+            there = read(*rows, home=home, modes=modes)
+            gone = read(*rows, home=[(*item, False, None, place == away) for place, item in enumerate(home)], modes=modes)
+            before, after = ({place["radios"][0]["node_id"]: place["to"] for item in told(answer, "plan") for place in item["places"] if "to" in place} for answer in (there, gone))
+            self.assertEqual(after, before, "the Wi-Fi stands where it would with a bridge that answers")
+            asked = {one["name"]: one.get("to") for answer in (there, gone) for item in told(answer, "plan") for one in item["home"] if answer is gone}
+            self.assertIsNone(asked.get(f"H{away}"), "its channel is the last one known: nobody is asked to change it")
+            for one in (one for item in told(gone, "plan") for one in item["home"]):
+                self.assertEqual(one.get("silent", False), one["name"] == f"H{away}")
+            [plan, known] = [[item["token"] for item in told(answer, "plan")] for answer in (gone, there)]
+            self.assertTrue(plan == known or not plan, "what was set aside stays aside")
+        # The only thing to do was its own change: nothing is left to say but that the Wi-Fi covers it.
+        rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
+        answer = read(*rows, home=[("Thread", 12, True, False, None, True)], modes=FAST)
+        self.assertEqual((answer["advice"], answer["bands"][0]["under"]), ([], [{"name": "Thread", "channel": 12}]))
 
     def test_what_cannot_be_freed_or_is_not_known_is_told_as_it_is(self):
         rows = [gateway((2.4, 3, 20, "Demo", {"stations": 9})), access_point("one", (2.4, 8, 20, "One", {"stations": 9})), access_point("two", (2.4, 13, 20, "Two")),

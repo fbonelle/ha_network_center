@@ -118,6 +118,10 @@ class Arrangement:
     home_to: dict[HomeNetwork, int] = field(default_factory=dict)
     home_stuck: list[HomeNetwork] = field(default_factory=list)
 
+    def sent(self, network: HomeNetwork) -> bool:
+        """Whether a Zigbee or Thread network is asked to change channel: never while its bridge, or the other network of its radio, does not answer."""
+        return network in self.home_to and not any(item.silent for item in self.home if item == network or (item.shared_radio and network.shared_radio))
+
     @property
     def changes(self) -> list[Unit]:
         """The networks something changes for."""
@@ -236,7 +240,7 @@ class Arrangement:
         for other, stand in enumerate(self.then):
             if other != index and then.touches(stand):
                 kinds.setdefault("same" if stand.channel == then.channel else "astride" if self.band == 2.4 else "block", []).append(other)
-        home = [item.reference() for item in self.home if item not in self.home_to and _covers([then], item)]
+        home = [item.reference() for item in self.home if not self.sent(item) and _covers([then], item)]
         return {**kinds, **({"home": home} if home else {})}
 
     def wide_busy(self) -> bool:
@@ -247,7 +251,7 @@ class Arrangement:
 
     def relieved(self) -> bool:
         """Whether a Zigbee or Thread network the Wi-Fi certainly covers now is no longer once the changes are made."""
-        return any(_covers(self.now, item) and (item in self.home_to or not _covers(self.then, item)) for item in self.home)
+        return any(_covers(self.now, item) and (self.sent(item) or not _covers(self.then, item)) for item in self.home)
 
     def covers(self, network: HomeNetwork) -> bool:
         """Whether the Wi-Fi certainly stays over a Zigbee or Thread network once the changes are made."""
@@ -259,12 +263,12 @@ class Arrangement:
         ``state`` reads ``clear`` (out of the Wi-Fi, as now), ``freed`` (out of it from then on) or
         ``under`` (still covered). It is left out while the second half of a wide channel may stand there.
         ``covered`` says that the Wi-Fi certainly stands over it now, ``shared`` that it moves with the
-        other network of its radio.
+        other network of its radio, ``silent`` that its bridge does not answer: nothing is asked of it then.
         """
         found = []
         for item in self.home:
-            told: dict[str, Any] = {**item.reference(), **({"covered": True} if _covers(self.now, item) else {})}
-            if item in self.home_to:
+            told: dict[str, Any] = {**item.reference(), **({"covered": True} if _covers(self.now, item) else {}), **({"silent": True} if item.silent else {})}
+            if self.sent(item):
                 told["to"] = self.home_to[item]
                 if item.shared_radio and sum(other.shared_radio and other in self.home_to for other in self.home) > 1:
                     told["shared"] = True
@@ -278,7 +282,7 @@ class Arrangement:
 
     def no_channel(self, network: HomeNetwork) -> dict[str, Any]:
         """What is said of a network no channel was confirmed for: that it is better left where it is, and channel 26 when it is worth a look."""
-        if network not in self.home_stuck:
+        if network not in self.home_stuck or network.silent:
             return {}
         last = HomeNetwork("", LAST_CHANNEL)
         held = _reaches(self.then, last) or any(item.channel == LAST_CHANNEL for item in self.home)

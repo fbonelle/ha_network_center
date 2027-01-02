@@ -173,10 +173,11 @@ connector's own (`mqtt` for Zigbee2MQTT). The coroutine gives one `HomeReading` 
 
 | Field | What it says |
 | --- | --- |
-| `channel` | The channel of the network, 11 to 26 |
+| `channel` | The channel of the network, 11 to 26; none for a network that is there and whose channel cannot be read now: the caller then goes by the last one read. A network that is not there any more is left out |
 | `name` | Which one it is, when its integration runs several |
 | `shared_radio` | Its radio runs the other protocol too, as Home Assistant says it: both then change channel together. Two networks on one channel prove nothing of the kind |
 | `allowed` | The channels the network itself allows, when something says it; left out when nothing does, which never makes a channel eligible |
+| `silent` | Its bridge, its border router or what stands before it does not answer now: nobody is asked to change its channel |
 
 Three rules hold:
 

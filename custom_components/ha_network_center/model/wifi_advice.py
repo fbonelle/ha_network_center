@@ -202,7 +202,7 @@ def _plan(found: Arrangement, loaded: float, radios: Sequence[HeardRadio], uses:
     ``why`` says what makes it worth it, for the ``mode`` of the band. An arrangement that changes nothing is no advice.
     """
     changing, before, after = found.changes, found.meetings(found.now), found.meetings(found.then)
-    if not changing and not found.home_to:
+    if not changing and not any(found.sent(item) for item in found.home):
         return None
     why = _why(found, before, _solved(found.band, before, after))
     everyone, moving = _radios_of(found.units), _radios_of(changing)
@@ -395,7 +395,7 @@ def _band_rows(arranged: Iterable[Arrangement], uses: NetworkUses) -> list[dict[
     found = []
     for item in arranged:
         sharing = _radios_of(unit for unit in item.units if any(unit in pair[:2] for pair in item.meetings(item.then)))
-        under = [{**network.reference(), **item.no_channel(network)} for network in item.home if network not in item.home_to and item.covers(network)]
+        under = [{**network.reference(), **item.no_channel(network)} for network in item.home if not item.sent(network) and item.covers(network)]
         reach = item.in_reach()
         found.append({"band_ghz": item.band, "mode": item.mode,
                       **({"shared": {"radios": [radio.reference() for radio in sharing], "groups": _sharing_groups(item), **_load(sharing)}} if sharing else {}),

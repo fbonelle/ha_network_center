@@ -14,7 +14,7 @@ channel would serve them better is worked out in ``channel_arrangement``.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .impact import ImpactMap, names_of_radio
@@ -160,6 +160,8 @@ class HomeNetwork:
     shared_radio: bool = False
     # The channels the network itself allows; None when nothing says it.
     allowed: frozenset[int] | None = None
+    # Its bridge does not answer now: its channel is the last one known, and nobody is asked to change it. The same network all the same.
+    silent: bool = field(default=False, compare=False)
 
     def may_stand_on(self, channel: int) -> bool:
         """Whether nothing known of the network is against a channel."""

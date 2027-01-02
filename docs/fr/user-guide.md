@@ -782,7 +782,7 @@ Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors qu
 
 Un écouteur ne suit que vos propres bornes : tant que vous n’avez pas [analysé les canaux](#analyse-des-canaux), les réseaux de vos voisins ne sont pas comptés, et la carte le dit.
 
-**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, avec ce qui dit où le réseau peut aller (une même radio pour deux réseaux, les canaux qu’un réseau Thread autorise), jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
+**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, avec ce qui dit où le réseau peut aller (une même radio pour deux réseaux, les canaux qu’un réseau Thread autorise), jamais les clés de ces réseaux. Centre réseau les lit parce qu’ils partagent le 2,4 GHz avec votre Wi-Fi : il ne surveille pas leurs appareils. Quand un pont ne répond plus, son dernier canal connu est gardé, vos conseils Wi-Fi ne changent pas pour autant, et le plan ne demande rien à ce réseau. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
 
 Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend dans sa bande, sous **Mis de côté**. Ce que vous mettez de côté pour un choix revient pour l’autre.
 

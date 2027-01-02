@@ -62,6 +62,8 @@ interface HomePlace extends HomeRadioNetwork {
   covered?: boolean;
   /** Its radio runs another network too: the two change channel together. */
   shared?: boolean;
+  /** Its bridge does not answer: the channel is the last one known, and nothing is asked of it. */
+  silent?: boolean;
 }
 interface AdviceItem {
   token: string;
@@ -306,7 +308,7 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
       networks: listText(language, (place.networks ?? []).map(network => network.ssid + (network.purpose ? " (" + networkUseText(m, network) + ")" : ""))),
       ...placeReasons(m, language, item, place, named)}))
       .concat(home.map((network): PlanLine => ({name: network.name, from: channel(network.channel), to: network.to ? channel(network.to) : "",
-        state: network.state ? states[network.state] : "", good: network.state === "clear" || network.state === "freed"}))),
+        state: network.silent ? w.home_silent : network.state ? states[network.state] : "", good: !network.silent && (network.state === "clear" || network.state === "freed")}))),
     notes: [...[...heard].map(([place, count]) => say(m.channels.neighbours, {channel: place, count})),
       places.some(place => place.gains?.apart || place.gains?.home) ? w.modeled : "",
       // Without an analysis, whether a neighbour is there is not known.

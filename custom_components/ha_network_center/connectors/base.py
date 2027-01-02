@@ -279,6 +279,8 @@ class HomeReading:
     shared_radio: bool = False
     # The channels the network itself allows, when something says it; None when nothing does.
     allowed: frozenset[int] | None = None
+    # Its bridge, its border router or what stands before it does not answer now: its channel is at best the last one known.
+    silent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,8 +288,9 @@ class HomeRadio:
     """Another radio of the home on 2.4 GHz, beside Wi-Fi: how to read the channels its networks use.
 
     ``read_channels`` answers from what Home Assistant already holds, keeps what ``HomeReading``
-    names and nothing else, and may raise when the integration is not ready: the caller then says
-    nothing of it.
+    names and nothing else, and may raise when the integration is not ready: the caller then goes by
+    the channel last read. A network that is there and whose channel cannot be read now has none;
+    one that is not there any more is left out.
     """
 
     # The name the panel shows, with its technology: "Zigbee ZHA".

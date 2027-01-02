@@ -172,6 +172,8 @@ test("Zigbee and Thread under the Wi-Fi: which side moves", () => {
   assert.match(spaces(wifi.notes), /c’est le Wi-Fi qui leur laisse la place\.$/);
   assert.match(wifi.text, /recouvre Thread \(canal 12\)/);
   assert.deepEqual(lines(say({...wide, home: [{name: "Thread", channel: 22}]})).at(-1), "Thread | canal 22", "nothing is said of what is not known");
+  const away = say({...wide, home: [{name: "Thread", channel: 12, covered: true, state: "under", silent: true}]});
+  assert.deepEqual([lines(away).at(-1), away.plan.at(-1).good], ["Thread | canal 12 | ne répond pas, dernier canal connu", false]);
   const slimmer = say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, ...fast, width: 20, home: [{name: "Thread", channel: 20, covered: true, state: "freed"}], places: [{radios: [{node_id: "router"}], from: {channel: 11, width: 40}, to: {channel: 11, width: 20}}]});
   assert.equal(spaces(slimmer.title), "Passer en 20 MHz", "a network that stays on its channel is not spread elsewhere");
 });
@@ -209,7 +211,7 @@ test("a weak signal is said to drop only far under the fair level, and names a n
 
 test("every kind reads whole in every language", () => {
   const radios = [{node_id: "router"}], place = {radios, from: {channel: 6, width: 20}}, moved = {...place, to: {channel: 11, width: 20}};
-  const plan = {kind: "plan", band_ghz: 2.4, ...fast, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under", none: true, check: 26}, {name: "C", channel: 14}, {name: "D", channel: 15, to: 20, shared: true}]};
+  const plan = {kind: "plan", band_ghz: 2.4, ...fast, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under", none: true, check: 26}, {name: "C", channel: 14}, {name: "D", channel: 15, to: 20, shared: true}, {name: "E", channel: 16, state: "under", silent: true}]};
   const whys = ["wide", "keep", "overlap", "crowded", "near", "load", "shared", "narrow", "room", "radar"];
   const kinds = [wide, shared, ...[compatible, fast].flatMap(mode => whys.flatMap(why => [{...plan, ...mode, why}, {...shared, ...mode, why, wider: 160, each: undefined, apart: undefined}])),
     ...[["A"], ["A", "B"], ["A", "B", "C", "D", "E"]].map(networks => ({kind: "unseen", band_ghz: 6, networks})),

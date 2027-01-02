@@ -61,6 +61,7 @@ from ..model.uplinks import Uplinks
 from ..model.wifi_modes import modes_in_force
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.direct_listeners import DirectListener
+from ..sources.home_radios import Known
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
 from ..sources.listeners import (
     LISTENER_SOURCE,
@@ -168,7 +169,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
         # The Zigbee and Thread networks last read, with the sources turned off then and when.
-        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...]] | None = None
+        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...], Known] | None = None
         self.home_networks_lock = Lock()
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.

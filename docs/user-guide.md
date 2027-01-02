@@ -781,7 +781,7 @@ Two other cards may come with it: **a very busy channel** although your networks
 
 A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so.
 
-**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, with what says where the network may go (one radio for two networks, the channels a Thread network allows), never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
+**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, with what says where the network may go (one radio for two networks, the channels a Thread network allows), never the keys of these networks. Network Center reads them because they share 2.4 GHz with your Wi-Fi: it does not watch their devices. When a bridge stops answering, its last known channel is kept, your Wi-Fi advice does not change because of it, and the plan asks nothing of that network. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
 
 **To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits in its band, under **Set aside**. What you set aside for one choice comes back for the other.
 

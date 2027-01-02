@@ -39,8 +39,6 @@ def allowed_channels(mask: bytes) -> frozenset[int] | None:
 
 async def _shares_its_radio(hass: HomeAssistant) -> bool:
     """Whether the border router Home Assistant runs is on a radio that runs Zigbee too."""
-    if not hass.config_entries.async_loaded_entries(BORDER_ROUTER):
-        return False
     platform = await (await async_get_integration(hass, BORDER_ROUTER)).async_get_platform(CHANNEL_PLATFORM)
     return bool(await platform.async_using_multipan(hass))
 
@@ -59,8 +57,10 @@ async def read_channels(hass: HomeAssistant) -> Sequence[HomeReading]:
     if not entry:
         return []
     mask = entry.dataset.get(CHANNEL_MASK)
-    return [HomeReading(entry.channel, shared_radio=entry.source == BORDER_ROUTER and await _shares_its_radio(hass),
-                        allowed=allowed_channels(mask.data) if mask else None)]
+    routers = [item for item in hass.config_entries.async_entries(BORDER_ROUTER) if not item.disabled_by] if entry.source == BORDER_ROUTER else []
+    runs = bool(routers) and bool(hass.config_entries.async_loaded_entries(BORDER_ROUTER))
+    return [HomeReading(entry.channel, shared_radio=runs and await _shares_its_radio(hass), allowed=allowed_channels(mask.data) if mask else None,
+                        silent=bool(routers) and not runs)]
 
 
 CONNECTOR = Connector(domain="thread", name="Thread", radio=HomeRadio("Thread", read_channels, follows=True))
