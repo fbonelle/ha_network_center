@@ -48,26 +48,26 @@ function adminWorkshopPauseLine(this: AdminWorkshop, node: TopologyNode, nodes: 
 function adminWorkshopPauseCommands(this: AdminWorkshop, nodes: TopologyNode[]): SelectionCommand[] {
   const w = this.host.messages().workshop;
   const held = nodes.filter(node => equipmentPause(node) === "maintenance"), timed = held.filter(node => node.maintenance_until);
-  const off = nodes.filter(node => node.switched_off);
+  const off = nodes.filter(node => node.switched_off), names = (of: TopologyNode[]) => of.map(node => node.node_id);
   return [
-    ...(timed.length ? [{label: w.extend, run: () => void this.changePause("extend", timed)}] : []),
-    ...(held.length ? [{label: w.end, run: () => void this.changePause("end", held)}] : []),
-    ...(off.length ? [{label: w.withdraw, run: () => void (async () => {
-      for (const node of off) if (!await this.host.setSwitchedOff(node.node_id, false)) return;
+    ...(timed.length ? [{label: w.extend, ids: names(timed), run: (ids: string[]) => void this.changePause("extend", ids)}] : []),
+    ...(held.length ? [{label: w.end, ids: names(held), run: (ids: string[]) => void this.changePause("end", ids)}] : []),
+    ...(off.length ? [{label: w.withdraw, ids: names(off), run: (ids: string[]) => void (async () => {
+      for (const id of ids) if (!await this.host.setSwitchedOff(id, false)) return;
       this.host.showToast(w.withdrawn);
     })()}] : []),
   ];
 }
 
 /** One hour more, or the end now, of the maintenance of these equipment, or of the whole network when none is named. */
-async function adminWorkshopChangePause(this: AdminWorkshop, change: "extend" | "end", nodes?: TopologyNode[]) {
+async function adminWorkshopChangePause(this: AdminWorkshop, change: "extend" | "end", ids?: string[]) {
   const hass = this.host.hass(), m = this.host.messages();
   if (!hass) return;
   try {
     // One command for the whole selection: all of it changes, or nothing does. The hour is added to what is left of each.
-    await hass.callWS({type: "ha_network_center/set_maintenance", enabled: change === "extend", ...(nodes ? {node_ids: nodes.map(node => node.node_id)} : {}),
+    await hass.callWS({type: "ha_network_center/set_maintenance", enabled: change === "extend", ...(ids ? {node_ids: ids} : {}),
       ...(change === "extend" ? {extend_seconds: 3600} : {})});
-    console.info("[ha_network_center] Maintenance changed from the list of devices: change=%s, scope=%s, count=%d", change, nodes ? "device" : "network", nodes?.length ?? 1);
+    console.info("[ha_network_center] Maintenance changed from the list of devices: change=%s, scope=%s, count=%d", change, ids ? "device" : "network", ids?.length ?? 1);
     this.host.showToast(change === "extend" ? m.workshop.extended_hour : m.workshop.ended);
   } catch (error) {
     console.warn("[ha_network_center] Maintenance change failed: code=%s", requestErrorCode(error));

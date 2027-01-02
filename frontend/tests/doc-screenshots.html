@@ -2449,6 +2449,119 @@ if (cardViews[view]) {
       must(network().textContent.includes(m.workshop.network_idle), "The maintenance of the network must end from its line");
     }
   }
+  if (params.get("check") === "hiddenticks") {
+    // Devices ticked, then hidden by a search: what is sent follows the answer given about them, and nothing is sent without one.
+    const page = devicesPanel(), m = panel.messages, must = (truth, text) => { if (!truth) throw new Error(text); };
+    const shown = element => element?.getClientRects().length > 0, bar = () => page.querySelector(".nc-selection-bar");
+    const calls = [], call = hass.callWS;
+    panel.hass = {...hass, callWS: message => { calls.push(message); return call(message); }};
+    window.answersApply = true;
+    const field = () => page.querySelector(".inventory-toolbar input[type=search]");
+    const search = async text => { field().focus(); field().value = text; field().dispatchEvent(new Event("input")); await settle(300); };
+    const command = async label => {
+      const wide = bar().querySelector(".nc-selection-commands");
+      if (shown(wide)) [...wide.querySelectorAll("button")].find(button => button.textContent === label).click();
+      else {
+        bar().querySelector(".nc-selection-actions").click();
+        await settle(150);
+        [...root.querySelectorAll("dialog.selection-menu[open] .nc-menu-item")].find(item => item.querySelector("span").textContent === label).click();
+      }
+      await settle(250);
+    };
+    const window_ = () => root.querySelector("dialog.selection-window[open]"), actions = () => [...window_().querySelectorAll(".nc-dialog-footer button")];
+    const press = async start => { actions().find(button => button.textContent.startsWith(start)).click(); await settle(350); };
+    const only = m.selection.only_shown.split("(")[0], every = m.selection.every.split("(")[0];
+    const count = () => bar().querySelector("span").textContent;
+    const hiddenText = number => (number === 1 ? m.selection.hidden_one : m.selection.hidden_other).replace("{count}", String(number));
+    // The new devices: three ticked, the search then leaves one.
+    const ignored = () => calls.filter(({decision}) => decision).map(({decision}) => decision.key + ">" + decision.policy).join();
+    const box = key => page.querySelector('[data-item="' + key + '"]')?.closest('[role="row"]')?.querySelector('input[type="checkbox"]');
+    must(count().startsWith("3") && !count().includes("·"), "Nothing is hidden yet: " + count());
+    await search("station");
+    must(count().endsWith(hiddenText(2)) && box("station")?.checked && !box("printer"), "The bar must count what the search hides: " + count());
+    await command(m.record.ignore);
+    must(window_() && !calls.length && [...window_().querySelectorAll(".nc-selection-hidden li")].length === 2 && !window_().querySelector(".nc-selection-hidden").textContent.includes("station"),
+      "The hidden devices must be named before anything is sent: " + window_()?.textContent);
+    actions()[0].click();
+    await settle(300);
+    must(!window_() && !calls.length && count().startsWith("3"), "A cancelled command must send nothing and keep the selection: " + JSON.stringify(calls));
+    await command(m.record.ignore);
+    await press(only);
+    must(ignored() === "station>ignore", "Only the device shown must be sent: " + ignored());
+    // Nothing matches any more: the selection stays within reach, and only the whole of it can be meant.
+    must(!page.querySelector(".inventory-line") && shown(bar()) && count().endsWith(hiddenText(2)) && count().startsWith("2"), "The selection left with the last result: " + page.textContent.slice(-200));
+    await command(m.record.ignore);
+    must(actions().length === 2 && !window_().textContent.includes(only), "Nothing is shown, so nothing shown can be meant: " + window_().textContent);
+    actions()[0].click();
+    await settle(300);
+    // The selection read whole: one unticked, then only those shown kept.
+    bar().querySelector("span button").click();
+    await settle(200);
+    const ticks = () => [...window_().querySelectorAll('input[type="checkbox"]')];
+    must(ticks().length === 2 && ticks().every(tick => tick.checked), "The review must list the whole selection: " + window_()?.textContent);
+    ticks()[0].focus();
+    ticks()[0].click();
+    await settle(100);
+    must(count().startsWith("1") && root.activeElement === ticks()[0], "A device unticked in the review must leave the selection: " + count());
+    ticks()[0].click();
+    await settle(100);
+    actions()[0].click();
+    await settle(200);
+    calls.length = 0;
+    await search("printer");
+    await command(m.record.ignore);
+    await press(every);
+    must(ignored() === "printer>ignore,plug>ignore" || ignored() === "plug>ignore,printer>ignore", "Both must be sent once each: " + ignored());
+    must(bar().hidden, "What was answered is no longer ticked: " + count());
+    await search("");
+    // The configured equipment: the same bar, with a command that applies at once and the removal, which keeps its own window.
+    devicesList("known").click();
+    await settle(300);
+    const line = id => page.querySelector('.nc-row[data-node="' + id + '"]'), tick = async id => { line(id).querySelector("input").click(); await settle(80); };
+    const held = {maintenance: true, maintenance_inherited: false, maintenance_until: null, effective_status: "maintenance"};
+    publishDelta({}, {nas: held, "cellar-ap": held});
+    await settle(200);
+    for (const id of ["nas", "cellar-ap", "camera"]) await tick(id);
+    await search(nodes.find(node => node.node_id === "nas").name);
+    calls.length = 0;
+    await command(m.workshop.end);
+    must(window_()?.querySelectorAll(".nc-selection-hidden li").length === 1 && !calls.length, "A command concerns the paused equipment alone: " + window_()?.textContent);
+    await press(only);
+    must(calls.filter(({type}) => type.endsWith("set_maintenance")).map(({node_ids}) => node_ids.join()).join("|") === "nas", "Only the equipment shown must be changed: " + JSON.stringify(calls));
+    must(count().endsWith(hiddenText(2)), "What was left out stays ticked: " + count());
+    await command(m.removal.menu);
+    await press(every);
+    const removal = root.querySelector("dialog.nc-removal-window[open]"), asked = calls.find(({type}) => type.endsWith("removal_preview"));
+    must(removal && asked.node_ids.slice().sort().join() === "camera,cellar-ap,nas" && !calls.some(({type}) => type.endsWith("remove_equipment")), "The removal must keep its own window: " + JSON.stringify(asked));
+    removal.querySelector(".nc-dialog-footer button").click();
+    await settle(300);
+    // Every line shown is ticked and unticked without touching those the search hides.
+    const all = () => page.querySelector(".nc-row-head input");
+    if (shown(all())) {
+      all().click();
+      await settle(80);
+      must(count().startsWith("2") && count().endsWith(hiddenText(2)), "Unticking what is shown must leave the rest: " + count());
+      all().click();
+      await settle(80);
+    }
+    bar().querySelector("span button").click();
+    await settle(200);
+    await press(m.selection.keep_shown);
+    must(count().startsWith("1") && !count().includes("·"), "Only those shown must stay ticked: " + count());
+    // A tracking changed for some leaves the others ticked.
+    await search("");
+    await tick("camera");
+    await search(nodes.find(node => node.node_id === "camera").name);
+    await command(m.workshop.tracking);
+    await press(only);
+    const tracking = [...root.querySelectorAll("dialog[open]")].at(-1);
+    [...tracking.querySelectorAll('[role="radio"]')].find(radio => radio.textContent.includes(m.record.observe_short)).click();
+    await settle(100);
+    [...tracking.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+    await settle(300);
+    must(calls.filter(({type}) => type.endsWith("update_nodes")).map(({node_ids, tracking}) => node_ids + ">" + tracking).join() === "camera>observe" && count().startsWith("1") && count().endsWith(hiddenText(1)),
+      "The change must reach the equipment meant and leave the other ticked: " + JSON.stringify(calls.at(-1)) + " " + count());
+  }
   if (params.get("check") === "updates") {
     // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
     const w = panel.messages.updates, all = selector => [...root.querySelectorAll(selector)], mode = name => root.querySelector('.inventory-states [data-list="' + (name === "list" ? "known" : name) + '"]');

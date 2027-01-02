@@ -374,8 +374,7 @@ class NetworkInventory {
     if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,()=>this.data?.rows ?? [],(decision,shown)=>this.decide(decision,shown),()=>void this.load());
   }
   /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
-  private removeTicked() {
-    const rows = this.tickedRows();
+  private removeTicked(rows: InventoryRow[]) {
     this.removal({keys: rows.map(row => row.key), ignore: () => this.bulk.ignore(rows, true)});
   }
   /** Opens the window that removes the equipment or the device of a row, over the list. */
@@ -757,18 +756,6 @@ class NetworkInventory {
             this.draw();
           }}} : {}),
         }));
-        if (this.list === "sort") {
-          // One answer for several new devices: a question about a report keeps its own window.
-          const chosen = this.tickedRows();
-          this.ticked = new Set(chosen.map(row => row.key));
-          const r = labels.record;
-          list.append(this.bar.draw(chosen.map(row => row.name), [
-            {label: r.add + "…", hint: labels.selection.add, run: () => this.bulk.add(this.tickedRows())},
-            {label: r.associate + "…", hint: labels.selection.associate, run: () => this.bulk.associate(this.tickedRows())},
-            {label: r.ignore, hint: labels.selection.ignore, run: () => void this.bulk.ignore(this.tickedRows())},
-            {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: () => this.removeTicked()},
-          ], () => { this.ticked.clear(); this.draw(); }));
-        }
       } else if (term) {
         list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
           this.query = this.search.value = "";
@@ -776,6 +763,19 @@ class NetworkInventory {
           this.search.focus();
         }));
       } else if (this.data) list.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+      if (this.list === "sort") {
+        // One answer for several new devices: a question about a report keeps its own window. The bar stays
+        // whatever the search finds: what was ticked before it still waits for its answer.
+        const chosen = this.tickedRows(), shown = new Set(this.visible), r = labels.record;
+        this.ticked = new Set(chosen.map(row => row.key));
+        const rows = (keys: string[]) => this.tickedRows().filter(row => keys.includes(row.key));
+        list.append(this.bar.draw(chosen.map(row => ({id: row.key, name: row.name, address: inventoryAddress(row), hidden: !shown.has(row.key)})), [
+          {label: r.add + "…", hint: labels.selection.add, run: keys => this.bulk.add(rows(keys))},
+          {label: r.associate + "…", hint: labels.selection.associate, run: keys => this.bulk.associate(rows(keys))},
+          {label: r.ignore, hint: labels.selection.ignore, run: keys => void this.bulk.ignore(rows(keys))},
+          {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: keys => this.removeTicked(rows(keys))},
+        ], keys => { this.ticked = new Set(keys); this.draw(); }));
+      }
       if (this.list === "ignored" && ignored.length) {
         // One list of ignored devices: those excluded from discovery in earlier versions are in it.
         const note = document.createElement("p");

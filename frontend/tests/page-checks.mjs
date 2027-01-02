@@ -78,6 +78,7 @@ export function pageChecks() {
   // Who is told: recipients added and taken out one after the other, in the section and in its window.
   for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"alerts",check:"recipients"});
   for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"alerts",check:"testsend"});
+  for (const [language,width] of [["fr",1300],["en",390]]) pages.push({language,width,height:900,shot:"sorting",check:"hiddenticks"});
   // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.
   for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"],["fr","topology"],["en","diagram"],["en","incidents"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
   // The red texts no screen of the bench shows by itself, in the light and in the dark theme.

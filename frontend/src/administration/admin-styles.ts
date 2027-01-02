@@ -58,6 +58,7 @@ const workshopStyles = `
     border-block:1px solid var(--divider-color);box-shadow:0 -4px 12px -8px rgb(0 0 0 / .45)}
   .nc-selection-bar[hidden] {display:none}
   .nc-selection-bar > span:first-of-type {flex:1 1 6rem;font-weight:500}
+  .nc-selection-bar > span:first-of-type > .nc-link {text-align:start;font-weight:500}
   .nc-selection-commands {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .nc-selection-bar > .nc-button:is(.nc-selection-clear,.nc-selection-actions) {display:none}
   .nc-selection-bar > .nc-selection-clear {min-width:44px;padding:0;color:inherit}

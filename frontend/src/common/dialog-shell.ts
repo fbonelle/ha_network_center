@@ -696,6 +696,11 @@ const dialogShellStyles = `
   .nc-stale-list label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The ticked lines a search hides, named before a command reaches them. */
+  .nc-selection-window .nc-dialog-body > p {margin:0}
+  .nc-selection-hidden {margin:0;padding:0;border:0;list-style:none;display:grid;gap:8px;overflow-wrap:anywhere}
+  .nc-selection-hidden li {display:grid}
+  .nc-selection-hidden small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* The removal window: what goes, then each device below, indented by its level. */
   .nc-menu-item[data-danger] {margin-top:8px;color:color-mix(in srgb,var(--topology-critical) 65%,var(--primary-text-color))}
   .nc-dialog.nc-removal-window {width:min(36rem,calc(100vw - 2rem))}

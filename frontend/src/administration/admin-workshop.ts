@@ -353,17 +353,18 @@ class AdminWorkshop {
     // alone opens no incident, and one already in maintenance is extended or ended instead.
     const pausable = chosen.filter(node => equipmentPause(node) !== "maintenance" && maintenancePauses(snapshot.nodes, node.node_id)).map(node => node.node_id);
     const toPlace = this.toPlace(snapshot), waiting = chosen.filter(node => toPlace.has(node.node_id)).map(node => node.node_id);
-    const bar = this.bar.draw(chosen.map(node => node.name), [
+    const inView = new Set(shown.map(({node}) => node.node_id));
+    const bar = this.bar.draw(chosen.map(node => ({id: node.node_id, name: node.name, address: equipmentAddress(m, node), hidden: !inView.has(node.node_id)})), [
       ...this.pauseCommands(chosen),
-      ...(waiting.length ? [{label: m.waiting_placement.todo_place, run: () => this.host.openWaitingPlacement(waiting)}] : []),
-      {label: w.move, hint: m.selection.move, run: () => this.openMove()},
-      {label: w.tracking, hint: m.selection.tracking, run: () => this.openTracking()},
+      ...(waiting.length ? [{label: m.waiting_placement.todo_place, ids: waiting, run: (ids: string[]) => this.host.openWaitingPlacement(ids)}] : []),
+      {label: w.move, hint: m.selection.move, run: ids => this.openMove(new Set(ids), true)},
+      {label: w.tracking, hint: m.selection.tracking, run: ids => this.openTracking(new Set(ids))},
       // How the selected equipment get their address: reserved on the router, set on the equipment, or
       // dynamic; and a maintenance. What is paused leaves the room to what ends its pause.
-      ...(part !== "paused" ? [{label: m.plan.assign_action, hint: m.selection.address, run: () => this.host.openAssignment([...this.selected])}] : []),
-      ...(part !== "paused" && pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, run: () => this.host.quickMaintenance(pausable)}] : []),
-      {label: m.removal.menu, hint: m.selection.remove, danger: true, run: () => this.host.removeEquipment({nodeIds: [...this.selected]})},
-    ], () => { this.selected.clear(); this.renderEquipment(); });
+      ...(part !== "paused" ? [{label: m.plan.assign_action, hint: m.selection.address, run: (ids: string[]) => this.host.openAssignment(ids)}] : []),
+      ...(part !== "paused" && pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, ids: pausable, run: (ids: string[]) => this.host.quickMaintenance(ids)}] : []),
+      {label: m.removal.menu, hint: m.selection.remove, danger: true, run: ids => this.host.removeEquipment({nodeIds: ids})},
+    ], ids => { this.selected = new Set(ids); this.renderEquipment(); });
     // The table: one row per record, selection first; the name opens its record.
     const table = document.createElement("div");
     table.className = "nc-table";
@@ -494,8 +495,8 @@ class AdminWorkshop {
     this.openMove(new Set(ids));
   }
 
-  /** Opens the attachment dialog for these records, or for the selection of the table. */
-  private openMove(targets: ReadonlySet<string> = this.selected) {
+  /** Opens the attachment dialog for these records; `ticked` when they are those of the table, which the move then unticks. */
+  private openMove(targets: ReadonlySet<string>, ticked = false) {
     const snapshot = this.host.snapshot();
     if (!snapshot || !targets.size) return;
     const m = this.host.messages();
@@ -541,14 +542,13 @@ class AdminWorkshop {
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell, targets,
         {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {}), previous},
-        this.host.plural(pluralForms(w, "moved"), count))},
+        this.host.plural(pluralForms(w, "moved"), count), ticked)},
     ]);
     shell.onClosed = undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private openTracking() {
-    const targets: ReadonlySet<string> = this.selected;
+  private openTracking(targets: ReadonlySet<string>) {
     if (!targets.size) return;
     const m = this.host.messages();
     const w = m.workshop;
@@ -578,7 +578,7 @@ class AdminWorkshop {
     const actions = () => shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, targets, {tracking},
-        this.host.plural(pluralForms(w, "tracked"), count))},
+        this.host.plural(pluralForms(w, "tracked"), count), true)},
     ]);
     const segments = shellSegmented(w.col_tracking, [
       {value: "supervise", label: m.inventory.supervise}, {value: "observe", label: r.observe_short},
@@ -592,7 +592,7 @@ class AdminWorkshop {
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private async applyBulk(shell: DialogShell, targets: ReadonlySet<string>, change: Record<string, unknown>, done: string) {
+  private async applyBulk(shell: DialogShell, targets: ReadonlySet<string>, change: Record<string, unknown>, done: string, ticked: boolean) {
     const hass = this.host.hass();
     const w = this.host.messages().workshop;
     if (!hass) return;
@@ -604,7 +604,7 @@ class AdminWorkshop {
         targets.size, Object.keys(change).filter(key => key !== "previous").join(","));
       shell.dialog.close();
       // A change made from a device record leaves the selection of the table as it is.
-      if (targets === this.selected) this.selected.clear();
+      if (ticked) for (const id of targets) this.selected.delete(id);
       this.host.showToast(done);
       this.update();
     } catch (error) {
