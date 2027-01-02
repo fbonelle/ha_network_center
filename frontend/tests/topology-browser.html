@@ -5078,6 +5078,8 @@
         assert(!flowDialog.open && window.flowMethod==="POST","WAN form did not save");
         // Alert rules: listed in the order they apply, each opening its own native form.
         settingsTab("alerts").click();
+        // The section reads the rules again once it is in view.
+        await settle();
         const ruleItems = [...settingsPanel("alerts").querySelectorAll(".alert-rules li button")];
         assert(ruleItems.length===2 && ruleItems[0].textContent.includes("Leaf") && ruleItems[0].textContent.includes("Demo")
           && /5\smin/.test(ruleItems[0].textContent) && /Removed from Home Assistant|Supprimé de Home Assistant/.test(ruleItems[1].textContent)
