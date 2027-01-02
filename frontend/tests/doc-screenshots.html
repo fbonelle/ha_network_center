@@ -807,7 +807,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
   callWS: async message => {
     switch (message.type) {
-      case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/network_quality": return window.answerQuality ? window.answerQuality(message) : quality;
       case "ha_network_center/wifi_advice": {
         (window.adviceAsked ??= []).push(1);
         const read = adviceNow();
@@ -3312,7 +3312,7 @@ if (cardViews[view]) {
         || Math.abs(groupBox.right - lineBox.right) > 1 || Math.abs((groupBox.top + groupBox.bottom) - (nameBox.top + nameBox.bottom)) > 12)
       throw new Error("The period is not chosen on one line: " + [Math.round(groupBox.width), Math.round(groupBox.height), Math.round(lineBox.width)].join());
     const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
-    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
+    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || strip.querySelectorAll("[data-partial]").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
       throw new Error("The days read " + states.join());
     if (life().querySelectorAll(".life-names li").length !== 2 || !life().querySelector('[data-life="places"]').textContent.includes(words.steady)) throw new Error("The access points are not told");
     // The other period is asked once, the choice keeps the focus, and a state that changes asks nothing.
@@ -3755,6 +3755,75 @@ if (cardViews[view]) {
     devicesList("sort").click();
     await settle(300);
     if (!configured || titles() !== configured) throw new Error("The states of the list should share their columns: " + configured + " / " + titles());
+  }
+  if (params.get("check") === "coverage") {
+    // The quality report: a late answer replaces nothing, and each figure says how much of its period was measured.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const page = () => root.querySelector(".quality"), q = panel.messages.quality, asked = [];
+    const period = async days => { page().querySelector('.quality-period [data-value="' + days + '"]').click(); await settle(120); };
+    const latencyTile = () => [...page().querySelectorAll(".quality-tile")].find(tile => tile.textContent.startsWith(q.median_latency)).querySelector(".quality-figure").textContent;
+    const median = value => ({...structuredClone(quality), metrics: {latency: {median: value, count: 9, unit: "ms"}}});
+    const thresholds = async value => { publishDelta({thresholds: {...panel.snapshot.thresholds, degraded_minutes: value}}, {}); await settle(150); };
+    const leave = async () => { root.querySelector('nav [data-view="journal"]').click(); await settle(150); root.querySelector('nav [data-view="quality"]').click(); await settle(200); };
+    window.answerQuality = message => new Promise(answer => asked.push({message, answer}));
+    for (const [order, limit] of [["the later answer first", 7], ["the earlier answer first", 8]]) {
+      await period(1);
+      await thresholds(limit + 20);
+      asked.at(-1).answer(median(5));
+      await settle(100);
+      asked.length = 0;
+      await period(30);
+      must(asked.length === 1, "The period is asked once: " + asked.length);
+      // The thresholds change while it is read: it is read again, and the first reading is nobody's any more.
+      await thresholds(limit);
+      must(asked.length === 2, "Another threshold reads it again: " + asked.length);
+      for (const place of order.startsWith("the later") ? [1, 0] : [0, 1]) { asked[place].answer(median(place ? 22 : 11)); await settle(120); }
+      must(latencyTile().startsWith("22"), "With " + order + " the report reads " + latencyTile());
+      await leave();
+      must(asked.length === 2 && latencyTile().startsWith("22"), "Opened again, with " + order + ", it reads " + latencyTile() + " after " + asked.length + " requests");
+      await period(7);
+      await period(30);
+      must(latencyTile().startsWith("22"), "and after another period " + latencyTile());
+      asked.at(-1).answer(median(33));
+      await settle(100);
+      must(latencyTile().startsWith("22"), "An answer about another period must not take its place");
+    }
+    // One measured hour of a day, without then with an outage; nothing measured; an equipment that sleeps.
+    const hour = 3600, whole = 86400, one = {available: hour, down: 0, degraded: 0, unknown: whole - hour, outages: 0}, none = {...one, available: 0, unknown: whole};
+    const cut = {...one, available: hour - 60, down: 60, outages: 1}, asleep = {...one, paused: whole - hour};
+    let reading = 0;
+    const read = async (network, device) => {
+      const total = told => ({...told, outages: told.outages ? [[now - 7200, now - 7140]] : []});
+      const report = {patterns: [], start: now - 7 * whole, end: now, correlation: [], metrics: {}, networks: {wan: total(network), lan: total(network)}, ...(device ? {device: total(device)} : {}),
+        buckets: [{start: now - whole, end: now, networks: {wan: network, lan: network, ...(device ? {device} : {})}, metrics: {}}]};
+      window.answerQuality = async () => report;
+      await thresholds(10 + ++reading);
+      await settle(150);
+      const tiles = [...page().querySelectorAll(".quality-tile")], cells = [...page().querySelectorAll(".quality-strip button")];
+      cells[0].click();
+      must(!/undefined|NaN|\{/.test(page().textContent), "Each sentence must be whole: " + page().textContent);
+      return {figure: tiles[0].querySelector(".quality-figure").textContent.replace(/\s/g, ""), tile: tiles[0].textContent, tone: tiles[0].dataset.tone, own: page().querySelector('.quality-tile[data-role="device"]')?.textContent ?? "",
+        cells: cells.map(cell => cell.dataset.state + (cell.hasAttribute("data-partial") ? "+" : "")).join(), label: cells[0].getAttribute("aria-label"), legend: page().querySelector(".quality-legend").textContent,
+        outages: [...page().querySelectorAll(".quality-card")].find(card => card.textContent.startsWith(q.outages)).textContent, coverage: page().querySelector(".quality-coverage").textContent,
+        facts: page().querySelector(".quality-facts").textContent};
+    };
+    const observed = q.coverage.split("{observed}")[0].trim(), hours = count => new RegExp("(^|\\D)" + count + "\\s?(h|hr)");
+    let said = await read(one);
+    must(said.figure === "100%" && said.tile.includes(observed) && hours(1).test(said.tile) && said.cells === "available+,available+" && said.legend.includes(q.partial), "One measured hour: " + JSON.stringify(said));
+    must(said.outages.includes(q.no_outage_measured) && !said.outages.includes(q.no_outage) && !said.coverage.includes(observed) && said.label.includes(q.unmeasured), "No outage of the time measured alone: " + JSON.stringify(said));
+    said = await read(cut);
+    must(/^98[.,]33%$/.test(said.figure) && said.tile.includes(observed) && said.cells === "down+,down+" && said.label.includes(q.unmeasured), "An outage hides no missing time: " + JSON.stringify(said));
+    said = await read(none);
+    must(said.figure === "—" && !said.tone && said.tile.includes(q.unmeasured) && said.cells === "unknown,unknown" && said.outages.includes(q.unmeasured) && !said.legend.includes(q.partial), "Nothing measured claims nothing: " + JSON.stringify(said));
+    const choice = page().querySelector("select");
+    choice.value = "nas";
+    choice.dispatchEvent(new Event("change"));
+    said = await read({...one, available: whole, unknown: 0}, asleep);
+    must(said.cells === "available,available,available" && said.own.includes(q.paused) && !said.own.includes(observed) && said.coverage.includes(observed), "Time asleep is no missing measurement: " + JSON.stringify(said));
+    said = await read({...one, available: whole, unknown: 0}, one);
+    must(said.cells === "available,available,available+" && said.own.includes(observed) && said.legend.includes(q.partial), "The legend names what one strip alone shows: " + JSON.stringify(said));
+    said = await read({...one, available: whole, unknown: 0}, {...none, paused: whole});
+    must(said.cells === "available,available,paused" && said.own.includes("—") && said.legend.includes(q.paused) && !said.facts.includes(panel.messages.unknown), "A day asleep has its own colour: " + JSON.stringify(said));
   }
   if (params.get("check") === "search") {
     // What a view counts and offers is what its search and its filters leave, one view at a time.

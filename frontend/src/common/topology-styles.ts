@@ -1130,6 +1130,11 @@ const designStyles = `
     background:linear-gradient(to top,var(--warning-color,#ffa600) 25%,var(--success-color,#43a047) 25%)}
   :is(.quality-strip button,.quality-legend i)[data-state=degraded] {background:var(--warning-color,#ffa600)}
   :is(.quality-strip button,.quality-legend i)[data-state=down] {background:var(--error-color,#db4437)}
+  /* What an equipment does on purpose is known time, neither available nor down. */
+  :is(.quality-strip button,.quality-legend i,.life-strip i)[data-state=paused] {background:color-mix(in srgb,var(--secondary-text-color) 38%,transparent)}
+  /* A period partly without a measurement is hatched over its colour, whatever happened in the part that was measured. */
+  :is(.quality-strip button,.quality-legend i,.life-strip i)[data-partial] {background-image:repeating-linear-gradient(135deg,transparent 0 4px,
+    color-mix(in srgb,var(--card-background-color,Canvas) 65%,transparent) 4px 7px)}
   /* Time without a measurement is hatched: it is neither available nor down. */
   :is(.quality-strip button,.quality-legend i)[data-state=unknown] {background:repeating-linear-gradient(135deg,
     color-mix(in srgb,var(--primary-text-color,CanvasText) 26%,transparent) 0 3px,

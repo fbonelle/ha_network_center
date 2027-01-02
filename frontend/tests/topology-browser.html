@@ -631,7 +631,8 @@
       }
       assert(period("1").getAttribute("aria-checked")==="true" && period("1").tabIndex===0 && period("7").tabIndex===-1
         && quality.querySelector(".quality-period").getAttribute("role")==="radiogroup","The period must be a group of radio buttons");
-      assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.querySelector(".quality-coverage strong").textContent),"Missing sample count or coverage");
+      assert(/6 (samples|mesures)/.test(quality.textContent) && !quality.querySelector(".quality-coverage strong")
+        && /(Observed|Observation)/.test(quality.querySelector(".quality-tile").textContent),"Missing sample count, or the time observed beside the figure that leaves a part of the period out");
       // Each chart is said in words under it: the median, its lowest and highest periods, the samples and the gap.
       const summaries = quality.querySelector(".quality-summaries");
       const said = summaries?.textContent ?? "";

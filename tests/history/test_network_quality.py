@@ -103,9 +103,19 @@ class QualityTests(TestCase):
         period = summarize_period(rows, [(0, 1000)], 0, 1000, lan=False)
         self.assertEqual((period["available"], period["down"], period["outages"]), (300, 500, [[100, 400], [800, 1000]]))
         self.assertEqual(period["unknown"], 200, "sleeping time is neither available nor an absence: it stays out of the percentage")
+        self.assertEqual(period["paused"], 200, "but it is known: no measurement is missing")
         halves = summarize_buckets({"device": rows}, {}, [(0, 1000)], [0, 500, 1000])
         self.assertEqual([(half["networks"]["device"]["down"], half["networks"]["device"]["outages"]) for half in halves],
                          [(300, 1), (200, 1)])
+        self.assertEqual([half["networks"]["device"].get("paused") for half in halves], [None, 200])
+
+    def test_time_put_aside_on_purpose_is_told_apart_from_time_nobody_measured(self):
+        from custom_components.ha_network_center.history.network_quality import summarize_period
+        rows = [(0, "online"), (100, "maintenance"), (200, "powered_off"), (300, "sleeping"), (400, "unknown"), (500, "unavailable"), (600, "online")]
+        told = summarize_period(rows, [(0, 150), (250, 1000)], 0, 1000, lan=False)
+        self.assertEqual((told["available"], told["down"], told["unknown"], told["paused"]), (500, 0, 500, 150),
+                         "what Home Assistant did not record, what was before it stopped included, and a state nobody knows, stay without a measurement")
+        self.assertNotIn("paused", summarize_period([(0, "online")], [(0, 1000)], 0, 1000, lan=False), "an older page reads the same figures")
 
     def test_run_closed_incorrectly_counts_up_to_its_last_recorded_row(self):
         from datetime import UTC, datetime, timedelta

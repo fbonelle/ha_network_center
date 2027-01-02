@@ -155,7 +155,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.detailContent.append(this.equipmentDiagnostic.element);
   if (own === "life") {
     this.detailContent.append(this.equipmentLife.element);
-    this.equipmentLife.show(node, this.messages);
+    this.equipmentLife.show(node, this.messages, this.snapshot?.thresholds);
   } else if (own === "tracking" && this.tracking) {
     this.detailContent.append(this.tracking.tab.element);
     // Another equipment or the first look: the tab reads the inventory and draws itself; it then follows by itself.

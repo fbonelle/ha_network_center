@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
+from ..model.models import Status
 from ..model.recurrence import recurring
 from ..model.thresholds import DEFAULTS, LATENCY_FAILED_MS, RECURRING_LATENCY_FACTOR, RECURRING_LATENCY_MS, RECURRING_MIN_DAYS
 from ..sources.measurements import LATENCY_CEILING_MS, MEASUREMENTS
@@ -18,14 +19,20 @@ from ..sources.measurements import LATENCY_CEILING_MS, MEASUREMENTS
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+# The states an equipment is put in on purpose, or that are its own way of working: known time, neither available nor an outage.
+_PAUSED = frozenset({Status.SLEEPING, Status.MAINTENANCE, Status.POWERED_OFF})
 
 
 def summarize_period(rows: list[tuple[float, str]], runs: list[tuple[float, float]], start: float, end: float, *,
                      lan: bool) -> dict[str, Any]:
-    """Report seconds and observed outage intervals within known recorder runs."""
+    """Report seconds and observed outage intervals within known recorder runs.
+
+    ``unknown`` is all that is neither available nor an outage. The part of it that is known, an
+    equipment asleep, under maintenance or switched off on purpose, is ``paused``, left out when there is none.
+    """
     available = {"ok", "degraded"} if lan else {"online"}
     down = "down" if lan else "offline"
-    totals = {"available": 0.0, "down": 0.0, "degraded": 0.0}
+    totals = {"available": 0.0, "down": 0.0, "degraded": 0.0, "paused": 0.0}
     outages: list[dict[str, Any]] = []
     for left, right in runs:
         first, stop = max(start, left), min(end, right)
@@ -47,6 +54,8 @@ def summarize_period(rows: list[tuple[float, str]], runs: list[tuple[float, floa
             state, cursor = value, stamp
         _interval(state, cursor, stop, available, down, totals, outages)
     unknown = max(0, end - start - totals["available"] - totals["down"])
+    if not totals["paused"]:
+        del totals["paused"]
     return {**totals, "unknown": unknown, "outages": outages}
 
 
@@ -55,6 +64,8 @@ def _interval(state: Any, start: Any, end: Any, available: Any, down: Any, total
         totals["available"] += end - start
         if state == "degraded":
             totals["degraded"] += end - start
+    elif state in _PAUSED:
+        totals["paused"] += end - start
     elif state == down and end > start:
         totals["down"] += end - start
         outages.append([start, end])
@@ -94,9 +105,7 @@ def summarize_buckets(states: Any, samples: Any, runs: Any, bounds: list[float],
         for key, rows in states.items():
             # The chosen equipment is read like a network: its own status, bucket by bucket.
             period = summarize_period(rows, runs, first, last, lan=key == "lan")
-            bucket["networks"][key] = {"available": period["available"], "down": period["down"],
-                                       "degraded": period["degraded"], "unknown": period["unknown"],
-                                       "outages": len(period["outages"])}
+            bucket["networks"][key] = {**period, "outages": len(period["outages"])}
         for role in sorted({*samples, *discarded}):
             inside = [value for stamp, value in samples.get(role, ()) if first <= stamp < last]
             dropped = sum(1 for stamp in discarded.get(role, ()) if first <= stamp < last)
