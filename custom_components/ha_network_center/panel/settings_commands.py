@@ -15,7 +15,9 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
-from ..alerts.notifications import send_message
+from ..alerts.alert_settings import MAX_TARGETS
+from ..alerts.delivery_log import DELIVERED, as_send
+from ..alerts.notifications import send_test
 from ..const import (
     APPEARANCE,
     APPEARANCES,
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
+NOTIFY_ENTITY = r"^notify\.[a-z0-9_]+$"
 
 
 @websocket_api.websocket_command({
@@ -239,29 +243,38 @@ def set_thresholds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 @websocket_api.require_admin
 @callback
 def delivery_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """The outcome of the last external notification, shown under the alert rules."""
+    """The last automatic send and the last test, shown under the alert rules, each on its own.
+
+    ``last`` is the more recent of the two as one record, as a browser that runs the bundle of an earlier version reads it.
+    """
     if not (entry := _entry(hass, connection, msg)):
         return
-    connection.send_result(msg["id"], {"last": entry.runtime_data.deliveries.last})
+    log = entry.runtime_data.deliveries
+    connection.send_result(msg["id"], {"last": log.latest(), "automatic": log.last, "test": log.test})
 
 
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/test_notification",
-    vol.Required("entity_id"): vol.Match(r"^notify\.[a-z0-9_]+$"),
+    # ``entity_id`` names a single recipient, as a browser that runs the bundle of an earlier version does.
+    vol.Exclusive("entity_id", "recipients"): vol.Match(NOTIFY_ENTITY),
+    vol.Exclusive("entity_ids", "recipients"): vol.All([vol.Match(NOTIFY_ENTITY)], vol.Length(min=1, max=MAX_TARGETS), vol.Unique()),
     vol.Required("message"): vol.All(str, vol.Length(min=1, max=200)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def test_notification(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send one test message to a notify entity, with the same bound as every alert."""
-    if not (entry := _entry(hass, connection, msg)):
+    """Send one test message to notify entities, each with the same bound as every alert, as one test."""
+    if not _entry(hass, connection, msg):
         return
-    if hass.states.get(msg["entity_id"]) is None:
+    if "entity_ids" in msg:
+        connection.send_result(msg["id"], {"test": await send_test(hass, msg["entity_ids"], msg["message"])})
+        return
+    target = msg.get("entity_id")
+    if target is None or hass.states.get(target) is None:
         connection.send_error(msg["id"], "not_found", "Unknown notification entity")
         return
-    delivered = await send_message(hass, [msg["entity_id"]], msg["message"], "test")
-    _LOGGER.info("Test notification sent: delivered=%s", delivered)
-    connection.send_result(msg["id"], {"delivered": delivered, "last": entry.runtime_data.deliveries.last})
+    last = as_send(await send_test(hass, [target], msg["message"]))
+    connection.send_result(msg["id"], {"delivered": last["outcome"] == DELIVERED, "last": last})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_network_center/alert_rules"})

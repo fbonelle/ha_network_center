@@ -253,6 +253,12 @@ async def verify_placements(ws, entry, device_id):
     assert tested["delivered"] is True and tested["last"]["outcome"] == "delivered" and tested["last"]["purpose"] == "test"
     assert (await request("delivery_status"))["result"]["last"] == tested["last"]
     assert (await request("test_notification", entity_id="notify.missing", message="Synthetic test"))["error"]["code"] == "not_found"
+    # Every recipient in one test: one answer each, apart from the automatic sends.
+    both = (await request("test_notification", entity_ids=["notify.missing", "notify.synthetic"], message="Synthetic test"))["result"]["test"]
+    assert both["results"] == {"notify.missing": "unavailable", "notify.synthetic": "delivered"}, both
+    status = (await request("delivery_status"))["result"]
+    assert status["test"] == both and status["last"]["outcome"] == "unavailable" and "automatic" in status
+    assert (await request("test_notification", message="Synthetic test"))["error"]["code"] == "not_found"
     assert (await request("set_discovery_setting", setting="recipient", entity_id="notify.synthetic", enabled=True))["success"]
     assert (await request("set_discovery_setting", setting="virtual_neighbors", enabled=True))["success"]
     await runtime.hass.async_block_till_done()

@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.notify import NotifyEntityFeature
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from ..model.spans import span
-from .delivery_log import DELIVERED, DELIVERIES, FAILED, TIMEOUT, UNAVAILABLE
+from .delivery_log import DELIVERED, DELIVERIES, FAILED, TEST, TIMEOUT, UNAVAILABLE
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -27,17 +28,41 @@ _LOGGER = logging.getLogger(__name__)
 NOTIFY_TIMEOUT_SECONDS = 10
 
 
-async def send_message(hass: HomeAssistant, targets: Sequence[str], message: str, purpose: str) -> bool:
-    """Send one message to notify entities; return False when the caller must notify locally instead.
+async def send_test(hass: HomeAssistant, targets: Sequence[str], message: str) -> dict[str, Any]:
+    """Write one test to each recipient, and keep what each one answered as one test.
 
-    ``purpose`` names the flow (discovery, absence, group or address) in the log line; recipients, names
-    and the raw error text stay out of the logs.
+    ``delivered`` says that the service of the recipient took the message, which is all Home
+    Assistant knows. A test has no fallback: nothing else shows it. Recipients and the raw
+    error text stay out of the logs.
     """
-    return await _send(hass, [("send_message", {"message": message}, {"entity_id": targets})], purpose)
+    log = hass.data.get(DELIVERIES)
+    outcomes = await asyncio.gather(*(_test_one(hass, target, message) for target in targets))
+    test = {"at": dt_util.utcnow().timestamp(), "results": dict(zip(targets, outcomes, strict=True))}
+    if log:
+        log.note_test(test)
+    _LOGGER.info("Test notification sent: recipients=%d, accepted=%d", len(targets), outcomes.count(DELIVERED))
+    return test
+
+
+async def _test_one(hass: HomeAssistant, target: str, message: str) -> str:
+    if not _reachable(hass, target):
+        _LOGGER.warning("Notification recipient unavailable: purpose=%s", TEST)
+        return UNAVAILABLE
+    try:
+        return await _attempt(hass, [("send_message", {"message": message}, {"entity_id": [target]})], TEST)
+    except Exception as err:  # noqa: BLE001 - its text can quote a recipient, and the others are still to be told
+        _LOGGER.warning("Notification delivery failed: purpose=%s, error=%s", TEST, type(err).__name__)
+        return FAILED
+
+
+def _reachable(hass: HomeAssistant, target: str) -> bool:
+    """Whether a recipient is there: Home Assistant leaves out an unavailable entity without saying so."""
+    state = hass.states.get(target)
+    return state is not None and state.state != "unavailable"
 
 
 async def send_notice(hass: HomeAssistant, targets: Sequence[str], title: str, text: str, path: str, action: str, purpose: str) -> bool:
-    """Send a titled message that opens a page of Home Assistant to the recipients that can; as ``send_message`` otherwise.
+    """Send a titled message that opens a page of Home Assistant to the recipients that can; through their notify entity otherwise.
 
     A phone of the companion app gets the page on a tap and as a button, through the action
     its integration registers for it: Home Assistant's notify entities carry a title and a
@@ -69,7 +94,7 @@ async def send_alert(hass: HomeAssistant, target: str, title: str, text: str, pu
     to have been delivered. A recipient that is not there is not written to.
     """
     state = hass.states.get(target)
-    if state is None or state.state == "unavailable":
+    if state is None or not _reachable(hass, target):
         _LOGGER.warning("Notification recipient unavailable: purpose=%s", purpose)
         if log := hass.data.get(DELIVERIES):
             log.note(purpose, UNAVAILABLE)

@@ -1002,7 +1002,7 @@ During the **silent hours** nothing is sent. At the end, one message says what i
 
 Equipment that stops together makes **one message**, sent 30 seconds after the first alert. An absence that is over before you could be told makes one message, not two.
 
-**Send a test** writes to every recipient and says which ones it did not reach. The line beside it gives the outcome of the last send.
+**Send a test** writes to every recipient, then says how many accepted it and what each one answered. “Accepted” means that the service took the message, not that the phone showed it. A test appears nowhere else: if nobody accepts it, Home Assistant does not show it in their place. The last automatic send has a line of its own, which a test never changes.
 
 **When a recipient cannot be reached**, Home Assistant shows the alert at once, and Network Center tries again after 1, 5 and 15 minutes, then every hour, for a day. The message then says that it is late. **Administration → To do** names the recipient, how many alerts it has not received and since when. A message sent to a phone while the Internet access is down may be lost without anyone saying so: it is told again once the access is back.
 

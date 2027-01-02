@@ -877,7 +877,19 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return snapshot.alert_settings;
       }
       case "ha_network_center/drop_address": (window.sent ??= []).push(message); window.addressDropped = true; return {};
-      case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
+      case "ha_network_center/delivery_status":
+        window.sendsRead = (window.sendsRead ?? 0) + 1;
+        if (window.refuseSends) throw {code: "unavailable"};
+        return {automatic: {at: now - 5400, purpose: "absence", outcome: "delivered"}, test: window.lastTest
+          ?? {at: now - 86400, results: {"notify.mobile_demo": "delivered", "notify.tablet_demo": "timeout"}}};
+      case "ha_network_center/test_notification": {
+        (window.testsAsked ??= []).push(message.entity_ids.join());
+        await settle(80);
+        if (window.refuseTest) throw {code: "timeout"};
+        // As the backend keeps it: what each recipient answered, in the order it was asked.
+        window.lastTest = {at: now - 60, results: Object.fromEntries(message.entity_ids.map(id => [id, window.testAnswers?.[id] ?? "delivered"]))};
+        return {test: window.lastTest};
+      }
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
       case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && ["former", "alerting"].includes(params.get("check")) && !window.addressDropped
         ? [{mac: "02:00:5e:10:00:0e", seen_at: now - 34 * 86400}] : []}};
@@ -2944,6 +2956,70 @@ if (cardViews[view]) {
       panel.viewModeButtons.get(mode).click();
       await settle(700);
     }]));
+  }
+  if (params.get("check") === "testsend") {
+    // A test of every recipient: one result whoever answers first, apart from the automatic sends, and nothing said that nobody confirmed.
+    const names = {"notify.alpha": "Alpha demo phone", "notify.bravo": "Bravo demo phone"};
+    for (const [id, name] of Object.entries(names)) hass.states[id] = {state: "unknown", attributes: {friendly_name: name}};
+    panel.hass = {...hass};
+    const page = () => root.querySelector(".nc-alerts"), control = name => page().querySelector('[data-control="' + name + '"]');
+    const words = panel.messages, toast = () => root.querySelector(".nc-toast")?.textContent ?? "";
+    const expect = (said, held, found = "") => { if (!held) throw new Error(said + (found ? ": “" + found + "”" : "")); };
+    const said = () => page().querySelector(".nc-last-sends").textContent;
+    const answers = () => [...page().querySelectorAll(".nc-last-sends li")].map(item => item.textContent).join("|");
+    const start = sentence => sentence.split("{when}")[1].split("{accepted}")[0];
+    const press = async (order, given) => {
+      publishDelta({alert_settings: {...snapshot.alert_settings, targets: order}});
+      await settle(120);
+      window.testAnswers = given;
+      window.testsAsked = [];
+      control("test").focus();
+      control("test").click();
+      control("test").click();
+      await settle(40);
+      expect("The test must read as under way and keep the focus", control("test").getAttribute("aria-disabled") === "true" && root.activeElement === control("test"));
+      await settle(200);
+      expect("A test must ask once for all its recipients", window.testsAsked.join("|") === order.join(), window.testsAsked.join("|"));
+      expect("The test must be ready again with the focus", !control("test").hasAttribute("aria-disabled") && root.activeElement === control("test"));
+      return answers();
+    };
+    expect("The last automatic send is missing", said().includes(words.settings.outcome_delivered), said());
+    const partial = {"notify.alpha": "failed"}, details = [];
+    for (const order of [Object.keys(names), Object.keys(names).reverse()]) {
+      details.push(await press(order, partial));
+      expect("A partial test must say so", said().includes(start(words.alerts.test_some)) && toast().includes(start(words.alerts.test_some)), said());
+    }
+    expect("The same answers read differently in another order", details[0] === details[1] && details[0].startsWith("Alpha demo phone · " + words.settings.outcome_failed), details.join(" / "));
+    // Opened again over another tab, the same detail is there.
+    const reads = window.sendsRead;
+    root.querySelector('nav button[data-view="overview"]').click();
+    await settle(300);
+    panel.showAlertsWindow();
+    await settle(300);
+    expect("The last sends must be read again once the section comes back into view", window.sendsRead === reads + 1, window.sendsRead + " after " + reads);
+    expect("The detail of the test left", answers() === details[0], answers());
+    await press(Object.keys(names), {});
+    expect("A test everybody accepted must say so", said().includes(start(words.alerts.test_all)), said());
+    await press(Object.keys(names), {"notify.alpha": "timeout", "notify.bravo": "unavailable"});
+    expect("A test nobody accepted must say so", said().includes(start(words.alerts.test_none)) && said().includes(words.settings.outcome_timeout)
+      && said().includes(words.alerts.outcome_unavailable), said());
+    expect("The automatic send keeps its own outcome", said().includes(words.settings.outcome_delivered), said());
+    // A request without an answer, then a reading that fails: neither a receipt nor a fallback is claimed, and both can be tried again.
+    window.refuseTest = window.refuseSends = true;
+    await press(Object.keys(names), {});
+    expect("An unanswered test claims something", toast() === words.alerts.test_unanswered, toast());
+    expect("An unread status must say so and offer to try again", said().includes(words.alerts.unread) && control("sends"), said());
+    window.refuseTest = window.refuseSends = false;
+    control("sends").click();
+    await settle(150);
+    expect("The status must be read again", !said().includes(words.alerts.unread) && !control("sends"), said());
+    // A recipient Home Assistant no longer holds keeps its line, by its identifier.
+    delete hass.states["notify.bravo"];
+    panel.hass = {...hass};
+    publishDelta({alert_settings: {...snapshot.alert_settings, targets: ["notify.alpha"]}});
+    await settle(120);
+    expect("The answer of a recipient that left is missing", said().includes("notify.bravo"), said());
+    if (panel.view !== "overview") throw new Error("The window left its tab");
   }
   if (params.get("check") === "recipients") {
     // Who is told, chosen one after the other: each answer comes back alone, as from the backend, and shows at once.

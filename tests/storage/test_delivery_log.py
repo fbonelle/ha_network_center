@@ -131,6 +131,76 @@ class DeliveryLogTests(RealStoreTestCase):
         log.note("absence", "delivered")
         self.assertEqual(log.last["outcome"], "delivered", "the next send is told all the same")
 
+    def recipients(self, **answers):
+        """Recipients that answer each in its way: None accepts, an exception refuses, ``gone`` has no entity, ``away`` is unavailable."""
+        self.hass.states.get.side_effect = lambda target: {"gone": None, "away": Obj(state="unavailable", attributes={})}.get(
+            answers.get(target.split(".")[1]), Obj(state="unknown", attributes={}))
+
+        async def call(_domain, _service, _data, *, target, blocking):
+            answer = answers[target["entity_id"][0].split(".")[1]]
+            if answer == "silent":
+                await asyncio.Event().wait()
+            if answer:
+                raise answer
+
+        self.hass.services.async_call = AsyncMock(side_effect=call)
+        return ["notify." + name for name in answers]
+
+    async def test_a_partial_test_reads_the_same_whoever_answers_first(self):
+        log = await self.opened()
+        refused = HomeAssistantError("synthetic private text")
+        expected = {"notify.alpha": "failed", "notify.bravo": "delivered"}
+        for names in (("alpha", "bravo"), ("bravo", "alpha")):
+            with self.subTest(first=names[0]), self.assertLogs(notifications._LOGGER, "INFO") as logs:
+                answers = {"alpha": refused, "bravo": None}
+                test = await notifications.send_test(self.hass, self.recipients(**{name: answers[name] for name in names}), "Test")
+                self.assertEqual((test["results"], log.test), (expected, test))
+                self.assertIn("recipients=2, accepted=1", logs.output[-1])
+                self.assertNotIn("private", "".join(logs.output))
+                self.assertNotIn("persistent", "".join(logs.output), "a test has no fallback, and the log names none")
+        await self.advance(2)
+        log.close()
+        self.assertEqual((await self.opened()).test["results"], expected, "the same detail once opened again")
+
+    async def test_each_recipient_says_its_own_end_and_nobody_holds_the_others(self):
+        await self.opened()
+        with patch.object(notifications, "NOTIFY_TIMEOUT_SECONDS", 0.01), self.assertLogs(notifications._LOGGER, "WARNING") as logs:
+            test = await notifications.send_test(self.hass, self.recipients(
+                good=None, silent="silent", broken=ValueError("synthetic private text"), gone="gone", away="away"), "Test")
+        self.assertEqual(list(test["results"].values()), ["delivered", "timeout", "failed", "unavailable", "unavailable"])
+        self.assertNotIn("private", "".join(logs.output))
+        self.assertEqual(self.hass.services.async_call.await_count, 3, "nothing is asked of a recipient that is not there")
+
+    async def test_a_test_and_an_automatic_send_keep_their_own_outcome(self):
+        log = await self.opened()
+        self.recipients(demo=None)
+        await self.send("absence")
+        automatic = log.last
+        with self.assertLogs(notifications._LOGGER, "WARNING"):
+            await notifications.send_test(self.hass, self.recipients(demo=HomeAssistantError()), "Test")
+        self.assertEqual((log.last, log.latest()["outcome"], log.latest()["purpose"]), (automatic, "failed", "test"))
+        self.recipients(demo=None)
+        await self.send("group")
+        self.assertEqual((log.test["results"], log.latest()["purpose"]), ({"notify.demo": "failed"}, "group"))
+        await self.advance(2)
+        log.close()
+        following = await self.opened()
+        self.assertEqual((following.last, following.test), (log.last, log.test))
+
+    async def test_what_an_earlier_version_kept_and_what_is_damaged(self):
+        test = {"at": 1_700_000_000.0, "results": {"notify.demo": "delivered"}}
+        automatic = {"at": 1_700_000_000.0, "purpose": "group", "outcome": "failed"}
+        cases = (({**automatic, "purpose": "test"}, None, None), (automatic, automatic, None), ({"test": test}, None, test),
+                 ({**automatic, "test": test}, automatic, test), ({**automatic, "test": {**test, "at": "yesterday"}}, automatic, None),
+                 ({**automatic, "test": []}, automatic, None), ({**automatic, "at": None, "test": test}, None, test),
+                 ({"test": {**test, "results": {**test["results"], "notify.other": ["delivered"]}}}, None, test), ({}, None, None))
+        for stored, last, tested in cases:
+            with self.subTest(stored=stored):
+                log = DeliveryLog(self.hass)
+                with patch.object(log.store, "async_load", AsyncMock(return_value=stored)):
+                    await log.open()
+                self.assertEqual((log.last, log.test), (last, tested))
+
     async def test_the_record_survives_a_restart(self):
         log = await self.opened()
         await self.send()

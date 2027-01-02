@@ -22,7 +22,13 @@ interface AlertSettingsHost {
   showToast(text: string): void;
 }
 
-type DeliveryRecord = {at: number; purpose: string; outcome: string} | null;
+/** How one send ended: accepted by the service, refused, without an answer, or its recipient not there. */
+type SendOutcome = "delivered" | "failed" | "timeout" | "unavailable";
+/** The last automatic send and the last test, each on its own: a test never stands for an alert. */
+interface LastSends {
+  automatic: {at: number; purpose: string; outcome: SendOutcome} | null;
+  test: {at: number; results: Record<string, SendOutcome>} | null;
+}
 
 /** The name of a notification entity as Home Assistant shows it. */
 function recipientName(hass: TopologyHass | undefined, id: string) {
@@ -50,8 +56,12 @@ class AlertSettingsSection {
   private who = document.createElement("section");
   private what = document.createElement("section");
   private shown = "";
-  private last?: DeliveryRecord;
-  private lastRead = false;
+  private sends?: LastSends;
+  /** Whether the last sends could not be read: the section says so and offers to try again. */
+  private unread = false;
+  /** An answer older than the last request, or than the last test, is given up. */
+  private reading = 0;
+  private testing = false;
   private listed = false;
   /** Whether the recipients of the notification of new devices are being chosen. */
   private picking = false;
@@ -60,6 +70,11 @@ class AlertSettingsSection {
     this.element.className = "nc-alerts";
     this.who.className = this.what.className = "nc-settings-block";
     this.element.append(this.who, this.what, this.rules.element);
+    // An alert may have left, or a rule changed elsewhere, since the section was last in view.
+    onArrival(this.element, () => {
+      void this.readSends();
+      void this.rules.load();
+    });
   }
 
   /** The line of the section in the list of sections: who is told, and the silent hours. */
@@ -77,14 +92,8 @@ class AlertSettingsSection {
     const hass = this.host.hass(), snapshot = this.host.snapshot(), alerts = snapshot?.alert_settings;
     if (!hass || !alerts) return;
     this.rules.update(this.host.messages(), this.host.language());
-    if (!this.lastRead) {
-      this.lastRead = true;
-      void hass.callWS<{last: DeliveryRecord}>({type: "ha_network_center/delivery_status"})
-        .then(result => { this.last = result.last; this.redraw(); })
-        .catch(() => console.debug("[ha_network_center] Delivery status unavailable"));
-    }
     // Drawn again only when what it shows changed: a refresh never closes an open list nor takes a field from the reader.
-    const shown = JSON.stringify([alerts, snapshot.address_alert, internetWatched(snapshot), this.recipients(), this.last, this.listed, this.host.language(),
+    const shown = JSON.stringify([alerts, snapshot.address_alert, internetWatched(snapshot), this.recipients(), this.sends, this.unread, this.testing, this.listed, this.host.language(),
       snapshot.network_controls?.discovery_notifications, snapshot.discovery_settings?.targets, this.picking]);
     if (shown === this.shown) return;
     const root = this.element.getRootNode() as Document | ShadowRoot;
@@ -102,6 +111,22 @@ class AlertSettingsSection {
 
   private redraw() {
     this.shown = "";
+    this.update();
+  }
+
+  private async readSends() {
+    const hass = this.host.hass();
+    if (!hass) return;
+    const reading = ++this.reading;
+    let sends: LastSends | undefined;
+    try {
+      sends = await hass.callWS<LastSends>({type: "ha_network_center/delivery_status"});
+    } catch (error) {
+      console.warn("[ha_network_center] The last sends could not be read: code=%s", requestErrorCode(error));
+    }
+    if (reading !== this.reading) return;
+    this.unread = !sends;
+    this.sends = sends ?? this.sends;
     this.update();
   }
 
@@ -248,48 +273,89 @@ class AlertSettingsSection {
     return this.row(a.quiet, a.quiet_hint, start, separator, end).row;
   }
 
-  /** The outcome of the last send, and a test of every recipient chosen. */
+  /** The last automatic send, the last test with what each recipient answered, and a test of every recipient chosen. */
   private deliveryRow(alerts: AlertValues) {
     const m = this.host.messages(), s = m.settings;
     const row = document.createElement("div");
     row.className = "nc-alert-row";
-    const last = document.createElement("span");
-    last.className = "nc-field-help";
-    if (this.last) {
-      const when = formatTopologyNearMoment(this.host.language(), this.last.at * 1000, m.addresses.moment_at, this.host.timeZone());
-      const outcomes: Record<string, string> = {delivered: s.outcome_delivered, failed: s.outcome_failed, timeout: s.outcome_timeout,
-        unavailable: m.alerts.outcome_unavailable};
-      last.textContent = fillText(s.last_delivery, {outcome: outcomes[this.last.outcome] ?? s.outcome_failed, when});
-    } else last.textContent = s.no_delivery;
-    row.append(last);
+    const said = document.createElement("div");
+    said.className = "nc-field-help nc-last-sends";
+    const line = (text: string) => {
+      const item = document.createElement("span");
+      item.textContent = text;
+      said.append(item);
+    };
+    if (this.unread) {
+      line(m.alerts.unread);
+      const again = inventoryButton(m.panel_tasks.retry, () => void this.readSends());
+      again.dataset.control = "sends";
+      said.append(again);
+    }
+    if (this.sends) {
+      const {automatic, test} = this.sends;
+      line(automatic ? fillText(s.last_delivery, {outcome: this.outcome(automatic.outcome), when: this.when(automatic.at)}) : s.no_delivery);
+      if (test) {
+        line(this.testText(test));
+        const answers = document.createElement("ul");
+        const names = Object.entries(test.results).map(([id, outcome]) => [recipientName(this.host.hass(), id), outcome] as const);
+        for (const [name, outcome] of names.sort((a, b) => a[0].localeCompare(b[0], this.host.language()))) {
+          const answer = document.createElement("li");
+          answer.textContent = name + " · " + this.outcome(outcome);
+          answers.append(answer);
+        }
+        said.append(answers);
+        line(m.alerts.test_meaning);
+      }
+    }
+    row.append(said);
     if (alerts.targets.length) {
-      const send = this.button(s.test_send, () => void this.test(alerts.targets, send), "test");
+      const send = this.button(s.test_send, () => void this.test(alerts.targets), "test");
+      // Busy rather than disabled: the command keeps the focus while the recipients answer.
+      if (this.testing) send.setAttribute("aria-disabled", "true");
       row.append(send);
     }
     return row;
   }
 
-  private async test(targets: string[], button: HTMLButtonElement) {
-    const hass = this.host.hass(), m = this.host.messages();
-    if (!hass) return;
-    button.disabled = true;
-    const missed: string[] = [];
-    for (const target of targets) {
-      try {
-        const result = await hass.callWS<{delivered: boolean; last: DeliveryRecord}>({
-          type: "ha_network_center/test_notification", entity_id: target, message: m.settings.test_message});
-        this.last = result.last;
-        if (!result.delivered) missed.push(target);
-      } catch (error) {
-        console.warn("[ha_network_center] Test notification request failed: code=%s", requestErrorCode(error));
-        missed.push(target);
-      }
+  private outcome(outcome: SendOutcome) {
+    const m = this.host.messages(), s = m.settings;
+    return {delivered: s.outcome_delivered, failed: s.outcome_failed, timeout: s.outcome_timeout, unavailable: m.alerts.outcome_unavailable}[outcome]
+      ?? s.outcome_failed;
+  }
+
+  private when(at: number) {
+    return formatTopologyNearMoment(this.host.language(), at * 1000, this.host.messages().addresses.moment_at, this.host.timeZone());
+  }
+
+  /** One test in one sentence: how many of its recipients accepted it, whoever answered first. */
+  private testText(test: NonNullable<LastSends["test"]>) {
+    const a = this.host.messages().alerts, answers = Object.values(test.results), language = this.host.language();
+    const accepted = answers.filter(outcome => outcome === "delivered").length;
+    return fillText(accepted === answers.length ? a.test_all : accepted ? a.test_some : a.test_none,
+      {when: this.when(test.at), accepted: accepted.toLocaleString(language), count: answers.length.toLocaleString(language)});
+  }
+
+  /** Writes to every recipient as one test. What the backend did not answer is said as such, never as sent nor as shown elsewhere. */
+  private async test(targets: string[]) {
+    const hass = this.host.hass();
+    if (!hass || this.testing) return;
+    this.testing = true;
+    this.update();
+    let said = this.host.messages().alerts.test_unanswered;
+    try {
+      const {test} = await hass.callWS<{test: NonNullable<LastSends["test"]>}>({
+        type: "ha_network_center/test_notification", entity_ids: targets, message: this.host.messages().settings.test_message});
+      if (this.sends) this.sends = {...this.sends, test};
+      said = this.testText(test);
+      console.info("[ha_network_center] Test notification answered: recipients=%d", targets.length);
+    } catch (error) {
+      console.warn("[ha_network_center] Test notification request failed: code=%s", requestErrorCode(error));
     }
-    console.info("[ha_network_center] Test notifications answered: sent=%d, missed=%d", targets.length, missed.length);
-    this.host.showToast(missed.length ? fillText(m.alerts.test_missed, {names: recipientNames(hass, this.host.language(), missed)})
-      : m.settings.test_delivered);
-    button.disabled = false;
-    this.redraw();
+    this.testing = false;
+    this.host.showToast(said);
+    this.update();
+    // Both are read again, and an answer asked before this test is given up: an unanswered request may have reached the recipients.
+    await this.readSends();
   }
 
   private drawWhat(alerts: AlertValues) {
@@ -439,6 +505,10 @@ const alertStyles = `
     border-top:1px solid var(--divider-color)}
   .nc-alert-row > .nc-switch-text,.nc-alerts .nc-switch-row > .nc-switch-text {flex:1 1 16rem;min-width:0}
   .nc-alert-row > .nc-field-help {flex:1 1 16rem;min-width:0}
+  .nc-last-sends {display:grid;justify-items:start;gap:4px}
+  .nc-last-sends ul {margin:0;padding:0 0 0 1.25em}
+  .nc-last-sends li {overflow-wrap:anywhere}
+  .nc-alert-row .nc-button[aria-disabled=true] {opacity:.55;cursor:default}
   .nc-alerts > section {margin:0}
   .nc-alerts > .nc-settings-block {grid-template-columns:minmax(0,1fr)}
   /* The rules are a third block of the section, drawn like the two others. */

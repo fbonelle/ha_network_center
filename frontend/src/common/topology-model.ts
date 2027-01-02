@@ -579,6 +579,11 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
   }
 }
 
+/** Runs each time an element comes into view, however it had left it: another tab, another section, a window that closed, a scroll. */
+function onArrival(element: HTMLElement, arrived: () => void) {
+  new IntersectionObserver(entries => { if (entries.at(-1)!.isIntersecting) arrived(); }).observe(element);
+}
+
 /**
  * One zone of the infrastructure scrolls beside the record: its list, under its title. Where the
  * view leaves that list less than its least height, or has no such list, the column scrolls as a

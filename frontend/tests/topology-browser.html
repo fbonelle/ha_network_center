@@ -456,11 +456,11 @@
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
           return snapshot;
         }
-        if (type === "ha_network_center/delivery_status") return {last: window.lastDelivery ?? null};
+        if (type === "ha_network_center/delivery_status") return {automatic: null, test: window.lastTest ?? null};
         if (type === "ha_network_center/test_notification") {
           window.testNotification = message;
-          window.lastDelivery = {at: 1795604400, purpose: "test", outcome: "delivered"};
-          return {delivered: true, last: window.lastDelivery};
+          window.lastTest = {at: 1795604400, results: Object.fromEntries(message.entity_ids.map(id => [id, "delivered"]))};
+          return {test: window.lastTest};
         }
         if (type === "ha_network_center/set_display" && message.appearance) {
           window.__appearanceCalls = [...(window.__appearanceCalls ?? []), message.appearance];
@@ -5275,7 +5275,7 @@
         window.alertRefusal = false;
         control("test").click();
         await settle();
-        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
+        assert(window.testNotification?.entity_ids.join()==="notify.demo" && /Essai, .*\u00a0: accepté pour tous les destinataires \(1 sur 1\)/.test(alertsPage.textContent),
           "A test send must reach every recipient and report its outcome");
         control("address").click();
         await settle();

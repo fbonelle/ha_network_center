@@ -1003,7 +1003,7 @@ Pendant les **heures silencieuses**, rien n’est envoyé. À la fin, un seul me
 
 Les équipements qui s’arrêtent ensemble font **un seul message**, envoyé 30 secondes après la première alerte. Une absence terminée avant que vous ayez pu être prévenu fait un message, pas deux.
 
-**Envoyer un essai** écrit à chaque destinataire et dit lesquels il n’a pas atteints. La ligne à côté donne le résultat du dernier envoi.
+**Envoyer un essai** écrit à chaque destinataire, puis dit combien l’ont accepté et ce que chacun a répondu. « Accepté » veut dire que le service a pris le message, pas que le téléphone l’a affiché. Un essai n’apparaît nulle part ailleurs : si personne ne l’accepte, Home Assistant ne l’affiche pas à leur place. Le dernier envoi automatique a sa propre ligne, qu’un essai ne change jamais.
 
 **Quand un destinataire est injoignable**, Home Assistant affiche l’alerte aussitôt, et Centre réseau réessaie après 1, 5 et 15 minutes, puis toutes les heures, pendant un jour. Le message dit alors qu’il est envoyé en retard. **Administration → À faire** nomme le destinataire, le nombre d’alertes qu’il n’a pas reçues et depuis quand. Un message envoyé à un téléphone pendant une coupure d’Internet peut se perdre sans que rien ne le dise : il est renvoyé au retour de l’accès.
 

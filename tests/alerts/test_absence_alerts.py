@@ -109,7 +109,7 @@ class ScopedDeliveryTests(IsolatedAsyncioTestCase):
         log = hass.data[DELIVERIES] = MagicMock()
         with patch.object(notifications, "NOTIFY_TIMEOUT_SECONDS", 0.01), \
                 self.assertLogs(notifications._LOGGER, "WARNING") as logs:
-            self.assertFalse(await notifications.send_message(hass, "notify.test", "Message", "group"))
+            self.assertFalse(await notifications.send_alert(hass, "notify.test", "Title", "Message", "group"))
         self.assertIn("purpose=group", logs.output[0])
         # The outcome is kept as the last delivery, without recipient or message.
         log.note.assert_called_once_with("group", "timeout")

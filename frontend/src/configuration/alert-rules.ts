@@ -18,8 +18,6 @@ class AlertRulesList {
   private rules?: AlertRule[];
   // Set when the last reading failed: the rules shown, if any, are those of the reading before.
   private failed = false;
-  // Whether the list was in view at its last update.
-  private inView = false;
   private generation = 0;
   // Whether common recipients exist: a rule without its own names them, else Home Assistant.
   private commonShown = false;
@@ -49,16 +47,16 @@ class AlertRulesList {
     this.heading.replaceChildren(messages.alerts.rules_title, " ", saveModeLabel("rule", messages.settings.save_rule));
     this.hint.textContent = messages.alerts.rules_hint + " " + messages.alert_rules.order;
     this.add.textContent = messages.alert_rules.add;
-    // The rules are read once so that a search finds their words, then each time the list comes
-    // into view: a rule changes elsewhere too (the native options, a removed equipment, a
-    // restore), and a reading that failed is tried again.
-    const inView = this.element.getClientRects().length > 0;
-    const arrived = inView && !this.inView;
-    this.inView = inView;
-    if (arrived || (this.rules === undefined && !this.failed)) void this.load();
+    // Read once before the list is ever in view, so that a search finds the words of the rules.
+    if (this.rules === undefined && !this.failed && !this.generation) void this.load();
     else if (changed) this.draw();
   }
 
+  /**
+   * Reads the rules again: after one was saved, and each time their section comes into view, since a
+   * rule changes elsewhere too (the native options, a removed equipment, a restore) and a reading
+   * that failed is tried again.
+   */
   async load() {
     const hass = this.hass();
     if (!hass) return;
