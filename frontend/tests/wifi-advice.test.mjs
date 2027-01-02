@@ -145,8 +145,8 @@ test("a weak signal is said to drop only far under the fair level, and names a n
   const clients = [{node_id: "speaker", signal_dbm: -91, band_ghz: 5}];
   const told = say({kind: "weak", clients, network: "Demo-2G"});
   assert.deepEqual([told.title, told.text], ["1 appareil capte mal", "Sous −80 dBm, des coupures sont probables."]);
-  assert.match(told.todo, /^le connecter au réseau Demo-2G, en 2,4 GHz/);
-  assert.match(say({kind: "weak", clients: [...clients, ...clients], network: "Demo-2G"}).todo, /^les connecter au réseau/);
+  assert.match(told.todo, /^l’essayer sur le réseau Demo-2G, en 2,4 GHz/);
+  assert.match(say({kind: "weak", clients: [...clients, ...clients], network: "Demo-2G"}).todo, /^les essayer sur le réseau/);
   assert.deepEqual([clients, [...clients, ...clients]].map(list => say({kind: "weak", clients: list}).todo), ["le rapprocher d’une borne, ou rapprocher une borne de lui.", "les rapprocher d’une borne, ou rapprocher une borne d’eux."]);
   assert.deepEqual([say({kind: "weak", level: "info", clients}).text, /réseau/.test(say({kind: "weak", clients}).todo)], ["", false]);
 });
@@ -203,4 +203,10 @@ test("a load and a state never ask again, a channel, a width or a signal that fa
   assert.notEqual(signature({channel: 6}), signature());
   assert.notEqual(signature({stations: 0}), signature());
   assert.notEqual(signature({}, {signal_level: "fair"}), signature());
+  // What a weak device may be tried on: the line where its signal drops, the network it is on, where it is attached, the bands it knows, what each network is for.
+  const weak = (node = {}, dbm = -79) => adviceSignature({thresholds: limits, nodes: [{node_id: "a", link_quality: {signal_level: "weak", signal_dbm: dbm}, effective_status: "online", observed_ssid: "Demo", ...node},
+    {node_id: "point", wifi_radios: [{band_ghz: 2.4, networks: [{ssid: "Demo-2G", purpose: node.purpose ?? "main"}]}]}]});
+  assert.notEqual(weak({}, -80), weak({}, -79));
+  for (const node of [{observed_ssid: "Demo-Objects"}, {estimated_wifi_parent_id: "point"}, {heard_wifi_parent_id: "point"}, {wifi_capabilities: {bands: [5]}}, {purpose: "iot"}])
+    assert.notEqual(weak(node), weak(), JSON.stringify(node));
 });

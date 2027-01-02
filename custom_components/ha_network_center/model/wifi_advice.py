@@ -24,6 +24,7 @@ from .channel_arrangement import Arrangement, arrange, free_rooms, neighbours_in
 from .channel_plan import HeardRadio, HomeNetwork, Unit, heard_radios, overlap, room_24, units_of
 from .channel_usage import Channels
 from .impact import ImpactMap, Row, names_of_radio
+from .network_uses import NetworkUses, faster_network, network_uses, slower_network
 from .thresholds import RADIO_LOADED_PERCENT, SIGNAL_FAIR_DBM
 from .wifi_modes import COMPATIBILITY, DEFAULT_MODES, band_key
 
@@ -31,8 +32,8 @@ from .wifi_modes import COMPATIBILITY, DEFAULT_MODES, band_key
 BUSY_WITHOUT_CLIENT = 50
 # How far under the fair level a signal has to be, in dBm, for dropouts to be likely.
 FAR_BELOW = 10
-# How many pieces of advice an administrator may set aside; the oldest leave first.
-MAX_ASIDE = 128
+# How many pieces of advice an administrator may set aside, one per device for a weak signal; the oldest leave first.
+MAX_ASIDE = 512
 
 # Two networks of the home that share some frequencies, and whether they do so on two different channels.
 Meeting = tuple[Unit, Unit, bool]
@@ -57,11 +58,11 @@ class Advice:
         # them: any other keeps the token it had before these existed, and what was set aside with it.
         mode, networks = self.facts.get("mode"), self.facts.get("networks")
         said = [self.kind, sorted(self.about) or sorted([item.node_id, item.band, item.channel, item.width] for item in self.radios),
-                self.facts.get("band_ghz"), sorted(item["node_id"] for item in self.facts.get("clients", ())), self.facts.get("network"),
+                self.facts.get("band_ghz"), [], None,
                 sorted([item["name"], item["channel"]] for item in self.facts.get("home", ())),
                 *([{"mode": mode}] if mode is not None and mode != DEFAULT_MODES[band_key(self.facts["band_ghz"])] else ()),
                 *([{"networks": networks}] if networks else ())]
-        token = hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
+        token = _digest(said)
         return {"token": token, "kind": self.kind, "level": self.level, "aside": token in aside,
                 **({"band_ghz": self.radios[0].band} if self.radios else {}),
                 **({"radios": [item.reference() for item in self.radios]} if self.radios else {}), **self.facts}
@@ -226,13 +227,14 @@ def _unseen(network: ImpactMap, radios: Iterable[HeardRadio]) -> list[Advice]:
     return [Advice("unseen", "info", only, facts={"networks": sorted({name for item in only for name in alone[item.group[0]] & set(item.group[1])})})]
 
 
-def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadio], usage: Channels, faster: bool) -> list[Advice]:
+def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadio], usage: Channels, uses: NetworkUses) -> list[Advice]:
     """A channel that is nearly always busy although its band is arranged at best, and a radio whose channel is busy though it serves nobody.
 
     The radios of one network on one channel make one advice. ``own`` says that the traffic is
-    mostly that of the home: another channel would carry it too. ``faster`` says that the home
-    broadcasts on 5 or 6 GHz: the devices of 2.4 GHz that can are better there. Without an
-    analysis, whose traffic it is stays unknown, and is said to be (``unknown``).
+    mostly that of the home: another channel would carry it too. ``faster`` says that these
+    networks are broadcast on 5 or 6 GHz too, or that one of the same declared use is, by the
+    same router: the devices of 2.4 GHz that can are better there. Without an analysis, whose
+    traffic it is stays unknown, and is said to be (``unknown``).
     """
     found: list[Advice] = []
     for band in (2.4, 5, 6):
@@ -241,7 +243,7 @@ def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadi
             busy = [item for item in staying if item.utilization is not None and item.utilization >= loaded]
             if busy:
                 measured = usage.get((band, unit.channel))
-                faster_here = faster and band == 2.4
+                faster_here = band == 2.4 and faster_network(uses, unit.group[0] or unit.radios[0].node_id, unit.group[1])
                 found.append(Advice("loaded", "act" if faster_here else "info", busy, facts={
                     **_load(busy), "channel": unit.channel, **({"faster": True} if faster_here else {}),
                     **({"unknown": True} if measured is None else {"own": True} if measured.own * 2 >= measured.busy else {})}))
@@ -250,25 +252,62 @@ def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadi
     return found
 
 
-def _weak(network: ImpactMap, fair: float) -> list[Advice]:
-    """The clients whose signal is weak now, with the 2.4 GHz network they could be put on when it has a name of its own."""
-    sides: dict[str | None, list[dict[str, Any]]] = {}
+@dataclass
+class WeakAdvice(Advice):
+    """Clients whose signal is weak, that one thing could help: of one router, as gravely, with the same network to try, or none."""
+
+    domain: str = ""
+
+    def payload(self, aside: frozenset[str]) -> dict[str, Any]:
+        """Each client has a token of its own, so that one can be set aside without the others; the token of the card stands for all of them."""
+        network = self.facts.get("network")
+        clients = [{**item, "token": weak_token(self.domain, item["node_id"], network, self.level)} for item in self.facts["clients"]]
+        return {"token": _digest(["weak", *sorted(item["token"] for item in clients)]), "kind": self.kind, "level": self.level,
+                "aside": bool(self.facts["aside"]), "router_id": self.domain,
+                **{key: value for key, value in self.facts.items() if key != "aside"}, "clients": clients}
+
+
+def _digest(said: Any) -> str:
+    return hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
+
+
+def weak_token(domain: str, client: str, network: str | None, level: str) -> str:
+    """What is set aside for one client: its weak signal, that grave, with that network to try."""
+    return _digest(["weak", domain, client, network, level])
+
+
+def _weak(network: ImpactMap, uses: NetworkUses, fair: float, aside: frozenset[str]) -> list[Advice]:
+    """The clients whose signal is weak now, with the 2.4 GHz network each may be tried on when one is certain.
+
+    One piece of advice per router, network to try and gravity. What was set aside for a client
+    holds while its signal is no worse: a severe case set aside says nothing more once it is
+    mild, a mild one comes back once it is severe.
+    """
+    sides: dict[tuple[str, str | None, str, bool], list[dict[str, Any]]] = {}
     for key, row in network.rows.items():
         link = row.get("link_quality") or {}
         if link.get("signal_level") != "weak" or link.get("signal_stale") or row.get("effective_status") != "online":
             continue
-        band, parent = row.get("wifi_band_ghz"), network.places[key].parent
-        name = None
-        if band in (5, 6) and parent is not None:
-            names: dict[bool, set[str]] = {True: set(), False: set()}
-            for radio in network.rows[parent].get("wifi_radios") or ():
-                kept = {"networks": [item for item in radio.get("networks") or () if item.get("purpose") != "guest"]}
-                names[radio.get("band_ghz") == 2.4].update(names_of_radio(kept))
-            # Under a name both bands broadcast, the device chooses the band by itself.
-            name = next(iter(sorted(names[True] - names[False])), None)
-        sides.setdefault(name, []).append({"node_id": key, "signal_dbm": link["signal_dbm"], **({"band_ghz": band} if band else {})})
-    return [Advice("weak", "act" if any(item["signal_dbm"] <= fair - FAR_BELOW for item in clients) else "info", facts={"clients": sorted(clients, key=lambda item: item["signal_dbm"]), **({"network": name} if name else {})})
-            for name, clients in sorted(sides.items(), key=lambda item: item[0] or "")]
+        band, name, domain = row.get("wifi_band_ghz"), slower_network(network, uses, key), network.owner(key) or key
+        level = "act" if link["signal_dbm"] <= fair - FAR_BELOW else "info"
+        put = any(weak_token(domain, key, name, grave) in aside for grave in {"act", level})
+        sides.setdefault((domain, name, level, put), []).append({"node_id": key, "signal_dbm": link["signal_dbm"], **({"band_ghz": band} if band else {})})
+    return [WeakAdvice("weak", level, domain=domain, facts={"clients": sorted(clients, key=lambda item: item["signal_dbm"]), "aside": put, **({"network": name} if name else {})})
+            for (domain, name, level, put), clients in sorted(sides.items(), key=lambda item: (item[1][0]["signal_dbm"], item[0][0], item[0][1] or ""))]
+
+
+def set_aside(answer: Mapping[str, Any], stored: Sequence[str], token: str, aside: bool) -> list[str] | None:
+    """The tokens set aside once an answer is given; None to set aside what the advice does not hold.
+
+    The token of a card about weak signals stands for each of its clients. Taking one back also
+    gives up what was set aside for it when its signal was worse, which would go on hiding it.
+    """
+    clients = [(item, client) for item in answer["advice"] if item["kind"] == "weak" for client in item["clients"] if token in (item["token"], client["token"])]
+    if aside and not clients and not any(item["token"] == token for item in answer["advice"]):
+        return None
+    gone = {token, *(weak_token(item["router_id"], client["node_id"], item.get("network"), level) for item, client in clients for level in ("act", "info"))}
+    kept = [item for item in stored if item not in gone]
+    return [*kept, *([client["token"] for _, client in clients] or [token])][-MAX_ASIDE:] if aside else kept
 
 
 def _arrangements(radios: list[HeardRadio], modes: Mapping[str, str], beside: Sequence[HomeNetwork], usage: Channels) -> list[Arrangement]:
@@ -296,11 +335,6 @@ def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
                       **({"less_seen": channel} if item.mode == COMPATIBILITY and (channel := item.main_less_seen()) else {}),
                       **({"wide": True} if item.kept_wide() else {}), **({"reach": reach} if reach is not None else {})})
     return found
-
-
-def _broadcasts_faster(network: ImpactMap) -> bool:
-    """Whether the home declares a network on 5 or 6 GHz, where the devices of 2.4 GHz that can are better."""
-    return any(radio.get("band_ghz") in (5, 6) and radio.get("networks") for row in network.rows.values() for radio in row.get("wifi_radios") or ())
 
 
 def _signal_levels(network: ImpactMap) -> list[str]:
@@ -374,10 +408,10 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     changing = _radios_of(unit for found in arranged for unit in found.changes)
     fast = next((found for found in arranged if found.band == 6 and found.mode == COMPATIBILITY), None)
     shared = [item for found in arranged if (item := _sharing(found)) is not None] if sharing else []
-    advice = [*plans, *shared, *(_unseen(network, radios) if fast else []), *_weak(network, thresholds[SIGNAL_FAIR_DBM]),
-              *_loads(radios, loaded, changing, usage, _broadcasts_faster(network))]
+    uses, marked = network_uses(network), frozenset(aside)
+    advice = [*plans, *shared, *(_unseen(network, radios) if fast else []), *_weak(network, uses, thresholds[SIGNAL_FAIR_DBM], marked),
+              *_loads(radios, loaded, changing, usage, uses)]
     advice.sort(key=lambda item: item.level != "act")
-    marked = frozenset(aside)
     return {
         "advice": [item.payload(marked) for item in advice],
         "home": [{**item.reference(), "low": item.span[0], "high": item.span[1]} for item in beside],

@@ -146,11 +146,10 @@ def _to_look_at(lines: Sequence[tuple[str, Entry]], report: Mapping[str, Any], s
     found += sorted(unstable.values(), key=lambda row: -row["count"])
     found += _unsettled_radios(lines, names)
     kept = [item for item in advice if item["level"] == "act" and not item["aside"]]
-    for item in kept:
-        if item["kind"] == "weak":
-            found.append({"kind": "weak", "clients": [client["node_id"] for client in item["clients"]],
-                          "names": [names.get(client["node_id"], "") for client in item["clients"]],
-                          "signal_dbm": min(client["signal_dbm"] for client in item["clients"])})
+    # One line for the week, whatever the cards the advice shares these devices between.
+    if weak := sorted((client for item in kept if item["kind"] == "weak" for client in item["clients"]), key=lambda client: client["signal_dbm"]):
+        found.append({"kind": "weak", "clients": [client["node_id"] for client in weak], "names": [names.get(client["node_id"], "") for client in weak],
+                      "signal_dbm": weak[0]["signal_dbm"]})
     if wifi := sum(item["kind"] != "weak" for item in kept):
         found.append({"kind": "wifi", "count": wifi})
     if waiting:

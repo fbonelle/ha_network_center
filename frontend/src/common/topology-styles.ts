@@ -1503,6 +1503,10 @@ const designStyles = `
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
   .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
+  .advice-card li:has(> .advice-device-aside) {display:flex;align-items:center;gap:2px}
+  .advice-device-aside {flex:none;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:var(--secondary-text-color);font:inherit;cursor:pointer}
+  .advice-device-aside:hover {background:var(--lt-raised-hover);color:var(--primary-text-color)}
+  .advice-device-aside:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
   .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
   .advice-none {margin:0;color:var(--secondary-text-color)}

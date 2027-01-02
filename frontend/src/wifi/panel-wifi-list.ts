@@ -89,8 +89,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
       const top = this.list.scrollTop, open = new Set([...this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")].filter(fold => fold.open).map(fold => fold.dataset.fold));
       const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined;
       this.list.replaceChildren(drawWifiAdvice(this.advice, snapshot, this.locale, {
-        inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.answerAdvice(
-          {type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true, modes: true}, '[data-advice-token="' + token + '"]'),
+        inspect: id => void this.selectNode(id), setAside: (token, aside, follow) => void this.answerAdvice(
+          {type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true, modes: true},
+          '[data-advice-token="' + follow + '"],[data-advice-devices~="' + follow + '"]'),
         setMode: (band, mode) => void this.answerAdvice({type: "ha_network_center/set_wifi_mode", band_ghz: band, mode}, '[data-advice-band="' + band + '"] .nc-segmented [aria-checked="true"]'),
         saving: this.advice.saving, refused: this.advice.refused}));
       for (const fold of this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) fold.open = open.has(fold.dataset.fold);

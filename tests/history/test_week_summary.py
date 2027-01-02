@@ -88,7 +88,11 @@ class SummaryTests(unittest.TestCase):
 
     def test_only_what_still_holds_is_to_look_at_the_gravest_first(self):
         advice = [{"kind": "wide", "level": "act", "aside": False}, {"kind": "shared", "level": "info", "aside": False}, {"kind": "between", "level": "act", "aside": True},
-                  {"kind": "weak", "level": "act", "aside": False, "clients": [{"node_id": "speaker", "signal_dbm": -91}, {"node_id": "attic", "signal_dbm": -72}]}]
+                  # The advice shares these devices between its cards, by router and by network to try: the week has one line.
+                  {"kind": "weak", "level": "act", "aside": False, "clients": [{"node_id": "attic", "signal_dbm": -82}]},
+                  {"kind": "weak", "level": "act", "aside": False, "network": "Demo", "clients": [{"node_id": "speaker", "signal_dbm": -91}]},
+                  {"kind": "weak", "level": "act", "aside": True, "clients": [{"node_id": "hall", "signal_dbm": -95}]},
+                  {"kind": "weak", "level": "info", "aside": False, "clients": [{"node_id": "nas", "signal_dbm": -74}]}]
         found = week(line("flapping", "availability", 5, "hall", "Hall", routine=True, count=7), line("flapping", "availability", DAY, "hall", "Hall", routine=True, count=8),
                      line("flapping", "availability", 6, "gone", "Gone", routine=True, count=90),
                      report=quality(patterns=[{"kind": "latency", "hour": 12, "dates": ["2026-12-19", "2026-12-22"], "median": 146.6, "baseline": 33.2}]),

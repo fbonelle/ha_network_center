@@ -2,6 +2,7 @@
 
 import asyncio
 import inspect
+import random
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -14,7 +15,7 @@ from custom_components.ha_network_center.model.channel_usage import Usage
 from custom_components.ha_network_center.model.impact import ImpactMap
 from custom_components.ha_network_center.runtime.radio_loads import RadioLoads
 from custom_components.ha_network_center.model.thresholds import DEFAULTS
-from custom_components.ha_network_center.model.wifi_advice import MAX_ASIDE, wifi_advice
+from custom_components.ha_network_center.model.wifi_advice import MAX_ASIDE, set_aside, wifi_advice
 from custom_components.ha_network_center.model.wifi_modes import COMPATIBILITY, DEFAULT_MODES, PERFORMANCE, WIFI_MODES, modes_in_force, with_mode
 from custom_components.ha_network_center.panel import insight_commands
 
@@ -148,19 +149,126 @@ class LoadTests(unittest.TestCase):
         self.assertEqual(read(gateway((2.4, 6, 20, "Demo", {"utilization": 49, "stations": 0})))["advice"], [])
 
 
-class WeakTests(unittest.TestCase):
-    def test_a_weak_client_of_5_ghz_is_offered_the_2_4_ghz_network_that_has_its_own_name(self):
-        rows = [gateway((5, None, None, "Demo"), (2.4, None, None, "Demo-2G")), client("speaker", "router", -91), client("console", "router", -72)]
-        [item] = read(*rows)["advice"]
-        self.assertEqual((item["kind"], item["level"], item["network"]), ("weak", "act", "Demo-2G"))
-        self.assertEqual([(one["node_id"], one["signal_dbm"]) for one in item["clients"]], [("speaker", -91), ("console", -72)])
+def broadcasting(key, *radios, parent="router", kind="access_point"):
+    """An access point whose radios give (band, name, what it is for), one network each; None for a band or a use nobody declared."""
+    return {"node_id": key, "name": key, "node_type": kind, "parent_id": parent, "link": "wired", "effective_status": "online", "wifi_radios": [
+        {"band_ghz": band, "networks": [{"ssid": name, **({"purpose": purpose} if purpose else {})}]} for band, name, purpose in radios]}
 
-    def test_one_name_on_both_bands_or_a_guest_network_is_no_choice(self):
-        rows = [gateway((5, None, None, "Demo"), (2.4, None, None, "Demo")), client("console", "router", -72)]
-        self.assertEqual([(item["level"], "network" in item) for item in read(*rows)["advice"]], [("info", False)])
-        rows[0] = gateway((5, None, None, "Demo"), (2.4, None, None, "Demo-Guests"))
-        rows[0]["wifi_radios"][1]["networks"][0]["purpose"] = "guest"
-        self.assertNotIn("network", read(*rows)["advice"][0])
+
+def home(*radios, **fields):
+    return broadcasting("router", *radios, parent=None, kind="router", **fields)
+
+
+class WeakTests(unittest.TestCase):
+    """What a weak client is told: a network to try when what is declared makes it certain, else to come closer."""
+
+    HOME = ((5, "Demo", "main"), (2.4, "Demo-Objects", "iot"), (2.4, "Demo-Reach", "main"))
+
+    def proposed(self, radios, *more, key="phone", **fields):
+        """The network proposed to one weak client of the router."""
+        found = read(home(*radios), *more, client(key, fields.pop("parent", "router"), -75, **{"observed_ssid": "Demo", **fields}))["advice"]
+        [item] = [item for item in found if item["kind"] == "weak"]
+        return item.get("network")
+
+    def test_a_weak_client_is_offered_the_2_4_ghz_network_of_the_same_use(self):
+        rows = [home(*self.HOME), client("speaker", "router", -91, observed_ssid="Demo"), client("console", "router", -84, usual_ssid="Demo")]
+        [item] = read(*rows)["advice"]
+        self.assertEqual((item["kind"], item["level"], item["network"], item["router_id"]), ("weak", "act", "Demo-Reach", "router"))
+        self.assertEqual([(one["node_id"], one["signal_dbm"]) for one in item["clients"]], [("speaker", -91), ("console", -84)])
+        # An object of a network for objects has its own.
+        self.assertEqual(self.proposed([(5, "Things", "iot"), *self.HOME], observed_ssid="Things"), "Demo-Objects")
+
+    def test_the_names_decide_nothing(self):
+        for reach, objects in (("Z-Reach", "A-Objects"), ("0-Reach", "A-Objects"), ("A-Reach", "Z-Objects")):
+            self.assertEqual(self.proposed([(5, "Demo", "main"), (2.4, objects, "iot"), (2.4, reach, "main")]), reach)
+            self.assertIsNone(self.proposed([(5, "Demo", "main"), (2.4, objects, "iot")]), "a phone is never sent among the objects")
+        for one, two in (("A", "B"), ("B", "A")):
+            self.assertIsNone(self.proposed([(5, "Demo", "main"), (2.4, one, "main"), (2.4, two, "main")]), "two networks that would do equally leave the choice to the reader")
+
+    def test_a_doubt_leaves_the_advice_about_the_distance(self):
+        """Nothing is proposed from a use nobody declared, a contradiction, a router that is not the client's, or a place nobody is sure of."""
+        cases = {
+            "the use of its own network is not declared": ([(5, "Demo", None), (2.4, "Demo-Reach", "main")], {}),
+            "the use of the other one is not declared": ([(5, "Demo", "main"), (2.4, "Demo-Reach", None)], {}),
+            "no use is declared at all": ([(5, "Demo", None), (2.4, "Demo-Reach", None)], {}),
+            "two uses are declared for its own network": ([(5, "Demo", "main"), (6, "Demo", "iot"), (2.4, "Demo-Reach", "main")], {}),
+            "a guest network is no main one": ([(5, "Demo", "main"), (2.4, "Demo-Guests", "guest")], {}),
+            "the same name on both bands": ([(5, "Demo", "main"), (2.4, "Demo", "main"), (2.4, "Demo-Reach", "main")], {}),
+            "the same name on a radio without a band": ([(5, "Demo", "main"), (None, "Demo", "main"), (2.4, "Demo-Reach", "main")], {}),
+            "the other one is on both bands": ([(5, "Demo", "main"), (5, "Demo-Reach", "main"), (2.4, "Demo-Reach", "main")], {}),
+            "the network the client is on is not known": (self.HOME, {"observed_ssid": None}),
+            "the network the client is on is not declared": (self.HOME, {"observed_ssid": "Neighbour"}),
+            "the client is on 2.4 GHz already": (self.HOME, {"band": 2.4}),
+            "the client does not know 2.4 GHz": (self.HOME, {"wifi_capabilities": {"bands": [5, 6]}}),
+            "the band is not known": (self.HOME, {"band": None}),
+            "only its router is known": (self.HOME, {"parent": None, "network_router_id": "router"}),
+            "only the last access point is known": (self.HOME, {"parent": None, "last_wifi_parent_id": "router"}),
+            "it is heard elsewhere": (self.HOME, {"heard_wifi_parent_id": "hall"}),
+            "it is declared under another access point": (self.HOME, {"parent_id": "hall"}),
+        }
+        # Another access point of the same router: it says nothing of what the router declares differently.
+        hall = broadcasting("hall", (5, "Demo-Hall", "main"))
+        for reason, (radios, fields) in cases.items():
+            with self.subTest(reason):
+                self.assertIsNone(self.proposed(radios, hall, **fields))
+        self.assertEqual(self.proposed(self.HOME, hall, wifi_capabilities={"bands": [2.4, 5]}), "Demo-Reach", "the same client, with nothing in doubt")
+        # A use declared on another access point of the same router is the use of that network everywhere it is broadcast.
+        hall = broadcasting("hall", (5, "Demo", "main"), (2.4, "Demo-Reach", "main"))
+        self.assertEqual(self.proposed([(5, "Demo", None), (2.4, "Demo-Reach", None)], hall), "Demo-Reach")
+        # What its own access point does not broadcast is out of its reach, and the network of another router is another one.
+        self.assertIsNone(self.proposed([(5, "Demo", "main"), (2.4, "Demo-Reach", "main")], broadcasting("attic", (5, "Demo", "main")), parent="attic"))
+
+    def test_one_name_under_two_routers_makes_two_networks_and_two_answers(self):
+        other = broadcasting("annex", (5, "Demo", "main"), (2.4, "Demo-Reach", "main"), parent=None, kind="router")
+        rows = [home(*self.HOME), other, client("phone", "router", -75, observed_ssid="Demo"), client("tablet", "annex", -76, observed_ssid="Demo")]
+        found = told(read(*rows), "weak")
+        self.assertEqual(sorted((item["router_id"], item["network"], *names(item["clients"])) for item in found),
+                         [("annex", "Demo-Reach", "tablet"), ("router", "Demo-Reach", "phone")])
+        self.assertEqual([item["aside"] for item in told(read(*rows, aside=[item["token"] for item in found[0]["clients"]]), "weak")].count(True), 1)
+        # The use declared under one router says nothing of the same name under the other.
+        rows[1] = broadcasting("annex", (5, "Demo", None), (2.4, "Demo-Reach", "main"), parent=None, kind="router")
+        self.assertEqual(sorted(("network" in item, *names(item["clients"])) for item in told(read(*rows), "weak")), [(False, "tablet"), (True, "phone")])
+
+    def test_a_severe_and_a_mild_signal_are_told_and_set_aside_apart(self):
+        rows = lambda phone=-75, speaker=-90: [home(*self.HOME), client("phone", "router", phone, observed_ssid="Demo"), client("speaker", "router", speaker, observed_ssid="Demo")]  # noqa: E731
+        severe, mild = told(read(*rows()), "weak")
+        self.assertEqual([(item["level"], item["network"], names(item["clients"])) for item in (severe, mild)], [("act", "Demo-Reach", ["speaker"]), ("info", "Demo-Reach", ["phone"])])
+        self.assertNotEqual(severe["token"], mild["token"])
+        stored = set_aside(read(*rows()), [], severe["token"], True)
+        self.assertEqual([(item["aside"], names(item["clients"])) for item in told(read(*rows(), aside=stored), "weak")], [(True, ["speaker"]), (False, ["phone"])])
+        # What was set aside holds while the signal is no worse, and a mild case set aside comes back once it is severe.
+        self.assertEqual([(item["level"], item["aside"]) for item in told(read(*rows(speaker=-79), aside=stored), "weak")], [("info", True), ("info", False)])
+        stored = set_aside(read(*rows()), stored, mild["clients"][0]["token"], True)
+        self.assertEqual([(item["level"], item["aside"], names(item["clients"])) for item in told(read(*rows(phone=-88), aside=stored), "weak")],
+                         [("act", True, ["speaker"]), ("act", False, ["phone"])])
+
+    def test_one_device_is_set_aside_without_the_others_and_taken_back(self):
+        rows = [home(*self.HOME), *(client(key, "router", dbm, observed_ssid="Demo") for key, dbm in (("phone", -72), ("console", -74), ("tablet", -76)))]
+        [card] = told(read(*rows), "weak")
+        console = next(item for item in card["clients"] if item["node_id"] == "console")
+        stored = set_aside(read(*rows), ["f" * 16], console["token"], True)
+        left, put = sorted(told(read(*rows, aside=stored), "weak"), key=lambda item: item["aside"])
+        self.assertEqual((stored[0], names(left["clients"]), left["aside"], names(put["clients"]), put["aside"]), ("f" * 16, ["tablet", "phone"], False, ["console"], True))
+        # The card stands for each of its devices, for a page of an earlier version as for this one.
+        everyone = set_aside(read(*rows, aside=stored), stored, left["token"], True)
+        self.assertEqual([(item["aside"], len(item["clients"])) for item in told(read(*rows, aside=everyone), "weak")], [(True, 3)])
+        [whole] = told(read(*rows, aside=everyone), "weak")
+        self.assertEqual(set_aside(read(*rows, aside=everyone), everyone, whole["token"], False), ["f" * 16])
+        # Set aside while it was severe, it is taken back whole once it is mild.
+        rows[1]["link_quality"]["signal_dbm"] = -95
+        [grave] = [item for item in told(read(*rows), "weak") if item["level"] == "act"]
+        stored = set_aside(read(*rows), [], grave["token"], True)
+        rows[1]["link_quality"]["signal_dbm"] = -72
+        again = read(*rows, aside=stored)
+        [hidden] = [item for item in told(again, "weak") if item["aside"]]
+        self.assertEqual((names(hidden["clients"]), set_aside(again, stored, hidden["token"], False)), (["phone"], []))
+
+    def test_another_network_to_try_is_another_advice(self):
+        rows = [home(*self.HOME), client("phone", "router", -75, observed_ssid="Demo")]
+        stored = set_aside(read(*rows), [], told(read(*rows), "weak")[0]["token"], True)
+        rows[0] = home((5, "Demo", "main"), (2.4, "Demo-Objects", "iot"))
+        [item] = told(read(*rows, aside=stored), "weak")
+        self.assertEqual(("network" in item, item["aside"]), (False, False), "the use of a network changed: what is proposed changed, and is told again")
 
     def test_an_old_signal_an_absent_client_and_a_fair_one_say_nothing(self):
         stale = client("one", "router", -90)
@@ -168,6 +276,57 @@ class WeakTests(unittest.TestCase):
         answer = read(gateway(), stale, client("two", "router", -90, effective_status="offline"), client("three", "router", -65, "fair"),
                       client("four", "router", -50, "good"))
         self.assertEqual((answer["advice"], answer["fine"]["good"], answer["fine"]["fair"]), ([], 1, 1))
+
+    def test_whatever_is_declared_a_network_is_proposed_by_what_it_is_for(self):
+        """Random homes: what is proposed is a 2.4 GHz network of the same declared use, of the same access point, and the order of nothing matters."""
+        chance = random.Random(190)
+        proposed = 0
+        for _ in range(3000):
+            radios = [(chance.choice((2.4, 5, 6, None)), chance.choice("ABCD"), chance.choice((None, "main", "main", "iot", "guest"))) for _ in range(chance.randint(1, 7))]
+            fields = {"observed_ssid": chance.choice("ABCD"), "band": chance.choice((2.4, 5, 5, 6)), **({"wifi_capabilities": {"bands": chance.sample([2.4, 5, 6], 2)}} if chance.random() < .3 else {})}
+            network = self.proposed(radios, **fields)
+            shuffled = chance.sample(radios, len(radios))
+            self.assertEqual(self.proposed(shuffled, **fields), network)
+            renamed = {name: str(place) for place, name in enumerate(chance.sample("ABCD", 4))}
+            self.assertEqual(self.proposed([(band, renamed[name], purpose) for band, name, purpose in radios], **{**fields, "observed_ssid": renamed[fields["observed_ssid"]]}),
+                             renamed.get(network or ""))
+            if network is None:
+                continue
+            proposed += 1
+            uses = {purpose for _, name, purpose in radios if name == network and purpose}
+            own = {purpose for _, name, purpose in radios if name == fields["observed_ssid"] and purpose}
+            self.assertEqual((len(own), uses), (1, own))
+            self.assertEqual({band for band, name, _ in radios if name == network}, {2.4})
+            self.assertFalse({band for band, name, _ in radios if name == fields["observed_ssid"]} & {2.4, None})
+        self.assertGreater(proposed, 20)
+
+
+class FasterTests(unittest.TestCase):
+    """A busy 2.4 GHz channel sends its devices to 5 GHz only where they have a network to go to."""
+
+    def faster(self, *rows):
+        [item] = told(read(*rows), "loaded")
+        return item["level"], item.get("faster", False)
+
+    def busy(self, name, purpose=None, *radios):
+        row = gateway((2.4, 6, 20, name, {"utilization": 90, "stations": 4}))
+        if purpose:
+            row["wifi_radios"][0]["networks"][0]["purpose"] = purpose
+        row["wifi_radios"] += home(*radios)["wifi_radios"]
+        return row
+
+    def test_the_same_name_or_the_same_declared_use_of_the_same_router(self):
+        self.assertEqual(self.faster(self.busy("Demo", None, (5, "Demo", None))), ("act", True))
+        self.assertEqual(self.faster(self.busy("Demo", "main", (6, "Demo-Fast", "main"))), ("act", True))
+        for reason, rows in {
+            "another use": [self.busy("Objects", "iot", (5, "Demo", "main"))],
+            "a use nobody declared": [self.busy("Demo", None, (5, "Demo-Fast", "main"))],
+            "guests": [self.busy("Demo", "main", (5, "Guests", "guest"))],
+            "nothing faster": [self.busy("Demo", "main", (2.4, "Demo-2", "main"))],
+            "the network of another router": [self.busy("Demo", "main"), broadcasting("annex", (5, "Demo", "main"), parent=None, kind="router")],
+        }.items():
+            with self.subTest(reason):
+                self.assertEqual(self.faster(*rows), ("info", False))
 
 
 class AnswerTests(unittest.TestCase):
@@ -190,10 +349,11 @@ class AnswerTests(unittest.TestCase):
                         (6, 37, 160, "Demo", {"utilization": 55, "stations": 0})),
                 access_point("hall", (2.4, 3, 20, "Demo-IoT", {"utilization": 20, "stations": 9})), client("phone", "router", -82)]
         thread = [("Demo Thread", 15)]
-        # As 2026.12.4.10 gave them for these very rows.
-        former = {"plan": "1056f28b4688e5de", "weak": "2262f453f1a1ac63", "loaded": "c6f8731d0407f68f", "idle": "58df3a4476e9d777"}
-        self.assertEqual({item["kind"]: item["token"] for item in read(*rows, home=thread)["advice"]}, former)
-        fast = {item["kind"]: item["token"] for item in read(*rows, home=thread, modes=FAST)["advice"]}
+        # As 2026.12.4.10 gave them for these very rows. A weak signal is no longer among them: what is
+        # set aside is now one device, for one gravity and one network to try.
+        former = {"plan": "1056f28b4688e5de", "loaded": "c6f8731d0407f68f", "idle": "58df3a4476e9d777"}
+        self.assertEqual({item["kind"]: item["token"] for item in read(*rows, home=thread)["advice"] if item["kind"] != "weak"}, former)
+        fast = {item["kind"]: item["token"] for item in read(*rows, home=thread, modes=FAST)["advice"] if item["kind"] != "weak"}
         self.assertNotEqual(fast.pop("plan"), former["plan"], "what the band is for makes another advice of its arrangement")
         self.assertEqual(fast, {kind: token for kind, token in former.items() if kind != "plan"}, "and of nothing else")
 

@@ -71,8 +71,11 @@ interface AdviceItem {
   /** Whose traffic keeps a channel busy: mostly that of the home, or unknown without an analysis. */
   own?: boolean;
   unknown?: boolean;
-  clients?: {node_id: string; signal_dbm: number; band_ghz?: number}[];
+  /** Each device with a weak signal, and what stands for it alone once it is set aside. */
+  clients?: {node_id: string; signal_dbm: number; band_ghz?: number; token: string}[];
   network?: string;
+  /** The router these devices are on: one name under two routers is two networks. */
+  router_id?: string;
 }
 /** A radio heard, with the frequencies it takes for certain, in MHz, and the network it belongs to. */
 interface ChannelRadio extends AdviceRadio {
@@ -114,7 +117,9 @@ interface WifiAdvice {
 
 // What the answer depends on. The loads are averages over ten minutes and the channels of Zigbee
 // and Thread are not in the snapshot: the time of the reading, by steps of ten minutes, follows
-// both. A signal asks again by steps of five decibels once it is weak.
+// both. A signal asks again by steps of five decibels once it is weak, and when it becomes one
+// that drops. Which network a device may be tried on depends on the one it is on, on where it is
+// attached and on the bands it knows; what each network is for comes with the radios.
 function adviceSignature(snapshot: Snapshot): string {
   const limits = snapshot.thresholds;
   return JSON.stringify([Math.floor(Date.now() / 600_000), !!snapshot.channel_analysis, snapshot.channel_analysis?.at, snapshot.wifi_modes, limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
@@ -122,7 +127,8 @@ function adviceSignature(snapshot: Snapshot): string {
     return [node.node_id, node.parent_id, node.observed_wifi_parent_id, node.wifi_radios,
       node.heard_radios?.map(item => [item.bssid, item.channel, item.channel_width_mhz, !item.stations, item.utilization == null]),
       link?.signal_level && [link.signal_level, link.signal_stale, node.wifi_band_ghz, node.effective_status === "online",
-        link.signal_level === "weak" ? Math.round((link.signal_dbm ?? 0) / 5) : 0]];
+        ...link.signal_level === "weak" ? [Math.round((link.signal_dbm ?? 0) / 5), (link.signal_dbm ?? 0) <= (limits?.signal_fair_dbm ?? 0) - 10,
+          node.observed_ssid || node.usual_ssid, node.estimated_wifi_parent_id, node.heard_wifi_parent_id, node.network_router_id, node.wifi_capabilities?.bands] : []]];
   })]);
 }
 
@@ -308,7 +314,8 @@ function channelScale(band: number, bars: ChannelBar[]): {low: number; high: num
 
 interface AdviceHandlers {
   inspect(id: string): void;
-  setAside(token: string, aside: boolean): void;
+  /** `follow` names what the focus goes to once it is saved: the card's token changes with the devices it holds. */
+  setAside(token: string, aside: boolean, follow: string): void;
   setMode(band: number, mode: WifiMode): void;
   /** Whether an answer is being saved, and whether the last one was refused. */
   saving: boolean;
@@ -340,8 +347,11 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     refused.textContent = m.setting_save_failed;
     page.append(refused);
   }
+  // Devices of two routers make two cards, which then say whose they are.
+  const routers = new Set(answer.advice.flatMap(item => item.router_id ?? []));
   const card = (item: AdviceItem) => {
     const box = document.createElement("article"), title = document.createElement("h4"), told = adviceWords(m, language, item, name, limits);
+    if (item.router_id && routers.size > 1) told.title += " · " + name(item.router_id);
     box.className = "advice-card";
     box.dataset.advice = item.kind;
     box.dataset.level = item.aside ? "aside" : item.level;
@@ -365,6 +375,20 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
         open.append(" ", signal);
         open.onclick = () => handlers.inspect(client.node_id);
         line.append(open);
+        // One of several devices is set aside without the others; a single one with the card's own command.
+        if (item.clients.length > 1) {
+          const put = document.createElement("button");
+          put.type = "button";
+          put.className = "advice-device-aside";
+          put.dataset.adviceToken = client.token;
+          put.dataset.kept = "token:" + client.token;
+          put.textContent = item.aside ? "↺" : "×";
+          put.title = item.aside ? w.take_back : w.aside;
+          put.setAttribute("aria-label", put.title + " · " + name(client.node_id));
+          put.setAttribute("aria-disabled", String(handlers.saving));
+          put.onclick = () => { if (!handlers.saving) handlers.setAside(client.token, !item.aside, client.token); };
+          line.append(put);
+        }
         list.append(line);
       }
       box.append(list);
@@ -388,12 +412,13 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     answerButton.type = "button";
     answerButton.className = "nc-link";
     answerButton.dataset.adviceToken = item.token;
+    if (item.clients) answerButton.dataset.adviceDevices = item.clients.map(client => client.token).join(" ");
     answerButton.dataset.kept = "token:" + item.token;
     answerButton.textContent = item.aside ? w.take_back : w.aside;
     // The same words stand under each piece of advice: its title tells them apart.
     answerButton.setAttribute("aria-label", answerButton.textContent + " · " + told.title);
     answerButton.setAttribute("aria-disabled", String(handlers.saving));
-    answerButton.onclick = () => { if (!handlers.saving) handlers.setAside(item.token, !item.aside); };
+    answerButton.onclick = () => { if (!handlers.saving) handlers.setAside(item.token, !item.aside, item.clients?.[0].token ?? item.token); };
     foot.append(answerButton);
     box.append(foot);
     return box;

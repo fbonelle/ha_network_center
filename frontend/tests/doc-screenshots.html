@@ -400,8 +400,8 @@ const plainBands = {
 };
 const demoModes = {2.4: "compatibility", 5: "performance", 6: "performance"}, setAside = new Set();
 const demoAdvice = {bands: plainBands, more: {},
-  weak: {token: "00000000000000c1", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
-    clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
+  weak: {kind: "weak", level: "act", network: "Demo-2G", router_id: "router",
+    clients: [{node_id: "client9", signal_dbm: -84, band_ghz: 5, token: "00000000000000c9"}, {node_id: "client7", signal_dbm: -81, band_ghz: 5, token: "00000000000000c7"}]},
   home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
   radios: [
     {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
@@ -413,10 +413,13 @@ const demoAdvice = {bands: plainBands, more: {},
     {node_id: "ap", band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 12, stations: 2},
     {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 3, utilization: 18, stations: 2}],
   fine: {good: 24, fair: 9, protected: true, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
+// Weak signals are set aside device by device: those that were make a card of their own, whose token stands for each of them.
+const weakCards = weak => [false, true].map(aside => weak.clients.filter(client => setAside.has(client.token) === aside)).map((clients, aside) =>
+  ({...weak, aside: !!aside, clients, token: ("f" + clients.map(client => client.token.slice(-2)).join("")).padStart(16, "0")})).filter(card => card.clients.length);
 // The answer for the modes in force: what is to do first.
 const adviceNow = () => {
   const {bands, weak, more, ...rest} = demoAdvice, now = [2.4, 5].map(band => bands[band][demoModes[band]]);
-  const advice = [...now.map(band => band.plan), weak].filter(Boolean).map(item => ({...item, aside: setAside.has(item.token)}));
+  const advice = [...now.map(band => band.plan).filter(Boolean).map(item => ({...item, aside: setAside.has(item.token)})), ...weakCards(weak)];
   return structuredClone({...rest, ...more, bands: now.map(band => band.told), advice: advice.sort((a, b) => (a.level !== "act") - (b.level !== "act"))});
 };
 // The same network once a listener analysed its channels: the usage, and what the backend concludes from it (model/channel_usage.py).
@@ -802,7 +805,8 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/set_aside_wifi_advice": {
         (window.sent ??= []).push(message);
         if (window.refuseAdvice) throw {code: "not_found", message: "refused"};
-        setAside[message.aside ? "add" : "delete"](message.token);
+        const meant = weakCards(demoAdvice.weak).find(card => card.token === message.token)?.clients.map(client => client.token) ?? [message.token];
+        for (const token of meant) setAside[message.aside ? "add" : "delete"](token);
         return adviceNow();
       }
       case "ha_network_center/set_wifi_mode": {
@@ -2358,6 +2362,7 @@ if (cardViews[view]) {
     // The advice beside the clients: how many ask for something, what each band is for, one set aside then
     // taken back, a refusal, the devices it names, and a list of clients that comes back as it was.
     const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
+    const at = element => element.getBoundingClientRect();
     const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice ?? card.dataset.channels).join(), tools = () => host.querySelector(".wifi-bar");
     if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,settled,weak") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
     if (tools().querySelector('input[type="search"],.view-settings')) throw new Error("The search of the clients stays over the advice");
@@ -2426,6 +2431,27 @@ if (cardViews[view]) {
     back.click();
     await settle(200);
     if (kinds() !== "plan,settled,weak" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    // One device of a card is set aside without the other, which stays told; the card then stands for the one that is left, and each comes back as it left.
+    const weak = () => [...view().querySelectorAll('.advice-card[data-advice="weak"]')].filter(card => !card.closest(".advice-aside")), devicesOf = card => [...card.querySelectorAll("[data-advice-device]")].map(item => item.dataset.adviceDevice).join();
+    const out = () => view().querySelector('.advice-columns .advice-aside');
+    const crosses = [...weak()[0].querySelectorAll(".advice-device-aside")];
+    if (devicesOf(weak()[0]) !== "client9,client7" || crosses.length !== 2 || crosses.some(cross => at(cross).width < 24 || at(cross).height < 24 || !cross.getAttribute("aria-label").startsWith(words.aside + " · ")))
+      throw new Error("Each device of a card needs its own way out: " + weak()[0].textContent);
+    crosses[1].focus();
+    crosses[1].click();
+    await settle(200);
+    if (devicesOf(weak()[0]) !== "client9" || weak()[0].querySelector(".advice-device-aside") || !/^\D*1\D/.test(weak()[0].querySelector("h4").textContent) || !out()?.querySelector("summary").textContent.endsWith("(1)")
+      || view().activeElement !== out().querySelector("summary") || !mode("advice").textContent.includes("(2)")) throw new Error("One device was not set aside alone: " + view().querySelector(".advice-columns").textContent);
+    weak()[0].querySelector(".advice-foot button").click();
+    await settle(200);
+    if (weak().length || devicesOf(out()) !== "client9,client7" || !mode("advice").textContent.includes("(1)")) throw new Error("The card that was left was not set aside");
+    out().open = true;
+    out().querySelectorAll(".advice-device-aside")[0].click();
+    await settle(200);
+    if (devicesOf(weak()[0]) !== "client9" || devicesOf(out()) !== "client7") throw new Error("One device did not come back alone");
+    out().querySelector(".advice-foot button").click();
+    await settle(200);
+    if (kinds() !== "plan,settled,weak" || out() || devicesOf(weak()[0]) !== "client9,client7") throw new Error("The devices did not come back together");
     // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
     let release;
     const asked = window.adviceAsked.length;
@@ -2460,7 +2486,7 @@ if (cardViews[view]) {
     await settle(300);
     if (kinds() !== "plan,settled,weak") throw new Error("The advice does not open from an empty list");
     // The line of tools stays where it is whatever the tab shows, and so does a client whose record opens, then closes.
-    const at = element => element.getBoundingClientRect(), modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
+    const modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
     mode("clients").click();
     search.value = "";
     search.dispatchEvent(new Event("input", {bubbles: true}));

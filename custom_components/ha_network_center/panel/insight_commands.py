@@ -23,7 +23,7 @@ from homeassistant.core import callback
 from ..const import CHANNEL_ANALYSIS_HOURLY, REPORT_REVIEWS, WIFI_ADVICE_ASIDE
 from ..model.document import _uuid
 from ..model.impact import node_impact, weak_points
-from ..model.wifi_advice import MAX_ASIDE
+from ..model.wifi_advice import set_aside
 from ..model.wifi_advice import wifi_advice as read_advice
 from ..model.wifi_advice_former import told_before, told_without_modes
 from ..model.wifi_modes import MODES, WIFI_MODES, modes_in_force, with_mode
@@ -131,18 +131,18 @@ async def set_aside_wifi_advice(hass: HomeAssistant, connection: ActiveConnectio
     """Set a piece of advice aside, or take it back; the answer is the advice as it then reads.
 
     Advice stays aside while it says the same thing: another channel or another equipment makes
-    another one. Only advice given now can be set aside (``not_found`` otherwise); taking one
-    back is always accepted. At most ``MAX_ASIDE`` are kept, the oldest leaving first.
+    another one. A card about weak signals, or one of its devices, is set aside device by device.
+    Only advice given now can be set aside (``not_found`` otherwise); taking one back is always
+    accepted. At most ``MAX_ASIDE`` are kept, the oldest leaving first.
     """
     if not (entry := _entry(hass, connection, msg)):
         return
-    if msg["aside"] and not any(item["token"] == msg["token"] for item in (await _advice(hass, entry, msg))["advice"]):
+    answer = await _advice(hass, entry, msg)
+    # Read once the advice is known: another answer may have been saved meanwhile.
+    stored = set_aside(answer, seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)), msg["token"], msg["aside"])
+    if stored is None:
         connection.send_error(msg["id"], "not_found", "Advice does not exist")
         return
-    # Read once the advice is known: another answer may have been saved meanwhile.
-    stored = [token for token in seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)) if token != msg["token"]]
-    if msg["aside"]:
-        stored = [*stored, msg["token"]][-MAX_ASIDE:]
     if stored != entry.options.get(WIFI_ADVICE_ASIDE, []):
         hass.config_entries.async_update_entry(entry, options={**entry.options, WIFI_ADVICE_ASIDE: stored})
         _LOGGER.info("Wi-Fi advice reviewed: aside=%s, stored=%d", msg["aside"], len(stored))
