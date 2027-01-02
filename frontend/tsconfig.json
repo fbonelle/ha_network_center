@@ -91,6 +91,7 @@
     "src/configuration/agent-install.ts",
     "src/configuration/agent-windows.ts",
     "src/configuration/agent-tuning.ts",
+    "src/wifi/wifi-networks.ts",
     "src/wifi/radio-window.ts",
     "src/infrastructure/port-window.ts",
     "src/infrastructure/address-plan.ts",

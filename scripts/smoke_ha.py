@@ -705,6 +705,24 @@ async def verify_addresses(request, entry, client):
     await hass.async_block_till_done()
     row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
     assert row["wifi_radios"] == declared and row["mesh_role"] == "standalone", row
+    # What a network is for is said once: it leaves the radios, reaches the snapshot, comes back from an export, and an undo gives the radios their word again.
+    network = next(item for item in entry.runtime_data.get_snapshot()["wifi_networks"] if item["ssid"] == "Synthetic")
+    assert network["state"] == "agreed" and network["purpose"] == "main", network
+    said = {"router_id": network["router_id"], "ssid": "Synthetic", "token": network["token"], "purpose": "secondary", "goal": "stability"}
+    assert (await request("set_wifi_networks", networks=[{**said, "token": "0" * 16}]))["error"]["code"] == "settings_changed"
+    settled = (await request("set_wifi_networks", networks=[said]))["result"]
+    await hass.async_block_till_done()
+    assert [(item["state"], item["purpose"], item["goal"]) for item in settled["networks"] if item["ssid"] == "Synthetic"] == [("set", "secondary", "stability")]
+    assert entry.runtime_data.get_snapshot()["wifi_networks"] == settled["networks"]
+    exported = (await request("export_topology"))["result"]["yaml"]
+    assert "purpose: secondary" in exported and "purpose: main" not in exported
+    again = (await request("import_topology", yaml=exported, mode="merge"))["result"]["diff"]
+    assert (again["added"], again["updated"], again["removed"]) == (0, 0, 0), again
+    assert (await request("undo_wifi_networks", token=settled["undo"]))["success"]
+    assert (await request("undo_wifi_networks", token=settled["undo"]))["error"]["code"] == "not_found"
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["wifi_radios"] == declared, row
     assert (await request("set_wifi_radios", node_id=node_id, radios=[], previous=row["wifi_radios"], mesh_role=None))["success"]
     await hass.async_block_till_done()
     # Ports are declared on a switch only, against the declaration the window was opened with.

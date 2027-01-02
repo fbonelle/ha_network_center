@@ -41,9 +41,13 @@ test("two readings that place equipment under each other end somewhere", () => {
 });
 
 test("a Wi-Fi network is told once, with its use and who broadcasts it", () => {
-  const radios = (...names) => ({wifi_radios: [{band_ghz: 2.4, networks: names.map(([ssid, purpose]) => ({ssid, purpose}))}, {band_ghz: 5, networks: [{ssid: names[0][0]}, {bssid: "02:00:5e:00:ff:01"}]}]});
-  assert.deepEqual(plain(broadcastNetworks([node("Hall", "access_point", null, radios(["Demo"], ["Demo-IoT", "iot"])), node("Box", "gateway", null, radios(["Demo", "main"]))], "en")),
-    [{name: "Demo", by: ["Box", "Hall"], purpose: "main"}, {name: "Demo-IoT", by: ["Hall"], purpose: "iot"}]);
+  const nodes = [node("Hall", "access_point", "Box"), node("Box", "gateway")], m = topologyLocale("en").messages;
+  const network = (ssid, points, more = {}) => ({router_id: "Box", ssid, state: "set", token: "0".repeat(16), access_points: points.map(node_id => ({node_id, bands: [2.4]})), ...more});
+  const networks = [network("Demo-Lab", ["Hall"]), network("Demo-IoT", ["Hall"], {purpose: "custom", label: "Lamps"}), network("Demo-Old", [], {purpose: "guest"}), network("Demo", ["Hall", "Box"], {purpose: "main"})];
+  assert.deepEqual(plain(broadcastNetworks(networks, nodes, m, "en")),
+    [{name: "Demo", use: "Main", by: ["Box", "Hall"]}, {name: "Demo-IoT", use: "Lamps", by: ["Hall"]}, {name: "Demo-Lab", use: "", by: ["Hall"]}]);
+  const html = networkFileHtml(m, "en", {nodes, networks, plans: [], now: new Date(0)});
+  assert.ok(html.includes("Lamps") && !html.includes("Demo-Old"), "a network nobody broadcasts any more is not on paper");
 });
 
 test("the page holds the network, and nothing it does not know", () => {
@@ -64,8 +68,9 @@ test("the page holds the network, and nothing it does not know", () => {
 });
 
 test("a name is a text wherever it stands", () => {
-  const nasty = '<img src=x onerror=alert(1)>{names}&"', nodes = [node("a", "gateway", null, {name: nasty, organization: {area: "<b>Hall"}, wifi_radios: [{band_ghz: 5, networks: [{ssid: "</td><script>"}]}]})];
-  const html = networkFileHtml(topologyLocale("en").messages, "en", {nodes, plans: [], now: new Date(0)});
+  const nasty = '<img src=x onerror=alert(1)>{names}&"', nodes = [node("a", "gateway", null, {name: nasty, organization: {area: "<b>Hall"}, })];
+  const networks = [{router_id: "a", ssid: "</td><script>", label: "<script>", purpose: "custom", state: "set", token: "", access_points: [{node_id: "a", bands: [5]}]}];
+  const html = networkFileHtml(topologyLocale("en").messages, "en", {nodes, networks, plans: [], now: new Date(0)});
   assert.ok(!/<img|<script|<b>Hall/.test(html));
   assert.ok(html.includes("<b>&lt;img src=x onerror=alert(1)&gt;{names}&amp;&quot;</b>: unplug"));
 });

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -189,32 +189,10 @@ def published_radios(networks: Iterable[WifiNetwork], radios: Mapping[str, list[
     return {key: [{**radio, "networks": [shown(key, item) for item in radio["networks"]]} for radio in found] for key, found in radios.items()}
 
 
-def declared_by(radios: list[dict[str, Any]], shown: Iterable[Mapping[str, Any]], stored: Iterable[Mapping[str, Any]],
-                settled: Mapping[str, WifiNetwork]) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
-    """The radios to store for an access point whose window was saved, and the uses changed there of networks that are settled.
-
-    The window of this version gives back the uses as they were ``shown`` and changes none. One of an
-    earlier version has a use to choose per name, for all its radios: a use it did not show is then
-    a change, which goes to the network when it is settled (``settled``, by its name), else to the
-    radios as before. What was not changed stays as it is stored, two radios that disagree included.
-    """
-    before, after, kept = _uses(shown), _uses(radios), {
-        (radio.get("band_ghz"), item["ssid"]): item.get("purpose") for radio in stored for item in radio.get("networks", ()) if item.get("ssid")}
-    edited = {name for name, said in after.items() if not said <= before.get(name, {None})}
-    # A name ticked on one more band without its use is no change.
-    changes: dict[str, str | None] = {name: said for name in sorted(edited & settled.keys())
-                                      if {said := next(iter(after[name] - {None}), None)} != before.get(name, {None})}
-
-    def use(radio: Mapping[str, Any], item: Mapping[str, Any]) -> str | None:
-        name = item.get("ssid")
-        if name is None or name in settled:
-            return None
-        return item.get("purpose") if name in edited else kept.get((radio.get("band_ghz"), name), item.get("purpose"))
-    return [{**radio, "networks": [{**{key: value for key, value in item.items() if key != "purpose"}, **({"purpose": said} if (said := use(radio, item)) else {})}
-                                   for item in radio["networks"]]} for radio in radios], changes
+type Radios = list[dict[str, Any]]
 
 
-def _uses(radios: Iterable[Mapping[str, Any]]) -> dict[str, set[str | None]]:
+def uses_of(radios: Iterable[Mapping[str, Any]]) -> dict[str, set[str | None]]:
     """What the radios of one access point say each of their networks is for."""
     found: dict[str, set[str | None]] = {}
     for radio in radios:
@@ -222,3 +200,35 @@ def _uses(radios: Iterable[Mapping[str, Any]]) -> dict[str, set[str | None]]:
             if name := item.get("ssid"):
                 found.setdefault(name, set()).add(item.get("purpose"))
     return found
+
+
+def without_uses(radios: Iterable[Mapping[str, Any]]) -> Radios:
+    """The radios alone: what their networks are for is told elsewhere."""
+    return [{**radio, "networks": [{key: value for key, value in item.items() if key != "purpose"} for item in radio["networks"]]} for radio in radios]
+
+
+def edited_uses(radios: Iterable[Mapping[str, Any]], opened: Iterable[Mapping[str, Any]]) -> dict[str, str | None]:
+    """The uses a window of the radios changed, by network name.
+
+    The window of this version gives the uses back as it was opened with them and changes none.
+    One of an earlier version has a use to choose per name, for all its radios: a use it was not
+    opened with is a change. A name ticked on one more radio, or two radios that disagree told as
+    one of the two, is none.
+    """
+    before = uses_of(opened)
+    return {name: next(iter(said - {None}), None) for name, said in uses_of(radios).items()
+            if not said <= (told := before.get(name, {None})) and said - {None} != told - {None}}
+
+
+def declared_by(radios: Radios, edited: Mapping[str, str | None], stored: Iterable[Mapping[str, Any]], settled: Collection[str]) -> Radios:
+    """The radios to store: a use is only kept there for a network nobody settled, as it is stored unless it was changed."""
+    kept = {(radio.get("band_ghz"), item["ssid"]): item.get("purpose") for radio in stored for item in radio.get("networks", ()) if item.get("ssid")}
+
+    def use(radio: Mapping[str, Any], item: Mapping[str, Any]) -> str | None:
+        name = item.get("ssid")
+        if name is None or name in settled:
+            return None
+        return edited[name] if name in edited else kept.get((radio.get("band_ghz"), name), item.get("purpose"))
+    return [{**radio, "networks": [{**item, **({"purpose": said} if (said := use(source, mine)) else {})}
+                                   for item, mine in zip(radio["networks"], source["networks"], strict=True)]}
+            for radio, source in zip(without_uses(radios), radios, strict=True)]

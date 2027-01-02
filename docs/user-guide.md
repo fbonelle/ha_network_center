@@ -17,6 +17,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [What stops with an equipment](#what-stops-with-an-equipment)
 - [Router and Wi-Fi observations](#router-and-wi-fi-observations)
 - [Radios and Wi-Fi networks of an access point](#radios-and-wi-fi-networks-of-an-access-point)
+- [What your Wi-Fi networks are for](#what-your-wi-fi-networks-are-for)
 - [Agents](#agents)
 - [Wi-Fi listeners](#wi-fi-listeners)
 - [Wi-Fi advice](#wi-fi-advice)
@@ -307,7 +308,7 @@ A change waits for **Save**, which then stands at the foot of the record with wh
 
 In **Wi-Fi**, each group has one title, the access point or the router network whose access point is still to identify, and says where its attachment comes from (reported by the access point, estimated from the IP address, the last access point known, known only on the router network, or declared in the tree); an access point appears once, and when its clients come from different evidence the line names each with its count; a group whose access point is unknown offers **Choose the access point of these N clients**. A client shows its name and its signal, then its whole address and its band; one that does not answer shows its state instead of its band.
 
-One line stays above the list: **Clients** or **[Advice](#wi-fi-advice)**, the number of clients with a weak signal (select it to keep only those), the search, **Display** (the filters by state and by access point, and what the levels of a signal mean) and the order, by name or by signal. When you open a client, it stays where it was on the screen while the list narrows beside its record.
+One line stays above the list: **Clients**, **[Networks](#what-your-wi-fi-networks-are-for)** or **[Advice](#wi-fi-advice)**, the number of clients with a weak signal (select it to keep only those), the search, **Display** (the filters by state and by access point, and what the levels of a signal mean) and the order, by name or by signal. When you open a client, it stays where it was on the screen while the list narrows beside its record.
 
 ### Quality tab
 
@@ -607,7 +608,7 @@ The record of an access point, router or gateway shows **what it broadcasts**: o
 ![Radios and Wi-Fi networks of a synthetic access point](screenshots/wifi-radios-en.png)
 
 - **Radios.** Each radio has a band (2.4, 5 or 6 GHz). The standard (Wi-Fi 4 to Wi-Fi 7), the maximum rate and the channel width are optional: what you leave empty reads **not specified**, and nothing is filled with a typical value. The rate is a declared capacity, never a measurement.
-- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network (main, connected devices, guests) is optional too. A named network needs at least one ticked radio: **Save** tells you otherwise and takes you there. To take a network out, use the cross of its row.
+- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network is shown there, and [said once for all your access points](#what-your-wi-fi-networks-are-for): **Say what they are for…** opens that window over this one. A named network needs at least one ticked radio: **Save** tells you otherwise and takes you there. To take a network out, use the cross of its row.
 - **Place in the Wi-Fi network.** Whether the equipment is the controller of a mesh, one of its agents or a standalone access point, and whether its link to the network is wired or wireless.
 
 Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is not a valid address or appears twice, and a standard that does not exist on a band are refused, with the reason.
@@ -621,6 +622,22 @@ Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is
 **What the access points gain.** When a client reports the BSSID of a network its access point already declares, and no other equipment could own that BSSID, the cell fills in by itself and the Journal says so. A network name the access point does not declare, or a BSSID two access points could own, is only **proposed**: **Administration → To do → Access points to complete** opens the window, which shows the proposal dashed until you save. A proposal that is not this access point's network (a neighbour's, for instance) can be **refused**: it is no longer made for that equipment, and the window lists the refused proposals with **Offer again**. A standard and a rate are never guessed.
 
 A client seen on a network, or on a band, that its access point does not declare is listed among the inconsistencies (**Administration → To do → Consistency → Review the inconsistencies…**): either the declaration is incomplete, or the client is not where the tree says.
+
+## What your Wi-Fi networks are for
+
+[Français](fr/user-guide.md#à-quoi-servent-vos-réseaux-wi-fi)
+
+![The Wi-Fi networks of a synthetic home, and the window that says what one of them is for](screenshots/wifi-networks-en.png)
+
+In the panel, the **Wi-Fi** tab has a **Networks** view: one line per network name, with who broadcasts it on which bands, and what it is for. You say it **once**, whatever the number of access points: the same name below one router is one network. **Edit…** opens its window:
+
+- **Use**: **Main**, **Secondary**, **Connected devices**, **Guests**, or **Other use** with a word of your own. Say which one is your **main** network: the advice looks after it first.
+- **Goal**, optional: **stability** (never a wider channel, nor one a radar can cut), **moving about the home** (its devices are never sent to another network name), **speed** (a wider channel as soon as there is room) or **compatibility** (never a channel or a width some devices do not know).
+- **Another network under the same name?** Tick the access point where that name is a different network, a router of its own for instance: it gets its own line.
+
+This only guides the [advice](#wi-fi-advice): nothing is sent to your access points. The bands, BSSIDs and widths stay with the [radios of each access point](#radios-and-wi-fi-networks-of-an-access-point).
+
+**If you had already said uses access point by access point**, they go on counting. The view offers **Say it once…**, which opens them all in one window: each use is filled in where your access points agree, and waits for your choice where they do not. What you leave without a choice stays as it was. **Export first** keeps a copy of your tree, and **Undo** takes the whole answer back.
 
 ## Agents
 
@@ -727,7 +744,7 @@ The signal a listener reads is how well it hears the client, never the quality o
 
 ![Wi-Fi advice, with each band drawn to scale](screenshots/wifi-advice-en.png)
 
-In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
+In the panel, the **Wi-Fi** tab shows the **Clients**, the [**Networks**](#what-your-wi-fi-networks-are-for) or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
 
 **Say what each band is for.** Each band has its part, with a choice that applies at once and changes the advice of that band alone:
 
@@ -737,7 +754,7 @@ In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The adv
 | **5 GHz** | 80 MHz at most, a place each, and your main network on channels 36 to 48: every device sees them, and no radar can stop your Wi-Fi there | widths are kept, and networks may share a place as long as it is hardly busy; a wider channel is offered to your main network where there is room |
 | **6 GHz** | a place each; a name broadcast on 6 GHz only is told, since most devices do not see it | as on 5 GHz |
 
-At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both are fit for any home: the advice goes by what your access points and your devices are, never by a brand. Your main network is the one you declared as such (**Main** in the radio window), else the one with the most access points and devices.
+At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both are fit for any home: the advice goes by what your access points and your devices are, never by a brand. Your main network is the one you said to be **Main** in [Networks](#what-your-wi-fi-networks-are-for). While none is, the advice takes the one with the most radios, and says so where it matters.
 
 **One plan per band.** Network Center looks at all your networks together and says where each one should stand: a line per network, what changes first (*channel 1 · 40 MHz → channel 1 · 20 MHz*), then what stays. Two pieces of advice therefore never contradict each other. Beside what the band is for, it rests on:
 
@@ -747,7 +764,7 @@ At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both 
 
 A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: networks that go on sharing a place, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
 
-Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. A device is offered a trial on a 2.4 GHz network, which reaches further, only when that network has **the same use** as its own (see **Use** in [Radios and Wi-Fi networks](#radios-and-wi-fi-networks-of-an-access-point)), on the access point that serves it. A phone is never sent to a network for objects or for guests, and nothing is proposed while a use is not declared: the advice is then to bring the device and an access point closer. Select **×** beside a device to set it aside without the others; it comes back if its signal becomes weak enough to drop.
+Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. A device is offered a trial on a 2.4 GHz network, which reaches further, only when that network has **the same use** as its own (see [Networks](#what-your-wi-fi-networks-are-for)), on the access point that serves it. A phone is never sent to a network for objects or for guests, and nothing is proposed while a use is not said, nor to a network whose goal is **moving about the home**: the advice is then to bring the device and an access point closer. Select **×** beside a device to set it aside without the others; it comes back if its signal becomes weak enough to drop.
 
 A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so.
 

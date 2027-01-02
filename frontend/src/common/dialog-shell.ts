@@ -934,10 +934,23 @@ const dialogShellStyles = `
   /* A choice goes under its name when one line cannot hold both. */
   .nc-radio-field {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-width:0;font-size:var(--nc-font-m);
     color:var(--secondary-text-color)}
-  .nc-radio-window :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
+  :is(.nc-radio-window,.nc-networks-window) :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
     border-radius:10px;font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
-  .nc-radio-window :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  :is(.nc-radio-window,.nc-networks-window) :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-radio-field select {width:9.5rem;max-width:100%}
+  .nc-networks-window .nc-radio-field :is(select,input) {width:15rem;max-width:100%}
+  .nc-networks-window .nc-network-card {display:flex;flex-direction:column;gap:10px;min-width:0;margin:0}
+  .nc-network-card .nc-network-apart {margin:0}
+  .nc-network-card .nc-section-title {overflow-wrap:anywhere}
+  .nc-network-fields {display:flex;flex-direction:column;gap:8px}
+  .nc-network-said {margin:0;padding:8px 12px;border-inline-start:3px solid var(--warning-color,#b17822);font-size:var(--nc-font-s);line-height:18px;
+    color:var(--primary-text-color);overflow-wrap:anywhere}
+  .nc-network-apart > summary {min-height:32px;display:flex;align-items:center;cursor:pointer;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-network-tick {display:flex;align-items:center;gap:10px;min-height:36px;font-size:var(--nc-font-m);cursor:pointer}
+  .nc-network-tick input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--topology-accent)}
+  .nc-network-tick span {min-width:0;overflow-wrap:anywhere}
+  .nc-radio-uses {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .nc-radio-grid td.nc-radio-use {font-size:var(--nc-font-m);line-height:40px;overflow-wrap:anywhere}
   .nc-radio-rate {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
   .nc-radio-rate input {width:min(7.5rem,100%);text-align:end}
   .nc-radio-grid-box {overflow-x:auto}
@@ -980,6 +993,8 @@ const dialogShellStyles = `
     .nc-radio-grid td[data-label]:not(:has(.nc-radio-cell))::before {content:attr(data-label);display:block;font-size:var(--nc-font-s);
       color:var(--secondary-text-color)}
     .nc-radio-field select,.nc-radio-place select {width:auto;flex:1;min-width:0}
+    .nc-networks-window .nc-radio-field :is(select,input) {width:auto;flex:1 1 12rem;min-width:0}
+    .nc-radio-grid td.nc-radio-use {line-height:20px}
     .nc-radio-place label {flex:1 1 100%}
   }
   @media (pointer:coarse),(max-width:600px) {

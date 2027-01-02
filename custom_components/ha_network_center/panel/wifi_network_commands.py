@@ -151,7 +151,7 @@ def set_wifi_networks(hass: HomeAssistant, connection: ActiveConnection, msg: di
     _LOGGER.info("Wi-Fi networks settled: networks=%d, records=%d, apart=%d, joined=%d, forgotten=%d", len(request["networks"]), len(changed),
                  sum(len(answer.get("apart", ())) for answer in request["networks"]), sum(bool(answer.get("join")) for answer in request["networks"]),
                  sum(bool(answer.get("forget")) for answer in request["networks"]))
-    connection.send_result(request["id"], {"undo": token})
+    connection.send_result(request["id"], {"undo": token, "networks": entry.runtime_data.topology.wifi_networks})
 
 
 @websocket_api.websocket_command({

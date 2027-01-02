@@ -94,7 +94,7 @@ test("two networks in one place: a narrower channel each, useful only once it sl
 });
 
 test("what a band leaves as it is: a place shared, what stays under the Wi-Fi, and what 40 MHz depends on", () => {
-  const notes = (band, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 5, ...fast, ...band})).map(spaces);
+  const notes = (band, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 5, ...fast, ...band}, id => names[id] ?? id)).map(spaces);
   const place = {radios: [{node_id: "box"}], utilization: [18, 27]}, under = [{name: "Thread", channel: 15}], covered = "Sous votre Wi-Fi, qui n’a pas d’autre place : Thread (canal 15).";
   assert.deepEqual(notes({}), []);
   assert.deepEqual(notes({shared: place}), ["Des réseaux se partagent la même place, occupée 27 % du temps au plus : réduire leur largeur leur ferait perdre plus que ce partage."]);
@@ -107,8 +107,9 @@ test("what a band leaves as it is: a place shared, what stays under the Wi-Fi, a
   assert.deepEqual(notes({band_ghz: 2.4, wide: true}), ["Si votre borne entend un réseau voisin tout près, elle peut repasser d’elle-même en 20 MHz."], "nobody listened to its channels");
   assert.deepEqual(notes({band_ghz: 2.4, wide: true, reach: 0}), []);
   assert.deepEqual(notes({band_ghz: 2.4, wide: true, reach: 3}), ["Réseaux voisins entendus à portée du 40 MHz : 3. Une borne qui suit la norme repasse alors d’elle-même en 20 MHz."]);
+  assert.deepEqual(notes({band_ghz: 2.4, main_unsaid: [{node_id: "router"}, {node_id: "router"}]}), ["Aucun réseau n’est indiqué comme le principal : celui de Routeur est pris pour tel. Dites lequel c’est dans Réseaux."]);
   for (const language of languages) for (const mode of [compatible, fast]) {
-    const text = [...notes({...mode, shared: place, under, wide: true, reach: 2}, language), ...notes({band_ghz: 2.4, ...mode, shared: place, wide: true}, language)].join(" ");
+    const text = [...notes({...mode, shared: place, under, wide: true, reach: 2, main_unsaid: [{node_id: "router"}]}, language), ...notes({band_ghz: 2.4, ...mode, shared: place, wide: true}, language)].join(" ");
     assert.ok(text && !/\{\w+\}|undefined/.test(text), language + ": " + text);
   }
 });
@@ -138,7 +139,7 @@ test("Zigbee and Thread under the Wi-Fi: which side moves", () => {
 test("a Zigbee or Thread network without a confirmed channel is left where it is, and the card says so", () => {
   const stays = [{radios: [{node_id: "router"}], from: {channel: 1, width: 20}}];
   const plan = home => spaces(say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, ...fast, places: stays, home}).notes);
-  const band = (under, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 2.4, ...fast, under})).map(spaces);
+  const band = (under, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 2.4, ...fast, under}, id => id)).map(spaces);
   const none = "Zigbee ZHA (canal 12) : aucun canal n’est dégagé à la fois de votre Wi-Fi et de vos autres réseaux. Mieux vaut garder le canal actuel.";
   assert.ok(plan([{name: "Thread", channel: 12, covered: true, to: 25}, {name: "Zigbee ZHA", channel: 12, covered: true, state: "under", none: true}]).endsWith(none));
   assert.deepEqual(band([{name: "Zigbee ZHA", channel: 12, none: true}]), ["Sous votre Wi-Fi, qui n’a pas d’autre place : Zigbee ZHA (canal 12).", none]);

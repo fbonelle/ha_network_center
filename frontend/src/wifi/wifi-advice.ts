@@ -100,6 +100,8 @@ interface AdviceBand {
   mode: WifiMode;
   /** The networks that go on sharing a place. */
   shared?: {radios: AdviceRadio[]; utilization?: [number, number]};
+  /** The radios of the network taken for the main one while nobody said which one it is. */
+  main_unsaid?: AdviceRadio[];
   /** The Zigbee and Thread networks that stay under the Wi-Fi. */
   under?: HomeRadioNetwork[];
   /** The main network of a band meant for every device ends on a channel of 5 GHz some of them do not see: one a radar can stop, or this other one. */
@@ -128,7 +130,7 @@ interface WifiAdvice {
 // attached and on the bands it knows; what each network is for comes with the radios.
 function adviceSignature(snapshot: Snapshot): string {
   const limits = snapshot.thresholds;
-  return JSON.stringify([Math.floor(Date.now() / 600_000), !!snapshot.channel_analysis, snapshot.channel_analysis?.at, snapshot.wifi_modes, limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.nodes.map(node => {
+  return JSON.stringify([Math.floor(Date.now() / 600_000), !!snapshot.channel_analysis, snapshot.channel_analysis?.at, snapshot.wifi_modes, limits?.radio_loaded_percent, limits?.signal_fair_dbm, snapshot.wifi_security?.length ?? 0, snapshot.wifi_networks?.map(network => network.token), snapshot.nodes.map(node => {
     const link = node.link_quality;
     return [node.node_id, node.parent_id, node.observed_wifi_parent_id, node.wifi_radios,
       node.heard_radios?.map(item => [item.bssid, item.channel, item.channel_width_mhz, !item.stations, item.utilization == null]),
@@ -267,7 +269,7 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
 }
 
 /** What is said of a band beside its advice: networks that share a place, what stays under the Wi-Fi, and what 40 MHz depends on. */
-function bandNotes(m: TopologyMessages, language: string, band: AdviceBand): string[] {
+function bandNotes(m: TopologyMessages, language: string, band: AdviceBand, name: (id: string) => string): string[] {
   const w = m.wifi_advice, say = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
   const busy = band.shared?.utilization?.[1];
   return [
@@ -276,6 +278,7 @@ function bandNotes(m: TopologyMessages, language: string, band: AdviceBand): str
     band.under?.length ? say(w.under_stays, {home: homeText(m, language, band.under)}) : "",
     band.under?.length && band.mode === "compatibility" ? w.under_hint : "",
     ...homeNotes(m, language, band.under ?? []),
+    band.main_unsaid?.length ? say(w.main_unsaid, {name: [...new Set(band.main_unsaid.map(radio => name(radio.node_id)))].slice(0, 1)[0] ?? ""}) : "",
     band.radar ? w.why_radar : band.less_seen ? say(w.why_less_seen, {channel: band.less_seen}) : "",
     // Heard or not, a neighbour within its reach may take 40 MHz away: an analysis that heard none leaves nothing to say.
     band.reach ? say(w.reach, {count: band.reach}) : band.wide && band.reach == null ? w.reach_unknown : "",
@@ -463,7 +466,7 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     section.dataset.adviceBand = String(band);
     section.append(bandHead(m, language, band, told?.mode, handlers), left, channelChart(m, language, answer, band, name, handlers));
     if (told) {
-      const notes = bandNotes(m, language, told);
+      const notes = bandNotes(m, language, told, name);
       // Without an arrangement to propose, the band is said to be well arranged for what it is for.
       if (!items.some(item => item.kind === "plan")) left.prepend(channelCard("settled", "fine", w.nothing, "", notes.length ? notes : [w.well_placed]));
       else if (notes.length) left.querySelector('[data-advice="plan"] .advice-foot')?.before(noteLine(notes));

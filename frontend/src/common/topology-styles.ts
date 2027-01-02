@@ -1480,6 +1480,27 @@ const designStyles = `
   .advice-band-head p {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
   .advice-side {margin-block-start:12px}
+  /* The Wi-Fi networks and what each is for: a line each, its name and its use, then who broadcasts it. */
+  .wifi-networks {display:flex;flex-direction:column;gap:12px;min-width:0}
+  .wifi-networks p {margin:0}
+  .wifi-networks-gather {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px;border:1px dashed var(--topology-accent);
+    border-radius:12px;background:color-mix(in srgb,var(--topology-accent) 8%,transparent);font-size:var(--nc-font-m);line-height:20px}
+  .wifi-networks-gather p {flex:1 1 16rem;min-width:0}
+  .wifi-networks-list {display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--divider-color);border-radius:12px}
+  .wifi-networks-list li {display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr) auto;align-items:center;gap:2px 16px;min-width:0;margin:0;padding:10px 14px;font-size:var(--nc-font-m)}
+  .wifi-networks-list li + li {border-top:1px solid var(--divider-color)}
+  .wifi-networks-list :is(.wifi-network-name,.wifi-network-use,p) {min-width:0;overflow-wrap:anywhere}
+  .wifi-network-name {font-weight:500}
+  .wifi-network-use[data-empty] {color:var(--secondary-text-color)}
+  .wifi-networks-list p {grid-column:1 / 3;font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color)}
+  .wifi-networks-list .nc-link {grid-column:3;grid-row:1 / 3;min-height:32px;white-space:nowrap}
+  .wifi-networks-list .wifi-network-said {grid-column:1 / -1;color:color-mix(in srgb,var(--warning-color,#b17822) 60%,var(--primary-text-color))}
+  @container (max-width:560px) {
+    .wifi-networks-list li {grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px}
+    .wifi-networks-list :is(.wifi-network-name,.wifi-network-use,p) {grid-column:1}
+    .wifi-networks-list .nc-link {grid-column:2;grid-row:1 / 4}
+  }
+  .wifi-networks-note {font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color)}
   .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
   .advice-card[data-level="act"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 60%,transparent)}
   .advice-card[data-level="fine"] {border-color:color-mix(in srgb,var(--success-color,#34815b) 55%,transparent)}

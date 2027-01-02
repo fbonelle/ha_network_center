@@ -680,7 +680,7 @@ class AdminWorkshop {
     const snapshot = this.host.snapshot(), hass = this.host.hass();
     if (!snapshot || !hass) return "";
     console.debug("[ha_network_center] Network file made: equipment=%d", snapshot.nodes.length);
-    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: displayNodes(snapshot.nodes), observer: snapshot.observer_node_id,
+    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: displayNodes(snapshot.nodes), networks: snapshot.wifi_networks, observer: snapshot.observer_node_id,
       plans: snapshot.address_plans, now: new Date(), timeZone: this.host.timeZone()});
   }
 

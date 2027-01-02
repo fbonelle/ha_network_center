@@ -22,6 +22,7 @@
 <script src="threshold-catalogue.js"></script>
 <script src="failure-impact.js"></script>
 <script src="access-point-networks.js"></script>
+<script src="fixture-networks.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -236,7 +237,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "inventory", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory", sorting: "inventory", paused: "inventory", todowindow: "administration", todo: "administration",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networks: "wifi", networksgather: "wifi", networksedit: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -287,7 +288,16 @@ if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
 // The access points of another network, drawn on the first page: "points-" then its name in access-point-networks.js.
 const pointsOf = name => ({nodes: demoAccessPoints[name], unknown_access_points: [], incidents: []});
-const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+// What the administrator of this home said of its networks, once for all their access points; "networksgather" is the home that did not yet.
+let networkUses = view === "networksgather" || params.get("check") === "networks" ? {} : {"router|Demo": {purpose: "main", goal: "mobility"}, "router|Demo-IoT": {purpose: "iot", goal: "stability"}};
+if (view === "networksgather" || params.get("check") === "networks") {
+  // Two access points that disagree, one that says nothing, and another router with a network of the same name.
+  const radio = (id, band, name) => nodes.find(node => node.node_id === id).wifi_radios.find(item => item.band_ghz === band).networks.find(network => network.ssid === name);
+  delete radio("cellar-ap", 2.4, "Demo").purpose;
+  delete radio("cellar-ap", 5, "Demo").purpose;
+  nodes.find(node => node.node_id === "cellar-ap").wifi_radios[0].networks.push({ssid: "Demo-IoT", bssid: "02:00:5e:20:00:23", purpose: "guest"});
+}
+const snapshot = {revision: 1, nodes, wifi_networks: fixtureNetworks(nodes, networkUses), sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: ["administration", "todo"].includes(view) ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
@@ -537,7 +547,7 @@ const feeds = new Set();
 // What the backend tells between two whole snapshots: the fields that changed, and the rows'.
 const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
-const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
+const publish = change => { Object.assign(snapshot, {wifi_networks: fixtureNetworks(change.nodes ?? snapshot.nodes, networkUses)}, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // What needs attention stands first on the page, at every size, and only while something does:
 // a device asleep, under maintenance or off on purpose asks for nothing. It comes and goes above
 // the other blocks without moving what a reader further down the page has in view.
@@ -809,6 +819,23 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         for (const token of meant) setAside[message.aside ? "add" : "delete"](token);
         return adviceNow();
       }
+      case "ha_network_center/set_wifi_networks": {
+        (window.sent ??= []).push(message);
+        if (window.refuseNetworks) throw {code: window.refuseNetworks, message: "refused"};
+        window.formerUses = [networkUses, structuredClone(nodes)];
+        networkUses = settleFixtureNetworks(nodes, networkUses, message.networks);
+        // What is settled leaves the radios of its access points.
+        const settledNames = new Set(message.networks.map(item => item.ssid));
+        publish({nodes: snapshot.nodes.map(node => node.wifi_radios ? {...node, wifi_radios: node.wifi_radios.map(radio => ({...radio, networks: radio.networks.map(({purpose, ...network}) =>
+          settledNames.has(network.ssid) || !purpose ? network : {...network, purpose})}))} : node)});
+        return {undo: "c".repeat(32), networks: snapshot.wifi_networks};
+      }
+      case "ha_network_center/undo_wifi_networks":
+        (window.sent ??= []).push(message);
+        if (window.refuseNetworks) throw {code: window.refuseNetworks, message: "refused"};
+        networkUses = window.formerUses[0];
+        publish({nodes: window.formerUses[1]});
+        return {};
       case "ha_network_center/set_wifi_mode": {
         (window.sent ??= []).push(message);
         if (window.holdMode) await window.holdMode;
@@ -1450,6 +1477,23 @@ if (cardViews[view]) {
       deep('.impact-table tr[data-live-node="hall"] .infrastructure-name').click();
       await settle(400);
       if (!deep(".record-impact .impact-group")) throw new Error("The record does not show what stops with the switch");
+    }
+    root.activeElement?.blur();
+  }
+  if (view === "networks" || view === "networksgather" || view === "networksedit") {
+    // The second view of the Wi-Fi tab: what each network is for; then the window that says it for all of them.
+    deep('[data-wifi-mode="networks"]').click();
+    await settle(400);
+    if (!deep(".wifi-networks-list li")) throw new Error("The Wi-Fi networks are not shown");
+    if (view === "networksgather") {
+      deep(".wifi-networks-gather button").click();
+      await settle(400);
+      if (!deep(".nc-networks-window[open]")) throw new Error("The window of the networks is not shown");
+    }
+    if (view === "networksedit") {
+      deep(".wifi-networks-list li:nth-child(2) button").click();
+      await settle(400);
+      if (!deep(".nc-networks-window[open]")) throw new Error("The window of a network is not shown");
     }
     root.activeElement?.blur();
   }
@@ -2357,6 +2401,104 @@ if (cardViews[view]) {
     await settle(300);
     if (shown(week()) || !host.querySelector(".network-changes > ol > li") || mode("day").getAttribute("aria-pressed") !== "true" || host.activeElement !== mode("day")) throw new Error("The day did not come back");
     if (window.weekAsked.length !== 2) throw new Error("The week was asked " + window.weekAsked.length + " times");
+  }
+  if (params.get("check") === "networks") {
+    // What each Wi-Fi network is for: told as its access points say it, gathered in one answer that leaves a
+    // choice to the reader, edited alone, set apart, taken back, and read the same in every place that tells it.
+    const m = panel.messages, w = m.wifi_networks, uses = m.radios.purposes, page = () => deep(".wifi-networks"), host = page().getRootNode();
+    const spaced = text => text.replace(/\s+/g, " ").trim(), mode = name => deep('[data-wifi-mode="' + name + '"]'), lines = () => [...page().querySelectorAll("li")];
+    const read = () => lines().map(line => [line.querySelector(".wifi-network-name").textContent, line.querySelector(".wifi-network-use").textContent].join("=")).join("|");
+    const shell = () => host.querySelector(".nc-networks-window[open]"), cards = () => [...shell().querySelectorAll(".nc-network-card")], choices = (card, place = 0) => card.querySelectorAll("select")[place];
+    const choose = (control, value) => { control.focus(); control.value = value; control.dispatchEvent(new Event("change", {bubbles: true})); };
+    const act = kind => shell().querySelector('.nc-dialog-actions [data-kind="' + kind + '"]'), edit = name => lines().find(line => line.querySelector(".wifi-network-name").textContent === name).querySelector("button");
+    const toast = () => deep(".nc-toast"), sent = () => window.sent?.at(-1);
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified) throw new Error("The networks read " + read());
+    if (!mode("networks").textContent.includes("(1)") || mode("networks").getAttribute("aria-pressed") !== "true") throw new Error("The view does not count the network to settle: " + mode("networks").textContent);
+    if (deep(".wifi-bar").querySelector('input[type="search"],.view-settings,.analysis-state')) throw new Error("What goes with the clients or with the analysis stays over the networks");
+    const told = spaced(lines()[1].querySelector(".wifi-network-said").textContent);
+    if (!told.includes(uses.iot) || !told.includes(uses.guest)) throw new Error("The access points that disagree are not told: " + told);
+    // Gathered: each use where they agree, no choice made where they do not, and that one is left as it is.
+    const gather = page().querySelector(".wifi-networks-gather button");
+    gather.focus();
+    gather.click();
+    await settle(300);
+    if (cards().map(card => choices(card).value).join() !== "main,?" || cards().length !== 2) throw new Error("The window does not open on what is known: " + cards().map(card => choices(card).value));
+    if (!spaced(shell().querySelector(".nc-dialog-note").textContent).startsWith("1 ") || act("primary").disabled) throw new Error("A network left without a choice has to be told, and holds nobody else: " + shell().querySelector(".nc-dialog-note").textContent);
+    if (!cards()[0].textContent.includes(spaced(w.partial.split("{names}")[0]))) throw new Error("The access point that says nothing is not told");
+    shell().querySelector(".nc-dialog-close").click();
+    await settle(300);
+    if (shell() || host.activeElement !== page().querySelector(".wifi-networks-gather button")) throw new Error("Nothing was changed: the window closes at once, and gives the focus back");
+    gather.click();
+    await settle(300);
+    act("primary").click();
+    await settle(400);
+    if (shell() || sent().type !== "ha_network_center/set_wifi_networks" || sent().networks.length !== 1 || sent().networks[0].ssid !== "Demo" || sent().networks[0].purpose !== "main") throw new Error("What was sent: " + JSON.stringify(sent()));
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified || !lines()[1].querySelector(".wifi-network-said")) throw new Error("The network without a choice did not stay as it was: " + read());
+    // Edited alone: a word of the reader's own, a goal and its effect, and an access point where the name is another network.
+    edit("Demo-IoT").focus();
+    edit("Demo-IoT").click();
+    await settle(300);
+    if (!act("primary").disabled) throw new Error("There is nothing to save before a choice");
+    choose(choices(cards()[0]), "custom");
+    const word = cards()[0].querySelector('input[type="text"]');
+    if (!word || host.activeElement !== choices(cards()[0])) throw new Error("The choice lost the focus, or a custom use has no field");
+    word.value = "Demo cameras";
+    word.dispatchEvent(new Event("input", {bubbles: true}));
+    choose(choices(cards()[0], 1), "stability");
+    if (cards()[0].querySelector('input[type="text"]').value !== "Demo cameras" || !spaced(cards()[0].textContent).includes(spaced(w.goal_hints.stability))) throw new Error("The goal does not say what it does, or the word was lost");
+    const ticks = [...cards()[0].querySelectorAll('.nc-network-apart input')];
+    if (!cards()[0].querySelector(".nc-network-apart").open || ticks.length !== 2) throw new Error("The access points that disagree are not offered to be set apart");
+    ticks.forEach(tick => tick.click());
+    if (!act("primary").disabled) throw new Error("A network cannot be set apart everywhere");
+    ticks[0].click();
+    shell().querySelector(".nc-dialog-close").click();
+    await settle(200);
+    if (!shell() || shell().querySelector(".nc-dialog-banner").hidden) throw new Error("What was typed has to be asked about");
+    shell().querySelector(".nc-dialog-banner button").click();
+    window.refuseNetworks = "settings_changed";
+    act("primary").click();
+    await settle(300);
+    if (!shell() || !spaced(shell().querySelector(".nc-dialog-banner").textContent).includes(spaced(w.changed))) throw new Error("A refusal is not told in the window");
+    window.refuseNetworks = undefined;
+    act("primary").click();
+    await settle(400);
+    const {token: _, ...answer} = sent().networks[0];
+    if (JSON.stringify(answer) !== JSON.stringify({router_id: "router", ssid: "Demo-IoT", purpose: "custom", label: "Demo cameras", goal: "stability", apart: ["cellar-ap"]})) throw new Error("What was sent: " + JSON.stringify(answer));
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=Demo cameras · " + w.goals.stability + "|Demo-IoT=" + m.radios.unspecified) throw new Error("The networks read " + read());
+    if (host.activeElement !== edit("Demo-IoT") || mode("networks").textContent.includes("(")) throw new Error("The focus left the line, or something is still said to be to settle");
+    // Taken back from the toast: each access point says again what it said.
+    [...toast().querySelectorAll("button")].find(button => button.textContent === m.record.undo).click();
+    await settle(400);
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified || !lines()[1].querySelector(".wifi-network-said")) throw new Error("The answer was not taken back: " + read());
+    // The same use on the record of an access point, in its radio window, and from there in the window of the networks.
+    edit("Demo-IoT").click();
+    await settle(300);
+    choose(choices(cards()[0]), "secondary");
+    act("primary").click();
+    await settle(400);
+    const view = deep(".wifi-networks").getRootNode().host;
+    await view.selectNode("ap");
+    await settle(500);
+    const row = [...deep(".record-radios tbody").rows].map(line => spaced(line.cells[0].textContent));
+    if (!row.some(text => text.startsWith("Demo-IoT" + uses.secondary)) || !row.some(text => text.startsWith("Demo" + uses.main))) throw new Error("The record tells other uses: " + row.join("|"));
+    view.openRadios("ap");
+    await settle(300);
+    const radios = () => host.querySelector(".nc-radio-window[open]"), told2 = () => [...radios().querySelectorAll(".nc-radio-use")].map(cell => cell.textContent).join("|");
+    if (told2() !== uses.main + "|" + uses.secondary || radios().querySelector(".nc-radio-grid select")) throw new Error("The radio window has a use of its own: " + told2());
+    const say = radios().querySelector(".nc-radio-uses button");
+    say.focus();
+    say.click();
+    await settle(300);
+    choose(choices(cards()[1]), "guest");
+    act("primary").click();
+    await settle(400);
+    if (!radios() || told2() !== uses.main + "|" + uses.guest) throw new Error("The radio window did not follow the use said over it: " + told2());
+    if (!host.activeElement?.closest(".nc-radio-uses")) throw new Error("The focus did not come back to the radio window");
+    // No zone wider than its place, whatever the width.
+    for (const zone of [page(), radios().querySelector(".nc-dialog-body")]) if (zone.scrollWidth > zone.clientWidth + 1) throw new Error("It scrolls sideways: " + zone.className);
+    radios().querySelector(".nc-dialog-close").click();
+    await settle(200);
+    if (deep("nav [aria-pressed=true]")?.dataset.view !== "wifi" && root.querySelector('nav [aria-pressed="true"]')?.dataset.view !== "wifi") throw new Error("The tab was left");
   }
   if (params.get("check") === "advice") {
     // The advice beside the clients: how many ask for something, what each band is for, one set aside then

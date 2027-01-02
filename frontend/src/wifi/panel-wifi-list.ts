@@ -80,9 +80,17 @@ async function lanTopologyAskAnalysis(this: LanTopologyView, hourly?: boolean) {
 }
 
 function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, statuses: Record<string, string>, nodes: TopologyNode[], matching: Set<string> | null): void {
-  // The panel offers the advice beside the clients; the Lovelace card stays the list.
+  // The panel offers the networks and the advice beside the clients; the Lovelace card stays the list.
   if (this.hasAttribute("data-embedded")) {
     this.readWifiAdvice();
+    if (this.wifiMode === "networks") {
+      this.arrangeWifi([]);
+      const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined, top = this.list.scrollTop;
+      this.list.replaceChildren(drawWifiNetworks(snapshot, this.locale, networks => this.openNetworks(networks)));
+      if (held) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
+      this.list.scrollTop = top;
+      return;
+    }
     if (this.wifiMode === "advice") {
       this.arrangeWifi([]);
       // Drawn again at each revision: the control in use, the open folds and the place in the page stay.

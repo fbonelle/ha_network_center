@@ -353,6 +353,46 @@
                   ]
                 }
               },
+              "networks": {
+                "type": "array",
+                "maxItems": 128,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ssid": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "purpose": {
+                      "enum": [
+                        "main",
+                        "secondary",
+                        "iot",
+                        "guest",
+                        "custom"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "goal": {
+                      "enum": [
+                        "stability",
+                        "mobility",
+                        "throughput",
+                        "compatibility"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "ssid"
+                  ]
+                }
+              },
               "mesh_role": {
                 "enum": [
                   "controller",

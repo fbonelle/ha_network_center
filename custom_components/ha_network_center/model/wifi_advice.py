@@ -315,7 +315,14 @@ def _arrangements(radios: list[HeardRadio], modes: Mapping[str, str], beside: Se
     return [arrange(band, modes[band_key(band)], units, usage, beside if band == 2.4 else ()) for band in (2.4, 5, 6) if (units := units_of(radios, band))]
 
 
-def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
+def _main_unsaid(found: Arrangement, uses: NetworkUses) -> list[dict[str, Any]]:
+    """The radios of the network taken for the main one of a band while nobody declared any: only where that choice weighs on the advice."""
+    weighs = len(found.units) > 1 and (found.mode != COMPATIBILITY or found.band == 5)
+    declared = any(network.use is not None and network.use[0] == "main" for network in uses.networks)
+    return [item.reference() for item in found.units[found.main].radios] if weighs and not declared else []
+
+
+def _band_rows(arranged: Iterable[Arrangement], uses: NetworkUses) -> list[dict[str, Any]]:
     """What each band is for, and what is left there once it is arranged: networks that go on sharing a place, and what stays under the Wi-Fi.
 
     ``wide`` says that a network of 2.4 GHz stays at 40 MHz, and ``reach`` how many networks of
@@ -323,7 +330,8 @@ def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
     back to 20 MHz because of a single one. ``radar`` says that the main network of a band meant for
     every device ends on a channel a radar can stop, and ``less_seen`` on which other channel some
     of them do not see. A Zigbee or Thread network that stays under the Wi-Fi because no channel
-    was confirmed for it says so (``none``).
+    was confirmed for it says so (``none``). ``main_unsaid`` is the network taken for the main one
+    while nobody said which one it is.
     """
     found = []
     for item in arranged:
@@ -333,6 +341,7 @@ def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
         found.append({"band_ghz": item.band, "mode": item.mode,
                       **({"shared": {"radios": [radio.reference() for radio in sharing], **_load(sharing)}} if sharing else {}),
                       **({"under": under} if under else {}),
+                      **({"main_unsaid": taken} if (taken := _main_unsaid(item, uses)) else {}),
                       **({"radar": True} if item.mode == COMPATIBILITY and item.main_on_radar() else {}),
                       **({"less_seen": channel} if item.mode == COMPATIBILITY and (channel := item.main_less_seen()) else {}),
                       **({"wide": True} if item.kept_wide() else {}), **({"reach": reach} if reach is not None else {})})
@@ -421,6 +430,6 @@ def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thre
         "home": [{**item.reference(), "low": item.span[0], "high": item.span[1]} for item in beside],
         "radios": _radio_rows(radios),
         **(_channel_rows(usage, arranged) if usage else {}),
-        "bands": _band_rows(arranged),
+        "bands": _band_rows(arranged, uses),
         "fine": _fine(network, radios, beside, findings),
     }

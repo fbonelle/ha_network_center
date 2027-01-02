@@ -13,7 +13,7 @@
  */
 interface RemovedItem {
   name: string; seen: string[]; returns: boolean; node_id?: string; key?: string; device_id?: string; mqtt?: boolean;
-  wireless?: boolean; observer?: boolean; alert_rules?: number; bssids?: number; network?: number; ranges?: boolean;
+  wireless?: boolean; observer?: boolean; alert_rules?: number; bssids?: number; network?: number; ranges?: boolean; wifi_networks?: number;
 }
 /** What uses the entities of the equipment in Home Assistant, by kind; Network Center does not touch it. */
 interface RemovalUses {
@@ -260,7 +260,7 @@ class RemovalWindow {
 
   /** What disappears with the records: counts, never a value. */
   private goes(leaving: RemovedItem[]) {
-    const w = this.words, sum = (field: "alert_rules" | "bssids" | "network") => leaving.reduce((total, item) => total + (item[field] ?? 0), 0);
+    const w = this.words, sum = (field: "alert_rules" | "bssids" | "network" | "wifi_networks") => leaving.reduce((total, item) => total + (item[field] ?? 0), 0);
     const list = document.createElement("ul");
     list.className = "nc-removal-goes";
     const records = leaving.filter(item => item.node_id).length;
@@ -269,6 +269,7 @@ class RemovalWindow {
       ...(sum("alert_rules") ? [this.plural(pluralForms(w, "rules"), sum("alert_rules"))] : []),
       ...(sum("bssids") ? [this.plural(pluralForms(w, "bssids"), sum("bssids"))] : []),
       ...(leaving.some(item => item.ranges) ? [w.ranges] : []),
+      ...(sum("wifi_networks") ? [this.plural(pluralForms(w, "wifi_uses"), sum("wifi_networks"))] : []),
       ...(sum("network") ? [this.plural(pluralForms(w, "network"), sum("network"))] : []),
       ...(leaving.some(item => item.observer) ? [w.observer] : []),
     ];

@@ -10,7 +10,7 @@ from custom_components.ha_network_center.model.document import NODE, configurati
 from custom_components.ha_network_center.model.radios import validated_radios
 from custom_components.ha_network_center.model.topology import parse_nodes
 from custom_components.ha_network_center.model.wifi_networks import (
-    GOALS, MAX_LABEL, MAX_PROFILES, PURPOSES, declared_by, head_of, published_radios, settled_for, validated_profiles, wifi_networks)
+    GOALS, MAX_LABEL, MAX_PROFILES, PURPOSES, declared_by, edited_uses, head_of, published_radios, settled_for, validated_profiles, wifi_networks)
 
 BOX, ROUTER, HALL, UP, CELLAR, SWITCH, ALONE = (str(UUID(int=number)) for number in range(1, 8))
 
@@ -166,8 +166,9 @@ class EarlierPageTests(unittest.TestCase):
         self.assertEqual(self.stored[1]["networks"][1], {"ssid": "Work"}, "what is stored is not changed")
 
     def write(self, *radios):
-        shown = published_radios(self.networks, {HALL: self.stored})[HALL]
-        return declared_by(validated_radios(list(radios)), shown, self.stored, settled_for(self.networks, ROUTER, HALL))
+        shown, radios = published_radios(self.networks, {HALL: self.stored})[HALL], validated_radios(list(radios))
+        uses = edited_uses(radios, shown)
+        return declared_by(radios, uses, self.stored, settled_for(self.networks, ROUTER, HALL)), uses
 
     def test_a_window_saved_as_it_was_opened_changes_nothing(self):
         shown = published_radios(self.networks, {HALL: self.stored})[HALL]
@@ -176,14 +177,16 @@ class EarlierPageTests(unittest.TestCase):
         former = [radio(2.4, ("Demo", "main"), "Lab"), radio(5, ("Demo", "main"), ("Work", "main"))]
         self.assertEqual(self.write(*former), (self.stored, {}), "two bands that disagree are not settled by a window that only closed on them")
 
-    def test_a_use_changed_there_goes_to_the_network_when_it_is_settled_else_to_the_radios(self):
+    def test_a_use_changed_there_is_told_apart_for_a_settled_network(self):
         radios, uses = self.write(radio(2.4, ("Demo", "guest"), "Lab"), radio(5, ("Demo", "guest"), ("Work", "iot"), "New"))
-        self.assertEqual(uses, {"Work": "iot"})
+        self.assertEqual(uses, {"Demo": "guest", "Work": "iot"})
         self.assertEqual(radios, validated_radios([radio(2.4, ("Demo", "guest"), "Lab"), radio(5, ("Demo", "guest"), "Work", "New")]))
-        self.assertEqual(self.write(radio(5, "Work", ("New", "main"))), (validated_radios([radio(5, "Work", ("New", "main"))]), {"Work": None}), "a use taken out, and a new name with one")
+        self.assertEqual(self.write(radio(5, "Work", ("New", "main"))), (validated_radios([radio(5, "Work", ("New", "main"))]), {"Work": None, "New": "main"}),
+                         "a use taken out, and a new name with one")
 
     def test_a_name_ticked_on_another_band_says_nothing_new(self):
-        self.assertEqual(self.write(radio(2.4, "Work", "Lab"), radio(5, ("Work", "main"), "Lab"))[1], {})
+        radios, uses = self.write(radio(2.4, "Work", "Lab"), radio(5, ("Work", "main"), "Lab"))
+        self.assertEqual((uses, radios), ({}, validated_radios([radio(2.4, "Work", "Lab"), radio(5, "Work", "Lab")])))
 
 
 if __name__ == "__main__":

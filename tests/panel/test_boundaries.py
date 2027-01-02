@@ -37,7 +37,7 @@ import yaml
 
 from custom_components.ha_network_center import panel
 from custom_components.ha_network_center.connectors import CONNECTORS
-from custom_components.ha_network_center.panel import transfer_commands
+from custom_components.ha_network_center.panel import transfer_commands, websocket_api
 from custom_components.ha_network_center.sources.link_quality import tracker_reading
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.topology import parse_nodes
@@ -131,6 +131,15 @@ class CommandSchemaTests(unittest.TestCase):
         self.assertTrue(all(command.startswith("ha_network_center/") for command in self.commands))
         self.assertEqual(sorted(command for command, message in self.valid.items() if message is None), [],
                          "a valid message could be built for every command")
+
+    def test_home_assistant_is_given_every_command(self):
+        # A command written and tried on its own answers nobody as long as the panel module does not register it.
+        written = set(self.commands) | {value._ws_command for module in COMMAND_MODULES for value in vars(module).values()
+                                        if callable(value) and isinstance(getattr(value, "_ws_command", None), str)}
+        with patch.object(websocket_api.websocket_api, "async_register_command") as registered:
+            websocket_api.register(MagicMock())
+        given = [call.args[1]._ws_command for call in registered.call_args_list]
+        self.assertEqual((written - set(given), len(given)), (set(), len(set(given))))
 
     def test_a_field_the_command_does_not_know_is_refused(self):
         for command, message in self.valid.items():

@@ -17,6 +17,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Ce qui s’arrête avec un équipement](#ce-qui-sarrête-avec-un-équipement)
 - [Observations du routeur et des bornes Wi-Fi](#observations-du-routeur-et-des-bornes-wi-fi)
 - [Radios et réseaux Wi-Fi d’une borne](#radios-et-réseaux-wi-fi-dune-borne)
+- [À quoi servent vos réseaux Wi-Fi](#à-quoi-servent-vos-réseaux-wi-fi)
 - [Agents](#agents)
 - [Écouteurs Wi-Fi](#écouteurs-wi-fi)
 - [Conseils Wi-Fi](#conseils-wi-fi)
@@ -308,7 +309,7 @@ Un changement attend **Enregistrer**, qui se place alors au pied de la fiche ave
 
 Dans **Wi-Fi**, chaque groupe a un seul titre, la borne ou le réseau du routeur dont la borne reste à identifier, et indique d’où vient son rattachement (signalé par la borne, estimé d’après l’adresse IP, dernière borne connue, connu seulement sur le réseau du routeur, ou déclaré dans l’arbre) ; une borne n’apparaît qu’une fois, et quand ses clients viennent de preuves différentes, la ligne nomme chacune avec son compte ; un groupe dont la borne est inconnue propose **Choisir la borne de ces N clients**. Un client montre son nom et son signal, puis son adresse entière et sa bande ; celui qui ne répond pas montre son état à la place de sa bande.
 
-Une ligne reste au-dessus de la liste : **Clients** ou **[Conseils](#conseils-wi-fi)**, le nombre de clients au signal faible (sélectionnez-le pour ne garder qu’eux), la recherche, **Affichage** (les filtres par état et par borne, et le sens des niveaux de signal) et le tri, par nom ou par signal. Quand vous ouvrez un client, il reste au même endroit de l’écran pendant que la liste se resserre à côté de sa fiche.
+Une ligne reste au-dessus de la liste : **Clients**, **[Réseaux](#à-quoi-servent-vos-réseaux-wi-fi)** ou **[Conseils](#conseils-wi-fi)**, le nombre de clients au signal faible (sélectionnez-le pour ne garder qu’eux), la recherche, **Affichage** (les filtres par état et par borne, et le sens des niveaux de signal) et le tri, par nom ou par signal. Quand vous ouvrez un client, il reste au même endroit de l’écran pendant que la liste se resserre à côté de sa fiche.
 
 ### Onglet Qualité
 
@@ -608,7 +609,7 @@ La fiche d’une borne, d’un routeur ou d’une passerelle montre **ce qu’il
 ![Radios et réseaux Wi-Fi d’une borne de démonstration](../screenshots/wifi-radios-fr.png)
 
 - **Radios.** Chaque radio a une bande (2,4, 5 ou 6 GHz). La norme (Wi-Fi 4 à Wi-Fi 7), le débit maximal et la largeur de canal sont facultatifs : ce que vous laissez vide se lit **non précisé**, et rien n’est rempli avec une valeur type. Le débit est une capacité déclarée, jamais une mesure.
-- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau (principal, objets connectés, invités) l’est aussi. Un réseau nommé doit avoir au moins une radio cochée : sinon **Enregistrer** vous le dit et vous y amène. Pour retirer un réseau, utilisez la croix de sa ligne.
+- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau y est rappelé, et [se dit une seule fois pour toutes vos bornes](#à-quoi-servent-vos-réseaux-wi-fi) : **Dire à quoi ils servent…** ouvre cette fenêtre par-dessus celle-ci. Un réseau nommé doit avoir au moins une radio cochée : sinon **Enregistrer** vous le dit et vous y amène. Pour retirer un réseau, utilisez la croix de sa ligne.
 - **Place dans le réseau Wi-Fi.** Si l’équipement est le contrôleur d’un maillage, l’un de ses agents ou une borne autonome, et si sa liaison vers le réseau est filaire ou sans fil.
 
 Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID qui n’est pas une adresse valide ou qui figure deux fois, et une norme qui n’existe pas sur une bande sont refusés, avec la raison.
@@ -622,6 +623,22 @@ Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID
 **Ce que les bornes y gagnent.** Quand un client rapporte le BSSID d’un réseau que sa borne déclare déjà, et qu’aucun autre équipement ne peut porter ce BSSID, la case se remplit seule et le Journal le dit. Un nom de réseau que la borne ne déclare pas, ou un BSSID que deux bornes pourraient porter, est seulement **proposé** : **Administration → À faire → Bornes à compléter** ouvre la fenêtre, qui montre la proposition en pointillés jusqu’à l’enregistrement. Une proposition qui n’est pas un réseau de cette borne (celui d’un voisin, par exemple) peut être **refusée** : elle n’est plus faite pour cet équipement, et la fenêtre liste les propositions refusées avec **Proposer de nouveau**. Une norme et un débit ne sont jamais devinés.
 
 Un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas est listé parmi les incohérences (**Administration → À faire → Cohérence → Voir les incohérences…**) : soit la déclaration est incomplète, soit le client n’est pas là où l’arbre le dit.
+
+## À quoi servent vos réseaux Wi-Fi
+
+[English](../user-guide.md#what-your-wi-fi-networks-are-for)
+
+![Les réseaux Wi-Fi d’une maison de démonstration, et la fenêtre qui dit à quoi sert l’un d’eux](../screenshots/wifi-networks-fr.png)
+
+Dans le panneau, l’onglet **Wi-Fi** a une vue **Réseaux** : une ligne par nom de réseau, avec les bornes qui le diffusent, leurs bandes, et ce à quoi il sert. Vous le dites **une seule fois**, quel que soit le nombre de bornes : un même nom sous un même routeur est un seul réseau. **Modifier…** ouvre sa fenêtre :
+
+- **Usage** : **Principal**, **Secondaire**, **Objets connectés**, **Invités**, ou **Autre usage** avec vos mots. Dites lequel est votre réseau **principal** : les conseils s’occupent de lui en premier.
+- **Objectif**, facultatif : **stabilité** (jamais un canal plus large, ni un canal qu’un radar peut couper), **déplacement dans la maison** (ses appareils ne sont jamais envoyés vers un autre nom de réseau), **débit** (un canal plus large dès qu’il y a de la place) ou **compatibilité** (jamais un canal ou une largeur que certains appareils ne connaissent pas).
+- **Un autre réseau sous le même nom ?** Cochez la borne où ce nom est un réseau différent, par exemple un second routeur monté en borne : elle a alors sa propre ligne.
+
+Cela guide seulement les [conseils](#conseils-wi-fi) : rien n’est envoyé à vos bornes. Les bandes, BSSID et largeurs restent avec les [radios de chaque borne](#radios-et-réseaux-wi-fi-dune-borne).
+
+**Si vous aviez déjà dit des usages borne par borne**, ils comptent toujours. La vue propose **Dire une fois pour toutes…**, qui les ouvre tous dans une fenêtre : chaque usage est rempli quand vos bornes sont d’accord, et attend votre choix quand elles ne le sont pas. Ce que vous laissez sans choix reste tel quel. **Exporter d’abord** garde une copie de votre arbre, et **Annuler** reprend toute la réponse.
 
 ## Agents
 
@@ -728,7 +745,7 @@ Le signal que lit un écouteur dit comment il entend le client, jamais la qualit
 
 ![Conseils Wi-Fi, chaque bande dessinée à l’échelle](../screenshots/wifi-advice-fr.png)
 
-Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
+Dans le panneau, l’onglet **Wi-Fi** montre les **Clients**, les [**Réseaux**](#à-quoi-servent-vos-réseaux-wi-fi) ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
 
 **Dites ce que vous attendez de chaque bande.** Chaque bande a sa partie, avec un choix qui s’applique aussitôt et ne change que ses propres conseils :
 
@@ -738,7 +755,7 @@ Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**
 | **5 GHz** | 80 MHz au plus, chacun sa place, et votre réseau principal sur les canaux 36 à 48 : tous les appareils les voient, et aucun radar ne peut y couper votre Wi-Fi | les largeurs sont gardées, et des réseaux peuvent se partager une place tant qu’elle est peu occupée ; un canal plus large est proposé à votre réseau principal là où il y a de la place |
 | **6 GHz** | chacun sa place ; un nom diffusé en 6 GHz seulement est signalé, puisque la plupart des appareils ne le voient pas | comme en 5 GHz |
 
-Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performance**. Les deux conviennent à toute maison : les conseils partent de ce que sont vos bornes et vos appareils, jamais d’une marque. Votre réseau principal est celui que vous avez déclaré comme tel (**Principal** dans la fenêtre des radios), sinon celui qui a le plus de bornes et d’appareils.
+Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performance**. Les deux conviennent à toute maison : les conseils partent de ce que sont vos bornes et vos appareils, jamais d’une marque. Votre réseau principal est celui que vous avez indiqué comme **Principal** dans [Réseaux](#à-quoi-servent-vos-réseaux-wi-fi). Tant qu’aucun ne l’est, les conseils prennent celui qui a le plus de radios, et le disent là où cela compte.
 
 **Un seul plan par bande.** Centre réseau regarde tous vos réseaux ensemble et dit où chacun devrait se trouver : une ligne par réseau, ce qui change d’abord (*canal 1 · 40 MHz → canal 1 · 20 MHz*), puis ce qui reste. Deux conseils ne se contredisent donc jamais. En plus de ce que vous attendez de la bande, il tient compte :
 
@@ -748,7 +765,7 @@ Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performa
 
 Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : des réseaux qui continuent de se partager une place, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
 
-Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors que vos réseaux sont bien répartis, avec l’origine de ce trafic une fois les canaux analysés (la limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à**), et **des appareils qui captent mal**. Un essai sur un réseau 2,4 GHz, qui porte plus loin, n’est proposé à un appareil que si ce réseau a **le même usage** que le sien (voir **Usage** dans [Radios et réseaux Wi-Fi](#radios-et-réseaux-wi-fi-dune-borne)), sur la borne qui le sert. Un téléphone n’est jamais envoyé sur un réseau d’objets ou d’invités, et rien n’est proposé tant qu’un usage n’est pas déclaré : le conseil est alors de rapprocher l’appareil et une borne. Sélectionnez **×** à côté d’un appareil pour le mettre de côté sans les autres ; il revient si son signal faiblit au point de couper.
+Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors que vos réseaux sont bien répartis, avec l’origine de ce trafic une fois les canaux analysés (la limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à**), et **des appareils qui captent mal**. Un essai sur un réseau 2,4 GHz, qui porte plus loin, n’est proposé à un appareil que si ce réseau a **le même usage** que le sien (voir [Réseaux](#à-quoi-servent-vos-réseaux-wi-fi)), sur la borne qui le sert. Un téléphone n’est jamais envoyé sur un réseau d’objets ou d’invités, et rien n’est proposé tant qu’un usage n’est pas dit, ni pour un réseau dont l’objectif est le **déplacement dans la maison** : le conseil est alors de rapprocher l’appareil et une borne. Sélectionnez **×** à côté d’un appareil pour le mettre de côté sans les autres ; il revient si son signal faiblit au point de couper.
 
 Un écouteur ne suit que vos propres bornes : tant que vous n’avez pas [analysé les canaux](#analyse-des-canaux), les réseaux de vos voisins ne sont pas comptés, et la carte le dit.
 

@@ -5,11 +5,11 @@ import { runInNewContext } from "node:vm";
 
 import { bundle, languages } from "./bundle-source.mjs";
 
-const {radioGrid, radioPayload, radioProblem, radioRowLacks, topologyLocale} = runInNewContext(
-  bundle + "\n({radioGrid,radioPayload,radioProblem,radioRowLacks,topologyLocale})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, TextEncoder});
+const {radioGrid, radioPayload, radioProblem, radioRowLacks, radioRowUse, topologyLocale} = runInNewContext(
+  bundle + "\n({radioGrid,radioPayload,radioProblem,radioRowLacks,radioRowUse,topologyLocale})", {HTMLElement: class {}, customElements: {get() {}, define() {}}, Intl, Date, TextEncoder});
 const plain = value => JSON.parse(JSON.stringify(value ?? null));
 const columns = [{id: 0, band: 2.4, rate: ""}, {id: 1, band: 5, rate: ""}];
-const row = (ssid, cells = {}, purpose = "") => ({ssid, purpose, proposed: false,
+const row = (ssid, cells = {}) => ({ssid, proposed: false,
   cells: new Map(Object.entries(cells).map(([id, bssid]) => [Number(id), {bssid, proposed: false}]))});
 const problem = rows => { const found = radioProblem(columns, rows); return found && [found.kind, rows.indexOf(found.row), found.column?.id]; };
 
@@ -41,12 +41,18 @@ test("a blank row holds nothing, and a BSSID without a name is a declaration of 
   const alone = [row("", {0: "02:00:00:00:00:24"})];
   assert.equal(problem(alone), undefined);
   assert.deepEqual(plain(radioPayload(columns, alone)[0].networks), [{bssid: "02:00:00:00:00:24"}]);
-  // A ticked radio, or a use, that would leave without a word.
+  // A ticked radio that would leave without a word.
   assert.deepEqual(problem([row("", {0: ""})]), ["unnamed", 0, undefined]);
   assert.deepEqual(problem([row("", {0: "02:00:00:00:00:24", 1: ""})]), ["unnamed", 0, undefined]);
-  assert.deepEqual(problem([row("", {}, "guest")]), ["unnamed", 0, undefined]);
-  assert.deepEqual(problem([row("", {0: "02:00:00:00:00:24"}, "guest")]), ["unnamed", 0, undefined]);
   assert.equal(problem([row(" ", {0: ""})]), undefined, "a space is a name");
+});
+
+test("what a radio said of a use goes back as it was, each radio with its own", () => {
+  // The window no longer asks for the use of a network: until it is said for all its access points, no radio may lose or change its word.
+  const radios = [{band_ghz: 2.4, networks: [{ssid: "Demo", purpose: "main"}, {ssid: "Demo-IoT", purpose: "iot"}]}, {band_ghz: 5, networks: [{ssid: "Demo"}, {ssid: "Demo-IoT", purpose: "iot"}]}];
+  const {columns: read, rows} = radioGrid(radios);
+  assert.deepEqual(plain(radioPayload(read, rows)), radios);
+  assert.deepEqual([radioRowUse(rows[0]), radioRowUse(rows[1])], [undefined, "iot"], "one more radio takes the use all the others say, and none when they differ");
 });
 
 test("each other problem names its place", () => {

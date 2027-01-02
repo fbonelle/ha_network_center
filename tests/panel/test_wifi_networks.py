@@ -142,4 +142,8 @@ class AnswerTests(TestCase):
         self.call(write, node_id=UP, radios=[radio(("Demo", "guest"), ("Lab", None))], previous=shown[UP])
         self.assertEqual(self.record(BOX)["wifi_networks"], [{"ssid": "Demo", "purpose": "guest"}, {"ssid": "Lab", "purpose": "secondary"}])
         self.assertEqual(self.entry.runtime_data.topology.published_radios[CELLAR], [radio(("Demo", "guest"))])
-        self.assertEqual(self.call(write, node_id=UP, radios=[], previous=shown[UP]), "settings_changed", "the use changed since that window was opened")
+        former = [radio(("Demo", "iot"), ("Lab", None))]
+        self.assertEqual(self.call(write, node_id=UP, radios=former, previous=shown[UP]), "settings_changed", "the use changed since that window was opened")
+        # A window of this version changes no use: one settled meanwhile, from that very window, does not refuse its radios.
+        self.assertEqual(self.call(write, node_id=UP, radios=[{**shown[UP][0], "channel_width_mhz": 40}], previous=shown[UP])["radios"][0]["channel_width_mhz"], 40)
+        self.assertEqual(self.record(BOX)["wifi_networks"][0], {"ssid": "Demo", "purpose": "guest"})

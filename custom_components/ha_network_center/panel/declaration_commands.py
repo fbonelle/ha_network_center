@@ -25,7 +25,7 @@ from ..model.ports import applied as applied_ports
 from ..model.ports import declared as declared_ports
 from ..model.radios import BACKHAULS, MAX_NETWORKS, MAX_RADIOS, MESH_ROLES, network_name, radios_of, validated_radios
 from ..model.topology import parse_nodes
-from ..model.wifi_networks import declared_by, head_of, published_radios, settled_for, wifi_networks
+from ..model.wifi_networks import declared_by, edited_uses, head_of, published_radios, settled_for, uses_of, wifi_networks, without_uses
 from ..runtime.radio_changes import MAX_SEEN, seen_tokens_in_order
 from .equipment_commands import _uuid
 from .websocket_api import _entry
@@ -83,12 +83,15 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     networks = wifi_networks(visible)
     stored = validated_radios(radios_of(record))
     shown = published_radios(networks, {request["node_id"]: stored})[request["node_id"]]
-    if previous != shown:
+    uses, opened, current_uses = edited_uses(radios, previous), uses_of(previous), uses_of(shown)
+    # What the networks are for may have changed elsewhere meanwhile: it only matters to a page that changes it here.
+    if without_uses(previous) != without_uses(shown) or any(opened.get(name) != current_uses.get(name) for name in uses):
         _LOGGER.debug("Radio declaration rejected: the radios changed since the window was opened")
         connection.send_error(request["id"], "settings_changed", "The radios changed meanwhile")
         return
     holders = settled_for(networks, head_of({item["node_id"]: item for item in visible}, request["node_id"]), request["node_id"])
-    radios, uses = declared_by(radios, shown, stored, holders)
+    radios = declared_by(radios, uses, stored, holders.keys())
+    uses = {name: purpose for name, purpose in uses.items() if name in holders}
     proposed = {key: value for key, value in record.items() if key not in ("radio_bssids", "broadcast_ssids", "wifi_radios")}
     if radios:
         proposed["wifi_radios"] = radios

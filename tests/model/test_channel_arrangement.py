@@ -140,6 +140,17 @@ class UseTests(unittest.TestCase):
         rows = [gateway((2.4, 1, 20, "One", {"stations": 30})), access_point("hall", (2.4, 1, 20, "Two")), access_point("up", (2.4, 1, 20, "Two"))]
         self.assertEqual(self.main(*rows), ["hall"], "the network with the most access points")
 
+    def test_a_main_network_nobody_declared_is_said_to_be_a_guess_where_it_weighs(self):
+        def unsaid(modes, *rows):
+            return {row["band_ghz"]: [item["node_id"] for item in row["main_unsaid"]] for row in read(*rows, modes=modes)["bands"] if "main_unsaid" in row}
+        rows = [gateway((2.4, 1, 20, "One"), (5, 36, 80, "One"), (6, 1, 80, "One")), access_point("hall", (2.4, 6, 20, "Two"), (5, 52, 80, "Two"), (6, 17, 80, "Two"))]
+        self.assertEqual(unsaid(FAST, *rows), {2.4: ["router"], 5: ["router"], 6: ["router"]})
+        self.assertEqual(unsaid(COMPATIBLE, *rows), {5: ["router"]}, "the other bands treat every network alike then")
+        self.assertEqual(unsaid(FAST, main_one(rows[0], "One"), rows[1]), {})
+        self.assertEqual(unsaid(FAST, rows[0], {**rows[1], "wifi_radios": [*rows[1]["wifi_radios"], {"networks": [{"ssid": "Elsewhere", "purpose": "main"}]}]}), {},
+                         "the main one is known, although no listener hears it")
+        self.assertEqual(unsaid(FAST, rows[0]), {}, "one network alone")
+
     def test_a_network_that_has_to_stay_up_or_take_every_device_gives_up_what_does_not_serve_it(self):
         quiet = {channel: Usage(2, 0, 0, 3) for channel in range(36, 65, 4)}
         rooms = {(5, channel): heard for channel, heard in quiet.items()}
@@ -414,7 +425,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual((answer["advice"], answer["bands"]), ([], [{"band_ghz": 5, "mode": "compatibility", "less_seen": 149}]))
 
     def test_a_main_network_on_a_channel_some_devices_do_not_see_is_asked_to_leave_it(self):
-        answer = read(gateway((5, 149, 80, "Demo", {"stations": 9})), access_point("box", (5, 165, 20, "Box")), modes=COMPATIBLE)
+        answer = read(main_one(gateway((5, 149, 80, "Demo")), "Demo"), access_point("box", (5, 165, 20, "Box")), modes=COMPATIBLE)
         [item] = told(answer, "plan")
         self.assertEqual((item["why"], item["level"], item["less_seen"], "off_radar" in item, places(item)),
                          ("seen", "info", 149, False, [(["router"], (149, 80), (36, 80)), (["box"], (165, 20), None)]), "the main one only")

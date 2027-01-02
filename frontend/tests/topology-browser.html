@@ -26,6 +26,7 @@
   }
 </style>
 <script src="threshold-catalogue.js"></script>
+<script src="fixture-networks.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
 <script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
@@ -84,7 +85,8 @@
       {key:"demo_tracker",name:"Demo tracker",native:false,provides:["tracker"],state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2},
       ...(window.listenerRows?.length===0 ? [] : [{key:"wifi_listener",name:"Wi-Fi listeners",native:false,provides:["listener"],state:"partial",reason:"listener",
         since:Date.now()/1000-7200,failing:1,total:2}])];
-    const publishAll = (next) => receivers.forEach((receive) => receive(next));
+    // The backend tells the Wi-Fi networks with the access points they are read from.
+    const publishAll = (next) => receivers.forEach((receive) => receive(next.nodes ? {wifi_networks: fixtureNetworks(next.nodes), ...next} : next));
     let holdCritical = false;
     let completeCritical;
     const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, week:false, week_day:6, week_hour:18, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,

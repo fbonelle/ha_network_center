@@ -85,11 +85,11 @@ function lanTopologyRadioBlock(this: LanTopologyView, node: TopologyNode, editab
       const row = body.insertRow();
       const label = document.createElement("th");
       label.scope = "row";
-      const purpose = radios.flatMap(radio => radio.networks).find(network => (network.ssid ?? "") === name)?.purpose;
+      const network = networkOn(this.snapshot?.wifi_networks, node.node_id, name), purpose = network ? networkUseText(this.messages, network) : "";
       label.textContent = name || words.network_unnamed;
       if (purpose) {
         const kind = document.createElement("small");
-        kind.textContent = words.purposes[purpose];
+        kind.textContent = purpose;
         label.append(kind);
       }
       // How the network is protected, as a listener reads it; a network without a password stands out.

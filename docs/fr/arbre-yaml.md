@@ -37,7 +37,8 @@ Seul `name` est obligatoire dans un équipement. L’absence d’une source ou d
 | `network.assignment` | Comment l’équipement obtient son adresse : `dynamic` (par défaut, non exporté), `reserved` (une réservation sur le serveur DHCP du routeur) ou `static` (fixée sur l’équipement). C’est une déclaration. Quand l’intégration du routeur donne les adresses qu’il garde, cette liste dit lesquelles sont réservées et seul `static` compte encore : voir [Plan d’adressage](user-guide.md#plan-dadressage). |
 | `network.dhcp_range`, `static_ranges` | Pour un routeur ou une passerelle seulement : la paire d’adresses que distribue son serveur DHCP, qui peut couvrir tout le réseau, et au plus 8 paires réservées aux adresses fixées sur les équipements. Chaque paire est faite de deux adresses IPv4 privées, la première n’étant pas au-dessus de la seconde ; les plages ne se chevauchent pas. Elles alimentent le plan d’adressage et bornent le balayage des adresses. |
 | `wifi.subnets`, `usual_ssid` | Liste de sous-réseaux servant à estimer le rattachement et SSID habituel du client (32 octets UTF-8 au plus ; entourez un SSID numérique de guillemets). |
-| `wifi.radios` | Ce que diffuse un routeur, une passerelle ou une borne : 8 radios au plus. Une radio a une bande `band_ghz` (2.4, 5 ou 6), une norme facultative `standard` (`wifi4`, `wifi5`, `wifi6`, `wifi6e`, `wifi7` ; elle doit exister sur la bande : Wi-Fi 5 sur 5 GHz seulement, Wi-Fi 6E sur 6 GHz seulement), un débit facultatif `max_rate_mbps` (1 à 10 000 000, une capacité déclarée, jamais une mesure), une largeur de canal facultative `channel_width_mhz` (20 ou 40 en 2,4 GHz ; jusqu’à 160 en 5 GHz ; jusqu’à 320 en 6 GHz, 320 exigeant le Wi-Fi 7) et ses réseaux `networks` (16 au plus). Un réseau a un `ssid` (32 octets UTF-8 au plus, une fois par radio ; entourez un SSID numérique de guillemets), un `bssid` unicast facultatif, unique dans l’arbre, et un usage facultatif `purpose` (`main`, `iot`, `guest`). Une seule radio peut omettre `band_ghz` : elle liste les noms et BSSID dont la bande n’est pas encore connue, sans norme, débit ni largeur. Voir [l’exemple](#radios-dune-borne). |
+| `wifi.radios` | Ce que diffuse un routeur, une passerelle ou une borne : 8 radios au plus. Une radio a une bande `band_ghz` (2.4, 5 ou 6), une norme facultative `standard` (`wifi4`, `wifi5`, `wifi6`, `wifi6e`, `wifi7` ; elle doit exister sur la bande : Wi-Fi 5 sur 5 GHz seulement, Wi-Fi 6E sur 6 GHz seulement), un débit facultatif `max_rate_mbps` (1 à 10 000 000, une capacité déclarée, jamais une mesure), une largeur de canal facultative `channel_width_mhz` (20 ou 40 en 2,4 GHz ; jusqu’à 160 en 5 GHz ; jusqu’à 320 en 6 GHz, 320 exigeant le Wi-Fi 7) et ses réseaux `networks` (16 au plus). Un réseau a un `ssid` (32 octets UTF-8 au plus, une fois par radio ; entourez un SSID numérique de guillemets), un `bssid` unicast facultatif, unique dans l’arbre, et un usage facultatif `purpose` (`main`, `iot`, `guest`), l’ancien emplacement de ce que dit `wifi.networks`. Une seule radio peut omettre `band_ghz` : elle liste les noms et BSSID dont la bande n’est pas encore connue, sans norme, débit ni largeur. Voir [l’exemple](#radios-dune-borne). |
+| `wifi.networks` | À quoi sert chaque réseau Wi-Fi, dit une seule fois sur le routeur ou la passerelle pour toutes les bornes placées dessous : 128 au plus. Un réseau a un `ssid`, un usage facultatif `purpose` (`main`, `secondary`, `iot`, `guest`, `custom`), pour `custom` seulement un `label` facultatif avec vos mots (40 caractères), et un objectif facultatif `goal` (`stability`, `mobility`, `throughput`, `compatibility`). Sur une borne, une entrée dit que ce nom y est un autre réseau. Voir [les réseaux](#à-quoi-servent-les-réseaux). |
 | `wifi.mesh_role`, `backhaul` | Place d’un routeur, d’une passerelle ou d’une borne dans un maillage (`controller`, `agent`, `standalone`) et sa liaison vers le réseau (`wired`, `wireless`). |
 | `wifi.broadcast_ssids`, `wifi.radios` en BSSID | Ancienne forme, toujours lue : une liste de SSID, et des radios données par un `bssid` unicast avec une bande `band_ghz` facultative. Elle désigne les mêmes radios ; un export écrit la forme ci-dessus, sauf pour une ancienne déclaration que cette forme ne peut pas contenir (plus de 16 entrées sur une radio), réécrite sous cette ancienne forme. Ne donnez pas les deux formes pour un même équipement. |
 | `wifi.reported_ap_name` | Noms que le routeur donne à cette borne pour ses clients, quand ils diffèrent du nom de l’équipement : un par ligne, 480 caractères au plus en tout. |
@@ -55,7 +56,7 @@ Seul `name` est obligatoire dans un équipement. L’absence d’une source ou d
 
 ## Radios d’une borne
 
-Un routeur, une passerelle ou une borne dit ce qu’il diffuse : chaque radio avec sa bande, et chaque nom de réseau avec les radios qui le portent. La norme, le débit, la largeur de canal, le BSSID et l’usage sont facultatifs ; laissez de côté ce que vous ne connaissez pas plutôt que de le deviner.
+Un routeur, une passerelle ou une borne dit ce qu’il diffuse : chaque radio avec sa bande, et chaque nom de réseau avec les radios qui le portent. La norme, le débit, la largeur de canal et le BSSID sont facultatifs ; laissez de côté ce que vous ne connaissez pas plutôt que de le deviner.
 
 ```yaml
 access-point:
@@ -69,17 +70,34 @@ access-point:
         standard: wifi6
         max_rate_mbps: 574
         networks:
-          - {ssid: Lab, purpose: main}
-          - {ssid: Lab-IoT, purpose: iot}
+          - {ssid: Lab}
+          - {ssid: Lab-IoT}
       - band_ghz: 5
         standard: wifi6
         max_rate_mbps: 2402
         channel_width_mhz: 80
         networks:
-          - {ssid: Lab, bssid: "02:00:00:00:00:10", purpose: main}
+          - {ssid: Lab, bssid: "02:00:00:00:00:10"}
 ```
 
 Ce que les clients y gagnent, sans que rien ne soit écrit sur eux : un client vu sur `Lab-IoT` est en 2,4 GHz, puisque ce nom n’est déclaré que sur une bande ; un client vu sur un nom qu’une seule borne déclare est placé sous cette borne ; un client qui rapporte le BSSID `02:00:00:00:00:10` est sur la radio Wi-Fi 6 à 2 402 Mbit/s. Un BSSID laissé vide se remplit seul quand un client le rapporte sans ambiguïté. Le panneau modifie la même déclaration dans la fenêtre **Radios et réseaux Wi-Fi** de la fiche de l’équipement.
+
+## À quoi servent les réseaux
+
+Un réseau est un nom dans le réseau d’un routeur, quel que soit le nombre de bornes qui le diffusent. Son usage se dit une seule fois, sur ce routeur :
+
+```yaml
+router:
+  name: Router
+  role: router
+  wifi:
+    networks:
+      - {ssid: Lab, purpose: main, goal: mobility}
+      - {ssid: Lab-IoT, purpose: iot, goal: stability}
+      - {ssid: Lab-Cameras, purpose: custom, label: Cameras}
+```
+
+Les bandes, BSSID, normes et largeurs restent sur les radios de chaque borne. Une borne qui liste un nom dans son propre `wifi.networks` dit que ce nom y est un autre réseau. Un `purpose` écrit sur les radios, comme le faisaient les versions précédentes, est toujours lu : il vaut tant que l’usage n’a pas été dit une fois pour toutes, et le panneau pose la question quand des bornes ne sont pas d’accord. Le panneau modifie cela dans la vue **Réseaux** de l’onglet **Wi-Fi**.
 
 Un export laisse de côté une valeur égale à sa valeur par défaut (`role: device`, `type: unknown`, un booléen à faux, une importance normale) : un arbre enregistré depuis un formulaire s’exporte comme le même arbre écrit à la main.
 

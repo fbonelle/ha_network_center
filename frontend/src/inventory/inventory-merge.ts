@@ -22,7 +22,7 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
   const locale=topologyLocale(language).language;
   const catalog=mergeFormCatalogs[topologyCatalogLanguage(locale) ?? "en"];
   const fields:Record<string,string>={...catalog.node,...m.merge_fields,hostname:m.insights.hostname,
-    wifi_radios:m.radios.title,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,...m.plan.fields,
+    wifi_radios:m.radios.title,wifi_networks:m.wifi_networks.title_many,mesh_role:m.radios.mesh_role,backhaul:m.radios.backhaul,...m.ports.fields,...m.plan.fields,
     device_alert_rule:m.quality.rules+" · "+m.inventory.device,network_alert_rule:m.quality.rules+" · "+m.alert_rules.kinds.network};
   const ruleFields:Record<string,string>={...catalog.rule,minutes:m.merge_fields.absence_alert_minutes};
   const numbers=new Intl.NumberFormat(locale);
@@ -40,6 +40,8 @@ function mergePresentation(language:string|undefined, m:TopologyMessages) {
         radio.networks.map(network=>network.ssid ?? network.bssid ?? "").filter(Boolean).join(", ")].filter(Boolean).join(" · ")).join(" ; ");
     }
     // Address ranges: each as its two addresses.
+    if (field==="wifi_networks" && Array.isArray(raw)) return (raw as Pick<WifiNetworkUse,"ssid"|"purpose"|"label">[])
+      .map(network=>network.ssid+" ("+(networkUseText(m,network)||m.radios.unspecified)+")").join(" ; ");
     if (field==="dhcp_range" && Array.isArray(raw)) return raw.join(" – ");
     if (field==="static_ranges" && Array.isArray(raw)) return (raw as string[][]).map(span=>span.join(" – ")).join(" ; ");
     const text=String(raw);
