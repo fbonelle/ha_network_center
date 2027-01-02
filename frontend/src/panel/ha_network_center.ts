@@ -38,7 +38,7 @@ class LanTopologyView extends HTMLElement {
   // What stops with an equipment: the answer for the open record, the one for the whole network, and the group shown in full.
   impact: {record: ImpactReading<NodeImpact>; network: ImpactReading<WeakPoints>; expanded?: string} = {record: {}, network: {}};
   // The Wi-Fi tab of the panel shows the clients or the advice; the choice stays while the panel is open.
-  wifiMode: "clients" | "advice" = "clients";
+  wifiMode: "clients" | "networks" | "advice" = "clients";
   advice: {key?: string; reading?: object; answer?: WifiAdvice; failed?: boolean; saving: boolean; refused: boolean; asking: boolean; askRefused: boolean}
     = {saving: false, refused: false, asking: false, askRefused: false};
   // The tabs of the record, between its header and its body.
@@ -52,7 +52,7 @@ class LanTopologyView extends HTMLElement {
   // In the panel, the view that shows a record as a window, created when first asked.
   recordHost?: LanTopologyView;
   /** Opens what decides the alert of an equipment: its own form, the alert settings, or a new rule for it alone. */
-  alertWindow?: (nodeId: string, reason: "own" | "settings" | "rule") => void;
+  alertWindow?: (nodeId: string, what: "own" | "common" | "rule") => void;
   /**
    * Set by the panel on its embedded views: the tracking and the reports of a configured
    * equipment, a tab of its record. `facts` says what the inventory holds for it, once it was read.
@@ -172,6 +172,8 @@ class LanTopologyView extends HTMLElement {
   // The view shown, the view each tab opens again and the panel address: changed only
   // through this ViewNavigation.
   readonly navigation: ViewNavigation;
+  /** How each step of the history left the page, for Back and Forward. */
+  readonly places = new PlaceMemory();
   /** The view shown. */
   get view(): ShownView { return this.navigation.view; }
   workspace = document.createElement("div");
@@ -338,6 +340,7 @@ class LanTopologyView extends HTMLElement {
   });
   // Configuration: supervision, discovery, network sources, agents, alerts, thresholds, display.
   settingsLayout = new SettingsLayout({
+    moved: step => this.syncPanelAddress({step}),
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => profileTimeZone(this.current),
@@ -354,6 +357,7 @@ class LanTopologyView extends HTMLElement {
   });
   // Administration: to do, equipment, maintenance and switch-offs, attachments, import and backup.
   adminWorkshop = new AdminWorkshop({
+    moved: step => this.syncPanelAddress({step}),
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => profileTimeZone(this.current),
@@ -435,7 +439,8 @@ class LanTopologyView extends HTMLElement {
         const locale = topologyLocale(document.documentElement.lang || navigator.language);
         throw new Error(cardConfigMessage(locale.messages, invalid));
       }
-      const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
+      const refreshHistory = this.incidentPaging.state === "resolved"
+        && (this.config.root !== config.root || this.incidentSeverity.value !== (config.severity ?? ""));
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
       this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
       // A Wi-Fi card can open on the weakest signals; the reader still changes the order in the view.
@@ -445,11 +450,12 @@ class LanTopologyView extends HTMLElement {
       this.toggleAttribute("data-no-traffic",config.animate_traffic===false);
       this.toggleAttribute("data-no-status",config.animate_status===false);
       this.toggleAttribute("data-no-navigation",config.animate_navigation===false);
-      if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
       this.applySizing();
       this.cardHeader.hidden = config.show_header === false;
       this.statusFilter.value = config.status ?? "";
       this.incidentSeverity.value = config.severity ?? "";
+      // The history is read for the branch and the severity the card has now.
+      if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
       this.diagramLabels.value = config.labels ?? "name";
       this.toggleAttribute("data-compact", !!config.compact);
       // The overview card carries the illustrated header with the network status. The
@@ -604,7 +610,10 @@ class LanTopologyView extends HTMLElement {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.
       const requested = this.navigation.fromAddress();
-      if (requested) this.navigation.go(requested);
+      if (requested) {
+        this.navigation.go(requested.view);
+        this.settlePlace(requested, true);
+      }
       this.panelPath = location.pathname;
       window.addEventListener("popstate", this.followPanelAddress);
       window.addEventListener("location-changed", this.followPanelNavigation);
@@ -647,6 +656,7 @@ class LanTopologyView extends HTMLElement {
     window.removeEventListener("popstate", this.followPanelAddress);
     window.removeEventListener("location-changed", this.followPanelNavigation);
     this.navigation.forgetAddress();
+    this.places.forget();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
     this.sizing?.disconnect();
@@ -666,30 +676,31 @@ class LanTopologyView extends HTMLElement {
 
   // Back and Forward: open the view the restored address names, without a new step.
   readonly followPanelAddress = () => {
-    const view = this.navigation.followAddress();
-    if (!view) return;
-    console.debug("[ha_network_center] Followed the panel address", view);
-    if (view === "administration") this.openAdministration();
-    else if (view === "quality") this.openQuality();
-    else if (view === "journal") this.openJournal();
-    else if (view === "configuration") this.openConfiguration();
-    else this.openPanelView?.(view);
+    const place = this.navigation.addressed();
+    if (place && !this.closeWindowForBack()) this.followPlace(place, false);
   };
 
   // Home Assistant went to an address of the panel while the panel is open (the link of a
   // notification): the view it names, then the record it names. An address of another page
   // says nothing here. Before the first revision, that revision reads the address. A
-  // record with unsaved changes stays and warns: the link opened again goes on.
+  // record with unsaved changes asks what becomes of them first, then the address goes on.
   panelPath = "";
   readonly followPanelNavigation = () => {
     if (location.pathname !== this.panelPath) return;
-    const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
-    if (!names || !this.networkInventory.leaveRecord()) return;
-    // The record in view gives way to the one the address names, and stays when it warns.
-    if (this.recordHost?.selection) this.recordHost.detailClose.click();
-    if (this.recordHost?.selection) return;
-    this.followPanelAddress();
-    if (this.snapshot) this.openAddressedEquipment(this.snapshot);
+    const place = this.navigation.fromAddress();
+    if (!place && !new URLSearchParams(location.search).get("equipment")) return;
+    const address = location.href;
+    this.networkInventory.leaveRecord(() => {
+      const follow = () => {
+        // Answered later, an address the reader has left meanwhile is followed no more.
+        if (location.href !== address) return;
+        if (place) this.followPlace(place, true);
+        if (this.snapshot) this.openAddressedEquipment(this.snapshot);
+      };
+      // The record in view gives way to the one the address names.
+      const record = this.recordHost?.selection ? this.recordHost : undefined;
+      if (record) record.leaveRecord(() => { record.closeRecord(); follow(); }); else follow();
+    });
   };
 
   readonly followSharedSelection = (event: Event) => {

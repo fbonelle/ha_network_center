@@ -1,5 +1,5 @@
 // The line of tools of the Wi-Fi view. In the panel it holds everything the tab offers, at the same
-// place whatever it shows: the clients or the advice first, then what goes with each. Beside the
+// place whatever it shows: the clients, the networks or the advice first, then what goes with each. Beside the
 // clients stand those with a weak signal, the search, the display settings and the order; beside the
 // advice, where the analysis of the channels stands, its hourly switch and its command. A Lovelace
 // card keeps its own filters above its list: the line then holds the weak signals and the order.
@@ -39,6 +39,7 @@ class WifiBar {
   readonly rest = document.createElement("div");
   readonly modes = document.createElement("div");
   readonly clients = document.createElement("button");
+  readonly networks = document.createElement("button");
   readonly advice = document.createElement("button");
   readonly weak = toolButton("weak");
   readonly order = toolButton("order", "mdi:sort");
@@ -56,7 +57,7 @@ class WifiBar {
     this.rest.className = "view-tools-rest";
     this.modes.className = "view-switch wifi-modes";
     this.modes.setAttribute("role", "group");
-    for (const [mode, choice] of [["clients", this.clients], ["advice", this.advice]] as const) {
+    for (const [mode, choice] of [["clients", this.clients], ["networks", this.networks], ["advice", this.advice]] as const) {
       choice.type = "button";
       choice.dataset.wifiMode = mode;
       this.modes.append(choice);
@@ -88,10 +89,15 @@ function lanTopologyWifiSearchIsShort(this: LanTopologyView): boolean {
   return this.view === "wifi" && this.hasAttribute("data-embedded") && getComputedStyle(this.workspace).getPropertyValue("--wide-inspector").trim() !== "1";
 }
 
-/** Draws the line of tools for the clients in view, or for the advice, and puts the filters of the view where they belong. */
-function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
+/**
+ * Draws the line of tools for the clients in view, for the networks or for the advice, and puts the filters of the view where they belong.
+ * `all` are the clients a filter may bring back: the order stays offered for them, so that no filter moves the controls beside it.
+ */
+function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[], all: readonly TopologyNode[] = shown) {
   const bar = this.wifiBar, m = this.messages, words = m.link, language = this.locale.language;
   const panel = this.hasAttribute("data-embedded"), narrow = this.wifiSearchIsShort(), advice = panel && this.wifiMode === "advice";
+  // Over the networks and over the advice, what goes with the clients leaves the line.
+  const list = !panel || this.wifiMode === "clients";
   const active = (this.list.getRootNode() as ShadowRoot | Document).activeElement as HTMLElement | null, focused = bar.element.contains(active) ? active : null;
   if (panel && !this.viewSettings.childElementCount) {
     // In the panel the filters open as a menu of the line, like those of a drawing.
@@ -106,11 +112,12 @@ function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
   bar.element.toggleAttribute("data-narrow", narrow);
 
   if (panel) {
-    const w = m.wifi_advice, todo = adviceToDo(this.advice.answer);
+    const w = m.wifi_advice, todo = adviceToDo(this.advice.answer), settle = networksToSettle(this.snapshot?.wifi_networks);
     bar.modes.setAttribute("aria-label", m.plan.mode_label);
     bar.clients.textContent = w.mode_clients;
+    bar.networks.textContent = m.wifi_networks.mode + (settle ? " (" + settle.toLocaleString(language) + ")" : "");
     bar.advice.textContent = w.mode + (todo ? " (" + todo.toLocaleString(language) + ")" : "");
-    for (const [mode, choice] of [["clients", bar.clients], ["advice", bar.advice]] as const) {
+    for (const [mode, choice] of [["clients", bar.clients], ["networks", bar.networks], ["advice", bar.advice]] as const) {
       choice.setAttribute("aria-pressed", String(this.wifiMode === mode));
       choice.onclick = () => {
         if (this.wifiMode === mode) return;
@@ -124,8 +131,8 @@ function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
   }
 
   const weak = shown.filter(node => node.link_quality?.signal_level === "weak").length;
-  const measured = shown.some(node => node.link_quality?.signal_dbm != null);
-  if (!weak && !advice) this.wifiWeakOnly = false;
+  const measured = all.some(node => node.link_quality?.signal_dbm != null);
+  if (!weak && list) this.wifiWeakOnly = false;
   bar.weak.words.textContent = this.format(pluralText(pluralForms(words, narrow ? "weak_short" : "weak"), language, weak), {count: weak});
   // The short words leave the signal out: they are read aloud whole.
   bar.weak.button.setAttribute("aria-label", this.format(pluralText(pluralForms(words, "weak"), language, weak), {count: weak}));
@@ -135,7 +142,7 @@ function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
     this.render();
   };
   // Without a signal to compare, the order is the one the card was given.
-  if (!measured && !advice) this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
+  if (!measured && list) this.wifiSort = this.config.sort_by === "signal" ? "signal" : "name";
   const order = this.wifiSort === "signal" ? words.order_signal : words.order_name, sorted = this.format(words.sort_by, {order});
   bar.order.words.textContent = narrow ? sentenceStart(order, language) : sorted;
   bar.order.button.setAttribute("aria-label", sorted);
@@ -144,19 +151,19 @@ function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
     this.render();
   };
   const limits = this.snapshot?.thresholds;
-  bar.legend.hidden = !measured || !limits || advice;
+  bar.legend.hidden = !measured || !limits || !list;
   if (limits) bar.legend.textContent = this.format(words.legend, {good: dbmText(language, limits.signal_good_dbm), fair: dbmText(language, limits.signal_fair_dbm)});
 
-  if (advice) this.viewSettings.open = false;
+  if (!list) this.viewSettings.open = false;
   if (panel) this.labelViewSettings(narrow ? "icon" : "menu", [this.statusFilter.value, this.placementFilter].filter(Boolean).length);
   const analysis = advice ? this.snapshot?.channel_analysis : undefined;
   if (analysis) this.wifiAnalysisTools(analysis, narrow);
   const settings = panel ? [this.search, this.viewSettings] : [];
-  if (!advice) bar.hold([...(panel ? [bar.modes] : []), ...(weak ? [bar.weak.button] : [])], [...settings, ...(measured ? [bar.order.button] : [])]);
+  if (list) bar.hold([...(panel ? [bar.modes] : []), ...(weak ? [bar.weak.button] : [])], [...settings, ...(measured ? [bar.order.button] : [])]);
   else if (!analysis) bar.hold([bar.modes], []);
   else bar.hold([bar.modes, ...(narrow ? [bar.run.button] : [])], [...(bar.state.textContent ? [bar.state] : []), bar.hourly, ...(narrow ? [] : [bar.run.button])]);
   // Moved from one side of the line to the other, a control keeps the focus; one that left gives it to the mode in view.
-  if (focused && !focused.matches(":focus")) (focused.isConnected ? focused : advice ? bar.advice : panel ? bar.clients : bar.order.button).focus({preventScroll: true});
+  if (focused && !focused.matches(":focus")) (focused.isConnected ? focused : !list ? advice ? bar.advice : bar.networks : panel ? bar.clients : bar.order.button).focus({preventScroll: true});
 }
 
 /** Where the analysis of the channels stands, whether it is made every hour, and the command that makes one now. */

@@ -5,22 +5,21 @@
 interface EquipmentLifeAnswer {
   node_id: string; days: number; start: number; end: number; kept_days?: number;
   presence: "told" | "personal" | "observed";
-  availability?: {available: number; down: number; unknown: number; outages: number; days: LifeDay[]};
+  availability?: QualityTime & {outages: number; days: LifeDay[]};
   access_points?: {moves: number; shares: {name: string; share: number}[]};
   signal?: {mean: number; low: number; level: SignalLevel; good: number; fair: number;
     days: {at: number; mean: number; low: number; level: SignalLevel}[]};
   lines: JournalEntry[]; more: number;
 }
-interface LifeDay {at: number; available: number; down: number; unknown: number; outages: number}
+interface LifeDay extends QualityTime {at: number; outages: number}
 
-/** A restart of Home Assistant takes a minute or two: from this many seconds a day reads as partly unmeasured. */
-const LIFE_UNMEASURED = 600;
-
-/** How a day is drawn: down after any outage, unknown when nothing was measured, partial when much of it was not. */
-function lifeDayState(day: LifeDay): "down" | "unknown" | "partial" | "available" {
-  if (day.down > 0) return "down";
-  if (!day.available) return "unknown";
-  return day.unknown >= LIFE_UNMEASURED ? "partial" : "available";
+/**
+ * How a day is drawn: down after any outage, unknown when nothing was measured, paused when the
+ * equipment did nothing but sleep, or was under maintenance or off on purpose. That a part of the
+ * day was not measured is another matter, told beside any of them (`partlyMeasured`).
+ */
+function lifeDayState(day: LifeDay): "down" | "unknown" | "paused" | "available" {
+  return day.down > 0 ? "down" : day.available ? "available" : day.paused ? "paused" : "unknown";
 }
 
 /** A period in the reader's words: "30 days". */
@@ -36,16 +35,18 @@ function lifeShare(language: string, share: number, alone: boolean) {
   return percent.toLocaleString(language, {style: "percent", maximumFractionDigits: 0});
 }
 
-/** The two figures of a period: the availability over the measured time, and the outages. */
+/** The two figures of a period: the availability over the measured time, and the outages seen in it; neither claims anything of a time nobody measured. */
 function lifeFigures(m: TopologyMessages, language: string, life: EquipmentLifeAnswer): {key: string; value: string; text: string; tone: string}[] {
   const l = m.life, told = life.availability;
   if (!told) return [];
   const share = qualityShare(told), period = lifePeriod(language, life.kept_days ?? life.days);
+  const outages = partlyMeasured(told, LEFT_UNSAID) ? fillText(pluralText(pluralForms(l, "outages_measured"), language, told.outages),
+    {measured: journalDuration(told.available + told.down, language)}) : fillText(pluralText(pluralForms(l, "outages"), language, told.outages), {period});
   return [
     {key: "online", text: l.online, tone: share === undefined ? "" : told.down ? "warn" : "good",
       value: share === undefined ? "—" : share.toLocaleString(language, {style: "percent", maximumFractionDigits: 2})},
-    {key: "outages", value: told.outages.toLocaleString(language), tone: told.outages ? "warn" : "good",
-      text: fillText(pluralText(pluralForms(l, "outages"), language, told.outages), {period})},
+    {key: "outages", value: share === undefined ? "—" : told.outages.toLocaleString(language), tone: share === undefined ? "" : told.outages ? "warn" : "good",
+      text: share === undefined ? m.quality.unmeasured : outages},
   ];
 }
 
@@ -71,6 +72,7 @@ class EquipmentLife {
   private node?: TopologyNode;
   private messages?: TopologyMessages;
   private language = "";
+  private thresholds?: string;
   private answer?: EquipmentLifeAnswer;
 
   constructor(private host: LifeHost) {
@@ -82,7 +84,10 @@ class EquipmentLife {
   }
 
   /** Shows the days of an equipment: read once, when its tab is first shown or its period changes. */
-  show(node: TopologyNode, messages: TopologyMessages) {
+  show(node: TopologyNode, messages: TopologyMessages, limits?: ThresholdValues) {
+    // The levels of a signal follow the thresholds in force: what was read with others is read again.
+    const thresholds = JSON.stringify(limits ?? null), moved = this.thresholds !== undefined && this.thresholds !== thresholds;
+    this.thresholds = thresholds;
     const language = this.host.hass()?.language ?? "en", former = this.node;
     this.node = node;
     if (this.messages !== messages || this.language !== language) {
@@ -104,7 +109,8 @@ class EquipmentLife {
       this.answer = undefined;
       this.body.replaceChildren();
       void this.load();
-    } else if (former !== node && this.answer) this.drawNow();
+    } else if (moved) void this.load();
+    else if (former !== node && this.answer) this.drawNow();
   }
 
   /** The record closed or shows another equipment: what is still awaited is no longer wanted. */
@@ -153,14 +159,15 @@ class EquipmentLife {
   }
 
   /** One cell per day under its dates; the drawing is told in words by its label and the title of each cell. */
-  private strip(label: string, days: {at: number; state: string; text: string}[]) {
+  private strip(label: string, days: {at: number; state: string; text: string; partial?: boolean}[]) {
     const strip = qualityElement("div", "life-strip"), axis = qualityElement("div", "life-axis");
     const date = new Intl.DateTimeFormat(this.language, {day: "numeric", month: "short", timeZone: this.zone()});
     strip.setAttribute("role", "img");
     strip.setAttribute("aria-label", label);
-    for (const {at, state, text} of days) {
+    for (const {at, state, text, partial} of days) {
       const cell = qualityElement("i");
       cell.dataset.state = state;
+      cell.toggleAttribute("data-partial", !!partial);
       cell.title = date.format(at * 1000) + " · " + text;
       strip.append(cell);
     }
@@ -200,15 +207,17 @@ class EquipmentLife {
     const l = m.life, q = m.quality, language = this.language, card = this.card("days", l.days);
     const lasted = (seconds: number) => journalDuration(seconds, language);
     const days = told.days.map(day => {
-      const state = lifeDayState(day);
+      const state = lifeDayState(day), partial = partlyMeasured(day);
       const outages = fillText(pluralText(pluralForms(q, "bucket_outages"), language, day.outages), {count: day.outages.toLocaleString(language)});
-      return {at: day.at, state, text: [state === "down" ? (day.outages ? outages + " · " : "") + m.statuses.offline + " " + lasted(day.down) : state === "unknown" ? q.unmeasured : q.state_available,
-        state !== "unknown" && day.unknown >= LIFE_UNMEASURED ? q.unmeasured + " " + lasted(day.unknown) : ""].filter(Boolean).join(" · ")};
+      return {at: day.at, state, partial, text: [state === "down" ? (day.outages ? outages + " · " : "") + m.statuses.offline + " " + lasted(day.down)
+        : state === "unknown" ? q.unmeasured : state === "available" ? q.state_available : "", day.paused ? q.paused + " " + lasted(day.paused) : "",
+      partial ? q.unmeasured + " " + lasted(unmeasuredTime(day)) : ""].filter(Boolean).join(" · ")};
     });
     const figures = lifeFigures(m, language, this.answer!).map(({value, text}) => value + " " + text).join(" · ");
     card.append(...this.strip(l.days + " · " + figures, days));
-    if (days.some(day => day.state === "partial" || day.state === "unknown"))
-      card.append(qualityElement("p", "life-note", fillText(l.unmeasured, {duration: lasted(told.unknown)})));
+    if (days.some(day => day.partial || day.state === "unknown"))
+      card.append(qualityElement("p", "life-note", fillText(l.unmeasured, {duration: lasted(unmeasuredTime(told))})));
+    if (told.paused) card.append(qualityElement("p", "life-note", q.paused + " · " + lasted(told.paused)));
     return card;
   }
 
@@ -296,9 +305,7 @@ const lifeStyles = `
   .life-strip i {flex:1 1 0;min-width:0;border-radius:3px;background:var(--success-color,#43a047)}
   .life-strip i:is([data-state=down],[data-state=weak]) {background:var(--error-color,#db4437)}
   .life-strip i[data-state=fair] {background:var(--warning-color,#ffa600)}
-  /* A day partly without a measurement is hatched over its colour; one without any has none. */
-  .life-strip i[data-state=partial] {background:repeating-linear-gradient(135deg,var(--success-color,#43a047) 0 4px,
-    color-mix(in srgb,var(--success-color,#43a047) 35%,transparent) 4px 7px)}
+  /* A day without any measurement has no colour; one partly without is drawn as in the quality report. */
   .life-strip i[data-state=unknown] {background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--secondary-text-color) 45%,transparent) 0 3px,transparent 3px 6px)}
   .life-axis {display:flex;justify-content:space-between;gap:8px;color:var(--secondary-text-color);font-size:var(--nc-font-s)}
   .life-shares {display:flex;gap:2px;height:12px;overflow:hidden;border-radius:6px}

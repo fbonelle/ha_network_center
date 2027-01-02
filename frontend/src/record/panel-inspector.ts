@@ -155,7 +155,7 @@ function lanTopologyRenderDetails(this: LanTopologyView, statuses: Record<string
   this.detailContent.append(this.equipmentDiagnostic.element);
   if (own === "life") {
     this.detailContent.append(this.equipmentLife.element);
-    this.equipmentLife.show(node, this.messages);
+    this.equipmentLife.show(node, this.messages, this.snapshot?.thresholds);
   } else if (own === "tracking" && this.tracking) {
     this.detailContent.append(this.tracking.tab.element);
     // Another equipment or the first look: the tab reads the inventory and draws itself; it then follows by itself.
@@ -598,7 +598,17 @@ function lanTopologyRecordStateFacts(this: LanTopologyView, node: TopologyNode, 
   }
 }
 
-/** Whether the absence of this equipment is told: after how long, to whom and why, with the way to change it. */
+/** What a rule is about: its kind, then its name. */
+function ruleText(m: TopologyMessages, rule: {scope: string; name: string}) {
+  const kind = rule.scope.split(":")[0] as AlertRule["kind"];
+  return (m.alert_rules.kinds[kind] ?? kind) + " · " + rule.name;
+}
+
+/**
+ * Whether the absence of this equipment is told: after how long, to whom and why. What decides it
+ * may be shared with others: the way to see that and the way to a delay of this equipment alone
+ * are two commands, each with its words, so that nobody changes the one for the other.
+ */
 function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, facts: RecordFacts) {
   const settings = this.snapshot?.alert_settings;
   if (!settings || !node.setup) return;
@@ -607,25 +617,37 @@ function lanTopologyRecordAlertFact(this: LanTopologyView, node: TopologyNode, f
     facts.add(a.record_label, a.record_none, a.none_observed);
     return;
   }
-  const told = !!alert?.minutes;
-  const reason = told ? {own: a.reason_own, important: a.reason_important, rule: a.reason_rule, sleeps: ""}[alert.reason]
-    : alert ? {own: a.none_own, important: a.none_hint, rule: a.none_rule, sleeps: a.none_sleeps}[alert.reason]
-    : settings.important.includes(node.node_id) ? a.none_off : a.none_hint;
+  const told = !!alert?.minutes, important = settings.important.includes(node.node_id);
+  // A rule about this equipment alone is its own; any other one is shared.
+  const rule = alert?.reason === "rule" ? alert.rule : undefined, own = rule?.scope === "device:" + node.node_id;
+  const named = rule && !own ? {rule: ruleText(this.messages, rule)} : undefined;
+  const reason = told ? {own: a.reason_own, important: a.reason_important, sleeps: "",
+      rule: own ? a.reason_rule_own : named ? fillText(a.reason_rule_named, named) : a.reason_rule}[alert.reason]
+    : alert ? {own: a.none_own, important: a.none_hint, sleeps: a.none_sleeps,
+      rule: named ? fillText(a.none_rule_named, named) : a.none_rule}[alert.reason]
+    : important ? a.none_off : a.none_hint;
   facts.add(a.record_label, told ? fillText(a.record_after,
     {duration: durationText(language, alert.minutes * 60, {exact: true}),
     names: recipientNames(this.current, language, alert.targets)}) : a.record_none, reason);
   const open = this.alertWindow, note = facts.last()?.querySelector(".fact-note");
   if (!open || !note) return;
-  // Nothing alerts for an ordinary equipment: a rule of its own is offered; else what decides opens.
-  const adds = !alert && !settings.important.includes(node.node_id);
-  const change = document.createElement("button");
-  change.type = "button";
-  change.className = "nc-link";
-  change.setAttribute("aria-haspopup", "dialog");
-  change.setAttribute("aria-label", (adds ? a.record_add : a.record_edit) + " " + a.record_label);
-  change.textContent = adds ? a.record_add : a.record_edit;
-  change.onclick = () => open(node.node_id, adds ? "rule" : alert?.reason === "own" ? "own" : "settings");
-  note.append(" · ", change);
+  const command = (label: string, what: "own" | "common" | "rule") => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nc-link";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.textContent = label;
+    button.onclick = () => open(node.node_id, what);
+    return button;
+  };
+  const commands = rule ? [command(own ? a.record_rule_own : a.record_rule, "rule")]
+    : important && alert?.reason !== "own" ? [command(a.record_common, "common")] : [];
+  // A rule of its own already is what this equipment alone follows: a second delay would only hide it.
+  if (!own) commands.push(command(alert?.reason === "own" ? a.record_own_edit : commands.length || alert ? a.record_own_create : a.record_own_add, "own"));
+  const line = document.createElement("span");
+  line.className = "nc-alert-commands";
+  line.append(...commands);
+  note.append(line);
 }
 
 /** The technical rows of Diagnostics; returns the service monitors of the equipment, shown under its record. */

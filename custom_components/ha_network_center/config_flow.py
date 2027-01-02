@@ -9,9 +9,9 @@ import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
+from .alerts.alert_settings import AlertSettings
 from .const import (
     APPEARANCE,
     APPEARANCES,
@@ -243,9 +243,9 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             _LOGGER.info("Updated inventory settings: include virtual ARP neighbors=%s", user_input[VIRTUAL_NEIGHBORS])
             values = {DISCOVERY_NOTIFY_TARGETS: [], DISABLED_SOURCES: [], **user_input}
             return self.async_create_entry(title="", data=network_options(options, values, dt_util.utcnow().timestamp()))
-        # The sources of this integration are named in the language of Home Assistant; the
-        # integrations keep the name their catalogue row carries.
-        words = await async_get_translations(self.hass, self.hass.config.language, "selector", [DOMAIN])
+        # The sources of this integration are named in the reader's language; the integrations
+        # keep the name their catalogue row carries.
+        _, words = await self._selector_words()
         return self.async_show_form(step_id="inventory_settings", data_schema=vol.Schema({
             vol.Optional(DISABLED_SOURCES, default=options.get(DISABLED_SOURCES, [])): selector.SelectSelector(
                 selector.SelectSelectorConfig(multiple=True, options=[
@@ -261,21 +261,8 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
 
     async def async_step_alert_rules(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose an equipment, network, HA area or label using stable registry IDs."""
-        from homeassistant.helpers import area_registry as ar
-        from homeassistant.helpers import label_registry as lr
-
         rules = self.config_entry.options.get("alert_rules", {})
-        scopes = {}
-        for node in self.config_entry.data.get("nodes", ()):
-            scopes["device:" + node["node_id"]] = node["name"]
-            if node.get("node_type") in {"router", "gateway"}:
-                scopes["network:" + node["node_id"]] = "LAN · " + node["name"]
-        for area in ar.async_get(self.hass).async_list_areas():
-            scopes["area:" + area.id] = area.name
-        for label in lr.async_get(self.hass).async_list_labels():
-            scopes["label:" + label.label_id] = label.name
-        for key in rules:
-            scopes.setdefault(key, key)
+        scopes = await self._rule_scopes()
         if user_input is not None:
             self.rule_key = user_input["scope"]
             self.prior_rule = rules.get(self.rule_key)
@@ -286,7 +273,31 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             vol.Required("scope"): selector.SelectSelector(selector.SelectSelectorConfig(options=choices)),
         }))
 
+    async def _rule_scopes(self) -> dict[str, str]:
+        """What a rule can be about, each under its kind and its present name, those of the stored rules included."""
+        from homeassistant.helpers import area_registry as ar
+        from homeassistant.helpers import label_registry as lr
+
+        word = await self._alert_words()
+        scopes = {}
+        for node in self.config_entry.data.get("nodes", ()):
+            scopes["device:" + node["node_id"]] = node["name"]
+            if node.get("node_type") in {"router", "gateway"}:
+                scopes["network:" + node["node_id"]] = node["name"]
+        for area in ar.async_get(self.hass).async_list_areas():
+            scopes["area:" + area.id] = area.name
+        for label in lr.async_get(self.hass).async_list_labels():
+            scopes["label:" + label.label_id] = label.name
+        named = {key: word(key.partition(":")[0]) + " · " + name for key, name in scopes.items()}
+        return {**{key: key for key in self.config_entry.options.get("alert_rules", {})}, **named}
+
     async def async_step_edit_alert_rule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show one alert rule, or check its answers and save it.
+
+        A rule is about more than one equipment, most often: the form says what it is about and
+        how many it decides for. A new one starts with the delay of the important equipment rather
+        than with zero, which would silence what it covers, and offers nothing to remove.
+        """
         options = self.config_entry.options
         rules = dict(options.get("alert_rules", {}))
         previous = self.prior_rule or {}
@@ -308,18 +319,23 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
                 _LOGGER.info("Updated alert rules: count=%d", len(rules))
                 return self.async_create_entry(title="", data={**options, "alert_rules": rules})
         fields: dict[Any, Any] = {
-            vol.Required("minutes", default=0): selector.NumberSelector(selector.NumberSelectorConfig(
-                min=0, max=43200, step=1, mode=selector.NumberSelectorMode.BOX)),
+            vol.Required("minutes"): selector.NumberSelector(selector.NumberSelectorConfig(
+                min=0, max=43200, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="min")),
             vol.Optional("target"): selector.EntitySelector(selector.EntitySelectorConfig(domain="notify")),
             vol.Optional("quiet_start"): selector.TimeSelector(),
             vol.Optional("quiet_end"): selector.TimeSelector(),
             vol.Required("recovery", default=False): selector.BooleanSelector(),
             vol.Required("connected", default=False): selector.BooleanSelector(),
             vol.Required("digest", default=False): selector.BooleanSelector(),
-            vol.Optional("remove", default=False): selector.BooleanSelector(),
         }
+        if self.prior_rule is not None:
+            fields[vol.Optional("remove", default=False)] = selector.BooleanSelector()
+        runtime = getattr(self.config_entry, "runtime_data", None)
         return self.async_show_form(step_id="edit_alert_rule", errors=errors,
-            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), user_input or previous))
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), user_input or previous or {"minutes": AlertSettings.read(options).outage_minutes}),
+            description_placeholders={"scope": (await self._rule_scopes()).get(self.rule_key, self.rule_key),
+                                      "covered": str(runtime.ruled_by(self.rule_key)) if runtime else "–"})
 
     async def async_step_supervision(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Supervision settings shared by every equipment, also offered in the panel."""

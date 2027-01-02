@@ -5,14 +5,12 @@
  *
  * Each of them is one dialog over the view in use. Nothing is written before its command is
  * sent; what keeps it from being sent is named in the footer; closing with something typed
- * warns once; a refusal is shown inside the window, which stays open. A window builds its
+ * asks what becomes of it; a refusal is shown inside the window, which stays open. A window builds its
  * own body and says what it sends: the rest is here, so that the four behave alike.
  */
 class DeclarationWindow {
   readonly shell: DialogShell;
   private readonly initial: string | undefined;
-  // Set once the reader was warned, or once the declaration is saved: closing then goes through.
-  private warned = false;
 
   /**
    * `state` gives what is typed, as text, and is compared with what the window opened with.
@@ -27,12 +25,7 @@ class DeclarationWindow {
     // Nothing is written before its command is sent: the window says so under its title.
     this.shell.setSaveMode("staged", messages.settings.save_staged);
     this.initial = state?.();
-    if (state) this.shell.beforeClose = () => {
-      if (!this.changed() || this.warned) return true;
-      this.warned = true;
-      this.shell.showBanner("warning", messages.record.unsaved_title, messages.record.unsaved_text);
-      return false;
-    };
+    if (state) this.shell.draft = {changed: () => this.changed(), words: () => messages.record};
   }
 
   /** Whether what is typed differs from what the window opened with. */
@@ -60,7 +53,6 @@ class DeclarationWindow {
     this.shell.clearBanner();
     try {
       await hass.callWS(message);
-      this.warned = true;
       this.shell.dialog.close();
       done();
     } catch (error) {

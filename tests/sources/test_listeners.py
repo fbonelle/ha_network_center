@@ -410,7 +410,7 @@ class PlacementTests(TestCase):
 
         with patch("custom_components.ha_network_center.storage.incident_journal.Store"):
             target = Runtime(MagicMock(), Topology([]), "synthetic-entry", None)
-        topology = house()
+        topology = target.topology = house()
         client = topology.nodes[UUID(CLIENT)]
         target._listener_wifi = {client.node_id}
         self.assertEqual(target._radio_payload(client, {client.node_id: UPSTAIRS})["estimated_wifi_source"], "listener")

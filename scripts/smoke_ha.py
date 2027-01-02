@@ -234,6 +234,10 @@ async def verify_placements(ws, entry, device_id):
         if selected == "alert_rules":
             form = await runtime.hass.config_entries.options.async_configure(flow_id, {"scope": "device:" + target})
             assert form["step_id"] == "edit_alert_rule"
+            # A rule to create says what it is about, proposes a delay that alerts and offers nothing to remove.
+            asked = {str(field): field for field in form["data_schema"].schema}
+            assert "remove" not in asked and asked["minutes"].description == {"suggested_value": 5}
+            assert form["description_placeholders"] == {"scope": "Equipment · " + runtime.topology.nodes[UUID(target)].name, "covered": "1"}, form["description_placeholders"]
             values = {"minutes": 12, "connected": True, "recovery": False, "digest": True}
             form = await runtime.hass.config_entries.options.async_configure(flow_id, {**values, "quiet_start": "22:00:00"})
             assert form["errors"]["base"] == "invalid_rule_hours"
@@ -253,6 +257,12 @@ async def verify_placements(ws, entry, device_id):
     assert tested["delivered"] is True and tested["last"]["outcome"] == "delivered" and tested["last"]["purpose"] == "test"
     assert (await request("delivery_status"))["result"]["last"] == tested["last"]
     assert (await request("test_notification", entity_id="notify.missing", message="Synthetic test"))["error"]["code"] == "not_found"
+    # Every recipient in one test: one answer each, apart from the automatic sends.
+    both = (await request("test_notification", entity_ids=["notify.missing", "notify.synthetic"], message="Synthetic test"))["result"]["test"]
+    assert both["results"] == {"notify.missing": "unavailable", "notify.synthetic": "delivered"}, both
+    status = (await request("delivery_status"))["result"]
+    assert status["test"] == both and status["last"]["outcome"] == "unavailable" and "automatic" in status
+    assert (await request("test_notification", message="Synthetic test"))["error"]["code"] == "not_found"
     assert (await request("set_discovery_setting", setting="recipient", entity_id="notify.synthetic", enabled=True))["success"]
     assert (await request("set_discovery_setting", setting="virtual_neighbors", enabled=True))["success"]
     await runtime.hass.async_block_till_done()
@@ -695,6 +705,24 @@ async def verify_addresses(request, entry, client):
     await hass.async_block_till_done()
     row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
     assert row["wifi_radios"] == declared and row["mesh_role"] == "standalone", row
+    # What a network is for is said once: it leaves the radios, reaches the snapshot, comes back from an export, and an undo gives the radios their word again.
+    network = next(item for item in entry.runtime_data.get_snapshot()["wifi_networks"] if item["ssid"] == "Synthetic")
+    assert network["state"] == "agreed" and network["purpose"] == "main", network
+    said = {"router_id": network["router_id"], "ssid": "Synthetic", "token": network["token"], "purpose": "secondary", "goal": "stability"}
+    assert (await request("set_wifi_networks", networks=[{**said, "token": "0" * 16}]))["error"]["code"] == "settings_changed"
+    settled = (await request("set_wifi_networks", networks=[said]))["result"]
+    await hass.async_block_till_done()
+    assert [(item["state"], item["purpose"], item["goal"]) for item in settled["networks"] if item["ssid"] == "Synthetic"] == [("set", "secondary", "stability")]
+    assert entry.runtime_data.get_snapshot()["wifi_networks"] == settled["networks"]
+    exported = (await request("export_topology"))["result"]["yaml"]
+    assert "purpose: secondary" in exported and "purpose: main" not in exported
+    again = (await request("import_topology", yaml=exported, mode="merge"))["result"]["diff"]
+    assert (again["added"], again["updated"], again["removed"]) == (0, 0, 0), again
+    assert (await request("undo_wifi_networks", token=settled["undo"]))["success"]
+    assert (await request("undo_wifi_networks", token=settled["undo"]))["error"]["code"] == "not_found"
+    await hass.async_block_till_done()
+    row = next(node for node in entry.runtime_data.get_snapshot()["nodes"] if node["node_id"] == node_id)
+    assert row["wifi_radios"] == declared, row
     assert (await request("set_wifi_radios", node_id=node_id, radios=[], previous=row["wifi_radios"], mesh_role=None))["success"]
     await hass.async_block_till_done()
     # Ports are declared on a switch only, against the declaration the window was opened with.
@@ -898,7 +926,7 @@ async def verify_insights(request, hass, entry):
     print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
     asked = {"arranged": True, "modes": True}
     advice = (await request("wifi_advice", **asked))["result"]
-    assert set(advice) == {"advice", "home", "radios", "bands", "fine"}, advice
+    assert set(advice) == {"advice", "home", "radios", "bands", "unheard", "fine"}, advice
     refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, **asked)
     assert refused["error"]["code"] == "not_found", refused
     assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, **asked))["result"] == advice
@@ -2880,7 +2908,14 @@ nodes:
             result = await manager.async_configure(duplicate_form["flow_id"], {
                 "name": "Synthetic duplicate registry association", "device_id": candidate.id,
             })
-            assert result["errors"]["base"] == "duplicate_device", result
+            assert result["errors"] == {"device_id": "duplicate_device", "identity": "duplicate_device"}, result
+            # What the Core refuses before the form reads it names the place of the value: the panel finds the field by it.
+            try:
+                await manager.async_configure(duplicate_form["flow_id"], {"name": "Synthetic delay", "connectivity_max_age": 604801, "absence_alert_minutes": 43201})
+            except InvalidData as refused:
+                sentences = refused.schema_errors["base"]
+            assert len(sentences) == 2 and all(any(f"'{place}'" in said for said in sentences)
+                                               for place in ("presence.connectivity_max_age", "alerts.absence_alert_minutes")), sentences
 
             ping_device = registry.async_get_or_create(
                 config_entry_id=entry.entry_id, name="Synthetic connectivity-only device",

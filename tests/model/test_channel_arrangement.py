@@ -76,7 +76,9 @@ class SlowBandTests(unittest.TestCase):
     def test_a_fourth_network_shares_a_channel_and_nothing_is_asked(self):
         rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two", {"utilization": 12})), access_point("three", (2.4, 11, 20, "Three"))]
         answer = read(*rows)
-        self.assertEqual((answer["advice"], answer["bands"][0]["shared"]), ([], {"radios": [{"node_id": "two"}, {"node_id": "three"}], "utilization": [12, 12]}), "it is said beside the band")
+        self.assertEqual((answer["advice"], answer["bands"][0]["shared"]), ([], {
+            "radios": [{"node_id": "two"}, {"node_id": "three"}], "groups": [{"networks": [[{"node_id": "two"}], [{"node_id": "three"}]], "channels": [11, 11]}],
+            "utilization": [12, 12]}), "it is said beside the band")
 
     def test_the_traffic_of_the_home_never_sends_it_elsewhere(self):
         row = gateway((2.4, 1, 20, "Demo"))
@@ -102,6 +104,263 @@ class SlowBandTests(unittest.TestCase):
         self.assertEqual(places(item), [(["router"], (6, 20), None), (["hall"], (1, 40), (1, 20)), (["cellar"], (6, 20), (11, 20))])
         self.assertEqual(item["home"], [{"name": "Thread", "channel": 15, "covered": True, "state": "freed"}, {"name": "Zigbee", "channel": 25, "state": "clear"}])
         self.assertEqual([kind for kind in (one["kind"] for one in answer["advice"]) if kind != "plan"], [], "no other advice sends one of them elsewhere")
+
+
+def meant(row, **uses):
+    """An access point with what its networks are for, settled on it."""
+    return {**row, "wifi_networks": [{"ssid": name, **use} for name, use in uses.items()]}
+
+
+def main_one(row, name):
+    """An access point whose radios say, the older way, that this network is the main one."""
+    return {**row, "wifi_radios": [{**radio, "networks": [{**item, "purpose": "main"} if item["ssid"] == name else item for item in radio["networks"]]} for radio in row["wifi_radios"]]}
+
+
+class UseTests(unittest.TestCase):
+    """What a network is for, and the goal it was given, in the arrangement of a band."""
+
+    def main(self, *rows, band=2.4, **more):
+        """The equipment of the network taken for the main one, as an arrangement with something to change gives it."""
+        [item] = told(read(*rows, **more), "plan")
+        return [place["radios"][0]["node_id"] for place in item["places"] if place.get("main")]
+
+    def test_the_main_network_is_the_declared_one_then_the_one_that_may_be(self):
+        def home(one, two):
+            return [meant(gateway((2.4, 1, 20, "One")), One=one, Two=two), access_point("hall", (2.4, 1, 20, "Two"))]
+        kinds = ({"purpose": "main"}, {}, {"purpose": "secondary"}, {"purpose": "iot"})
+        for rank, better in enumerate(kinds):
+            for worse in kinds[rank + 1:]:
+                self.assertEqual(self.main(*home(better, worse)), ["router"], (better, worse))
+                self.assertEqual(self.main(*home(worse, better)), ["hall"], (worse, better))
+        self.assertEqual(self.main(*home({"purpose": "secondary"}, {"purpose": "custom", "label": "Lab"})), ["router"], "the first of the tree between two that are equal")
+
+    def test_neither_the_clients_of_the_moment_nor_a_name_make_it_another_one(self):
+        for one, two in (("A", "B"), ("B", "A")):
+            for clients in ((0, 9), (9, 0), (4, 4), (4, 5)):
+                rows = [gateway((2.4, 1, 20, one, {"stations": clients[0]})), access_point("hall", (2.4, 1, 20, two, {"stations": clients[1]}))]
+                self.assertEqual(self.main(*rows), ["router"], (one, clients))
+        rows = [gateway((2.4, 1, 20, "One", {"stations": 30})), access_point("hall", (2.4, 1, 20, "Two")), access_point("up", (2.4, 1, 20, "Two"))]
+        self.assertEqual(self.main(*rows), ["hall"], "the network with the most access points")
+
+    def test_a_main_network_nobody_declared_is_said_to_be_a_guess_where_it_weighs(self):
+        def unsaid(modes, *rows):
+            return {row["band_ghz"]: [item["node_id"] for item in row["main_unsaid"]] for row in read(*rows, modes=modes)["bands"] if "main_unsaid" in row}
+        rows = [gateway((2.4, 1, 20, "One"), (5, 36, 80, "One"), (6, 1, 80, "One")), access_point("hall", (2.4, 6, 20, "Two"), (5, 52, 80, "Two"), (6, 17, 80, "Two"))]
+        self.assertEqual(unsaid(FAST, *rows), {2.4: ["router"], 5: ["router"], 6: ["router"]})
+        self.assertEqual(unsaid(COMPATIBLE, *rows), {5: ["router"]}, "the other bands treat every network alike then")
+        self.assertEqual(unsaid(FAST, main_one(rows[0], "One"), rows[1]), {})
+        self.assertEqual(unsaid(FAST, rows[0], {**rows[1], "wifi_radios": [*rows[1]["wifi_radios"], {"networks": [{"ssid": "Elsewhere", "purpose": "main"}]}]}), {},
+                         "the main one is known, although no listener hears it")
+        self.assertEqual(unsaid(FAST, rows[0]), {}, "one network alone")
+
+    def test_a_network_that_has_to_stay_up_or_take_every_device_gives_up_what_does_not_serve_it(self):
+        quiet = {channel: Usage(2, 0, 0, 3) for channel in range(36, 65, 4)}
+        rooms = {(5, channel): heard for channel, heard in quiet.items()}
+        for goal, width in ((None, 160), ("throughput", 160), ("mobility", 160), ("stability", None), ("compatibility", None)):
+            use = {"purpose": "main", **({"goal": goal} if goal else {})}
+            answer = read(meant(gateway((5, 36, 80, "Demo", {"standard": "wifi7"})), Demo=use), usage=rooms)
+            self.assertEqual([place["to"]["width"] for item in told(answer, "plan") for place in item["places"]], [width] if width else [], goal)
+        # A second network is offered what the main one is when it is meant for speed.
+        for goal, width in ((None, None), ("throughput", 160)):
+            row = meant(gateway((5, 36, 80, "Demo", {"standard": "wifi7"}), (6, 1, 80, "Main")), Main={"purpose": "main"}, Demo={"purpose": "secondary", **({"goal": goal} if goal else {})})
+            other = access_point("hall", (5, 149, 80, "Main", {"standard": "wifi5"}))
+            found = [place["to"]["width"] for item in told(read(row, other, usage=rooms), "plan") if item["band_ghz"] == 5 for place in item["places"] if "to" in place]
+            self.assertEqual(found, [width] if width else [], goal)
+
+    def test_a_goal_alone_moves_nobody(self):
+        for goal in ("stability", "compatibility", "mobility", "throughput"):
+            for radio in ((5, 100, 80, "Demo"), (5, 149, 80, "Demo"), (2.4, 6, 40, "Demo"), (5, 36, 160, "Demo")):
+                answer = read(meant(gateway(radio), Demo={"purpose": "main", "goal": goal}), modes=FAST)
+                self.assertEqual(told(answer, "plan"), [], (goal, radio))
+
+    def test_one_that_has_to_move_goes_where_its_goal_allows(self):
+        # Two networks in one busy place of 5 GHz; only channels a radar can stop are as wide and free.
+        busy = {(5, channel): Usage(60, 5, 3, 70) for channel in (36, 40, 44, 48)} | {(5, channel): Usage(1, 0, 0, 2) for channel in range(52, 65, 4)}
+        for goal, moves in ((None, True), ("stability", False), ("compatibility", False)):
+            use = {"purpose": "main", **({"goal": goal} if goal else {})}
+            answer = read(meant(gateway((5, 36, 80, "Demo", {"utilization": 70})), Demo=use), usage=busy)
+            self.assertEqual(any("to" in place and place["to"]["channel"] >= 52 for item in told(answer, "plan") for place in item["places"]), moves, goal)
+
+
+def brings(item):
+    """What the change of each network brings and what it goes on sharing, by its first access point: the other networks named the same way."""
+    first = [place["radios"][0]["node_id"] for place in item["places"]]
+
+    def said(place):
+        gains, left = place.get("gains", {}), place.get("left", {})
+        return {**({"apart": [first[one["place"]] + (" too" if one.get("both") else "") for one in gains["apart"]]} if "apart" in gains else {}),
+                **({"frees": [one["name"] for one in gains["home"]]} if "home" in gains else {}),
+                **{key: gains[key] for key in ("quieter", "seen") if key in gains},
+                **{key: [first[other] for other in left[key]] for key in ("same", "block", "astride") if key in left},
+                **({"under": [one["name"] for one in left["home"]]} if "home" in left else {})}
+    return dict(zip(first, map(said, item["places"]), strict=True))
+
+
+class ReasonTests(unittest.TestCase):
+    """What the change of each network brings by itself, what stays shared, and which networks it touches."""
+
+    HOME = (("Zigbee ZHA", 20), ("Thread", 20, True), ("Zigbee2MQTT", 25))
+
+    def slow_band(self, first, third, modes):
+        """Three access points of one network for connected devices on 1, 6 and 11, and another network on 11."""
+        objects = {"purpose": "iot"}
+        rows = [meant(gateway((2.4, 1, first, "Objects")), Objects=objects), access_point("hall", (2.4, 6, 20, "Objects")),
+                access_point("attic", (2.4, 11, third, "Objects")), access_point("garage", (2.4, 11, 20, "Garage"))]
+        return read(*rows, home=self.HOME, modes=modes)
+
+    def test_each_width_of_channels_1_and_11_is_told_for_what_it_covers(self):
+        for modes in (COMPATIBLE, FAST):
+            answer = self.slow_band(20, 20, modes)
+            self.assertEqual((told(answer, "plan"), [item["name"] for item in answer["fine"]["clear"]]), ([], ["Thread", "Zigbee ZHA", "Zigbee2MQTT"]))
+            self.assertEqual(answer["bands"][0]["shared"]["groups"], [{"networks": [[{"node_id": "attic"}], [{"node_id": "garage"}]], "channels": [11, 11]}])
+            wide_1, wide_11, both = (told(self.slow_band(*widths, modes), "plan")[0] for widths in ((40, 20), (20, 40), (40, 40)))
+            covered = [[one["name"] for one in item["home"] if one.get("covered")] for item in (wide_1, wide_11, both)]
+            self.assertEqual(covered, [[], ["Thread", "Zigbee ZHA"], ["Thread", "Zigbee ZHA"]], "channel 11 alone covers them, and only at 40 MHz")
+            self.assertEqual(brings(wide_1), {"router": {"apart": ["hall"]}, "hall": {}, "attic": {"same": ["garage"]}, "garage": {"same": ["attic"]}})
+            self.assertEqual(brings(wide_11), {"router": {}, "hall": {}, "attic": {"apart": ["hall"], "frees": ["Thread", "Zigbee ZHA"], "same": ["garage"]}, "garage": {"same": ["attic"]}})
+            self.assertEqual(brings(both), {"router": {"apart": ["hall", "attic"]}, "hall": {}, "garage": {"same": ["attic"]},
+                                            "attic": {"apart": ["router", "hall"], "frees": ["Thread", "Zigbee ZHA"], "same": ["garage"]}})
+            for item in (wide_1, wide_11, both):
+                self.assertEqual([(place["to"]["channel"], place["to"]["width"]) for place in item["places"] if "to" in place],
+                                 [(place["from"]["channel"], 20) for place in item["places"] if "to" in place], "each keeps its channel")
+                self.assertEqual({one["name"]: (one["channel"], one["state"], one.get("to")) for one in item["home"]},
+                                 {"Thread": (20, "freed" if item is not wide_1 else "clear", None), "Zigbee ZHA": (20, "freed" if item is not wide_1 else "clear", None),
+                                  "Zigbee2MQTT": (25, "clear", None)})
+
+    def test_one_sharing_is_not_traded_for_another(self):
+        # Four networks on three channels: the one on 11 would only share channel 1 instead, whatever the name it finds there.
+        for name in ("Objects", "Garage", "Other"):
+            rows = [gateway((2.4, 1, 20, "Objects")), access_point("hall", (2.4, 6, 20, "Objects")), access_point("attic", (2.4, 11, 20, name)), access_point("garage", (2.4, 11, 20, "Guests"))]
+            self.assertEqual(told(read(*rows), "plan"), [], name)
+
+    def test_a_block_of_5_ghz_is_the_same_whichever_channel_names_it(self):
+        def pair(load):
+            return read(gateway((5, 48, 160, "Demo", {"utilization": load})), access_point("hall", (5, 36, 80, "Hall", {"utilization": load})), modes=FAST)
+        answer = pair(3)
+        self.assertEqual((told(answer, "plan"), answer["bands"][0]["shared"]["groups"]), ([], [{"networks": [[{"node_id": "router"}], [{"node_id": "hall"}]], "channels": [36, 64]}]),
+                         "channel 48 at 160 MHz holds channel 36 at 80 MHz; a low load asks for nothing")
+        [item] = told(pair(45), "plan")
+        self.assertEqual([place["from"] for place in item["places"]], [{"channel": 48, "width": 160, "block": [36, 64]}, {"channel": 36, "width": 80, "block": [36, 48]}])
+        self.assertEqual((places(item)[0][2], brings(item)), ((100, 160), {"router": {"apart": ["hall"]}, "hall": {}}))
+        self.assertEqual(item["places"][0]["to"]["block"], [100, 128])
+        taken = [gateway((5, 100, 160, "Demo", {"utilization": 8})), access_point("hall", (5, 100, 160, "Hall", {"utilization": 8})), access_point("attic", (5, 36, 160, "Attic"))]
+        answer = read(*taken, modes=FAST)
+        self.assertEqual(told(answer, "plan"), [], "a narrower width is not proposed for itself")
+        self.assertEqual(answer["bands"][0]["shared"], {"radios": [{"node_id": "router"}, {"node_id": "hall"}], "utilization": [8, 8],
+                                                        "groups": [{"networks": [[{"node_id": "router"}], [{"node_id": "hall"}]], "channels": [100, 128]}]})
+        # Two channels of one block are one place: they go on sharing it under two numbers.
+        answer = read(gateway((5, 100, 160, "Demo", {"utilization": 8})), access_point("hall", (5, 116, 160, "Hall", {"utilization": 8})), taken[2], modes=FAST)
+        self.assertEqual([group["channels"] for group in answer["bands"][0]["shared"]["groups"]], [[100, 128]])
+
+    def test_a_change_that_needs_another_one_says_so(self):
+        rows = [gateway((5, 100, 160, "Box", {"utilization": 27})), access_point("hall", (5, 116, 160, "Demo", {"utilization": 27})), main_one(access_point("cellar", (5, 36, 160, "Cellar")), "Cellar")]
+        [item] = told(read(*rows, modes=COMPATIBLE), "plan")
+        self.assertEqual([place[2] for place in places(item)], [(100, 80), (116, 80), (36, 80)])
+        self.assertEqual(brings(item), {"router": {"apart": ["hall too"]}, "hall": {"apart": ["router too"]}, "cellar": {"seen": True}}, "one of the two alone leaves them together")
+
+    def test_what_the_analyses_measured_is_told_apart_from_the_channels(self):
+        row = gateway((2.4, 1, 20, "Demo"))
+        [item] = told(read(row, usage=every_24(c1=80, own={1: 5})), "plan")
+        self.assertEqual(brings(item), {"router": {"quieter": [75, 10]}})
+        [item] = told(read(gateway((2.4, 3, 20, "Demo")), access_point("hall", (2.4, 1, 20, "One")), usage=every_24()), "plan")
+        self.assertEqual(brings(item), {"router": {"apart": ["hall"]}, "hall": {}}, "as busy as before: nothing measured is claimed")
+        [item] = told(read(gateway((2.4, 1, 40, "Demo")), access_point("hall", (2.4, 6, 20, "One")), usage=every_24(c5=70)), "plan")
+        self.assertEqual(brings(item)["router"], {"apart": ["hall"], "quieter": [70, 10]}, "its second half stood on a busy channel")
+
+    def test_a_radio_changes_channel_with_every_network_it_broadcasts(self):
+        row = meant(gateway((2.4, 1, 40, "Demo")), Demo={"purpose": "main"}, Objects={"purpose": "iot"}, Lab={"purpose": "custom", "label": "Workshop"})
+        row["wifi_radios"][0]["networks"] += [{"ssid": "Objects"}, {"ssid": "Lab"}, {"ssid": "Unsaid"}, {"bssid": "02:00:5e:aa:00:01"}]
+        [item] = told(read(row, access_point("hall", (2.4, 6, 20, "Objects"))), "plan")
+        self.assertEqual(item["places"][0]["networks"], [{"ssid": "Demo", "purpose": "main"}, {"ssid": "Lab", "purpose": "custom", "label": "Workshop"},
+                                                         {"ssid": "Objects", "purpose": "iot"}, {"ssid": "Unsaid"}])
+        self.assertEqual(item["places"][1]["networks"], [{"ssid": "Objects", "purpose": "iot"}])
+
+    def test_a_radio_nobody_hears_is_said_to_be_unknown_and_gets_no_advice(self):
+        def declared(row, band, width=None, bssid=None):
+            row["wifi_radios"].append({"band_ghz": band, **({"channel_width_mhz": width} if width else {}), "networks": [{"ssid": "Fast", **({"bssid": bssid} if bssid else {})}]})
+            return row
+        rows = [declared(access_point(key, (2.4, channel, 20, key), **more), 6, 320, f"02:00:5e:bb:00:0{channel}")
+                for key, channel, more in (("router", 1, {"parent": None, "kind": "router"}), ("hall", 6, {}), ("attic", 11, {}))]
+        for listened, reason in ((frozenset({2.4, 5}), {"reason": "band"}), (frozenset({2.4, 5, 6}), {}), (None, {})):
+            answer = read(*rows, listened=listened)
+            self.assertEqual((answer["advice"], [band["band_ghz"] for band in answer["bands"]]), ([], [2.4]), "no arrangement of 6 GHz is made up")
+            self.assertEqual(answer["unheard"], [{"node_id": key, "band_ghz": 6, "width": 320, **reason} for key in ("router", "hall", "attic")])
+        [hidden] = read(declared(gateway((2.4, 1, 20, "Demo")), 5), listened=frozenset({2.4}))["unheard"]
+        self.assertEqual(hidden, {"node_id": "router", "band_ghz": 5, "reason": "bssid"}, "without a BSSID it can never be recognised")
+        several = declared(gateway((5, 36, 80, "Demo")), 5, 80, "02:00:5e:bb:00:09")
+        self.assertEqual(read(several)["unheard"], [{"node_id": "router", "index": 2, "band_ghz": 5, "width": 80}])
+        self.assertEqual(read(declared(gateway(), 6, 320, "02:00:5e:bb:00:01"))["unheard"], [], "nothing is heard at all: the page says it once")
+
+    def test_whatever_the_networks_what_is_told_follows_from_the_channels_alone(self):
+        dice, seen = random.Random(193), set()
+        uses = [{}, {"purpose": "main"}, {"purpose": "secondary"}, {"purpose": "iot"}, {"purpose": "guest"}, {"purpose": "iot", "goal": "throughput"}, {"purpose": "main", "goal": "stability"}]
+        for _round in range(400):
+            band = dice.choice((2.4, 2.4, 5, 6))
+            channels, widths = {2.4: (range(1, 14), (20, 40)), 5: ((36, 40, 48, 52, 64, 100, 116, 128), (20, 40, 80, 160)), 6: ((1, 5, 33, 37, 65), (80, 160, 320))}[band]
+            rows = [access_point("router" if place == 0 else f"ap{place}", (band, dice.choice(channels), dice.choice(widths), dice.choice("ABC"), {"utilization": dice.randrange(90)}),
+                                 **({"parent": None, "kind": "router"} if place == 0 else {})) for place in range(dice.randrange(2, 6))]
+            rows[0] = meant(rows[0], **{name: dice.choice(uses) for name in "ABC"})
+            home = [(name, dice.randrange(11, 27), follows) for name, follows in (("Zigbee", False), ("Thread", True))] if band == 2.4 else ()
+            answer = read(*rows, home=home, modes=dice.choice((FAST, COMPATIBLE)))
+            for item in told(answer, "plan"):
+                spans = {moment: [possible_spans(band, stand["channel"], stand["width"]) for place in item["places"] for stand in [place["from"] if moment == "now" else place.get("to", place["from"])]]
+                         for moment in ("now", "then")}
+
+                def meet(moment, one, two, every, spans=spans):
+                    return every(max(mine[0], theirs[0]) < min(mine[1], theirs[1]) for mine in spans[moment][one] for theirs in spans[moment][two])
+                parted, left = set(), set()
+                for index, place in enumerate(item["places"]):
+                    self.assertLessEqual({"gains"} & place.keys(), {"gains"} if "to" in place else set())
+                    for one in place.get("gains", {}).get("apart", ()):
+                        other = one["place"]
+                        self.assertTrue(meet("now", index, other, all) and not meet("then", index, other, any), item)
+                        parted.add(frozenset((index, other)))
+                    for kind in ("same", "block", "astride"):
+                        for other in place.get("left", {}).get(kind, ()):
+                            self.assertTrue(meet("then", index, other, all))
+                            self.assertIn(index, item["places"][other]["left"][kind], "said on both sides")
+                            left.add(frozenset((index, other)))
+                            seen.add(kind)
+                count = range(len(item["places"]))
+                pairs = [(one, two) for one in count for two in count if one < two]
+                self.assertEqual(parted, {frozenset(pair) for pair in pairs if meet("now", *pair, all) and not meet("then", *pair, any)}, "every network parted is told by a change")
+                self.assertEqual(left, {frozenset(pair) for pair in pairs if meet("then", *pair, all)})
+        self.assertEqual(seen, {"same", "block", "astride"}, "every kind was met")
+
+
+class ObjectTests(unittest.TestCase):
+    """A network for connected devices, whatever it was given beside, with Zigbee and Thread around it."""
+
+    def test_it_gives_up_40_mhz_before_zigbee_and_thread_have_to_move(self):
+        home = [("Zigbee ZHA", 20), ("Thread", 20, True), ("Zigbee2MQTT", 25)]
+
+        def asked(**use):
+            [item] = told(read(meant(gateway((2.4, 11, 40, "Demo")), Demo=use), home=home, modes=FAST), "plan")
+            return places(item)[0][2], [one.get("to") for one in item["home"]]
+        stays, leaves = (None, [15, 16, None]), ((11, 20), [None, None, None])
+        for purpose in ("main", "secondary", "guest", "custom", "iot"):
+            for goal in (None, "mobility", "throughput", "stability", "compatibility"):
+                modest = goal in ("stability", "compatibility") or (purpose == "iot" and goal != "throughput")
+                self.assertEqual(asked(purpose=purpose, **({"goal": goal} if goal else {})), leaves if modest else stays, (purpose, goal))
+        # Broadcast with a network for people by the same radio, it does not decide for it.
+        both = meant(gateway((2.4, 11, 40, "Demo")), Demo={"purpose": "main"}, Objects={"purpose": "iot"})
+        both["wifi_radios"][0]["networks"].append({"ssid": "Objects"})
+        [item] = told(read(both, home=home, modes=FAST), "plan")
+        self.assertEqual(places(item), [(["router"], (11, 40), None)])
+
+    def test_its_use_alone_moves_nobody(self):
+        for radio in ((5, 100, 80, "Demo"), (5, 149, 80, "Demo"), (2.4, 6, 40, "Demo"), (2.4, 1, 40, "Demo"), (5, 36, 160, "Demo"), (6, 1, 320, "Demo")):
+            self.assertEqual(told(read(meant(gateway(radio), Demo={"purpose": "iot"}), modes=FAST), "plan"), [], radio)
+
+    def test_it_is_neither_offered_a_wider_channel_nor_sent_where_objects_do_not_see(self):
+        quiet = {(5, channel): Usage(2, 0, 0, 3) for channel in range(36, 65, 4)}
+        busy = {(5, channel): Usage(60, 5, 3, 70) for channel in (36, 40, 44, 48)} | {(5, channel): Usage(1, 0, 0, 2) for channel in range(52, 65, 4)}
+        for goal, widened, sent in ((None, False, False), ("throughput", True, True)):
+            use = {"purpose": "iot", **({"goal": goal} if goal else {})}
+            wide = read(meant(gateway((5, 36, 80, "Demo", {"standard": "wifi7"})), Demo=use), usage=quiet, modes=FAST)
+            self.assertEqual(any(place.get("to", place["from"])["width"] > 80 for item in told(wide, "plan") for place in item["places"]), widened, goal)
+            moved = read(meant(gateway((5, 36, 80, "Demo", {"utilization": 70})), Demo=use), usage=busy, modes=FAST)
+            self.assertEqual(any("to" in place and place["to"]["channel"] >= 52 for item in told(moved, "plan") for place in item["places"]), sent, goal)
 
 
 class HomeNetworkTests(unittest.TestCase):
@@ -140,12 +399,98 @@ class HomeNetworkTests(unittest.TestCase):
         [item] = read(*rows[:2], access_point("two", (2.4, 6, 20, "Two")), home=[("Thread", 12), ("Zigbee", 23)])["advice"]
         self.assertFalse(any("to" in one for one in item["home"]), item["home"])
 
-    def test_two_networks_moved_do_not_meet_and_those_together_stay_together(self):
+    def test_each_network_moves_alone_and_never_where_another_one_stands(self):
         rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
         [item] = read(*rows, home=[("A", 12), ("B", 12), ("C", 17)], modes=FAST)["advice"]
-        moves = {one["name"]: one["to"] for one in item["home"]}
-        self.assertEqual(moves["A"], moves["B"])
-        self.assertNotEqual(moves["A"], moves["C"])
+        self.assertEqual(sorted(one["to"] for one in item["home"]), [15, 20, 25], "three radios, three channels: sharing one today binds nobody")
+        # The case of the issue: every channel out of the Wi-Fi is held. Nobody is sent onto another network.
+        held = [("ZHA", 12), ("Thread", 12, True), ("Zigbee2MQTT", 25), ("OtherA", 15), ("OtherB", 20)]
+        busy = [gateway((2.4, 1, 20, "Demo", {"utilization": 75, "stations": 1})), access_point("one", (2.4, 6, 20, "One", {"utilization": 75, "stations": 1})),
+                access_point("two", (2.4, 11, 20, "Two", {"utilization": 75, "stations": 1}))]
+        for modes, said in ((FAST, {"none": True}), (None, {})):
+            answer = read(*busy, home=held, modes=modes)
+            self.assertFalse([one for advice in answer["advice"] for one in advice.get("home", ()) if "to" in one], answer["advice"])
+            self.assertEqual(answer["bands"][0]["under"], [{"name": name, "channel": 12, **said} for name in ("Thread", "ZHA")])
+
+    def test_one_free_channel_serves_one_network_and_the_other_says_that_none_is_left(self):
+        rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
+        answer = read(*rows, home=[("Zigbee ZHA", 12), ("Thread", 12, True), ("A", 15), ("B", 20)], modes=FAST)
+        [item] = answer["advice"]
+        told_home = {one["name"]: {key: one[key] for key in ("to", "state", "none") if key in one} for one in item["home"]}
+        self.assertEqual(told_home, {"A": {"state": "clear"}, "B": {"state": "clear"}, "Thread": {"to": 25}, "Zigbee ZHA": {"state": "under", "none": True}})
+        self.assertEqual(answer["bands"][0]["under"], [{"name": "Zigbee ZHA", "channel": 12, "none": True}])
+
+    def test_the_networks_of_one_radio_move_together_and_only_they(self):
+        rows = [gateway((2.4, 1, 20, "Demo", {"utilization": 75})), access_point("one", (2.4, 6, 20, "One", {"utilization": 75})),
+                access_point("two", (2.4, 11, 20, "Two", {"utilization": 75}))]
+        shared = [("ZHA", 12, False, True), ("Thread", 12, True, True)]
+        [item] = told(read(*rows, home=[*shared, ("Zigbee2MQTT", 13)], modes=FAST), "plan")
+        self.assertEqual({one["name"]: (one["to"], one.get("shared", False)) for one in item["home"]}, {"ZHA": (25, True), "Thread": (25, True), "Zigbee2MQTT": (20, False)})
+        # The radio goes where both may go: Thread does not allow 25 here.
+        narrow = [("ZHA", 12, False, True), ("Thread", 12, True, True, frozenset(range(11, 25)))]
+        [item] = told(read(*rows, home=narrow, modes=FAST), "plan")
+        self.assertEqual([one["to"] for one in item["home"]], [20, 20])
+        # One radio runs both: when one of the two does not answer, neither is asked to move.
+        self.assertEqual(told(read(*rows, home=[("ZHA", 12, False, True, None, True), ("Thread", 12, True, True)], modes=FAST), "plan"), [])
+        answer = read(*rows, home=[*shared, ("A", 15), ("B", 20), ("C", 25)], modes=FAST)
+        self.assertEqual(answer["bands"][0]["under"], [{"name": name, "channel": 12, "none": True} for name in ("Thread", "ZHA")])
+
+    def test_channel_26_is_a_thing_to_check_for_a_thread_network_that_allows_it_never_a_destination(self):
+        rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
+        held, whole, without = [("A", 15), ("B", 20), ("C", 25)], frozenset(range(11, 27)), frozenset(range(11, 26))
+
+        def under(*networks):
+            answer = read(*rows, home=[*networks, *held], modes=FAST)
+            self.assertFalse([one for advice in answer["advice"] for one in advice.get("home", ()) if "to" in one])
+            return {one["name"]: one.get("check") for one in answer["bands"][0]["under"]}
+        self.assertEqual(under(("Thread", 12, True, False, whole), ("ZHA", 12)), {"Thread": 26, "ZHA": None}, "Thread is judged apart from Zigbee")
+        for network in (("Thread", 12, True), ("Thread", 12, True, False, without), ("Thread", 12, True, True, whole), ("ZHA", 12, False, False, whole)):
+            self.assertEqual(list(under(network).values()), [None], network)
+        self.assertEqual(under(("Thread", 12, True, False, whole), ("D", 26))["Thread"], None, "somebody stands there")
+        # While another channel is left, it is the one told, and 26 is not named.
+        [item] = read(*rows, home=[("Thread", 12, True, False, whole)], modes=FAST)["advice"]
+        self.assertEqual(item["home"], [{"name": "Thread", "channel": 12, "covered": True, "to": 25}])
+
+    def test_a_network_is_sent_only_where_it_says_it_may_go(self):
+        rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
+        [item] = read(*rows, home=[("Thread", 12, True, False, frozenset((12, 15)))], modes=FAST)["advice"]
+        self.assertEqual(item["home"][0]["to"], 15)
+        self.assertEqual(read(*rows, home=[("Thread", 12, True, False, frozenset((12, 17)))], modes=FAST)["bands"][0]["under"], [{"name": "Thread", "channel": 12, "none": True}])
+
+    def test_a_narrower_wifi_that_frees_them_moves_none_of_them(self):
+        three = [("Zigbee ZHA", 20), ("Thread", 20, True), ("Zigbee2MQTT", 25)]
+        [item] = read(gateway((2.4, 11, 40, "Demo")), home=three)["advice"]
+        self.assertEqual((item["why"], [one["state"] for one in item["home"]]), ("wide", ["freed", "freed", "clear"]))
+        # For the most speed 40 MHz stays as long as each of them has somewhere to go.
+        [item] = read(gateway((2.4, 11, 40, "Demo")), home=three, modes=FAST)["advice"]
+        self.assertEqual((places(item), [one.get("to") for one in item["home"]]), ([(["router"], (11, 40), None)], [15, 16, None]))
+        # Once one of them has not, half of a channel costs less than a network left under the Wi-Fi.
+        held = [(f"Other {channel}", channel) for channel in range(11, 17)]
+        [item] = read(gateway((2.4, 11, 40, "Demo")), home=[*three, *held], modes=FAST)["advice"]
+        self.assertEqual((item["why"], places(item)), ("near", [(["router"], (11, 40), (11, 20))]))
+        self.assertEqual({one["name"]: one["state"] for one in item["home"]}, {"Zigbee ZHA": "freed", "Thread": "freed", "Zigbee2MQTT": "clear", **dict.fromkeys((name for name, _ in held), "clear")})
+
+    def test_a_bridge_that_does_not_answer_never_arranges_the_wifi_another_way_and_is_asked_nothing(self):
+        dice = random.Random(194)
+        for _round in range(300):
+            rows = [access_point("router" if place == 0 else f"ap{place}", (2.4, dice.choice((1, 3, 6, 11)), dice.choice((20, 40)), dice.choice("ABC"), {"utilization": dice.randrange(90)}),
+                                 **({"parent": None, "kind": "router"} if place == 0 else {})) for place in range(dice.randrange(1, 5))]
+            home = [(f"H{place}", dice.randrange(11, 27), dice.random() < .5) for place in range(dice.randrange(1, 4))]
+            modes, away = dice.choice((FAST, COMPATIBLE)), dice.randrange(len(home))
+            there = read(*rows, home=home, modes=modes)
+            gone = read(*rows, home=[(*item, False, None, place == away) for place, item in enumerate(home)], modes=modes)
+            before, after = ({place["radios"][0]["node_id"]: place["to"] for item in told(answer, "plan") for place in item["places"] if "to" in place} for answer in (there, gone))
+            self.assertEqual(after, before, "the Wi-Fi stands where it would with a bridge that answers")
+            asked = {one["name"]: one.get("to") for answer in (there, gone) for item in told(answer, "plan") for one in item["home"] if answer is gone}
+            self.assertIsNone(asked.get(f"H{away}"), "its channel is the last one known: nobody is asked to change it")
+            for one in (one for item in told(gone, "plan") for one in item["home"]):
+                self.assertEqual(one.get("silent", False), one["name"] == f"H{away}")
+            [plan, known] = [[item["token"] for item in told(answer, "plan")] for answer in (gone, there)]
+            self.assertTrue(plan == known or not plan, "what was set aside stays aside")
+        # The only thing to do was its own change: nothing is left to say but that the Wi-Fi covers it.
+        rows = [gateway((2.4, 1, 20, "Demo")), access_point("one", (2.4, 6, 20, "One")), access_point("two", (2.4, 11, 20, "Two"))]
+        answer = read(*rows, home=[("Thread", 12, True, False, None, True)], modes=FAST)
+        self.assertEqual((answer["advice"], answer["bands"][0]["under"]), ([], [{"name": "Thread", "channel": 12}]))
 
     def test_what_cannot_be_freed_or_is_not_known_is_told_as_it_is(self):
         rows = [gateway((2.4, 3, 20, "Demo", {"stations": 9})), access_point("one", (2.4, 8, 20, "One", {"stations": 9})), access_point("two", (2.4, 13, 20, "Two")),
@@ -180,7 +525,7 @@ class FastBandTests(unittest.TestCase):
         self.assertEqual(len(told(read(gateway((5, 36, 80, "Demo")), other), "plan")), 1)
 
     def test_80_mhz_for_each_when_160_leaves_no_place(self):
-        rows = [gateway((5, 100, 160, "Box", {"utilization": 27})), access_point("hall", (5, 48, 80, "Demo", {"stations": 9}), (5, 100, 160, "Demo-Fast", {"utilization": 27})),
+        rows = [gateway((5, 100, 160, "Box", {"utilization": 27})), main_one(access_point("hall", (5, 48, 80, "Demo"), (5, 100, 160, "Demo-Fast", {"utilization": 27})), "Demo"),
                 access_point("cellar", (5, 48, 80, "Cellar"))]
         [item] = told(read(*rows, modes=COMPATIBLE), "plan")
         self.assertEqual((item["why"], item["level"], item["width"], item["utilization"], item["apart"]), ("narrow", "info", 80, [27, 27], True))
@@ -251,13 +596,13 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(width(every_24(own={1: 30, 6: 55}, c1=35, c6=60)), 20, "the two others would fill the channel left to them")
 
     def test_a_load_nobody_measured_is_not_taken_for_a_busy_one(self):
-        rows = [gateway((2.4, 6, 20, "Box")), access_point("hall", (2.4, 1, 40, "Demo", {"stations": 9})), access_point("cellar", (2.4, 6, 20, "Cellar"))]
+        rows = [gateway((2.4, 6, 20, "Box")), main_one(access_point("hall", (2.4, 1, 40, "Demo")), "Demo"), access_point("cellar", (2.4, 6, 20, "Cellar"))]
         self.assertEqual(self.slow(rows=rows)["why"], "keep", "the two others may share the channel left to them")
 
     def test_40_mhz_is_not_given_up_for_nothing(self):
         # The two others fill channel 1 whatever the width of the main one, the neighbours taking channel 6: 20 MHz would part nobody.
         rows = [access_point("one", (2.4, 1, 20, "One", {"utilization": 30}), parent=None, kind="gateway"), access_point("two", (2.4, 1, 20, "Two", {"utilization": 35})),
-                access_point("main", (2.4, 9, 40, "Demo", {"stations": 9}))]
+                main_one(access_point("main", (2.4, 9, 40, "Demo")), "Demo")]
         answer = read(*rows, usage=every_24(own={1: 80}, c1=90, c6=60), modes=FAST)
         self.assertEqual((answer["advice"], names(answer["bands"][0]["shared"]["radios"])), ([], ["one", "two"]))
 
@@ -287,7 +632,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual((answer["advice"], answer["bands"]), ([], [{"band_ghz": 5, "mode": "compatibility", "less_seen": 149}]))
 
     def test_a_main_network_on_a_channel_some_devices_do_not_see_is_asked_to_leave_it(self):
-        answer = read(gateway((5, 149, 80, "Demo", {"stations": 9})), access_point("box", (5, 165, 20, "Box")), modes=COMPATIBLE)
+        answer = read(main_one(gateway((5, 149, 80, "Demo")), "Demo"), access_point("box", (5, 165, 20, "Box")), modes=COMPATIBLE)
         [item] = told(answer, "plan")
         self.assertEqual((item["why"], item["level"], item["less_seen"], "off_radar" in item, places(item)),
                          ("seen", "info", 149, False, [(["router"], (149, 80), (36, 80)), (["box"], (165, 20), None)]), "the main one only")

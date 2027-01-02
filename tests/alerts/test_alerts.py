@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace as Obj
 from unittest import IsolatedAsyncioTestCase, TestCase
@@ -23,6 +24,7 @@ from custom_components.ha_network_center.alerts.alert_outages import (
 )
 from custom_components.ha_network_center.model.alert_rules import DEFAULT_SCOPE
 from custom_components.ha_network_center.alerts.alert_settings import ALERT_SETTINGS, AlertSettings, important_nodes
+from custom_components.ha_network_center.alerts.delivery_log import DELIVERIES
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.health import evaluate
 from custom_components.ha_network_center.model.models import Node, Observation, Source
@@ -223,9 +225,39 @@ class ImportantTests(Bench):
             self.runtime._alert_nodes()
         self.assertNotIn(NAS, self.runtime.covered, "a rule that says no alert is a rule")
         rows = {key: self.runtime.alert_payload(self.runtime.topology.nodes[key])["alert"] for key in (PHONE, POINT, SWITCH)}
-        self.assertEqual(rows, {PHONE: {"minutes": 20, "targets": [TABLET], "reason": "rule"}, POINT: {"minutes": 7, "targets": [MOBILE], "reason": "rule"},
+        # A rule is named, so that the reader knows which one decides before opening anything.
+        self.assertEqual(rows, {PHONE: {"minutes": 20, "targets": [TABLET], "reason": "rule", "rule": {"scope": f"device:{PHONE}", "name": "Phone"}},
+                                POINT: {"minutes": 7, "targets": [MOBILE], "reason": "rule", "rule": {"scope": f"device:{POINT}", "name": NAMES[POINT]}},
                                 SWITCH: {"minutes": 5, "targets": [MOBILE], "reason": "important"}})
         self.assertEqual(self.runtime.rule_scopes[SWITCH], DEFAULT_SCOPE)
+
+    async def test_what_an_equipment_inherits_is_told_apart_from_its_own_delay(self):
+        """What an empty delay follows, and how many equipment a rule decides for, in each case."""
+        tree_ = tree()
+        own = Topology([replace(node, individual_delay=True, absence_alert_minutes=1440) if node.node_id == NAS else node for node in tree_.nodes.values()])
+        rooms = {NAS: "office", SWITCH: "office", PHONE: "office"}
+        organized = patch.object(alert_delivery, "organization", side_effect=lambda hass, node, entry: {"area_id": rooms.get(node.node_id)})
+        with organized:
+            self.runtime.topology = own
+            self.options()
+            self.runtime._alert_nodes()
+            self.assertEqual(self.runtime.alert_payload(own.nodes[NAS])["alert"], {"minutes": 1440, "targets": [], "reason": "own"})
+            self.assertEqual(self.runtime.inherited_alert(NAS), (5, DEFAULT_SCOPE), "its own delay aside, it is an important equipment")
+            self.assertEqual(self.runtime.inherited_alert(PHONE), (0, None))
+            self.options(outage_alert=False)
+            self.assertEqual(self.runtime.inherited_alert(NAS), (0, None))
+            self.options(alert_rules={"area:office": {"minutes": 30}})
+            self.assertEqual(self.runtime.inherited_alert(NAS), (30, "area:office"))
+            self.assertEqual((self.runtime.ruled_by("area:office"), self.runtime.ruled_by(f"device:{PHONE}"), self.runtime.ruled_by("area:attic")), (2, 1, 0),
+                             "an equipment with a delay of its own follows no rule, and a rule not written yet is counted as it would act")
+            # A rule that asks for no absence alert silences an important equipment, and says which rule does.
+            self.options(alert_rules={"area:office": {"minutes": 0}})
+            self.runtime._alert_nodes()
+            with patch.object(self.runtime, "scope_name", return_value="Office"):
+                self.assertEqual(self.runtime.alert_payload(own.nodes[SWITCH])["alert"],
+                                 {"minutes": 0, "targets": [], "reason": "rule", "rule": {"scope": "area:office", "name": "Office"}})
+                self.assertEqual(self.runtime.alert_payload(own.nodes[PHONE]), {})
+            self.assertEqual(self.runtime.inherited_alert(SWITCH), (0, "area:office"))
 
     async def test_an_absence_that_ends_without_a_return_tells_nobody(self):
         """A maintenance, a setting, an equipment removed: the alert goes with it."""
@@ -951,22 +983,23 @@ class SendTests(IsolatedAsyncioTestCase):
         hass = MagicMock(data={})
         hass.services.async_call = AsyncMock()
         state = hass.states.get.return_value = Obj(state="unknown", attributes={"supported_features": 1})
-        with patch.object(notifications, "delivery_store"):
-            self.assertTrue(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-            self.assertEqual(hass.services.async_call.await_args.args[:3], ("notify", "send_message", {"title": "Title", "message": "Text"}))
-            state.attributes = {}
-            await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence")
-            self.assertEqual(hass.services.async_call.await_args.args[2], {"message": "Title\nText"})
-            with self.assertLogs(notifications._LOGGER, "WARNING"):
-                hass.services.async_call.side_effect = HomeAssistantError()
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-                hass.services.async_call.reset_mock()
-                state.state = "unavailable"
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-                hass.states.get.return_value = None
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+        log = hass.data[DELIVERIES] = MagicMock()
+        self.assertTrue(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+        self.assertEqual(hass.services.async_call.await_args.args[:3], ("notify", "send_message", {"title": "Title", "message": "Text"}))
+        state.attributes = {}
+        await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence")
+        self.assertEqual(hass.services.async_call.await_args.args[2], {"message": "Title\nText"})
+        with self.assertLogs(notifications._LOGGER, "WARNING"):
+            hass.services.async_call.side_effect = HomeAssistantError()
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+            hass.services.async_call.reset_mock()
+            state.state = "unavailable"
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+            hass.states.get.return_value = None
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
         hass.services.async_call.assert_not_awaited()
-        self.assertEqual(hass.data[notifications.DELIVERY_KEY]["outcome"], "unavailable")
+        self.assertEqual([call.args for call in log.note.call_args_list],
+                         [("absence", "delivered")] * 2 + [("absence", "failed")] + [("absence", "unavailable")] * 2)
 
 
 class LocalNameTests(TestCase):

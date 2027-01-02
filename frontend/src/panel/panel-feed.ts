@@ -66,12 +66,7 @@ function lanTopologyReceiveRevision(this: LanTopologyView, snapshot: Snapshot, p
 // to such an address. A device added since opens the record of its equipment, and one the
 // inventory no longer holds is told.
 function lanTopologyOpenAddressedEquipment(this: LanTopologyView, snapshot: Snapshot) {
-  const named = new URLSearchParams(location.search), key = named.get("equipment");
-  // An address that names the list of devices opens that section of Administration, on the devices to sort when it says so.
-  if (this.navigation.takeDevices() && this.view === "administration") {
-    this.adminWorkshop.show("equipment");
-    if (named.get("category") === "new_devices") this.networkInventory.showList("sort");
-  }
+  const key = new URLSearchParams(location.search).get("equipment");
   if (!key) return;
   const configured = snapshot.nodes.some(n => n.node_id === key);
   if (this.view === "administration" || !configured) {
@@ -128,6 +123,7 @@ function lanTopologyRenderUpdate(this: LanTopologyView, previous: Snapshot, delt
       (this.view === "conflicts" && "wifi_security" in delta.changes) ||
       ((this.view === "overview" || this.view === "wifi") && "unknown_access_points" in delta.changes) ||
       (this.view === "infrastructure" && ("address_plans" in delta.changes || updates.some(([, fields]) => movesAttachment(fields)))) ||
+      (this.view === "quality" && "thresholds" in delta.changes) ||
       (this.view === "wifi" && ("thresholds" in delta.changes || (this.wifiMode === "advice" && ("channel_analysis" in delta.changes || "wifi_modes" in delta.changes)))) ||
       (this.view === "wifi" && updates.some(([, fields]) => "link_quality" in fields || (this.wifiMode === "advice" && "heard_radios" in fields))) ||
       ((this.view === "diagram" || this.view === "network_map" || this.view === "network_graph") && previous.wan?.status !== snapshot.wan?.status)) {

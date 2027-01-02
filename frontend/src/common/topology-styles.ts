@@ -946,7 +946,8 @@ const designStyles = `
   .network-changes ol > li > .status-pill {justify-self:start}
   .network-changes ol > li :is(span,small,p) {grid-column:2}
   /* The day at a glance: one tile per family with lines, each a filter of the list below. */
-  .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-block:12px}
+  /* Tiles of one width: a shorter day, without a scrollbar, moves none of them. */
+  .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,120px);gap:8px;margin-block:12px}
   .journal-tile {display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:8px 12px;
     border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color);
     text-align:start;cursor:pointer;font:inherit}
@@ -1129,6 +1130,11 @@ const designStyles = `
     background:linear-gradient(to top,var(--warning-color,#ffa600) 25%,var(--success-color,#43a047) 25%)}
   :is(.quality-strip button,.quality-legend i)[data-state=degraded] {background:var(--warning-color,#ffa600)}
   :is(.quality-strip button,.quality-legend i)[data-state=down] {background:var(--error-color,#db4437)}
+  /* What an equipment does on purpose is known time, neither available nor down. */
+  :is(.quality-strip button,.quality-legend i,.life-strip i)[data-state=paused] {background:color-mix(in srgb,var(--secondary-text-color) 38%,transparent)}
+  /* A period partly without a measurement is hatched over its colour, whatever happened in the part that was measured. */
+  :is(.quality-strip button,.quality-legend i,.life-strip i)[data-partial] {background-image:repeating-linear-gradient(135deg,transparent 0 4px,
+    color-mix(in srgb,var(--card-background-color,Canvas) 65%,transparent) 4px 7px)}
   /* Time without a measurement is hatched: it is neither available nor down. */
   :is(.quality-strip button,.quality-legend i)[data-state=unknown] {background:repeating-linear-gradient(135deg,
     color-mix(in srgb,var(--primary-text-color,CanvasText) 26%,transparent) 0 3px,
@@ -1385,8 +1391,9 @@ const designStyles = `
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
   .overview-watch-chips {flex:0 1 auto}
-  /* With every group in it the filter takes a second line, never the title. */
-  @container (min-width:740px) {.overview-watch .overview-head h3 {flex:1 0 auto}}
+  /* With every group in it the filter takes a second line, never the title. It stands after the title, where
+     neither a shorter page nor its scrollbar moves it when one group is kept. */
+  @container (min-width:740px) {.overview-watch .overview-head h3 {flex:none;margin-inline-end:8px}}
   .overview-watch-lines {display:flex;flex-direction:column;gap:14px}
   .overview-watch-group {display:flex;flex-direction:column;gap:6px}
   .overview-watch-group h4 {margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
@@ -1417,7 +1424,7 @@ const designStyles = `
   .overview-watch-group[data-folds-at="always"] .overview-watch-name,.overview-watch-group[data-folds-at="always"][data-folds="closed"] .overview-watch-content {display:none}
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
-  .infrastructure-search {flex:0 1 260px}
+  .infrastructure .infrastructure-search {flex:1 1 160px;max-width:260px;margin:0}
   /* Link quality: three bars beside a signal, and the last day of a response time. */
   .signal-bars {flex:none;width:14px;height:12px;fill:currentColor;vertical-align:-1px}
   .signal-bars[data-level="good"] {color:var(--success-color,#2e8b57)}
@@ -1480,6 +1487,27 @@ const designStyles = `
   .advice-band-head p {margin:0;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .advice-cards,.advice-side {display:grid;gap:12px;align-content:start;min-width:0}
   .advice-side {margin-block-start:12px}
+  /* The Wi-Fi networks and what each is for: a line each, its name and its use, then who broadcasts it. */
+  .wifi-networks {display:flex;flex-direction:column;gap:12px;min-width:0}
+  .wifi-networks p {margin:0}
+  .wifi-networks-gather {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 16px;border:1px dashed var(--topology-accent);
+    border-radius:12px;background:color-mix(in srgb,var(--topology-accent) 8%,transparent);font-size:var(--nc-font-m);line-height:20px}
+  .wifi-networks-gather p {flex:1 1 16rem;min-width:0}
+  .wifi-networks-list {display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--divider-color);border-radius:12px}
+  .wifi-networks-list li {display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr) auto;align-items:center;gap:2px 16px;min-width:0;margin:0;padding:10px 14px;font-size:var(--nc-font-m)}
+  .wifi-networks-list li + li {border-top:1px solid var(--divider-color)}
+  .wifi-networks-list :is(.wifi-network-name,.wifi-network-use,p) {min-width:0;overflow-wrap:anywhere}
+  .wifi-network-name {font-weight:500}
+  .wifi-network-use[data-empty] {color:var(--secondary-text-color)}
+  .wifi-networks-list p {grid-column:1 / 3;font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color)}
+  .wifi-networks-list .nc-link {grid-column:3;grid-row:1 / 3;min-height:32px;white-space:nowrap}
+  .wifi-networks-list .wifi-network-said {grid-column:1 / -1;color:color-mix(in srgb,var(--warning-color,#b17822) 60%,var(--primary-text-color))}
+  @container (max-width:560px) {
+    .wifi-networks-list li {grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px}
+    .wifi-networks-list :is(.wifi-network-name,.wifi-network-use,p) {grid-column:1}
+    .wifi-networks-list .nc-link {grid-column:2;grid-row:1 / 4}
+  }
+  .wifi-networks-note {font-size:var(--nc-font-s);line-height:18px;color:var(--secondary-text-color)}
   .advice-card {display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--divider-color);border-radius:12px;font-size:var(--nc-font-m)}
   .advice-card[data-level="act"] {border-color:color-mix(in srgb,var(--warning-color,#b17822) 60%,transparent)}
   .advice-card[data-level="fine"] {border-color:color-mix(in srgb,var(--success-color,#34815b) 55%,transparent)}
@@ -1491,6 +1519,13 @@ const designStyles = `
   .advice-plan {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
   .advice-plan :is(th,td) {padding:7px 0;border-top:1px solid var(--divider-color);font-weight:400;vertical-align:baseline;overflow-wrap:break-word}
   .advice-plan th {text-align:start}
+  .advice-plan th small {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* What a change brings, then what stays shared, under the line it is about. */
+  .advice-plan .advice-reasons td {padding:0 0 8px;border:0;text-align:start}
+  .advice-plan .advice-reasons ul {display:grid;gap:3px}
+  .advice-plan .advice-reasons li {position:relative;padding-inline-start:18px;font-size:var(--nc-font-s);line-height:1.4}
+  .advice-plan .advice-reasons li::before {position:absolute;inset-inline-start:2px;content:"•" / ""}
+  .advice-plan .advice-reasons li[data-reason="gain"]::before {content:"✓" / "";color:var(--success-color,#34815b)}
   .advice-plan td {padding-inline-start:12px;text-align:end;color:var(--secondary-text-color)}
   .advice-plan strong {font-weight:500;color:var(--primary-text-color)}
   .advice-plan [data-tone="good"] {color:color-mix(in srgb,var(--success-color,#34815b) 70%,var(--primary-text-color,#212121))}
@@ -1499,10 +1534,16 @@ const designStyles = `
     .advice-plan tr {display:block;padding:6px 0 7px;border-top:1px solid var(--divider-color)}
     .advice-plan :is(th,td) {display:block;padding:0;border:0;text-align:start}
     .advice-plan td {font-size:var(--nc-font-s)}
+    .advice-plan .advice-reasons {padding:0 0 8px;border:0}
+    .advice-plan tr:has(+ .advice-reasons) {padding-block-end:3px}
   }
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}
   .advice-card .impact-device small {color:var(--secondary-text-color);font-size:inherit}
+  .advice-card li:has(> .advice-device-aside) {display:flex;align-items:center;gap:2px}
+  .advice-device-aside {flex:none;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:none;color:var(--secondary-text-color);font:inherit;cursor:pointer}
+  .advice-device-aside:hover {background:var(--lt-raised-hover);color:var(--primary-text-color)}
+  .advice-device-aside:focus-visible {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .advice-foot {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:var(--nc-font-s)}
   .advice-foot .nc-link {margin-inline-start:auto;min-height:24px}
   .advice-none {margin:0;color:var(--secondary-text-color)}
@@ -1547,8 +1588,10 @@ const designStyles = `
     .advice-side {margin:0}
   }
   /* Address plan: the same page, one card per network. */
-  .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
+  /* The choices stand after the title, and the band is as high with the search as without it: neither moves when another view is chosen. */
+  .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px;min-height:68px;box-sizing:border-box}
   .infrastructure .overview-head h3 {margin:0}
+  .infrastructure .overview-head h3:has(+ .plan-switch) {flex:none}
   .plan-switch {margin:0 auto 0 0}
   .plan-intro,.plan-note {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .plan-card {display:flex;flex-direction:column;gap:12px;margin-block-end:16px;padding:16px;border:1px solid var(--divider-color);
@@ -1667,7 +1710,9 @@ const designStyles = `
   .infrastructure-table tbody tr {cursor:pointer;--lt-tone:var(--lt-tone-device)}
   .infrastructure-table tbody tr:is([data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
   .infrastructure-table tbody tr:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
-  .infrastructure-table tbody tr:hover {background:var(--lt-raised-hover)}
+  .infrastructure-table tbody tr:not(.infrastructure-elsewhere):hover {background:var(--lt-raised-hover)}
+  .infrastructure-table tbody .infrastructure-elsewhere {cursor:default}
+  .infrastructure-table .infrastructure-elsewhere th {padding-block:14px 6px;border-bottom:1px solid var(--divider-color)}
   .infrastructure-table tr[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .infrastructure-first {display:flex;align-items:center;gap:8px;padding-inline-start:calc(min(var(--depth,0),6) * 18px)}
   .infrastructure-name {display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
@@ -1701,6 +1746,11 @@ const designStyles = `
   }
   @container(max-width:479px) {
     .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}
+    /* The search goes beside the title and the choices take the next line, in every view. */
+    .infrastructure .overview-head h3:has(+ .plan-switch) {flex:1 1 auto;line-height:44px}
+    .infrastructure .infrastructure-search {order:1;flex:1 1 120px;max-width:none}
+    .infrastructure .plan-switch {order:2;margin:0;flex:0 1 auto}
+    .infrastructure .overview-head:has(.plan-switch)::after {content:"";order:1;flex-basis:100%;height:0;margin-block-end:-8px}
   }
   /* Schematic: links read from the wires, so the
      medium badge only shows when link speeds are asked for. */

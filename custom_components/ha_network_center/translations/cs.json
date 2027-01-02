@@ -587,22 +587,47 @@
               "node_type": "Typ zařízení",
               "area_id": "Oblast",
               "label_ids": "Štítky",
-              "icon": "Ikona zařízení",
               "family": "Rodina",
-              "device_id": "Zařízení Home Assistantu",
-              "is_root": "Fyzický kořen"
+              "icon": "Ikona zařízení",
+              "device_id": "Zařízení Home Assistantu"
+            },
+            "data_description": {
+              "node_type": "Router nese síť, switch spojuje kabely, přístupový bod vysílá Wi-Fi; tato volba rozhoduje, co karta zařízení nabízí.",
+              "area_id": "Prázdné: řídí se místností propojeného zařízení Home Assistant.",
+              "family": "Vlastní skupina, například Kamery, k filtrování zobrazení a karet.",
+              "device_id": "Dává tomuto zařízení výrobce, model, místnost a trackery."
             }
           },
           "position": {
             "name": "Umístění v síti",
             "data": {
+              "is_root": "Vrchol sítě",
               "parent_id": "Fyzicky nadřazené",
               "link": "Spojení",
               "speed_mbps": "Deklarovaná rychlost Ethernetu (Mbit/s)",
               "link_confirmed": "Fyzické připojení ověřeno"
             },
             "data_description": {
-              "link": "„Podle pozorování“ převezme spojení, které zjistí zdroje: dnes {detected}. Spojení vyberte jen tehdy, chcete-li opravit, co bylo zjištěno."
+              "is_root": "Pro zařízení připojené k internetu, nad kterým nic není: nemá nadřazené zařízení.",
+              "parent_id": "Zařízení, ke kterému je připojeno, nebo jeho přístupový bod Wi-Fi. Nevíte-li, nechte prázdné: umístí ho pozorování.",
+              "link": "„Podle pozorování“ převezme spojení, které zjistí zdroje: dnes {detected}. Spojení vyberte jen tehdy, chcete-li opravit, co bylo zjištěno.",
+              "speed_mbps": "Rychlost kabelu. Údaj, nikdy ne měření.",
+              "link_confirmed": "Kabel jste viděli: už nehlásit, že ho router vidí na Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Adresy",
+            "data": {
+              "mac_addresses": "MAC adresy",
+              "ip": "Adresa IPv4",
+              "ip_assignment": "Přidělení IP adresy",
+              "unmanaged": "Bez síťové adresy (nespravovaný switch)"
+            },
+            "data_description": {
+              "mac_addresses": "MAC adresa identifikuje zařízení. Doplňují ji zdroje; zadejte ji jen u zařízení, které žádný zdroj nehlásí.",
+              "ip": "Sleduje adresu, kterou zdroje hlásí pro MAC adresu. Zadaná adresa se nahradí, jakmile ji některý zdroj ohlásí.",
+              "ip_assignment": "Deklarace, nikoli čtení. Rezervovaná adresa je vždy stejná, ať leží v rozsahu DHCP kdekoli.",
+              "unmanaged": "Pro zařízení bez vlastní MAC i IP adresy: nikdy se neuvádí jako zařízení, kterému adresa chybí."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Zdroj připojení",
               "state_source": "Typ zdroje",
+              "strict": "Přísný zdroj",
               "connectivity_max_age": "Nejvyšší stáří čtení připojení",
-              "mac_addresses": "MAC adresy",
-              "ip": "Adresa IPv4",
-              "unmanaged": "Bez síťové adresy (nespravovaný switch)",
               "router_tracker": "Sledovač klienta hlášený routerem",
               "tracker_router_id": "Router, který tento sledovač hlásí",
+              "network_max_age": "Nejvyšší stáří údajů z jeho trackerů",
               "grace_period": "Odklad",
               "sleepy": "Zařízení, které spí",
               "expected_checkin_interval": "Očekávaný interval ohlášení",
-              "checkin_tolerance": "Další tolerance",
-              "strict": "Přísný zdroj",
-              "ip_assignment": "Přidělení IP adresy"
+              "checkin_tolerance": "Další tolerance"
             },
             "data_description": {
-              "state_entity": "Entita MQTT zařízení se počítá jako přítomnost: čerstvá zpráva znamená připojeno, nedostupná entita (poslední vůle) odpojeno.",
-              "mac_addresses": "MAC adresa identifikuje zařízení. Doplňují ji zdroje; zadejte ji jen u zařízení, které žádný zdroj nehlásí.",
-              "ip": "Sleduje adresu, kterou zdroje hlásí pro MAC adresu. Zadaná adresa se nahradí, jakmile ji některý zdroj ohlásí.",
-              "unmanaged": "Pro zařízení bez vlastní MAC i IP adresy: nikdy se neuvádí jako zařízení, kterému adresa chybí.",
-              "ip_assignment": "Deklarace, nikoli čtení. Rezervovaná adresa je vždy stejná, ať leží v rozsahu DHCP kdekoli."
+              "state_entity": "Co říká, zda odpovídá. Prázdné: rozhodují jeho trackery. Entita MQTT zařízení se počítá jako přítomnost: čerstvá zpráva znamená připojeno, nedostupná entita (poslední vůle) odpojeno.",
+              "state_source": "Nechte prázdné: vybraná entita to už říká.",
+              "strict": "Rozhoduje jen vybraný zdroj. Jinak se počítá i každý jiný důkaz, že odpovídá.",
+              "connectivity_max_age": "Po této době se měření čtené v intervalech už nepočítá. Prázdné: doba z Konfigurace › Dohled.",
+              "router_tracker": "Tracker, kterým router hlásí toto zařízení: udává jeho přítomnost, síť a přístupový bod.",
+              "network_max_age": "Po této době se přítomnost, přístupový bod a pásmo, které udávají, už nepočítají.",
+              "grace_period": "Jak dlouho musí výpadek trvat, aby se počítal. Prázdné: doba z Konfigurace › Dohled.",
+              "sleepy": "Odpovídá jen občas (baterie, úspora energie): jeho mlčení není výpadek.",
+              "expected_checkin_interval": "Jeho nejdelší běžné mlčení; potom je to výpadek. Prázdné: žádné mlčení výpadkem není.",
+              "checkin_tolerance": "Přičte se k tomuto mlčení, než se mluví o výpadku."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Režim sledování Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Služba, která selže, se hlásí zvlášť: zařízení zůstává online.",
               "kuma_mode": "Platí jen pro Uptime Kuma. Oficiální senzory stavu ve výchozím nastavení sledují službu. Starší binární senzory ověřují dosažitelnost hostitele."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Pozorovaný vypínač napájení",
               "power_sensor": "Senzor příkonu",
               "traffic_sensor": "Senzor rychlosti provozu na spojení s nadřazeným"
+            },
+            "data_description": {
+              "power_switch": "Vypnutý říká, že je zařízení odpojeno záměrně. Centrum sítě ho čte a nikdy neovládá."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Příjemce oznámení o nepřítomnosti"
             },
             "data_description": {
-              "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
+              "importance": "Kritická: jeho výpadek otevře kritický incident a upozorní vás, i u obyčejného zařízení.",
+              "absence_alert_minutes": "Prázdné, nyní: {inherited}. 0: nikdy upozornění pro toto zařízení. 1440: jeden den.",
               "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Oznámení)."
             }
           },
           "wifi": {
             "name": "Klient Wi-Fi",
+            "description": "Co toto zařízení říká o vlastní Wi-Fi. Není potřeba, když to už říká jeho router nebo naslouchač.",
             "data": {
               "ssid_entity": "Senzor SSID klienta",
               "usual_ssid": "Obvyklé SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Přístupový bod nehlášen: už se neptat"
             },
             "data_description": {
+              "ssid_entity": "Senzor zařízení, který udává jeho síť Wi-Fi; mobilní aplikace Home Assistant jeden nabízí.",
+              "usual_ssid": "Jeho obvyklá síť, použitá, když ji žádný zdroj neudává. Jiná se zobrazí mezi nesrovnalostmi.",
+              "bssid_entity": "Senzor zařízení, který udává adresu rádia, jež ho obsluhuje: určuje jeho přístupový bod.",
               "access_point_unknown": "Pro klienta známého jen v síti svého routeru. Zapněte, když žádný zdroj neuvádí jeho přístupový bod; umístěním pod přístupový bod se tato volba vypne."
             }
           },
-          "radios": {
-            "name": "Rádia Wi-Fi",
+          "served": {
+            "name": "Obsluhovaná síť",
+            "description": "Rádia a názvy sítí se zadávají v kartě zařízení, příkazem „Upravit rádia a sítě“.",
             "data": {
-              "broadcast_ssids": "Vysílaná SSID (jedno na řádek)",
-              "radio_bssids": "BSSID rádií (oddělená mezerami)",
               "reported_ap_name": "Název přístupového bodu hlášený routerem (jeden na řádek)",
-              "network_max_age": "Platnost síťového pozorování",
-              "wifi_subnets": "Podsítě klientů Wi-Fi (IPv4 CIDR, oddělené mezerami)",
-              "lan_subnets": "Podsítě LAN směrované tímto zařízením (IPv4 CIDR)"
+              "lan_subnets": "Podsítě LAN směrované tímto zařízením (IPv4 CIDR)",
+              "wifi_subnets": "Podsítě klientů Wi-Fi (IPv4 CIDR, oddělené mezerami)"
+            },
+            "data_description": {
+              "reported_ap_name": "Jak router tento přístupový bod nazývá: tak se k němu přiřazují klienti. Správa › K vyřízení se na to zeptá, když chybí.",
+              "lan_subnets": "Síť tohoto routeru, například 192.168.1.0/24: slouží plánu adres a přiřazuje jeho klienty.",
+              "wifi_subnets": "Jen když mají klienti Wi-Fi tohoto přístupového bodu vlastní síť: přiřazuje je k němu adresa."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Upozornění na nepřítomnost",
           "target": "Příjemce oznámení o nepřítomnosti",
           "recovery": "Oznámit návrat online"
-        }
+        },
+        "data_description": {
+          "minutes": "Jak dlouho bez odpovědi, než přijde upozornění. 0: žádné upozornění na nepřítomnost, ani u důležitého zařízení. 1440: jeden den.",
+          "target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Oznámení)."
+        },
+        "description": "Pro: {scope}. Zařízení, o jejichž upozornění nyní rozhoduje: {covered}. Po uložení platí ihned pro všechna."
       },
       "equipment": {
         "title": "Zařízení",
@@ -864,7 +908,11 @@
       "router_has_clients": "V síti tohoto routeru jsou jiná zařízení: jeho roli nelze změnit. Nejprve je připojte k jinému routeru v Správa › Zařízení.",
       "retention_removes": "Uložením těchto hodnot se z historie natrvalo odeberou vyřešené incidenty ({removed}). Potvrďte dalším odesláním.",
       "tracker_presence_lost": "Přítomnost tohoto zařízení pochází ze sledovače routeru, který patří předchozímu zařízení. Chcete-li ho ponechat, vyberte ho v části Přítomnost, nebo odešlete znovu a pokračujte bez něj.",
-      "invalid_mac": "MAC adresy zadávejte jako šest dvojic šestnáctkových číslic, například 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "MAC adresy zadávejte jako šest dvojic šestnáctkových číslic, například 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Tato hodnota není platná.",
+      "root_has_parent": "Zařízení na vrcholu sítě nemá nadřazené zařízení: jedno z obou odeberte.",
+      "role_declares_network": "Toto zařízení deklaruje rádia Wi-Fi nebo obsluhovanou síť: odeberte je, než změníte jeho typ.",
+      "invalid_subnet": "Zadejte sítě IPv4, například 192.168.1.0/24, oddělené mezerami."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "zatím nic nezjištěno",
         "detected_router": "zjištěné routerem",
         "detected_radio": "zjištěno rádiem",
-        "detected_last_known": "poslední známé"
+        "detected_last_known": "poslední známé",
+        "detected_never": "žádné, spojení síťového prvku se deklaruje"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Naslouchače Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Zařízení",
+        "label": "Štítek",
+        "area": "Oblast",
+        "network": "Síť",
+        "important": "upozornění důležitých zařízení",
+        "rule": "pravidlo",
+        "none": "žádné upozornění",
+        "new": "pravidlo, které ho zahrnuje, jinak upozornění důležitých zařízení"
       }
     }
   },

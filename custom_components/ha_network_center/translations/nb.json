@@ -587,22 +587,47 @@
               "node_type": "Enhetstype",
               "area_id": "Område",
               "label_ids": "Etiketter",
-              "icon": "Enhetens ikon",
               "family": "Familie",
-              "device_id": "Home Assistant-enhet",
-              "is_root": "Fysisk rot"
+              "icon": "Enhetens ikon",
+              "device_id": "Home Assistant-enhet"
+            },
+            "data_description": {
+              "node_type": "En ruter bærer et nettverk, en svitsj kobler kabler, et tilgangspunkt sender wifi; valget avgjør hva oppføringen tilbyr.",
+              "area_id": "Tomt følger det området til den tilknyttede Home Assistant-enheten.",
+              "family": "En egen gruppe, for eksempel Kameraer, for å filtrere visningene og kortene.",
+              "device_id": "Gir denne enheten produsent, modell, område og sporere."
             }
           },
           "position": {
             "name": "Plassering i nettverket",
             "data": {
+              "is_root": "Toppen av nettverket",
               "parent_id": "Fysisk overordnet",
               "link": "Tilkobling",
               "speed_mbps": "Angitt Ethernet-hastighet (Mbit/s)",
               "link_confirmed": "Fysisk tilkobling kontrollert"
             },
             "data_description": {
-              "link": "«Etter observasjonene» bruker tilkoblingen kildene finner: i dag {detected}. Velg en tilkobling bare for å rette det som er funnet."
+              "is_root": "For enheten som er koblet til internett, med ingenting over: den har ingen overordnet.",
+              "parent_id": "Enheten den er koblet til, eller wifi-tilgangspunktet. La stå tomt hvis du ikke vet: observasjonene plasserer den.",
+              "link": "«Etter observasjonene» bruker tilkoblingen kildene finner: i dag {detected}. Velg en tilkobling bare for å rette det som er funnet.",
+              "speed_mbps": "Hastigheten til kabelen. En oppgitt verdi, aldri en måling.",
+              "link_confirmed": "Du har sett kabelen: ikke meld lenger at ruteren ser den på wifi."
+            }
+          },
+          "addresses": {
+            "name": "Adresser",
+            "data": {
+              "mac_addresses": "MAC-adresser",
+              "ip": "IPv4-adresse",
+              "ip_assignment": "Tildeling av IP-adresse",
+              "unmanaged": "Ingen nettverksadresse (uadministrert svitsj)"
+            },
+            "data_description": {
+              "mac_addresses": "MAC-adressen identifiserer enheten. Den fylles ut fra kildene; skriv inn en bare for en enhet ingen kilde melder.",
+              "ip": "Følger adressen kildene melder for MAC-adressen. En innskrevet adresse erstattes så snart en kilde melder en.",
+              "ip_assignment": "En opplysning, ikke en avlesning. En reservert adresse er alltid den samme, uansett hvor den ligger i DHCP-området.",
+              "unmanaged": "For en enhet uten egen MAC- eller IP-adresse: den vises aldri som en som mangler adresse."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Kilde for tilkobling",
               "state_source": "Kildetype",
+              "strict": "Streng kilde",
               "connectivity_max_age": "Høyeste alder for tilkoblingsavlesning",
-              "mac_addresses": "MAC-adresser",
-              "ip": "IPv4-adresse",
-              "unmanaged": "Ingen nettverksadresse (uadministrert svitsj)",
               "router_tracker": "Klientsporer meldt av ruteren",
               "tracker_router_id": "Ruter som melder denne sporeren",
+              "network_max_age": "Høyeste alder på det sporerne sier",
               "grace_period": "Frist",
               "sleepy": "Enhet som går i dvale",
               "expected_checkin_interval": "Forventet innsjekkingsintervall",
-              "checkin_tolerance": "Ekstra toleranse",
-              "strict": "Streng kilde",
-              "ip_assignment": "Tildeling av IP-adresse"
+              "checkin_tolerance": "Ekstra toleranse"
             },
             "data_description": {
-              "state_entity": "En MQTT-entitet på enheten teller som tilstedeværelse: en fersk melding betyr tilkoblet, en utilgjengelig entitet (siste vilje) betyr frakoblet.",
-              "mac_addresses": "MAC-adressen identifiserer enheten. Den fylles ut fra kildene; skriv inn en bare for en enhet ingen kilde melder.",
-              "ip": "Følger adressen kildene melder for MAC-adressen. En innskrevet adresse erstattes så snart en kilde melder en.",
-              "unmanaged": "For en enhet uten egen MAC- eller IP-adresse: den vises aldri som en som mangler adresse.",
-              "ip_assignment": "En opplysning, ikke en avlesning. En reservert adresse er alltid den samme, uansett hvor den ligger i DHCP-området."
+              "state_entity": "Det som sier om den svarer. Tomt avgjør sporerne. En MQTT-entitet på enheten teller som tilstedeværelse: en fersk melding betyr tilkoblet, en utilgjengelig entitet (siste vilje) betyr frakoblet.",
+              "state_source": "La stå tomt: den valgte entiteten sier det allerede.",
+              "strict": "Bare den valgte kilden avgjør. Ellers teller også alle andre bevis på at den svarer.",
+              "connectivity_max_age": "Etter dette teller ikke en måling som leses med mellomrom lenger. Tomt: fristen i Konfigurasjon › Overvåking.",
+              "router_tracker": "Sporeren ruteren melder denne enheten med: den gir tilstedeværelse, nettverk og tilgangspunkt.",
+              "network_max_age": "Etter dette teller ikke tilstedeværelsen, tilgangspunktet og båndet de gir lenger.",
+              "grace_period": "Hvor lenge en feil må vare før den teller. Tomt: fristen i Konfigurasjon › Overvåking.",
+              "sleepy": "Den svarer bare av og til (batteri, strømsparing): tausheten er ingen feil.",
+              "expected_checkin_interval": "Den lengste normale tausheten; etter det er det en feil. Tomt: ingen taushet er det.",
+              "checkin_tolerance": "Legges til denne tausheten før det er snakk om en feil."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Overvåkingsmodus for Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "En tjeneste som svikter, meldes for seg: enheten er fortsatt på nett.",
               "kuma_mode": "Gjelder bare Uptime Kuma. Offisielle statussensorer overvåker tjenesten som standard. Eldre binære sensorer kontrollerer som standard om verten kan nås."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Observert strømbryter",
               "power_sensor": "Effektsensor",
               "traffic_sensor": "Sensor for trafikkhastighet på tilkoblingen til den overordnede"
+            },
+            "data_description": {
+              "power_switch": "Av sier den at enheten er slått av med vilje. Nettverkssenter leser den og styrer den aldri."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Mottaker av fraværsvarsel"
             },
             "data_description": {
-              "absence_alert_minutes": "Forsinkelse i minutter (0 = av). Eksempel: NAS 5, gressklipper 1440.",
+              "importance": "Kritisk: feilen åpner en kritisk hendelse og varsler deg, også for en vanlig enhet.",
+              "absence_alert_minutes": "Tomt, i dag: {inherited}. 0: aldri et varsel for denne enheten. 1440: én dag.",
               "absence_notify_target": "La feltet stå tomt for å bruke de felles mottakerne (Konfigurasjon › Varsler)."
             }
           },
           "wifi": {
             "name": "Wi-Fi-klient",
+            "description": "Hva denne enheten sier om sitt eget wifi. Ikke nødvendig når ruteren eller en lytter allerede sier det.",
             "data": {
               "ssid_entity": "Sensor for klientens SSID",
               "usual_ssid": "Vanlig SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Tilgangspunkt ikke meldt: slutt å spørre"
             },
             "data_description": {
+              "ssid_entity": "En sensor på enheten som gir wifi-nettverket; mobilappen til Home Assistant har en.",
+              "usual_ssid": "Det vanlige nettverket, brukt når ingen kilde sier det. Et annet vises blant avvikene.",
+              "bssid_entity": "En sensor på enheten som gir adressen til radioen som betjener den: den peker ut tilgangspunktet.",
               "access_point_unknown": "For en klient som bare er kjent på nettverket til ruteren sin. Slå på når ingen kilde oppgir tilgangspunktet; plasseres den under et tilgangspunkt, slås dette av."
             }
           },
-          "radios": {
-            "name": "Wi-Fi-radioer",
+          "served": {
+            "name": "Betjent nettverk",
+            "description": "Radioene og nettverksnavnene oppgis i oppføringen til enheten, med «Rediger radioer og nettverk».",
             "data": {
-              "broadcast_ssids": "Sendte SSID-er (én per linje)",
-              "radio_bssids": "BSSID-ene til radioene (atskilt med mellomrom)",
               "reported_ap_name": "Tilgangspunktets navn meldt av ruteren (én per linje)",
-              "network_max_age": "Gyldighet for en nettverksobservasjon",
-              "wifi_subnets": "Delnett for Wi-Fi-klienter (IPv4 CIDR, atskilt med mellomrom)",
-              "lan_subnets": "LAN-delnett rutet av denne enheten (IPv4 CIDR)"
+              "lan_subnets": "LAN-delnett rutet av denne enheten (IPv4 CIDR)",
+              "wifi_subnets": "Delnett for Wi-Fi-klienter (IPv4 CIDR, atskilt med mellomrom)"
+            },
+            "data_description": {
+              "reported_ap_name": "Hva ruteren kaller dette tilgangspunktet: slik knyttes klientene til det. Administrasjon › Å gjøre spør når det mangler.",
+              "lan_subnets": "Nettverket til denne ruteren, for eksempel 192.168.1.0/24: det brukes i adresseplanen og knytter til seg klientene.",
+              "wifi_subnets": "Bare hvis wifi-klientene til dette tilgangspunktet har et eget nettverk: adressen knytter dem til det."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Fraværsvarsel",
           "target": "Mottaker av fraværsvarsel",
           "recovery": "Varsle når den er tilkoblet igjen"
-        }
+        },
+        "data_description": {
+          "minutes": "Hvor lenge uten svar før det varsles. 0: ikke noe fraværsvarsel, heller ikke for en viktig enhet. 1440: én dag.",
+          "target": "La feltet stå tomt for å bruke de felles mottakerne (Konfigurasjon › Varsler)."
+        },
+        "description": "For: {scope}. Enheter der den avgjør varselet i dag: {covered}. Når den er lagret, gjelder den straks for alle."
       },
       "equipment": {
         "title": "Enheter",
@@ -864,7 +908,11 @@
       "router_has_clients": "Andre enheter er på nettverket til denne ruteren: rollen kan ikke endres. Koble dem først til en annen ruter under Administrasjon › Enheter.",
       "retention_removes": "Lagres disse verdiene, fjernes {removed} løste hendelser fra historikken for godt. Send inn på nytt for å bekrefte.",
       "tracker_presence_lost": "Enhetens tilstedeværelse kommer fra en rutersporer som hører til den forrige enheten. Velg den sporeren under Tilstedeværelse for å beholde den, eller send inn på nytt for å fortsette uten den.",
-      "invalid_mac": "Skriv MAC-adresser som seks par heksadesimale sifre, for eksempel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Skriv MAC-adresser som seks par heksadesimale sifre, for eksempel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Denne verdien er ikke gyldig.",
+      "root_has_parent": "En enhet øverst i nettverket har ingen overordnet: fjern det ene av de to.",
+      "role_declares_network": "Denne enheten erklærer wifi-radioer eller et nettverk den betjener: fjern dem før du endrer typen.",
+      "invalid_subnet": "Skriv IPv4-nettverk som 192.168.1.0/24, atskilt med mellomrom."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "ingenting funnet ennå",
         "detected_router": "oppdaget av ruteren",
         "detected_radio": "funnet av radioen",
-        "detected_last_known": "den sist kjente"
+        "detected_last_known": "den sist kjente",
+        "detected_never": "ingen, den for nettverksutstyr angis"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-lyttere"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Enhet",
+        "label": "Etikett",
+        "area": "Område",
+        "network": "Nettverk",
+        "important": "varselet for viktige enheter",
+        "rule": "regelen",
+        "none": "ikke noe varsel",
+        "new": "regelen som dekker den, ellers varselet for viktige enheter"
       }
     }
   },

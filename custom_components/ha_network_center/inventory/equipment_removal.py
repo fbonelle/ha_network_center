@@ -157,6 +157,7 @@ class Removal:
                 "alert_rules": sum(f"{kind}:{node}" in rules for kind in ("device", "network")),
                 "bssids": len(declared_bssids_of(record)),
                 "network": self.networks[node], "ranges": bool(record.get("dhcp_range") or record.get("static_ranges")),
+                "wifi_networks": len(record.get("wifi_networks") or ()),
                 **self._device(node)}
 
     def payload(self) -> dict[str, Any]:

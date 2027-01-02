@@ -167,7 +167,10 @@ function inventoryReport(hass:TopologyHass,m:TopologyMessages,open:(key:string)=
   return fold;
 }
 
-function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
+/** The identity an administrator types for a device, folded under its record, and whether something typed there waits to be saved. */
+interface IdentityBlock {element: HTMLElement; waiting: () => boolean}
+
+function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string): IdentityBlock {
   const fold=document.createElement("details"),heading=document.createElement("summary"),body=document.createElement("div");
   fold.className="inventory-identity";heading.textContent=m.insights.identity;fold.append(heading,body);
   type Field="type"|"manufacturer"|"model";
@@ -213,7 +216,7 @@ function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
         form.append(group);
       }
       const save=document.createElement("button"),feedback=document.createElement("p");
-      save.type="submit";save.textContent=m.supervision_save;feedback.setAttribute("role","status");
+      save.type="submit";save.textContent=m.record.save_identity;feedback.setAttribute("role","status");
       form.append(save,feedback);body.prepend(form);
       const fields=Object.entries(edits) as [Field,HTMLInputElement][];
       waiting=()=>fields.some(([field,input])=>input.value.trim()!==(saved[field] ?? ""));
@@ -246,5 +249,5 @@ function inventoryIdentity(hass:TopologyHass,m:TopologyMessages,key:string) {
       };
     } catch {body.textContent=m.inventory.failed;}
   };
-  return fold;
+  return {element:fold,waiting:()=>waiting()};
 }

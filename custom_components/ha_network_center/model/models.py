@@ -1,5 +1,6 @@
 """Declared topology and provider observation contract."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from ipaddress import IPv4Address
@@ -99,6 +100,9 @@ class Node:
     # `broadcast_ssids` and `radio_bssids` above always hold the same names and BSSIDs as
     # flat lists, whichever form the record was written in.
     wifi_radios: tuple[Radio, ...] = ()
+    # The Wi-Fi networks it holds, with what each is for: those of its own network for a router, those
+    # that are another network there for an access point below one (see ``wifi_networks``).
+    wifi_networks: tuple[Mapping[str, str], ...] = ()
     # The place of a radio equipment in a mesh, and how it reaches the wired network.
     mesh_role: str | None = None
     backhaul: str | None = None

@@ -319,22 +319,25 @@ const weekStyles = `
     border:1px solid var(--divider-color);border-radius:10px;font:inherit;color:inherit;background:transparent}
   :is(.week-summary,.nc-alerts) select:disabled {opacity:1;color:var(--secondary-text-color);border-style:dashed}
   .network-changes .view-switch {margin:0}
-  /* The title, the two views and the refresh share the first row; the day navigation takes the next one. */
-  .network-changes > header.network-changes-head {grid-template-columns:minmax(0,1fr) auto auto;column-gap:8px}
+  /* The views, the title and the refresh share the first row; the day navigation takes the next one. The views come first,
+     as in the other tabs: neither a longer title, a command that leaves nor a scrollbar moves them when another one is chosen. */
+  .network-changes > header.network-changes-head {grid-template-columns:auto minmax(0,1fr) auto;gap:8px 16px}
   .network-changes-head > .change-controls {grid-column:1/-1}
   /* The week has no day to choose, no filter and no line of its own: the header keeps its title and its switch. */
   .network-changes[data-mode=week] > :not(header,.week-summary) {display:none!important}
   .network-changes[data-mode=week] > header > .change-controls {display:none}
   /* The comparison of two days has its own days and its own reading: the header keeps its title and its switch. */
   .network-changes[data-mode=compare] > :not(header,.journal-comparison) {display:none!important}
-  .network-changes[data-mode=compare] > header > :is(.change-controls,button) {display:none}
+  .network-changes[data-mode=compare] > header > .change-controls {display:none}
+  /* It reads nothing again either; the place of that command is kept, so that the line stays as high. */
+  .network-changes[data-mode=compare] > header > button {visibility:hidden}
   .journal-comparison > * {margin-block:0}
   .journal-comparison > .inventory-report > summary {display:none}
   .journal-comparison > [role=status]:empty {display:none}
   @container (max-width:599px) {
     .network-changes > header > .view-switch {order:0;grid-column:1/-1;margin-block:6px 0}
     .network-changes:is([data-mode=week],[data-mode=compare]) > header > .view-switch {grid-column:1}
-    .network-changes[data-mode=week] > header > button {order:0;margin-block:0}
+    .network-changes:is([data-mode=week],[data-mode=compare]) > header > button {order:0;margin-block:0}
     .network-changes > .week-summary {order:1;margin-block:8px}
     .week-figures {grid-template-columns:repeat(2,minmax(0,1fr))}
   }

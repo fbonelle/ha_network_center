@@ -6,6 +6,7 @@ interface LanTopologyView {
   buildNavigation: typeof lanTopologyBuildNavigation;
   buildDiagram: typeof lanTopologyBuildDiagram;
   buildInspector: typeof lanTopologyBuildInspector;
+  closeRecord: typeof lanTopologyCloseRecord;
   buildHeader: typeof lanTopologyBuildHeader;
   buildWorkspace: typeof lanTopologyBuildWorkspace;
 }
@@ -14,6 +15,7 @@ LanTopologyView.prototype.buildFilters = lanTopologyBuildFilters;
 LanTopologyView.prototype.buildNavigation = lanTopologyBuildNavigation;
 LanTopologyView.prototype.buildDiagram = lanTopologyBuildDiagram;
 LanTopologyView.prototype.buildInspector = lanTopologyBuildInspector;
+LanTopologyView.prototype.closeRecord = lanTopologyCloseRecord;
 LanTopologyView.prototype.buildHeader = lanTopologyBuildHeader;
 LanTopologyView.prototype.buildWorkspace = lanTopologyBuildWorkspace;
 
@@ -208,6 +210,47 @@ function lanTopologyBuildDiagram(this: LanTopologyView) : void {
   this.diagramViewport.append(this.diagramFrame);
 }
 
+/** Closes the record in view: the command that opened it takes the focus back, and the navigation stays as it was unless the card forgets it. */
+function lanTopologyCloseRecord(this: LanTopologyView) {
+  const selected = this.selection;
+  this.clearDetails();
+  if (this.config.remember_navigation === false) {
+    this.explorer = new NetworkExplorer();
+    this.networkMap = new NetworkMap();
+    this.networkGraph.disconnect();
+    this.networkGraph = new NetworkGraph();
+    this.diagramRoot = this.config.root;
+    this.diagramBranch = undefined;
+    this.mobileDiagramExpanded.clear();
+    this.diagramCollapsed.clear();
+    this.diagramUnfolded.clear();
+    this.diagramUnfoldAll = false;
+  }
+  this.render();
+  const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
+  // The command in sight that opened it: the overview names a source, or an access point, in its own block and in
+  // what needs attention, and a device a failing source leaves without news is named in the detail of that source.
+  const named = (id: string | undefined) => {
+    const key = CSS.escape(id ?? "");
+    const commands = [...this.workspace.querySelectorAll<HTMLButtonElement>(
+      `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`)].filter(item => item.getClientRects().length);
+    return commands.find(item => item.closest(".overview-" + this.openedIn)) ?? commands[0];
+  };
+  const trigger = this.view === "conflicts"
+    ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)
+    : named(selected) ?? (this.view === "overview" ? named(this.sourceOfSilence(selected)) : undefined);
+  const target = trigger ?? (this.view === "incidents" ? incidentFocus : this.search);
+  target.focus({preventScroll:true});
+  if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
+  else if (this.view === "explorer") this.explorer.restorePosition(this.list);
+  // The command that opened the record as a window takes the focus back.
+  if (this.recordWindow) {
+    const closed = this.recordClosed;
+    this.recordClosed = undefined;
+    closed?.();
+  }
+}
+
 function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.list.className = "scroll-list" + (this.view === "explorer" ? " explorer" : "");
   this.detailContent.className = "inspector-body";
@@ -222,46 +265,7 @@ function lanTopologyBuildInspector(this: LanTopologyView) : void {
   this.detailTitle.tabIndex = -1;
   this.detailRegion.setAttribute("aria-labelledby", this.detailTitle.id);
   this.detailClose.type = "button";
-  this.detailClose.addEventListener("click", () => {
-    if (!this.mayCloseRecord()) return;
-    const selected = this.selection;
-    this.clearDetails();
-    if (this.config.remember_navigation === false) {
-      this.explorer = new NetworkExplorer();
-      this.networkMap = new NetworkMap();
-      this.networkGraph.disconnect();
-      this.networkGraph = new NetworkGraph();
-      this.diagramRoot = this.config.root;
-      this.diagramBranch = undefined;
-      this.mobileDiagramExpanded.clear();
-      this.diagramCollapsed.clear();
-      this.diagramUnfolded.clear();
-      this.diagramUnfoldAll = false;
-    }
-    this.render();
-    const incidentFocus = this.fixedView ? (this.incidentPaging.state === "active" ? this.activeIncidents : this.resolvedIncidents) : this.incidentsButton;
-    // The command in sight that opened it: the overview names a source, or an access point, in its own block and in
-    // what needs attention, and a device a failing source leaves without news is named in the detail of that source.
-    const named = (id: string | undefined) => {
-      const key = CSS.escape(id ?? "");
-      const commands = [...this.workspace.querySelectorAll<HTMLButtonElement>(
-        `[data-tree-control="node:${key}"], [data-diagram-node="${key}"], [data-live-node="${key}"], [data-cause="${key}"]`)].filter(item => item.getClientRects().length);
-      return commands.find(item => item.closest(".overview-" + this.openedIn)) ?? commands[0];
-    };
-    const trigger = this.view === "conflicts"
-      ? this.list.querySelector<HTMLButtonElement>(`button[data-live-node="${CSS.escape(selected ?? "")}"]`)
-      : named(selected) ?? (this.view === "overview" ? named(this.sourceOfSilence(selected)) : undefined);
-    const target = trigger ?? (this.view === "incidents" ? incidentFocus : this.search);
-    target.focus({preventScroll:true});
-    if (this.config.remember_navigation === false) this.list.scrollTop = this.diagramViewport.scrollTop = 0;
-    else if (this.view === "explorer") this.explorer.restorePosition(this.list);
-    // The command that opened the record as a window takes the focus back.
-    if (this.recordWindow) {
-      const closed = this.recordClosed;
-      this.recordClosed = undefined;
-      closed?.();
-    }
-  });
+  this.detailClose.addEventListener("click", () => this.leaveRecord(() => this.closeRecord()));
   const header = document.createElement("header");
   header.className = "inspector-heading";
   this.detailIdentity.className = "inspector-icon";

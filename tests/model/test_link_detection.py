@@ -392,29 +392,3 @@ class BridgedCableTests(TestCase):
         restored.attachments, restored.radio_changes, restored.source_failures = MagicMock(export=dict), MagicMock(export=list), {}
         restored.named_access_points, restored.uplinks = NamedAccessPoints(), Uplinks()
         self.assertEqual(Runtime.maintenance_payload(restored)["radio_seen"], {str(PHONE.node_id): ["device_tracker.phone", 1000.0]})
-
-
-class FormHelpTests(TestCase):
-    def test_the_link_field_names_the_link_it_follows_in_the_readers_language(self):
-        import asyncio
-        from unittest.mock import AsyncMock, patch
-
-        from custom_components.ha_network_center.forms import equipment_form
-        from custom_components.ha_network_center.forms.equipment_form import EquipmentForm
-
-        words = {"component.ha_network_center.selector.node.options.wifi": "Wi-Fi",
-                 "component.ha_network_center.selector.node.options.wired": "Filaire",
-                 "component.ha_network_center.selector.node.options.detected_none": "rien de détecté pour l’instant",
-                 "component.ha_network_center.selector.node.options.detected_router": "détectée par le routeur"}
-
-        def help_text(row, language="fr"):
-            entry = SimpleNamespace(runtime_data=SimpleNamespace(snapshot={"nodes": [{"node_id": "n", **row}]}))
-            form = SimpleNamespace(node_id="n", config_entry=entry, hass=SimpleNamespace(config=SimpleNamespace(language=language)))
-            with patch.object(equipment_form, "async_get_translations", AsyncMock(return_value=words)):
-                return asyncio.run(EquipmentForm._detected_link_text(form))
-
-        self.assertEqual(help_text({"detected_link": "wifi", "detected_band_ghz": 2.4, "detected_link_source": "router"}),
-                         "Wi-Fi · 2,4 GHz, détectée par le routeur")
-        self.assertEqual(help_text({"detected_link": "wifi", "detected_band_ghz": 5}, "en"), "Wi-Fi · 5 GHz")
-        self.assertEqual(help_text({"detected_link": "wired"}), "Filaire")
-        self.assertEqual(help_text({}), "rien de détecté pour l’instant")

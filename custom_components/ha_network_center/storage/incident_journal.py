@@ -79,6 +79,9 @@ class IncidentJournal:
         self.resolved: list[Incident] = []
         # The causes removed while their incident was open: it ends at the next refresh, and is not kept.
         self.forgotten: set[UUID] = set()
+        # A change the store does not hold yet, the end of the last incident included: the
+        # unload writes it, whether anything is left or not.
+        self.pending = False
         self.retention_seconds = RETENTION_SECONDS
         self.max_resolved = MAX_RESOLVED
 
@@ -115,7 +118,10 @@ class IncidentJournal:
         self.active = active
         self.resolved = resolved
         self.prune(now)
+        # An incident that expired meanwhile also leaves the store, at the next write.
+        self.pending = len(self.resolved) != len(resolved)
         if rejected:
+            self.pending = False
             await self.store.async_save(self.payload())
 
     def would_remove(self, now: float, retention_days: int, max_resolved: int) -> int:
@@ -128,7 +134,7 @@ class IncidentJournal:
         """Erase the incidents a removed equipment caused; the ones still open are erased once the next refresh ends them."""
         self.forgotten |= {cause for cause in causes if cause in self.active}
         self.resolved = [incident for incident in self.resolved if incident.cause not in causes]
-        self.store.async_delay_save(self.payload, 5)
+        self._save_soon()
 
     def prune(self, now: float) -> None:
         """Keep resolved incidents within the retention period and size limit."""
@@ -150,7 +156,16 @@ class IncidentJournal:
         if changes or len(self.resolved) != before:
             _LOGGER.debug("Scheduled incident journal save: active=%d, history=%d, transitions=%d",
                           len(active), len(self.resolved), len(changes))
-            self.store.async_delay_save(self.payload, 5)
+            self._save_soon()
+
+    def _save_soon(self) -> None:
+        """Ask for one write of every change of the next seconds."""
+        self.pending = True
+        self.store.async_delay_save(self._written, 5)
+
+    def _written(self) -> dict[str, Any]:
+        self.pending = False
+        return self.payload()
 
     def payload(self) -> dict[str, Any]:
         """Return the data written to the store."""

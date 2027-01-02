@@ -17,7 +17,7 @@ LanTopologyView.prototype.renderFilterChips = lanTopologyRenderFilterChips;
 LanTopologyView.prototype.renderSeverityChips = lanTopologyRenderSeverityChips;
 
 function lanTopologyNormalized(this: LanTopologyView, value: string) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(this.locale.language);
+  return searchable(value);
 }
 
 function lanTopologyAlphabetical(this: LanTopologyView) {
@@ -126,10 +126,10 @@ function lanTopologyRenderFilterChips(this: LanTopologyView, statuses: Record<st
     || "choice" in group.dataset || group.querySelector(".filter-chip[aria-pressed=true]:not([data-filter=all])")));
 }
 
-// Severity chips of the Incidents view, bound to the severity select. Active incidents
-// show their count per severity; the resolved history is paged, so it shows none.
-function lanTopologyRenderSeverityChips(this: LanTopologyView, resolved: boolean) {
-  const active = this.snapshot?.incidents ?? [];
+// Severity chips of the Incidents view, bound to the severity select. The open incidents the
+// view is about (`open`) show their count per severity; the resolved history is paged, so it
+// shows none.
+function lanTopologyRenderSeverityChips(this: LanTopologyView, open: TopologyIncident[] | undefined) {
   this.incidentChips.setAttribute("aria-label", this.messages.filter_incident_severity);
   this.incidentStates.setAttribute("aria-label", this.messages.incident_state);
   this.incidentStateCaption.textContent = this.messages.filter_groups.status;
@@ -139,7 +139,7 @@ function lanTopologyRenderSeverityChips(this: LanTopologyView, resolved: boolean
   caption.textContent = this.messages.filter_groups.severity;
   const chips = [["", this.messages.filter_all], ["critical", this.messages.critical],
     ["normal", this.messages.normal_severity]].map(([value, name]) => {
-    const count = resolved ? undefined : value ? active.filter(incident => incident.severity === value).length : active.length;
+    const count = value ? open?.filter(incident => incident.severity === value).length : open?.length;
     return this.filterChip(name, count, this.incidentSeverity.value === value, value || "all", () => {
       if (this.incidentSeverity.value === value) return;
       this.incidentSeverity.value = value;

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 from uuid import UUID
 
@@ -12,9 +12,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 
 from ..const import DOMAIN
 from ..inventory.lost_sources import with_tree
+from ..inventory.source_repairs import READER_LANGUAGE
 from ..model.finite import is_finite
 from ..model.models import Source
 from ..model.topology import parse_nodes
@@ -80,6 +82,20 @@ def seconds_field(minimum: int, maximum: int) -> Any:
 
 class FlowBase(config_entries.OptionsFlow):
     """The helpers every group of steps of the options flow uses."""
+
+    async def _selector_words(self) -> tuple[str, Mapping[str, str]]:
+        """The language a form is read in, and the words of its choices in it.
+
+        The panel says which language its reader uses; Home Assistant's own pages do not, and the
+        form is then written in the language of Home Assistant.
+        """
+        language = str(cast("dict[str, Any]", self.context or {}).get(READER_LANGUAGE) or self.hass.config.language)
+        return language, await async_get_translations(self.hass, language, "selector", [DOMAIN])
+
+    async def _alert_words(self) -> Callable[[str], str]:
+        """The words by which a form names what decides an alert, in the language it is read in."""
+        _, words = await self._selector_words()
+        return lambda key: words.get(f"component.{DOMAIN}.selector.alert_rule.options.{key}", key)
 
     def _node_choices(self, exclude: str | None = None) -> list[dict[str, str]]:
         return [

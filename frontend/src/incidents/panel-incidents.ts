@@ -8,14 +8,14 @@ LanTopologyView.prototype.renderIncidentList = lanTopologyRenderIncidentList;
 
 function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot, nodes: TopologyNode[]): void {
   const resolved = this.incidentPaging.state === "resolved";
-  // The open incidents keep their count on the state filter, whatever the severity chosen.
+  // A card limited to a branch is about the incidents that start in it or reach it, wherever they
+  // start: every count comes from these, once each, whatever the severity chosen.
   const scope = this.config.root ? new Set(nodes.map(node => node.node_id)) : null;
-  const openCount = snapshot.incidents.filter(incident => !scope || scope.has(incident.cause) ||
-    incident.affected?.some(id => scope.has(id))).length;
+  const open = snapshot.incidents.filter(incident => !scope || scope.has(incident.cause) || incident.affected?.some(id => scope.has(id)));
   const activeLabel = document.createElement("span");
   activeLabel.textContent = this.messages.active;
   const activeCount = document.createElement("small");
-  activeCount.textContent = openCount.toLocaleString(this.locale.language);
+  activeCount.textContent = open.length.toLocaleString(this.locale.language);
   this.activeIncidents.replaceChildren(activeLabel, activeCount);
   this.resolvedIncidents.textContent = this.messages.resolved;
   this.activeIncidents.setAttribute("aria-pressed", String(!resolved));
@@ -31,7 +31,7 @@ function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot
   this.incidentRefresh.hidden = !resolved;
   this.incidentPrevious.hidden = this.incidentNext.hidden = !resolved ||
     (this.incidentPaging.history?.total ?? 0) <= LanTopologyView.incidentPageSize;
-  this.renderSeverityChips(resolved);
+  this.renderSeverityChips(resolved ? undefined : open);
   this.incidentPrevious.disabled = this.incidentPaging.loading || this.incidentPaging.offset === 0;
   this.incidentNext.disabled = this.incidentPaging.loading || this.incidentPaging.error ||
     this.incidentPaging.offset + LanTopologyView.incidentPageSize >= (this.incidentPaging.history?.total ?? 0);
@@ -46,9 +46,7 @@ function lanTopologyRenderIncidentList(this: LanTopologyView, snapshot: Snapshot
   const list = document.createElement("ul");
   const names = new Map(snapshot.nodes.map((node) => [node.node_id, node.name]));
   const filter = this.incidentSeverity.value;
-  const scopedIds = this.config.root ? new Set(nodes.map(node=>node.node_id)) : null;
-  const incidents = resolved ? this.incidentPaging.history?.incidents ?? []
-    : snapshot.incidents.filter((incident) => (!filter || incident.severity === filter) && (!scopedIds || scopedIds.has(incident.cause) || incident.affected?.some(id=>scopedIds.has(id))));
+  const incidents = resolved ? this.incidentPaging.history?.incidents ?? [] : open.filter(incident => !filter || incident.severity === filter);
   const resolutions: Record<string, string> = this.messages.resolutions;
   const moment = (seconds: number) => formatTopologyMoment(this.locale.language, seconds * 1000);
   let offersActions = false;

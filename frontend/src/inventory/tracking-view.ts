@@ -23,7 +23,6 @@ abstract class TrackingView {
   protected key = "";
   protected staged = new Map<string, StagedRecord>();
   protected unignoring = new Set<string>();
-  protected warnedClose = false;
   // The device about to be taken apart, by its addresses: its line says what that changes and asks.
   protected separating = "";
   constructor(protected host: InventoryRecordHost) {}
@@ -77,9 +76,9 @@ abstract class TrackingView {
     staged.read = {policy: row.policy, publish: row.publish};
   }
 
-  /** Whether changes of the row in view wait behind Save. */
-  protected dirty() {
-    const row = this.row();
+  /** Whether changes of a row wait behind Save. */
+  protected dirty(key = this.key) {
+    const row = this.row(key);
     if (!row) return false;
     const staged = this.staged.get(row.key);
     if (!staged || !this.tracks(row)) return false;
@@ -99,19 +98,37 @@ abstract class TrackingView {
       {count: count.toLocaleString(language)});
   }
 
-  // The details of the record in view, unfolded or not, with what is being typed in them.
-  private kept?: {key: string; m: TopologyMessages; fold: HTMLDetailsElement; evidence: HTMLElement};
+  // The details of the record in view, unfolded or not, and of each other one an identity is being typed in.
+  private kept = new Map<string, {m: TopologyMessages; fold: HTMLDetailsElement; evidence: HTMLElement; identity?: IdentityBlock}>();
 
   /** The details of a record. Drawn again, the same record keeps them as they are, but for the addresses it has now. */
   protected details(row: InventoryRow, m: TopologyMessages) {
-    if (this.kept?.key !== row.key || this.kept.m !== m) this.kept = {key: row.key, m, ...this.detailsOf(row, m)};
-    this.kept.evidence.textContent = [...row.ips, ...row.macs.map(macLabel), ...row.trackers,
+    let kept = this.kept.get(row.key);
+    if (!kept || (kept.m !== m && !this.typing(row.key))) {
+      this.kept.delete(row.key);
+      this.forgetDetails();
+      kept = {m, ...this.detailsOf(row, m)};
+      this.kept.set(row.key, kept);
+    }
+    kept.evidence.textContent = [...row.ips, ...row.macs.map(macLabel), ...row.trackers,
       ...(row.conflict ? [m.inventory.conflict] : []), ...(row.ip_conflict ? [m.inventory.shared_ip] : [])].join(" · ");
-    return this.kept.fold;
+    return kept.fold;
   }
 
-  /** Another record, or the same one opened anew, starts from what is saved. */
-  protected forgetDetails() { this.kept = undefined; }
+  /** Whether an identity typed for a record waits to be saved. */
+  protected typing(key = this.key) { return !!this.kept.get(key)?.identity?.waiting(); }
+
+  /** Another record, or the same one opened anew, starts from what is saved, unless an identity typed in it still waits; `all` keeps none. */
+  protected forgetDetails(all = false) {
+    for (const key of [...this.kept.keys()]) if (all || !this.typing(key)) this.kept.delete(key);
+  }
+
+  /** What was not saved of a record is given up: its tracking, and the identity typed for it. */
+  protected forget(key: string) {
+    this.staged.delete(key);
+    this.unignoring.delete(key);
+    this.kept.delete(key);
+  }
 
   private detailsOf(row: InventoryRow, m: TopologyMessages) {
     const fold = document.createElement("details");
@@ -126,8 +143,8 @@ abstract class TrackingView {
     evidence.className = "nc-field-help";
     fold.append(summary, evidence);
     const identity = this.host.identity(row.key);
-    if (identity) fold.append(identity);
-    return {fold, evidence};
+    if (identity) fold.append(identity.element);
+    return {fold, evidence, identity};
   }
 
   /** Why the last answer was refused. A window whose question draws its own banner says it again at each drawing, until the next answer or another record. */
@@ -135,7 +152,7 @@ abstract class TrackingView {
 
   private refuse(shell: ShellSurface, said: ShellBanner) {
     this.refused = said;
-    shell.showBanner(said.tone, said.title, said.text, said.action);
+    shell.showBanner(said.tone, said.title, said.text, ...(said.action ? [said.action] : []));
     this.render();
   }
 
@@ -413,7 +430,6 @@ abstract class TrackingView {
     const r = m.record;
     const staged = this.stage(row);
     const count = this.changes(row, staged);
-    if (!count) this.warnedClose = false;
     // A tracking that waits behind Save says what it will do to the equipment and its incident.
     const hass = this.host.hass();
     if (hass && row.node && staged.policy !== (row.policy === "review" ? "observe" : row.policy)) {
@@ -424,18 +440,18 @@ abstract class TrackingView {
       ...(count ? [{label: r.discard, kind: "quiet" as const, onClick: () => {
         this.staged.delete(row.key);
         this.unignoring.delete(row.key);
-        this.warnedClose = false;
         shell.clearBanner();
         this.render();
       }}] : []),
-      {label: r.save, kind: "primary", disabled: !count, onClick: () => {
-        void this.send({key: row.key, policy: staged.policy, publish: [...staged.publish]}, () => {
+      {label: r.save_tracking, kind: "primary", disabled: !count, onClick: () => {
+        const save = () => void this.send({key: row.key, policy: staged.policy, publish: [...staged.publish]}, () => {
           console.info("[ha_network_center] Saved an inventory record: changes=%d", count);
           this.staged.delete(row.key);
           this.unignoring.delete(row.key);
-          this.warnedClose = false;
           this.saved(row, staged.policy === "ignore" && row.policy !== "ignore");
         });
+        // An equipment that is ignored leaves the network, and its record with it: an identity typed there would go too.
+        if (staged.policy === "ignore" && this.typing(row.key)) shell.ask(r, () => { this.kept.delete(row.key); save(); }); else save();
       }},
     ], count ? this.plural(count, pluralForms(r, "changes")) : "");
   }
@@ -462,6 +478,7 @@ class TrackingTab extends TrackingView {
     held.append(...foot);
     this.element.append(banner, body, held);
     this.effect = new SettingEffect(this.shell);
+    this.shell.draft = {changed: () => this.dirty() || this.typing(), discard: () => { this.forget(this.key); this.render(); }, words: () => this.host.messages()!.record};
   }
 
   /** Shows the tracking of an equipment; the first time it comes into view, reads the inventory again. */
@@ -493,21 +510,13 @@ class TrackingTab extends TrackingView {
   refresh() { if (this.shown) this.render(); }
 
   /**
-   * Whether the record may close. Changes that wait behind Save keep it once, with a word about
-   * them; closing again gives them up, as in the other windows.
+   * Goes on once the record may leave; returns whether it went at once. A tracking and an identity
+   * not saved are asked about first. Those of another equipment stay with it, for when it is back.
    */
-  mayClose() {
-    const m = this.host.messages();
-    if (!m || !this.dirty()) return true;
-    if (this.warnedClose) {
-      this.staged.delete(this.key);
-      this.warnedClose = false;
-      return true;
-    }
-    this.warnedClose = true;
-    this.shell.showBanner("warning", m.record.unsaved_title, m.record.unsaved_text);
-    return false;
-  }
+  leaveRecord(onward: () => void) { return this.shell.leave(onward); }
+
+  /** Gives the focus to the question about what is not saved, once the tab is in view. */
+  focusQuestion() { this.shell.focusQuestion(); }
 
   protected get surface() { return this.shell; }
   protected get shown() { return this.element.isConnected; }
@@ -547,7 +556,6 @@ class TrackingTab extends TrackingView {
       this.render();
     }});
     if (row) {
-      if (row.key !== this.key) this.warnedClose = false;
       this.key = row.key;
       this.renderConfigured(row, m);
       return;

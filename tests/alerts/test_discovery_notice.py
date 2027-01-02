@@ -233,8 +233,7 @@ class SendTests(IsolatedAsyncioTestCase):
 
     async def send(self, hass, *targets):
         entries = {"notify.phone": SimpleNamespace(platform="mobile_app", config_entry_id="phone-0")}
-        with patch.object(notifications.er, "async_get", return_value=SimpleNamespace(async_get=entries.get)), \
-                patch.object(notifications, "delivery_store"):
+        with patch.object(notifications.er, "async_get", return_value=SimpleNamespace(async_get=entries.get)):
             sent = await notifications.send_notice(hass, targets, "Title", "Text", "/page", "Open", "discovery")
         return sent, [(call.args[1], call.args[2], call.kwargs["target"]) for call in hass.services.async_call.await_args_list]
 

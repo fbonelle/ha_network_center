@@ -80,17 +80,26 @@ async function lanTopologyAskAnalysis(this: LanTopologyView, hourly?: boolean) {
 }
 
 function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, statuses: Record<string, string>, nodes: TopologyNode[], matching: Set<string> | null): void {
-  // The panel offers the advice beside the clients; the Lovelace card stays the list.
+  // The panel offers the networks and the advice beside the clients; the Lovelace card stays the list.
   if (this.hasAttribute("data-embedded")) {
     this.readWifiAdvice();
+    if (this.wifiMode === "networks") {
+      this.arrangeWifi([]);
+      const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined, top = this.list.scrollTop;
+      this.list.replaceChildren(drawWifiNetworks(snapshot, this.locale, networks => this.openNetworks(networks)));
+      if (held) this.list.querySelector<HTMLElement>(`[data-kept="${CSS.escape(held)}"]`)?.focus({preventScroll: true});
+      this.list.scrollTop = top;
+      return;
+    }
     if (this.wifiMode === "advice") {
       this.arrangeWifi([]);
       // Drawn again at each revision: the control in use, the open folds and the place in the page stay.
       const top = this.list.scrollTop, open = new Set([...this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")].filter(fold => fold.open).map(fold => fold.dataset.fold));
       const active = (this.list.getRootNode() as ShadowRoot).activeElement as HTMLElement | null, held = this.list.contains(active) ? active?.dataset.kept : undefined;
       this.list.replaceChildren(drawWifiAdvice(this.advice, snapshot, this.locale, {
-        inspect: id => void this.selectNode(id), setAside: (token, aside) => void this.answerAdvice(
-          {type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true, modes: true}, '[data-advice-token="' + token + '"]'),
+        inspect: id => void this.selectNode(id), setAside: (token, aside, follow) => void this.answerAdvice(
+          {type: "ha_network_center/set_aside_wifi_advice", token, aside, arranged: true, modes: true},
+          '[data-advice-token="' + follow + '"],[data-advice-devices~="' + follow + '"]'),
         setMode: (band, mode) => void this.answerAdvice({type: "ha_network_center/set_wifi_mode", band_ghz: band, mode}, '[data-advice-band="' + band + '"] .nc-segmented [aria-checked="true"]'),
         saving: this.advice.saving, refused: this.advice.refused}));
       for (const fold of this.list.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) fold.open = open.has(fold.dataset.fold);
@@ -103,8 +112,12 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   // explanation names each origin. Clients only known on a router's network form their own group.
   const stations = new Map<string, {station:string; hint:string; hints:Map<string, number>; members:TopologyNode[]}>();
   const parents = new Map(snapshot.nodes.map(node => [node.node_id, node]));
-  for (const node of nodes) {
-    if (!matching?.has(node.node_id)) continue;
+  // The clients in view tell how many have a weak signal; all of them, whether there is a signal to
+  // order by. The groups hold what these two choices leave, and so does what they say of their origins.
+  const listed = nodes.filter(node => matching?.has(node.node_id));
+  this.arrangeWifi(listed, nodes);
+  for (const node of listed) {
+    if (this.wifiWeakOnly && node.link_quality?.signal_level !== "weak") continue;
     const station = node.parent_id && parents.has(node.parent_id) ? node.parent_id : "";
     const hint = node.mapAssociation === "network" ? this.messages.network_only
       : node.mapAssociation === "estimated" ? estimatedLabel(this.messages, node)
@@ -119,15 +132,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   // Drawn again at each revision: the tile in use keeps the focus.
   const drawn: (Node | string)[] = [];
   const compare = this.alphabetical();
-  // The clients in view tell what the line of tools offers: those with a weak signal, and the order.
   const words = this.messages.link;
-  this.arrangeWifi([...stations.values()].flatMap(group => group.members));
-  if (this.wifiWeakOnly) {
-    for (const [key, group] of stations) {
-      group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
-      if (!group.members.length) stations.delete(key);
-    }
-  }
   // The weakest signal first; a client without a signal comes after those that have one.
   const bySignal = (a: TopologyNode, b: TopologyNode) =>
     (a.link_quality?.signal_dbm ?? Infinity) - (b.link_quality?.signal_dbm ?? Infinity);

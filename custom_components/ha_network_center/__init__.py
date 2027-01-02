@@ -24,7 +24,7 @@ from homeassistant.helpers.start import async_at_started
 from .agents.direct_store import direct_store
 from .addresses.monitor import AddressMonitor, address_store
 from .alerts.absence_alerts import absence_store
-from .alerts.notifications import delivery_store
+from .alerts.delivery_log import remove_deliveries
 from .const import ASSET_URL, CATALOG_LANGUAGES, CATALOG_URL, CHARTS_URL, DOMAIN, MIN_CORE, PANEL_PATH, SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS
 from .history.quality_monitor import pattern_store, schedule_quality
 from .history.week_report import schedule_week_report, week_store
@@ -130,6 +130,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _async_sync_sidebar_panel(hass, entry.options.get(SHOW_SIDEBAR_PANEL, True))
     except (Exception, CancelledError):
         entry.runtime_data.stop()
+        entry.runtime_data.deliveries.close()
         _LOGGER.warning("Rolling back incomplete platform setup")
         await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         raise
@@ -283,6 +284,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime.delivery_closing = True
     if runtime.delivery_task:
         await runtime.delivery_task
+    runtime.deliveries.close()
     runtime.hide_outages()
     runtime.close_subscriptions()
     runtime.clear_refresh_issue()
@@ -291,8 +293,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
               ("absence", runtime.absence_store, runtime.absence_payload()),
               ("maintenance", runtime.maintenance_store, runtime.maintenance_payload()),
               *([("channel_analysis", runtime.channel_watch.store, runtime.channel_watch.payload())] if runtime.channel_watch.waiting else [])]
-    if runtime.journal.active or runtime.journal.resolved:
+    # A journal emptied a moment ago is written too: what it held would come back at the next start.
+    # One that could not be loaded holds nothing and waits for nothing: the store keeps what it has.
+    if runtime.journal.active or runtime.journal.resolved or runtime.journal.pending:
         writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
+    if runtime.deliveries.pending:
+        writes.append(("delivery", runtime.deliveries.store, runtime.deliveries.payload()))
     if runtime.run_log.pending:
         # Written now rather than a minute later by a runtime that no longer exists: a reload
         # in between would otherwise see its counters overwritten by the former ones.
@@ -335,6 +341,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await import_backup(hass, entry.entry_id).async_remove()
     await recovery_store(hass, entry.entry_id).async_remove()
     await maintenance_store(hass, entry.entry_id).async_remove()
-    await delivery_store(hass).async_remove()
+    await remove_deliveries(hass)
     SourceRepairs(hass, entry.entry_id).clear()
     _LOGGER.info("Network Center local data removed with the integration")

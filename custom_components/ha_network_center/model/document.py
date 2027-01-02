@@ -17,6 +17,7 @@ from .address_plan import ASSIGNMENTS, validated_ranges
 from .models import MAX_CONNECTIVITY_MAX_AGE, MAX_NAME_LENGTH, Source
 from .ports import validated_ports
 from .radios import BACKHAULS, MESH_ROLES, validated_radios
+from .wifi_networks import validated_profiles
 from .topology import parse_nodes
 from .tree_yaml import KEY, keyed, meaning, pack, unpack
 
@@ -92,6 +93,7 @@ NODE_FIELDS = vol.Schema({
     vol.Optional("bssid_entity"): vol.Match(r"^sensor\.[a-z0-9_]+$"),
     vol.Optional("radio_bssids"): vol.All(str, vol.Length(max=512)),
     vol.Optional("wifi_radios"): validated_radios,
+    vol.Optional("wifi_networks"): validated_profiles,
     vol.Optional("mesh_role"): vol.In(MESH_ROLES),
     vol.Optional("backhaul"): vol.In(BACKHAULS),
     # One name per line: a router can give an access point several names.

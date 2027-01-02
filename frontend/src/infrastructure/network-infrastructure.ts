@@ -115,11 +115,10 @@ class NetworkInfrastructure {
     page.append(chips);
 
     // A typed MAC address matches whatever separates its pairs.
-    const plain = (text: string) => text.toLocaleLowerCase(locale.language);
     const digits = (text: string) => text.replace(/[^0-9a-f]/gi, "").toLowerCase();
     const matches = (node: TopologyNode) => {
       if (!this.query) return true;
-      if (plain([node.name, node.ip ?? "", macText(node)].join(" ")).includes(this.query)) return true;
+      if (searchable([node.name, node.ip ?? "", macText(node)].join(" ")).includes(this.query)) return true;
       const typed = digits(this.query);
       return typed.length >= 4 && /^[0-9a-f:.\s-]+$/i.test(this.query)
         && (node.mac_addresses ?? []).some(mac => digits(mac).includes(typed));
@@ -136,18 +135,30 @@ class NetworkInfrastructure {
         header.append(cell);
       }
       const body = table.createTBody();
+      // A search looks in the whole network: what it finds out of the backbone comes after, under its own line.
+      const elsewhere: TopologyNode[] = [], add = (node: TopologyNode, depth: number) => body.append(this.row(node, depth, children, names, locale, handlers, count));
       const walk = (parent: string | null, depth: number, seen: Set<string>) => {
         for (const node of [...children.get(parent) ?? []].sort(order)) {
           if (seen.has(node.node_id)) continue;
           seen.add(node.node_id);
-          const shown = this.query ? matches(node) : isInfrastructure(node, children);
-          if (shown && (!this.onlyMissing || node.address_missing?.length)) {
-            body.append(this.row(node, this.query || this.onlyMissing ? 0 : depth, children, names, locale, handlers, count));
+          const backbone = isInfrastructure(node, children);
+          if (matches(node) && (backbone || this.query) && (!this.onlyMissing || node.address_missing?.length)) {
+            if (backbone) add(node, this.query || this.onlyMissing ? 0 : depth);
+            else elsewhere.push(node);
           }
           walk(node.node_id, depth + 1, seen);
         }
       };
       walk(null, 0, new Set());
+      if (elsewhere.length) {
+        const line = body.insertRow(), cell = document.createElement("th");
+        line.className = "infrastructure-elsewhere";
+        cell.colSpan = 5;
+        cell.scope = "rowgroup";
+        cell.textContent = fillText(m.panel_tasks.elsewhere, {count: elsewhere.length.toLocaleString(locale.language)});
+        line.append(cell);
+        for (const node of elsewhere) add(node, 0);
+      }
       if (!body.rows.length) {
         const cell = body.insertRow().insertCell();
         cell.colSpan = 5;
@@ -163,7 +174,7 @@ class NetworkInfrastructure {
     // Typing only rebuilds the table: the field stays in place and keeps the focus,
     // so the following keys never reach Home Assistant's keyboard shortcuts.
     this.search.oninput = () => {
-      this.query = plain(this.search.value.trim());
+      this.query = searchable(this.search.value.trim());
       const fresh = buildTable();
       rows.replaceWith(fresh);
       rows = fresh;

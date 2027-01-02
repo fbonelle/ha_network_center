@@ -26,6 +26,7 @@
   }
 </style>
 <script src="threshold-catalogue.js"></script>
+<script src="fixture-networks.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <!-- The panel loads a language when a reader needs it; this bench changes language at every step, so they are all here from the start. -->
 <script src="../../custom_components/ha_network_center/frontend/catalog-ca.js" defer></script>
@@ -84,7 +85,8 @@
       {key:"demo_tracker",name:"Demo tracker",native:false,provides:["tracker"],state:"partial",reason:"setup",since:Date.now()/1000-7200,failing:1,total:2},
       ...(window.listenerRows?.length===0 ? [] : [{key:"wifi_listener",name:"Wi-Fi listeners",native:false,provides:["listener"],state:"partial",reason:"listener",
         since:Date.now()/1000-7200,failing:1,total:2}])];
-    const publishAll = (next) => receivers.forEach((receive) => receive(next));
+    // The backend tells the Wi-Fi networks with the access points they are read from.
+    const publishAll = (next) => receivers.forEach((receive) => receive(next.nodes ? {wifi_networks: fixtureNetworks(next.nodes), ...next} : next));
     let holdCritical = false;
     let completeCritical;
     const snapshot = { version:customElements.get("network-center-tree-card").integrationVersion, alert_settings:{targets:[], quiet_start:null, quiet_end:null, outage:true, outage_minutes:5, internet:true, internet_minutes:2, accepted:true, week:false, week_day:6, week_hour:18, important:["1"]}, discovery_settings:{targets:[],virtual_neighbors:false}, network_controls:{supervision_enabled:true, automatic_discovery:false, discovery_events:false, discovery_notifications:false, address_sweep:false, reverse_dns:false, probe_mdns:false, probe_netbios:false, probe_snmp:false}, change_entity_id:"event.test_changes", revision: 1, nodes, incidents: [], global_maintenance: false, global_maintenance_until: null,
@@ -95,7 +97,39 @@
       probe_cycle: {interval_hours: 24, start_hour: null, next: null, requested: false},
       supervision: { failure_grace_seconds: 120, connectivity_max_age_default: 300, stale_fault_days: 3, address_sweep_minutes: 5, probe_interval_hours: 24, incident_retention_days: 30, incident_history_limit: 500 },
       thresholds: Object.fromEntries(Object.entries(thresholdCatalogue).map(([key, spec]) => [key, spec.default])) };
-    if (!customElements.get("ha-form")) customElements.define("ha-form",class extends HTMLElement {});
+    // Home Assistant's own form, as far as the panel relies on it: what it draws carries the part of the schema it
+    // is drawn for, a section is an expansion panel that holds a form of its own, and a folded one shows nothing.
+    if (!customElements.get("ha-form")) {
+      customElements.define("ha-expansion-panel", class extends HTMLElement {
+        set expanded(open) { this.open = open; this.hidden = false; for (const child of this.children) child.hidden = !open; }
+        get expanded() { return !!this.open; }
+      });
+      customElements.define("ha-selector", class extends HTMLElement {
+        focus() { this.shadowRoot.querySelector("input").focus(); }
+      });
+      customElements.define("ha-form-expandable", class extends HTMLElement {});
+      customElements.define("ha-form", class extends HTMLElement {
+        set schema(schema) { this.fields = schema; queueMicrotask(() => this.draw()); }
+        get schema() { return this.fields; }
+        get updateComplete() { return new Promise(resolve => setTimeout(resolve)); }
+        draw() {
+          const root = this.shadowRoot ?? this.attachShadow({mode: "open"}), path = this.path ?? [];
+          root.replaceChildren(...this.fields.map(field => {
+            const drawn = document.createElement(field.schema ? "ha-form-expandable" : "ha-selector");
+            drawn.schema = field;
+            const inner = drawn.attachShadow({mode: "open"});
+            if (!field.schema) { inner.append(document.createElement("input")); return drawn; }
+            const section = document.createElement("ha-expansion-panel"), form = document.createElement("ha-form");
+            Object.assign(form, {path: [...path, field.name], computeHelper: this.computeHelper, computeLabel: this.computeLabel});
+            form.schema = field.schema;
+            section.append(form);
+            section.expanded = !!field.expanded;
+            inner.append(section);
+            return drawn;
+          }));
+        }
+      });
+    }
     const hass = {
       language,
       states:{"notify.demo":{state:"unknown",attributes:{friendly_name:"Demo"}}},
@@ -104,12 +138,18 @@
         // The equipment form comes in sections, as the integration builds it.
         const restoring = {type:"form",step_id:"restore_settings",data_schema:[{name:"yaml",description:{suggested_value:""}}]};
         if (method === "GET") return window.optionsTarget==="restore_settings" ? {...restoring, description_placeholders:{missing:"—"}} : window.optionsTarget==="2"
-          ? {type:"form",step_id:"node",data_schema:[{name:"identity",type:"expandable",expanded:true,
-              schema:[{name:"name",description:{suggested_value:"Demo"}}]},
+          ? {type:"form",step_id:"node",description_placeholders:{detected:"Filaire, détectée par le routeur"},data_schema:[{name:"identity",type:"expandable",expanded:true,
+              schema:[{name:"name",description:{suggested_value:window.nameInForce ?? "Demo"}}]},
             {name:"presence",type:"expandable",schema:[{name:"state_entity",description:{suggested_value:"binary_sensor.old"}},
-              {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
+              {name:"sleepy",default:false},{name:"connectivity_max_age",description:{suggested_value:window.ageInForce}}]},
+            ...(window.ownDelay === undefined ? [] : [{name:"alerts",type:"expandable",schema:[{name:"importance"},{name:"absence_alert_minutes",description:{suggested_value:window.ownDelay}}]}])]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        window.flowData = data;
+        if (data?.identity?.name === "Refused") return {type:"form",step_id:"node",errors:{connectivity_max_age:"invalid_value",name:"invalid_name",identity:"invalid_name",presence:"invalid_value"}};
+        // What Home Assistant refuses before the form reads it comes as sentences that only say where.
+        if (data?.identity?.name === "Unread") throw {status_code:400,body:{errors:{base:["value must be at most 604800 at 'presence.connectivity_max_age'"]}}};
+        if (data?.identity?.name === "Overtaken") return {type:"abort",reason:"configuration_changed"};
         if (data?.yaml === "unfit") return {...restoring, errors:{base:"incompatible_source"}, description_placeholders:{missing:"binary_sensor.demo_motion"}};
         if (data?.yaml === "elsewhere") return {type:"form",step_id:"confirm_partial_restore",data_schema:[],description_placeholders:{entities:"sensor.demo_elsewhere"}};
         if (data?.scope) {
@@ -133,6 +173,11 @@
           "component.ha_network_center.options.step.confirm_partial_restore.description":"Introuvables :\n\n- Entités : {entities}",
           "component.ha_network_center.options.step.node.sections.identity.name":"Localized identity",
           "component.ha_network_center.options.step.node.sections.identity.data.name":"Localized equipment name",
+          "component.ha_network_center.options.step.node.sections.identity.data_description.name":"Observed: {detected}.",
+          "component.ha_network_center.options.step.node.sections.presence.name":"Localized presence",
+          "component.ha_network_center.options.step.node.sections.presence.data.connectivity_max_age":"Localized age",
+          "component.ha_network_center.options.error.invalid_name":"Localized refusal.",
+          "component.ha_network_center.options.error.invalid_value":"Localized value.",
         }};
         const { type, state, offset, limit, severity, enable, confirmation, selected, animations } = message;
         if (type === "ha_network_center/journal_day") {
@@ -284,7 +329,12 @@
             device_alert_rule:[{minutes:5,recovery:true},{minutes:1440,recovery:false}]} : {};
           return {token:pair ? "v" + pair.version : "merge",ready:Object.keys(conflicts).length===Object.keys(pair ? message.choices : {}).length,conflicts,moved:["Leaf"],services:[],retired_entities:["sensor.demo_status"]};
         }
-        if (type === "ha_network_center/open_equipment_options") {window.optionsTarget=message.target;return "demo";}
+        if (type === "ha_network_center/open_equipment_options") {
+          if (window.equipmentGone) throw {code:"unknown_node"};
+          window.optionsTarget=message.target;
+          window.optionsLanguage=message.language;
+          return "demo";
+        }
         if (type === "ha_network_center/tracking_preview") {
           window.trackingPreviews = [...(window.trackingPreviews ?? []), message];
           return message.tracking === "observe" ? {closes:[message.node_ids[0]], opens:[]} : {closes:[], opens:[]};
@@ -456,11 +506,11 @@
           window.__switchedOff = [...(window.__switchedOff ?? []), [message.node_id, message.enabled]];
           return snapshot;
         }
-        if (type === "ha_network_center/delivery_status") return {last: window.lastDelivery ?? null};
+        if (type === "ha_network_center/delivery_status") return {automatic: null, test: window.lastTest ?? null};
         if (type === "ha_network_center/test_notification") {
           window.testNotification = message;
-          window.lastDelivery = {at: 1795604400, purpose: "test", outcome: "delivered"};
-          return {delivered: true, last: window.lastDelivery};
+          window.lastTest = {at: 1795604400, results: Object.fromEntries(message.entity_ids.map(id => [id, "delivered"]))};
+          return {test: window.lastTest};
         }
         if (type === "ha_network_center/set_display" && message.appearance) {
           window.__appearanceCalls = [...(window.__appearanceCalls ?? []), message.appearance];
@@ -581,7 +631,8 @@
       }
       assert(period("1").getAttribute("aria-checked")==="true" && period("1").tabIndex===0 && period("7").tabIndex===-1
         && quality.querySelector(".quality-period").getAttribute("role")==="radiogroup","The period must be a group of radio buttons");
-      assert(/6 (samples|mesures)/.test(quality.textContent) && /Observed|Observation/.test(quality.querySelector(".quality-coverage strong").textContent),"Missing sample count or coverage");
+      assert(/6 (samples|mesures)/.test(quality.textContent) && !quality.querySelector(".quality-coverage strong")
+        && /(Observed|Observation)/.test(quality.querySelector(".quality-tile").textContent),"Missing sample count, or the time observed beside the figure that leaves a part of the period out");
       // Each chart is said in words under it: the median, its lowest and highest periods, the samples and the gap.
       const summaries = quality.querySelector(".quality-summaries");
       const said = summaries?.textContent ?? "";
@@ -1642,6 +1693,8 @@
         // The link of a notification reaches the panel while it is already open: Home Assistant
         // changes the address and announces it. The view and the record it names open, from
         // another tab, then again from the same one; an address of another page opens nothing.
+        // The second answer about unsaved changes gives them up.
+        const giveUp = surface => [...surface.querySelectorAll(".nc-dialog-banner button")].at(-1).click();
         const followed = async address => {
           history.pushState(null, "", address);
           window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
@@ -1855,8 +1908,7 @@
         await followed(linked("", "new_devices"));
         assert(deviceList("sort").getAttribute("aria-pressed") === "true" && devicesShown(), "The link of several devices must open the devices to sort");
         window.wiredRecord = false;
-        // Unsaved changes keep their window and warn once, as its close button does; the link
-        // opened again goes on.
+        // Unsaved changes keep their window and ask, as its close button does; the address goes on once they are given up.
         const inventoryView = panelRoot.host.networkInventory;
         inventoryView.record.open(["sample"], "sample", "known");
         await settle();
@@ -1866,8 +1918,11 @@
         await followed(notice.href);
         assert(editedDialog.open && !editedDialog.textContent.includes("Uplink interface") &&
           editedDialog.querySelector('[role="alert"]')?.textContent.includes("Modifications non enregistrées"), "A link must not drop unsaved changes without a warning");
-        const goneOn = await followed(notice.href);
-        assert(goneOn?.open && goneOn.textContent.includes("Uplink interface"), "The link opened again must go on");
+        giveUp(editedDialog);
+        await settle();
+        await settle();
+        const goneOn = panelRoot.querySelector("dialog.inventory-record[open]");
+        assert(goneOn?.textContent.includes("Uplink interface"), "The address must go on once the changes are given up: "+goneOn?.textContent.slice(0,80));
         goneOn.close();
         await settle();
         // A page opened from a file cannot change its path: the panel is told it stands at another one.
@@ -2041,7 +2096,7 @@
           "Ignore must be unavailable, with its reason, exactly when records are declared under the equipment");
         // Tracking and entities are staged until Save, which sends the equipment's inventory decision. While
         // nothing waits the record keeps its own commands; once a change waits, its Save takes their place.
-        const saveButton = () => partAction(/^Enregistrer$/), commands = () => overInventory.shadowRoot.querySelector(".inspector-actions").getClientRects().length > 0;
+        const saveButton = () => partAction(/^Enregistrer le suivi$/), commands = () => overInventory.shadowRoot.querySelector(".inspector-actions").getClientRects().length > 0;
         assert(!saveButton() && commands(), "Nothing is staged when the record opens");
         // A tracking that waits behind Save says what it will do to the incident and the state.
         const trackingEffect = part().querySelector(".nc-dialog-effect");
@@ -2080,15 +2135,15 @@
         const heldControl = overInventory.shadowRoot.activeElement;
         assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-result").hidden && part().contains(heldControl) && heldControl.dataset.value==="supervise",
           "A change of the configuration must leave the record on its tab, with the outcome of the save and the focus: "+recordShown()+" "+heldControl?.outerHTML);
-        // A choice left unsaved warns once when the record closes, by its button as by a link of a
-        // notification; closing again gives it up.
+        // A choice left unsaved is asked about when the record closes, by its button as by a link of a notification.
         part().querySelector('.nc-segmented [data-value="observe"]').click();
         overInventory.shadowRoot.querySelector('.record-tabs [data-tab="overview"]').click();
         overInventory.shadowRoot.querySelector(".inspector-close").click();
         await settle();
-        assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden, "Closing with a staged choice must warn once, on the tab that holds it");
-        await closeRecord();
-        assert(!recordShown() && panelRoot.activeElement===wiredRow().querySelector(".nc-seen-by"), "Closing again must close the record");
+        assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden, "Closing with a staged choice must ask, on the tab that holds it");
+        giveUp(part());
+        await settle();
+        assert(!recordShown() && panelRoot.activeElement===wiredRow().querySelector(".nc-seen-by"), "Giving the choice up must close the record");
         wiredRow().querySelector(".nc-seen-by").click();
         await settle();
         await settle();
@@ -2117,7 +2172,12 @@
           await settle();
           await settle();
           assert(typing()?.value==="Modèle tapé", "Another tab must leave what is typed");
+          showing("overview");
           await closeRecord();
+          assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden && typing()?.value==="Modèle tapé",
+            "An identity not saved must be asked about, on the tab that holds it: "+recordShown());
+          giveUp(part());
+          await settle();
           wiredRow().querySelector(".nc-seen-by").click();
           await settle();
           await settle();
@@ -2131,15 +2191,18 @@
         await settle();
         await settle();
         assert(!saveButton() && part().querySelector('.nc-segmented [data-value="observe"]').getAttribute("aria-checked")==="true", "A tracking set elsewhere must be followed, not read as a change to save");
-        // The address of a notification warns once too, on the tab that holds the change; opened again, it goes on.
+        // The address of a notification asks too, on the tab that holds the change; given up, it goes on.
         part().querySelector('.nc-segmented [data-value="supervise"]').click();
         window.testMultiple = true;
         await followed(notice.href);
         assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden && !panelRoot.querySelector("dialog.inventory-record[open]"),
           "An address must not drop the changes of a record without a warning");
         window.wiredPolicy = undefined;
-        const gone = await followed(notice.href);
-        assert(gone?.open && !recordShown(), "The address opened again must go on, in the place of the record");
+        giveUp(part());
+        await settle();
+        await settle();
+        const gone = panelRoot.querySelector("dialog.inventory-record[open]");
+        assert(gone && !recordShown(), "The address must go on, in the place of the record");
         window.testMultiple = false;
         gone.close();
         history.replaceState(null, "", inventoryAddress);
@@ -2346,7 +2409,7 @@
           form.computeLabel({name:"identity",type:"expandable"})==="Localized identity",
           "Native option labels must use the active language resources on the first opening, section by section");
         // No empty band or helper line: a field without description has no helper, an unused band takes no room.
-        assert(form.computeHelper({name:"name"},{path:["identity"]})===undefined &&
+        assert(form.computeHelper({name:"sleepy"},{path:["presence"]})===undefined &&
           [...equipmentEditor.querySelectorAll(".nc-dialog-banner,.nc-dialog-result,.nc-dialog-effect")].every(band=>band.hidden && !band.getClientRects().length),
           "The equipment form shows empty bands or helper lines");
         // Before saving, the form says what a changed way of reading the presence will do: the
@@ -2382,9 +2445,179 @@
         assert(effect.querySelectorAll(".nc-effect").length===1 && effect.querySelector(".nc-effect").dataset.tone==="warning" &&
           effect.querySelector("p").textContent==="Renamed passera de En ligne à Sans nouvelles : aucune lecture ne permet de trancher.",
           "A state without news must be announced as a warning: "+effect.textContent);
-        equipmentEditor.querySelector("footer button").click();
+        // What was typed is never left without an answer, by Close as by Escape, each time: going on keeps the exact
+        // values, and an edit made since is another question. Original values put back are no change.
+        {
+        const typed = {identity:{name:"Renamed"},presence:{state_entity:"binary_sensor.old",sleepy:false}};
+        const editorBanner = equipmentEditor.querySelector(".nc-dialog-banner");
+        const closeEditor = async way => {
+          if (way === "Escape") equipmentEditor.dispatchEvent(new Event("cancel",{cancelable:true}));
+          else equipmentEditor.querySelector(way).click();
+          await settle();
+        };
+        for (const way of ["footer button", ".nc-dialog-close", "Escape", "Escape"]) {
+          await answer(typed);
+          assert(editorBanner.hidden, "An edit must withdraw the question asked before it");
+          window.flowMethod = undefined;
+          await closeEditor(way);
+          const [keep, give] = [...editorBanner.querySelectorAll("button")];
+          assert(equipmentEditor.open && !editorBanner.hidden && keep.textContent==="Reprendre la saisie" && give.textContent==="Abandonner les modifications"
+            && equipmentEditor.getRootNode().activeElement===keep && window.flowMethod===undefined, "A name typed must be asked about: "+way+" "+editorBanner.textContent);
+          keep.click();
+          await settle();
+          assert(equipmentEditor.open && editorBanner.hidden && form.data===typed, "Going on must leave the form as it was");
+        }
+        // What the form says of the present is filled in, in the language of the reader, which the panel gives.
+        assert(window.optionsLanguage===form.hass.language && form.computeHelper({name:"name"},{path:["identity"]})==="Observed: Filaire, détectée par le routeur.",
+          "The help of a field must be read whole, in the language of the reader: "+window.optionsLanguage+" "+form.computeHelper({name:"name"},{path:["identity"]}));
+        // Each refused field is named with its section, in the order of the form, leads to its place even in a folded
+        // section, and says why under it; the first one has the focus.
+        const inForm = () => { const all = []; let at = equipmentEditor.getRootNode().activeElement; while (at) { if (at.schema?.name) all.push(at.schema.name); at = at.shadowRoot?.activeElement; } return all.join("."); };
+        const unfolded = name => [...form.shadowRoot.children].find(item => item.schema.name===name).shadowRoot.querySelector("ha-expansion-panel").expanded;
+        const saveForm = async () => { [...equipmentEditor.querySelectorAll("footer button")].at(-1).click(); await new Promise(resolve => setTimeout(resolve, 60)); };
+        for (const [name, expected, first] of [["Refused", ["Localized identity › Localized equipment name · Localized refusal.", "Localized presence › Localized age · Localized value."], "identity.name"],
+          ["Unread", ["Localized presence › Localized age · Localized value."], "presence.connectivity_max_age"]]) {
+          await answer({...typed,identity:{name}});
+          await saveForm();
+          const named = [...editorBanner.querySelectorAll("button")];
+          assert(JSON.stringify(named.map(button=>button.textContent))===JSON.stringify(expected) && inForm()===first && form.data.identity.name===name,
+            "Each refusal must name its field and lead to it: "+editorBanner.textContent+" focus="+inForm());
+          assert(form.computeHelper({name:"connectivity_max_age"},{path:["presence"]})==="Localized value." , "A refused field must say why under it");
+          named.at(-1).click();
+          await new Promise(resolve => setTimeout(resolve, 60));
+          assert(unfolded("presence") && inForm()==="presence.connectivity_max_age", "A refusal must unfold its section: "+inForm());
+        }
+        // Changed elsewhere meanwhile: nothing is saved, the answers stay, and the form is read anew with them or without.
+        const reload = async (at, patch={}) => {
+          Object.assign(window, {nameInForce:undefined, ageInForce:undefined, equipmentGone:false}, patch);
+          const choices = [...editorBanner.querySelectorAll("button")];
+          assert(choices.length===2 && equipmentEditor.getRootNode().activeElement===choices[0] && equipmentEditor.querySelectorAll("footer button").length===1,
+            "A form overtaken must offer to be read anew: "+editorBanner.textContent);
+          choices[at].click();
+          await new Promise(resolve => setTimeout(resolve, 60));
+        };
+        const overtaken = {identity:{name:"Overtaken"},presence:{state_entity:"binary_sensor.old",sleepy:true,connectivity_max_age:{minutes:5}}};
+        await answer(overtaken);
+        await saveForm();
+        assert(editorBanner.textContent.includes("Modifié entre-temps") && form.data.identity.name==="Overtaken", "What was typed must stay in view: "+editorBanner.textContent);
+        await closeEditor("footer button");
+        assert(equipmentEditor.open && editorBanner.textContent.includes("Reprendre la saisie"), "Closing a form overtaken must ask about what was typed");
+        editorBanner.querySelector("button").click();
+        editorBanner.querySelector("button").focus();
+        await reload(0, {nameInForce:"Elsewhere", ageInForce:{days:0,hours:0,minutes:0,seconds:300}});
+        assert(JSON.stringify(form.data)===JSON.stringify(overtaken) && JSON.stringify([...editorBanner.querySelectorAll("button")].map(button=>button.textContent))===
+          JSON.stringify(["Localized identity › Localized equipment name · en vigueur\u00a0: Elsewhere"]) && equipmentEditor.querySelectorAll("footer button").length===2,
+          "The answers must be put back, and only what changed on both sides told: "+JSON.stringify(form.data)+editorBanner.textContent);
+        await saveForm();
+        await reload(1, {nameInForce:"Elsewhere"});
+        assert(editorBanner.hidden && form.data.identity.name==="Elsewhere" && form.data.presence.sleepy===false, "Read anew without the answers, the form holds what is in force");
+        await answer(overtaken);
+        await saveForm();
+        await reload(0, {equipmentGone:true});
+        assert(editorBanner.textContent.includes("n’existe plus") && form.data.identity.name==="Overtaken", "An equipment removed meanwhile must be told: "+editorBanner.textContent);
+        // Opened anew for what follows.
+        Object.assign(window, {nameInForce:undefined, ageInForce:undefined, equipmentGone:false});
+        await closeEditor("footer button");
+        [...editorBanner.querySelectorAll("button")].at(-1).click();
         await settle();
+        footerRow[2].click();
+        await settle();
+        // A refused save keeps what was typed, and its reason once the question about leaving is answered.
+        await answer({...typed,identity:{name:"Refused"}});
+        [...equipmentEditor.querySelectorAll("footer button")].at(-1).click();
+        await settle();
+        const refusal = editorBanner.textContent;
+        assert(JSON.stringify(window.flowData)===JSON.stringify({...typed,identity:{name:"Refused"}}), "What was typed must be sent as it is: "+JSON.stringify(window.flowData));
+        assert(equipmentEditor.open && !editorBanner.hidden && !refusal.includes("Reprendre"), "A refusal must be told in the form: "+refusal);
+        await closeEditor("footer button");
+        assert(equipmentEditor.open && editorBanner.textContent.includes("Reprendre la saisie"), "A refused form still holds what was typed");
+        editorBanner.querySelector("button").click();
+        assert(editorBanner.textContent===refusal, "The refusal must come back with the editing: "+editorBanner.textContent);
+        // The values the form opened with, whatever the form writes for a field left empty: nothing waits any more.
+        await answer({identity:{name:"Demo"},presence:{sleepy:false,state_entity:"binary_sensor.old",connectivity_max_age:""}});
+        await closeEditor("footer button");
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        }
+        // The alert of an equipment: what it shares and what is its own are two commands, each window says whom it
+        // concerns, opening one writes nothing, and closing it gives the tab and the focus back.
+        {
+          const noteOf = () => [...listView.querySelectorAll("dt")].find(item => item.textContent==="Alerte")?.nextElementSibling;
+          const commands = () => [...noteOf().querySelectorAll("button")], named = () => commands().map(button => button.textContent).join("|");
+          const deep = () => { let at = document.activeElement; const all = [at]; while ((at = at?.shadowRoot?.activeElement)) all.push(at); return all; };
+          const opened = () => [...panelRoot.querySelectorAll("dialog.nc-dialog[open]"), ...listView.querySelectorAll("dialog.nc-dialog[open]")];
+          let revision = 79;
+          const show = async (alert, important = false) => {
+            publishAll({...snapshot, revision: revision += .01, alert_settings: {...snapshot.alert_settings, important: important ? ["1", "2"] : ["1"]},
+              nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"supervise"}, alert} : node)});
+            await settle();
+          };
+          const room = {scope:"area:demo", name:"Salon"}, writes = () => JSON.stringify([window.alertWrites?.length ?? 0, window.flowMethod==="POST" && !window.firstRuleAnswer]);
+          const cases = [
+            [{minutes:5, targets:["notify.demo"], reason:"important"}, true, "équipement important", "Voir le réglage commun…|Donner son propre délai à cet équipement…"],
+            [undefined, true, "important, mais cette alerte est éteinte pour tous", "Voir le réglage commun…|Donner son propre délai à cet équipement…"],
+            [{minutes:1440, targets:[], reason:"own"}, false, "délai propre à l’équipement", "Modifier le délai de cet équipement…"],
+            [{minutes:0, targets:[], reason:"own"}, true, "important, mais éteinte dans ses propres réglages", "Modifier le délai de cet équipement…"],
+            [{minutes:30, targets:[], reason:"rule", rule:room}, false, "règle Pièce · Salon", "Voir la règle…|Donner son propre délai à cet équipement…"],
+            [{minutes:0, targets:[], reason:"rule", rule:room}, true, "la règle Pièce · Salon ne demande pas d’alerte d’absence", "Voir la règle…|Donner son propre délai à cet équipement…"],
+            [{minutes:30, targets:[], reason:"rule", rule:{scope:"device:2", name:devices[2]}}, false, "règle propre à l’équipement", "Modifier sa règle…"],
+            [{minutes:0, targets:[], reason:"sleeps"}, false, "son silence est normal", "Donner son propre délai à cet équipement…"],
+            [undefined, false, "ni important, ni couvert par une règle d’absence", "Ajouter une alerte pour cet équipement…"],
+          ];
+          for (const [alert, important, reason, expected] of cases) {
+            await show(alert, important);
+            assert(noteOf().textContent.includes(reason) && named()===expected, "The record must say what decides its alert and offer each way apart: "+noteOf().textContent);
+            assert(commands().every(button => button.getBoundingClientRect().height>=24), "Each command of the alert line must keep a target of 24 px");
+          }
+          // What is shared: its window says whom it concerns; a revision meanwhile draws the record again behind it.
+          const close = async (dialog, expected) => {
+            dialog.querySelector(".nc-dialog-close").click();
+            await settle();
+            assert(!opened().length && deep().at(-1).textContent===expected && listView.querySelector('.record-tabs [aria-selected="true"]')?.textContent==="Aperçu",
+              "Closing must give the focus back to "+expected+", on the same tab: "+deep().at(-1).textContent);
+          };
+          await show(cases[0][0], true);
+          const before = writes();
+          commands()[0].focus();
+          commands()[0].click();
+          await settle();
+          const shared = opened().at(-1);
+          assert(opened().length===1 && shared.matches(".settings-window") && shared.querySelector(".nc-alerts") &&
+            shared.querySelector(".nc-dialog-subtitle").textContent==="Réglages communs à tous les équipements importants\u00a0: un changement vaut aussi pour "+devices[2]+"."
+            && shared.querySelector(".nc-save-mode")?.dataset.mode==="now", "The shared settings must say whom they concern and how they are saved: "+shared.textContent.slice(0,300));
+          await show({...cases[0][0], targets:[]}, true);
+          await close(shared, "Voir le réglage commun…");
+          // Its own delay: its form, opened on the delay, with its unit told by Home Assistant's form.
+          for (const [alert, delay, label] of [[cases[0][0], null, "Donner son propre délai à cet équipement…"], [cases[2][0], 1440, "Modifier le délai de cet équipement…"]]) {
+            window.ownDelay = delay;
+            await show(alert, true);
+            const command = commands().at(-1);
+            command.focus();
+            command.click();
+            await new Promise(resolve => setTimeout(resolve, 80));
+            const own = opened().at(-1), fields = own.querySelector("ha-form");
+            assert(opened().length===1 && own.matches(".panel-options") && window.optionsTarget==="2" && own.querySelector(".nc-dialog-title").textContent===devices[2]
+              && own.querySelector(".nc-dialog-subtitle").textContent==="Alerte de cet équipement seulement"
+              && own.querySelector(".nc-dialog-save-mode").textContent.includes("Avec le bouton Enregistrer"), "An alert of its own must be told as such: "+own.textContent);
+            assert(deep().some(item => item.schema?.name==="absence_alert_minutes") && (fields.data.alerts?.absence_alert_minutes ?? null)===delay,
+              "The form must open on the delay, as it is kept: "+JSON.stringify(fields.data));
+            await close(own, label);
+          }
+          window.ownDelay = undefined;
+          assert(writes()===before, "Opening what decides an alert must write nothing");
+          // The rule that decides: its own form, named, without anything else in the way.
+          for (const [alert, scope, title, label] of [[cases[4][0], "area:demo", "Pièce · Salon", "Voir la règle…"], [cases[6][0], "device:2", "Équipement · "+devices[2], "Modifier sa règle…"]]) {
+            await show(alert);
+            commands()[0].focus();
+            commands()[0].click();
+            await new Promise(resolve => setTimeout(resolve, 60));
+            const rule = opened().at(-1);
+            assert(opened().length===1 && window.optionsTarget==="alert_rules" && window.firstRuleAnswer===scope && rule.querySelector(".nc-dialog-title").textContent===title,
+              "The rule that decides must open: "+window.firstRuleAnswer+" "+rule.textContent);
+            await close(rule, label);
+          }
+          window.firstRuleAnswer = undefined;
+          await show(undefined);
+        }
         // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
         const recordMaintenance = [...listView.querySelectorAll(".inspector-actions > button")].find(b=>b.textContent==="Maintenance…");
         publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
@@ -3390,11 +3623,38 @@
         // A wrong BSSID keeps the grid from being saved, and says why.
         const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
         proposedAddress.value = "03:00:00:00:00:26";
-        proposedAddress.dispatchEvent(new Event("input"));
-        assert(radioSave().disabled && radioDialog.querySelector(".nc-dialog-footer").textContent.includes("Un BSSID n’est pas une adresse valide."),
-          "A multicast BSSID must be refused before saving");
+        proposedAddress.dispatchEvent(new Event("input",{bubbles:true}));
+        const radioFooter = () => radioDialog.querySelector(".nc-dialog-footer").textContent, inRadios = () => radioDialog.getRootNode().activeElement;
+        window.radioWrite = undefined;
+        radioSave().click();
+        await settle();
+        assert(radioFooter().includes("Un BSSID n’est pas une adresse valide.") && window.radioWrite===undefined && radioDialog.open && inRadios()===proposedAddress &&
+          proposedAddress.getAttribute("aria-invalid")==="true" && radioDialog.querySelector("#"+proposedAddress.getAttribute("aria-describedby")).textContent.includes("BSSID"),
+          "A multicast BSSID must be refused before saving, in its own field: "+radioFooter());
         proposedAddress.value = "02:00:00:00:00:26";
-        proposedAddress.dispatchEvent(new Event("input"));
+        proposedAddress.dispatchEvent(new Event("input",{bubbles:true}));
+        assert(!proposedAddress.hasAttribute("aria-invalid"), "An edit must take the mark away");
+        // A network typed without any radio stays in view and keeps Save from sending, whatever else changes; its first radio takes the focus.
+        const addNetworkRow = () => [...radioDialog.querySelectorAll(".nc-radio-section > button")].find(b=>b.textContent==="Ajouter un réseau").click();
+        const typeIn = (input, value) => { input.value = value; input.dispatchEvent(new Event("input",{bubbles:true})); };
+        const before = gridRows().length;
+        addNetworkRow();
+        assert(gridRows().length===before+1 && !/n’est sur aucune radio/.test(radioFooter()), "A blank row must be left alone");
+        typeIn(gridRows().at(-1).querySelector("input[type=text]"), "Demo-Lab");
+        radioDialog.querySelectorAll(".nc-radio-place select")[0].dispatchEvent(new Event("change",{bubbles:true}));
+        radioSave().click();
+        await settle();
+        const firstRadio = gridRows().at(-1).querySelector("input[type=checkbox]");
+        assert(firstRadio.getAttribute("aria-label")==="Demo-Lab diffusé sur 5 GHz", "The boxes of a network must follow its name: "+firstRadio.getAttribute("aria-label"));
+        assert(/«\sDemo-Lab\s» n’est sur aucune radio/.test(radioFooter()) && window.radioWrite===undefined && inRadios()===firstRadio && gridRows().length===before+1,
+          "A network on no radio must be named and keep the grid from being saved: "+radioFooter());
+        // One radio is enough; unticking the last one of a network asks again, and removing its row is the way to take it out.
+        firstRadio.click();
+        assert(!/n’est sur aucune radio/.test(radioFooter()), "One radio must be enough: "+radioFooter());
+        firstRadio.click();
+        assert(/«\sDemo-Lab\s» n’est sur aucune radio/.test(radioFooter()), "Unticking the last radio must be told");
+        gridRows().at(-1).querySelector(".nc-icon-button").click();
+        assert(gridRows().length===before && !/n’est sur aucune radio/.test(radioFooter()), "A network leaves by its own button");
         // The standard follows the band: 2.4 GHz offers no Wi-Fi 5.
         const newCard = [...radioDialog.querySelectorAll(".nc-radio-card")].find(card => card.querySelector("select")?.value==="2.4");
         const standardChoice = newCard.querySelectorAll("select")[1];
@@ -3733,9 +3993,9 @@
         await settle();
         assert(rangeAgain.open && rangeAgain.textContent.includes("Les plages ont changé entre-temps. Rouvrez la fenêtre."), "Ranges that changed meanwhile must be refused inside the window");
         window.rangeRefusal = "";
-        // #55: a declaration waits behind Save. Closing it with a change warns once and keeps the
-        // draft; closing again leaves it, and gives the focus back to the command that opened
-        // the window, the view where it was.
+        // #55: a declaration waits behind Save. Closing it with a change asks and keeps the draft,
+        // as often as it is closed; given up, the window gives the focus back to the command that
+        // opened it, the view where it was.
         const rangeTrigger = planCard().querySelector(".plan-head .nc-button");
         const scrollers = [...infraView.querySelectorAll("*")].filter(element => element.scrollTop > 0).map(element => [element, element.scrollTop]);
         rangeAgain.querySelector(".nc-dialog-close").click();
@@ -3745,7 +4005,10 @@
           "Closing a window with a change must warn and keep what was typed");
         rangeAgain.querySelector(".nc-dialog-close").click();
         await settle();
-        assert(!rangeAgain.open, "Closing twice must leave unsaved ranges");
+        assert(rangeAgain.open, "Closing twice is no answer: the ranges are still not saved");
+        giveUp(rangeAgain);
+        await settle();
+        assert(!rangeAgain.open, "Giving the ranges up must close their window");
         // Where the plan stands behind an open sheet (phone width, in this run) its command cannot
         // take the focus, as for a reader: the focus is then checked at desktop width alone.
         assert((!window.rangeFocusTaken || rangeTrigger.getRootNode().activeElement === rangeTrigger) && scrollers.every(([element, top]) => element.scrollTop === top),
@@ -3802,7 +4065,7 @@
         assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
           "Ranges beyond the limit must say that the network is not swept: "+largeSweep());
         largeDialog.querySelector(".nc-dialog-close").click();
-        largeDialog.querySelector(".nc-dialog-close").click();
+        giveUp(largeDialog);
         await settle();
         // Before the first address reading nothing is known of the networks: the plan says so and stays offered.
         publishAll({...planSnapshot, revision: 9291, address_plans:null});
@@ -4184,7 +4447,7 @@
               wan:{...waitingSnapshot.wan, quality:{connectivity:"missing"}}, access_point_detail_missing:[{router_id:"0", cause:"option_off", domain:"tplink_router", integration:"TP-Link Router", option:{en:"Collect", fr:"Collecter"}}],
               // The same words twice: one agent on two new networks of as many devices, and two access points one router is wrong about.
               agents:[agent("02005e00aa02","Agent du garage","192.168.50",{networks:["50","60"].map(part => ({network:"192.168."+part+".0/24", address:"192.168."+part+".20", router:"192.168."+part+".1",
-                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})],
+                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"no_rights"}}})],
               access_point_doubts:[...waitingSnapshot.access_point_doubts, {router_id:"0", access_point_id:"2", clients:3}]};
             publishAll(everyKind);
             await settle();
@@ -5078,6 +5341,8 @@
         assert(!flowDialog.open && window.flowMethod==="POST","WAN form did not save");
         // Alert rules: listed in the order they apply, each opening its own native form.
         settingsTab("alerts").click();
+        // The section reads the rules again once it is in view.
+        await settle();
         const ruleItems = [...settingsPanel("alerts").querySelectorAll(".alert-rules li button")];
         assert(ruleItems.length===2 && ruleItems[0].textContent.includes("Leaf") && ruleItems[0].textContent.includes("Demo")
           && /5\smin/.test(ruleItems[0].textContent) && /Removed from Home Assistant|Supprimé de Home Assistant/.test(ruleItems[1].textContent)
@@ -5275,7 +5540,7 @@
         window.alertRefusal = false;
         control("test").click();
         await settle();
-        assert(window.testNotification?.entity_id==="notify.demo" && /Dernier envoi : réussi/.test(alertsPage.textContent),
+        assert(window.testNotification?.entity_ids.join()==="notify.demo" && /Essai, .*\u00a0: accepté pour tous les destinataires \(1 sur 1\)/.test(alertsPage.textContent),
           "A test send must reach every recipient and report its outcome");
         control("address").click();
         await settle();

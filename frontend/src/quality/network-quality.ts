@@ -1,5 +1,9 @@
-interface QualitySummary {
-  available:number; down:number; unknown:number; degraded:number; outages:[number,number][];
+/** The time of a period: what was available, an outage, and neither; `paused` is the part of the last one an equipment was asleep, under maintenance or off on purpose. */
+interface QualityTime {
+  available:number; down:number; unknown:number; paused?:number;
+}
+interface QualitySummary extends QualityTime {
+  degraded:number; outages:[number,number][];
 }
 interface QualityReport {
   patterns?:{kind:"lan"|"wan"|"latency"|"degraded";hour:number;dates:string[];count:number;median?:number;baseline?:number}[];
@@ -17,7 +21,7 @@ interface QualityReport {
 type QualityRole = "lan" | "wan" | "device";
 interface QualityBucket {
   start:number; end:number;
-  networks:Partial<Record<QualityRole,{available:number;down:number;degraded:number;unknown:number;outages:number}>>;
+  networks:Partial<Record<QualityRole,QualityTime & {degraded:number;outages:number}>>;
   metrics:Partial<Record<"latency"|"download"|"upload",{value:number|null;count:number;discarded?:number}>>;
 }
 
@@ -45,15 +49,27 @@ function formatQualityDuration(seconds:number, language:string) {
   return durationText(language,Math.round(Math.max(0,seconds)));
 }
 
+/** A restart of Home Assistant takes a minute or two: from this many seconds a period reads as partly unmeasured. */
+const PARTLY_MEASURED_SECONDS = 600;
+
+/** The time nothing is known of: what an equipment does on purpose is known, and no measurement is missing then. */
+const unmeasuredTime = (told?:QualityTime) => Math.max(0, (told?.unknown ?? 0)-(told?.paused ?? 0));
+
+/** Whether a part of a period that was measured is missing, whatever happened in the other part; `least` is the share of the period from which it counts. */
+const partlyMeasured = (told?:QualityTime, least=0) => !!told && told.available+told.down+(told.paused ?? 0)>0
+  && unmeasuredTime(told)>=Math.max(PARTLY_MEASURED_SECONDS,(told.available+told.down+told.unknown)*least);
+/** The share of several days a figure about all of them leaves out without a word: a hundredth. */
+const LEFT_UNSAID = .01;
 
 /**
- * The state a period is drawn with: unknown without a recorded interval, down after any outage.
+ * The state a period is drawn with: unknown without a recorded interval, down after any outage,
+ * paused when the equipment did nothing but sleep, or was under maintenance or off on purpose.
  * `degradedSeconds` is the degradation from which a period reads as degraded (a threshold of
  * Configuration): a few seconds of a degraded local network in an hour or a day would otherwise
  * colour the whole period.
  */
-function qualityState(network: QualityBucket["networks"]["wan"], degradedSeconds: number): "unknown" | "down" | "degraded" | "available" {
-  if (!network || network.available + network.down === 0) return "unknown";
+function qualityState(network: QualityBucket["networks"]["wan"], degradedSeconds: number): "unknown" | "paused" | "down" | "degraded" | "available" {
+  if (!network || network.available + network.down === 0) return network?.paused ? "paused" : "unknown";
   if (network.down) return "down";
   return network.degraded >= degradedSeconds ? "degraded" : "available";
 }
@@ -62,6 +78,8 @@ function qualityState(network: QualityBucket["networks"]["wan"], degradedSeconds
 // Quality reports read during this session, by period and equipment, with when they were read.
 const QUALITY_SESSION_SECONDS = 300;
 const recentQualityReports = new Map<string, {at: number; report: QualityReport}>();
+// Which set of thresholds those reports were read with: one still awaited when they change is shown to nobody and not kept.
+let qualityReading = 0;
 
 function qualityElement<K extends keyof HTMLElementTagNameMap>(tag:K, className?:string, text?:string) {
   const element=document.createElement(tag);
@@ -116,6 +134,7 @@ class NetworkQuality {
     // The integration reads its reports again when a threshold changes: so does the report in view.
     if (changed && this.locale?.language === locale.language && this.element.open) {
       recentQualityReports.clear();
+      qualityReading++;
       void this.load();
     }
     this.inspect.textContent = locale.messages.diagnosis.title;
@@ -164,11 +183,11 @@ class NetworkQuality {
       // A report read in the last five minutes of this session is shown again at once, as the
       // backend would answer it; a longer absence reads it again.
       const cacheKey=days+"|"+node, cached=recentQualityReports.get(cacheKey);
-      const fresh=cached && Date.now()-cached.at<QUALITY_SESSION_SECONDS*1000 ? cached : undefined;
+      const fresh=cached && Date.now()-cached.at<QUALITY_SESSION_SECONDS*1000 ? cached : undefined, reading=qualityReading;
       const report=fresh?.report
         ?? await hass.callWS<QualityReport>({type:"ha_network_center/network_quality",days,...(node ? {node_id:node} : {})});
       const at=fresh?.at ?? Date.now();
-      if (!fresh) recentQualityReports.set(cacheKey,{at,report});
+      if (!fresh && reading===qualityReading) recentQualityReports.set(cacheKey,{at,report});
       if (request!==this.request) return;
       this.dispose();
       this.draw(report,at,hass,locale,days,request);
@@ -253,6 +272,12 @@ class NetworkQuality {
       return box;
     };
     const tiles=qualityElement("div","quality-tiles");
+    // What a figure rests on, when a part of the period was not measured.
+    const covered=(role:QualityRole)=>{
+      const r=summary(role), measured=r.available+r.down;
+      return formatTopologyMessage(q.coverage,language,{observed:duration(measured),
+        period:days===1 && !r.paused ? this.periodLabel(1,language) : duration(measured+r.unknown)});
+    };
     for (const role of strips) {
       const r=summary(role), share=qualityShare(r);
       const lines=share===undefined ? [q.unmeasured] : role==="device" ? [
@@ -262,6 +287,8 @@ class NetworkQuality {
         counted(r.outages.length,pluralForms(q, "bucket_outages"))+(r.down ? " · "+duration(r.down) : ""),
         // Degraded time is part of the availability above: say so next to its duration.
         Math.round(r.degraded) ? m.lan_status.degraded+" "+duration(r.degraded)+" · "+q.degraded_available : ""];
+      if (share!==undefined && partlyMeasured(r,LEFT_UNSAID)) lines.push(covered(role));
+      if (r.paused) lines.push(q.paused+" "+duration(r.paused));
       const box=tile(networkName(role)+" · "+q.availability, share===undefined ? "—" : (share*100).toLocaleString(language,{maximumFractionDigits:2}), share===undefined ? "" : "%",
         lines, share===undefined ? undefined : tone(share));
       if (role==="device") box.dataset.role="device";
@@ -271,7 +298,7 @@ class NetworkQuality {
       // What the equipment did during the Internet outages; without an outage, that there is nothing to compare.
       const compared=report.correlation ?? [];
       const online=compared.reduce((sum,item)=>sum+item.online,0), offline=compared.reduce((sum,item)=>sum+item.offline,0);
-      const box=compared.length ? tile(q.during_outages, String(compared.length), "", [
+      const box=qualityShare(report.networks.wan)===undefined ? tile(q.during_outages, "—", "", [q.unmeasured]) : compared.length ? tile(q.during_outages, String(compared.length), "", [
         formatTopologyMessage(pluralText(pluralForms(q, "compared"), language, compared.length),language,
           {count:compared.length,online:duration(online),offline:duration(offline)})])
         : tile(q.during_outages, q.no_outage_short, "", [formatTopologyMessage(q.nothing_to_compare,language,{period:this.periodLabel(days,language)})]);
@@ -289,17 +316,14 @@ class NetworkQuality {
       !lead ? [q.unmeasured] : [lead===down && up?.mean!==undefined ? "↑ "+amount(up.mean)+" "+up.unit : "",
         samples(lead===down ? "download" : "upload",lead.count)], undefined, spark("download")));
 
-    // What the figures rest on: the time observed, and the single stretch without a measurement when there is one.
-    const coverage=qualityElement("p","quality-coverage");
-    const covered=(role:"lan"|"wan")=>{
-      const r=report.networks[role], measured=r.available+r.down;
-      return formatTopologyMessage(q.coverage,language,{observed:duration(measured),period:days===1 ? this.periodLabel(1,language) : duration(measured+r.unknown)});
-    };
+    // What the figures rest on: the time observed, unless a key figure above says it already, and
+    // the single stretch without a measurement when there is one.
+    const coverage=qualityElement("p","quality-coverage"), partial=roles.some(role=>partlyMeasured(report.networks[role],LEFT_UNSAID));
     const coverages=roles.map(covered);
     // Abbreviated durations end with a full stop in some languages: the sentence does not add a second one.
-    const observed=(new Set(coverages).size===1 ? coverages.slice(0,1)
+    const observed=partial ? "" : (new Set(coverages).size===1 ? coverages.slice(0,1)
       : roles.map((role,index)=>networkName(role)+" · "+coverages[index])).join(" · ");
-    coverage.append(qualityElement("strong","",observed.endsWith(".") ? observed : observed+"."));
+    if (observed) coverage.append(qualityElement("strong","",observed.endsWith(".") ? observed : observed+"."));
     const blank=buckets.map(bucket=>roles.every(role=>state(bucket.networks[role])==="unknown"));
     const runs=blank.filter((value,index)=>value && !blank[index-1]).length;
     if (runs===1) {
@@ -317,7 +341,9 @@ class NetworkQuality {
       .sort((a,b)=>b.from-a.from);
     const outageCard=qualityElement("section","quality-card");
     outageCard.append(qualityElement("h3","",q.outages));
-    if (!outages.length) outageCard.append(qualityElement("p","quality-empty",q.no_outage));
+    // Nothing seen is no outage of the time that was measured alone.
+    if (!outages.length) outageCard.append(qualityElement("p","quality-empty",roles.every(role=>qualityShare(report.networks[role])===undefined) ? q.unmeasured
+      : partial ? q.no_outage_measured : q.no_outage));
     const outageList=qualityElement("ul","quality-list");
     if (outages.length) outageCard.append(outageList);
 
@@ -381,10 +407,11 @@ class NetworkQuality {
         const n=bucket.networks[role];
         if (!n) continue;
         const share=qualityShare(n);
-        parts.push([networkName(role),(share===undefined ? m.unknown : percent(share))
-          +(n.outages ? " · "+counted(n.outages,pluralForms(q, "bucket_outages"))+" ("+duration(n.down)+")" : "")
-          +(Math.round(n.degraded ?? 0) ? " · "+m.lan_status.degraded+" "+duration(n.degraded) : "")
-          +(n.unknown ? " · "+q.unmeasured+" "+duration(n.unknown) : "")]);
+        parts.push([networkName(role),[share!==undefined ? percent(share) : n.paused ? "" : m.unknown,
+          n.outages ? counted(n.outages,pluralForms(q, "bucket_outages"))+" ("+duration(n.down)+")" : "",
+          Math.round(n.degraded ?? 0) ? m.lan_status.degraded+" "+duration(n.degraded) : "",
+          n.paused ? q.paused+" "+duration(n.paused) : "",
+          unmeasuredTime(n) ? q.unmeasured+" "+duration(unmeasuredTime(n)) : ""].filter(Boolean).join(" · ")]);
       }
       for (const role of ["latency","download","upload"] as const) {
         const metric=bucket.metrics[role], unit=report.metrics[role]?.unit;
@@ -450,6 +477,7 @@ class NetworkQuality {
         cell.type="button";
         cell.dataset.state=state(bucket.networks[role]);
         cell.toggleAttribute("data-brief",brief(bucket.networks[role]));
+        cell.toggleAttribute("data-partial",partlyMeasured(bucket.networks[role]));
         cell.dataset.index=String(index);
         cell.setAttribute("aria-label",describe(bucket));
         cell.setAttribute("aria-pressed","false");
@@ -482,9 +510,13 @@ class NetworkQuality {
     }
     rows.append(axis);
     const legend=qualityElement("div","quality-legend");
-    for (const [state,text] of [["available",q.state_available],["degraded",m.lan_status.degraded],["down",q.state_down],["unknown",q.unmeasured]]) {
+    const drawn=buckets.flatMap(bucket=>strips.map(role=>bucket.networks[role]));
+    for (const [state,text] of [["available",q.state_available],["degraded",m.lan_status.degraded],["down",q.state_down],
+      ...(drawn.some(network=>qualityState(network,0)==="paused") ? [["paused",q.paused]] : []),
+      ...(drawn.some(told=>partlyMeasured(told)) ? [["partial",q.partial]] : []),["unknown",q.unmeasured]]) {
       const swatch=qualityElement("i");
-      swatch.dataset.state=state;
+      swatch.dataset.state=state==="partial" ? "available" : state;
+      swatch.toggleAttribute("data-partial",state==="partial");
       const item=qualityElement("span");
       item.append(swatch,text);
       legend.append(item);

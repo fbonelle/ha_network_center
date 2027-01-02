@@ -8,6 +8,8 @@ interface NetworkFileInput {
   /** The equipment the network is watched from, on which Home Assistant runs, when it is set. */
   observer?: string | null;
   plans?: AddressPlan[] | null;
+  /** The Wi-Fi networks with what each is for, as the Networks view tells them. */
+  networks?: readonly WifiNetworkUse[];
   now: Date;
   timeZone?: string;
 }
@@ -60,21 +62,11 @@ function restartOrder(nodes: TopologyNode[], observer: string | null | undefined
   return steps;
 }
 
-/** The declared Wi-Fi networks by name: what each is for, and the equipment that broadcasts it. */
-function broadcastNetworks(nodes: TopologyNode[], language: string): {name: string; purpose?: WifiPurpose; by: string[]}[] {
-  const compare = new Intl.Collator(language, {numeric: true, sensitivity: "base"}).compare;
-  const found = new Map<string, {name: string; purpose?: WifiPurpose; by: string[]}>();
-  for (const node of [...nodes].sort((a, b) => compare(a.name, b.name))) {
-    for (const network of (node.wifi_radios ?? []).flatMap(radio => radio.networks)) {
-      if (!network.ssid) continue;
-      const entry = found.get(network.ssid) ?? {name: network.ssid, by: []};
-      entry.purpose ??= network.purpose;
-      if (!entry.by.includes(node.name)) entry.by.push(node.name);
-      found.set(network.ssid, entry);
-    }
-  }
-  const rank = (purpose?: WifiPurpose) => purpose ? ["main", "iot", "guest"].indexOf(purpose) : 3;
-  return [...found.values()].sort((a, b) => rank(a.purpose) - rank(b.purpose) || compare(a.name, b.name));
+/** The declared Wi-Fi networks, as the Networks view tells them: what each is for, and the equipment that broadcasts it. Two networks of one name are two lines. */
+function broadcastNetworks(networks: readonly WifiNetworkUse[], nodes: TopologyNode[], m: TopologyMessages, language: string): {name: string; use: string; by: string[]}[] {
+  const compare = new Intl.Collator(language, {numeric: true, sensitivity: "base"}).compare, names = new Map(nodes.map(node => [node.node_id, node.name]));
+  return orderedNetworks(networks.filter(network => network.access_points.length), language).map(network => ({
+    name: network.ssid, use: networkUseText(m, network), by: network.access_points.map(point => names.get(point.node_id) ?? "").sort(compare)}));
 }
 
 /** A text as HTML: what a name holds is never read as a tag. */
@@ -151,9 +143,9 @@ function networkFileHtml(m: TopologyMessages, language: string, input: NetworkFi
     });
     return items.length ? "<ul" + (parent === null ? ' class="tree"' : "") + ">" + items.join("") + "</ul>" : "";
   };
-  const networks = broadcastNetworks(nodes, language);
+  const networks = broadcastNetworks(input.networks ?? [], nodes, m, language);
   const wifi = networks.length ? table([w.wifi_name, m.radios.purpose, w.wifi_by],
-    networks.map(item => [item.name, item.purpose ? m.radios.purposes[item.purpose] : "–", item.by.join(", ")])) + '<p class="quiet">' + text(w.no_passwords) + "</p>" : "";
+    networks.map(item => [item.name, item.use || "–", item.by.join(", ")])) + '<p class="quiet">' + text(w.no_passwords) + "</p>" : "";
   const plans = input.plans ?? [], several = plans.length > 1, ranges = (plan: AddressPlan) => [
     ...(plan.dhcp_range ? [[m.plan.dhcp_range, plan.dhcp_range.join(" – ")]] : []), ...plan.static_ranges.map(range => [m.plan.static_range, range.join(" – ")])];
   const figures = plans.map(plan => {

@@ -587,22 +587,47 @@
               "node_type": "Laitetyyppi",
               "area_id": "Alue",
               "label_ids": "Tunnisteet",
-              "icon": "Laitteen kuvake",
               "family": "Perhe",
-              "device_id": "Home Assistant -laite",
-              "is_root": "Fyysinen juuri"
+              "icon": "Laitteen kuvake",
+              "device_id": "Home Assistant -laite"
+            },
+            "data_description": {
+              "node_type": "Reititin kantaa verkon, kytkin yhdistää kaapelit, tukiasema lähettää Wi-Fiä; valinta ratkaisee, mitä laitteen tiedot tarjoavat.",
+              "area_id": "Tyhjänä se seuraa liitetyn Home Assistant -laitteen aluetta.",
+              "family": "Oma ryhmä, esimerkiksi Kamerat, näkymien ja korttien suodattamiseen.",
+              "device_id": "Antaa laitteelle valmistajan, mallin, alueen ja seuraimet."
             }
           },
           "position": {
             "name": "Sijainti verkossa",
             "data": {
+              "is_root": "Verkon huippu",
               "parent_id": "Fyysinen ylempi laite",
               "link": "Yhteys",
               "speed_mbps": "Ilmoitettu Ethernet-nopeus (Mbit/s)",
               "link_confirmed": "Fyysinen yhteys tarkistettu"
             },
             "data_description": {
-              "link": "”Havaintojen mukaan” käyttää lähteiden tunnistamaa yhteyttä: nyt {detected}. Valitse yhteys vain, jos haluat korjata tunnistetun."
+              "is_root": "Internetiin liitetylle laitteelle, jonka yläpuolella ei ole mitään: sillä ei ole ylempää laitetta.",
+              "parent_id": "Laite, johon se on kytketty, tai sen Wi-Fi-tukiasema. Jätä tyhjäksi, jos et tiedä: havainnot sijoittavat sen.",
+              "link": "”Havaintojen mukaan” käyttää lähteiden tunnistamaa yhteyttä: nyt {detected}. Valitse yhteys vain, jos haluat korjata tunnistetun.",
+              "speed_mbps": "Kaapelin nopeus. Ilmoitus, ei koskaan mittaus.",
+              "link_confirmed": "Olet nähnyt kaapelin: älä enää ilmoita, että reititin näkee sen Wi-Fissä."
+            }
+          },
+          "addresses": {
+            "name": "Osoitteet",
+            "data": {
+              "mac_addresses": "MAC-osoitteet",
+              "ip": "IPv4-osoite",
+              "ip_assignment": "IP-osoitteen määräytyminen",
+              "unmanaged": "Ei verkko-osoitetta (hallitsematon kytkin)"
+            },
+            "data_description": {
+              "mac_addresses": "MAC-osoite tunnistaa laitteen. Lähteet täyttävät sen; kirjoita se vain laitteelle, jota mikään lähde ei raportoi.",
+              "ip": "Seuraa osoitetta, jonka lähteet ilmoittavat MAC-osoitteelle. Kirjoitettu osoite korvataan heti, kun lähde ilmoittaa sellaisen.",
+              "ip_assignment": "Ilmoitus, ei lukema. Varattu osoite on aina sama, missä kohtaa DHCP-aluetta se onkin.",
+              "unmanaged": "Laitteelle, jolla ei ole omaa MAC- eikä IP-osoitetta: sitä ei koskaan luetella osoitteettomana."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Yhteyden lähde",
               "state_source": "Lähteen tyyppi",
+              "strict": "Tiukka lähde",
               "connectivity_max_age": "Yhteyslukeman enimmäisikä",
-              "mac_addresses": "MAC-osoitteet",
-              "ip": "IPv4-osoite",
-              "unmanaged": "Ei verkko-osoitetta (hallitsematon kytkin)",
               "router_tracker": "Reitittimen ilmoittama asiakkaan seurain",
               "tracker_router_id": "Tämän seuraimen ilmoittava reititin",
+              "network_max_age": "Seuraimien tietojen enimmäisikä",
               "grace_period": "Viive",
               "sleepy": "Lepotilaan menevä laite",
               "expected_checkin_interval": "Odotettu ilmoittautumisväli",
-              "checkin_tolerance": "Lisätoleranssi",
-              "strict": "Tiukka lähde",
-              "ip_assignment": "IP-osoitteen määräytyminen"
+              "checkin_tolerance": "Lisätoleranssi"
             },
             "data_description": {
-              "state_entity": "Laitteen MQTT-entiteetti lasketaan läsnäoloksi: tuore viesti tarkoittaa yhdistettyä, entiteetti ei käytettävissä (viimeinen tahto) katkennutta.",
-              "mac_addresses": "MAC-osoite tunnistaa laitteen. Lähteet täyttävät sen; kirjoita se vain laitteelle, jota mikään lähde ei raportoi.",
-              "ip": "Seuraa osoitetta, jonka lähteet ilmoittavat MAC-osoitteelle. Kirjoitettu osoite korvataan heti, kun lähde ilmoittaa sellaisen.",
-              "unmanaged": "Laitteelle, jolla ei ole omaa MAC- eikä IP-osoitetta: sitä ei koskaan luetella osoitteettomana.",
-              "ip_assignment": "Ilmoitus, ei lukema. Varattu osoite on aina sama, missä kohtaa DHCP-aluetta se onkin."
+              "state_entity": "Se, joka kertoo, vastaako laite. Tyhjänä seuraimet ratkaisevat. Laitteen MQTT-entiteetti lasketaan läsnäoloksi: tuore viesti tarkoittaa yhdistettyä, entiteetti ei käytettävissä (viimeinen tahto) katkennutta.",
+              "state_source": "Jätä tyhjäksi: valittu entiteetti kertoo sen jo.",
+              "strict": "Vain valittu lähde ratkaisee. Muuten lasketaan myös jokainen muu todiste siitä, että laite vastaa.",
+              "connectivity_max_age": "Tämän jälkeen välein luettua mittausta ei enää lasketa. Tyhjä: aika kohdasta Määritys › Valvonta.",
+              "router_tracker": "Seurain, jolla reititin ilmoittaa laitteen: se kertoo läsnäolon, verkon ja tukiaseman.",
+              "network_max_age": "Tämän jälkeen niiden kertomaa läsnäoloa, tukiasemaa ja taajuusaluetta ei enää lasketa.",
+              "grace_period": "Kuinka kauan vian on kestettävä ennen kuin se lasketaan. Tyhjä: aika kohdasta Määritys › Valvonta.",
+              "sleepy": "Se vastaa vain ajoittain (paristo, virransäästö): hiljaisuus ei ole vika.",
+              "expected_checkin_interval": "Sen pisin tavallinen hiljaisuus; sen jälkeen kyse on viasta. Tyhjä: mikään hiljaisuus ei ole vika.",
+              "checkin_tolerance": "Lisätään tähän hiljaisuuteen ennen kuin puhutaan viasta."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Uptime Kuma -valvontatapa"
             },
             "data_description": {
+              "service_entities": "Vikaantunut palvelu kerrotaan erikseen: laite on yhä verkossa.",
               "kuma_mode": "Koskee vain Uptime Kumaa. Viralliset tila-anturit valvovat oletuksena palvelua. Vanhemmat binäärianturit tarkistavat oletuksena isäntälaitteen tavoitettavuuden."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Tarkkailtu virtakytkin",
               "power_sensor": "Tehoanturi",
               "traffic_sensor": "Ylemmän yhteyden liikennenopeuden anturi"
+            },
+            "data_description": {
+              "power_switch": "Pois päältä se kertoo, että laite on sammutettu tarkoituksella. Verkkokeskus lukee sitä eikä koskaan ohjaa sitä."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Poissaoloilmoituksen vastaanottaja"
             },
             "data_description": {
-              "absence_alert_minutes": "Viive minuutteina (0 = pois). Esimerkki: NAS 5, ruohonleikkuri 1440.",
+              "importance": "Kriittinen: vika avaa kriittisen häiriön ja ilmoittaa sinulle, myös tavallisesta laitteesta.",
+              "absence_alert_minutes": "Tyhjänä, nyt: {inherited}. 0: ei koskaan hälytystä tälle laitteelle. 1440: yksi päivä.",
               "absence_notify_target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Ilmoitukset)."
             }
           },
           "wifi": {
             "name": "Wi-Fi-asiakas",
+            "description": "Mitä laite kertoo omasta Wi-Fistään. Tarpeeton, kun reititin tai kuuntelija kertoo sen jo.",
             "data": {
               "ssid_entity": "Asiakkaan SSID-anturi",
               "usual_ssid": "Tavallinen SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Tukiasemaa ei ilmoitettu: älä kysy enää"
             },
             "data_description": {
+              "ssid_entity": "Laitteen anturi, joka kertoo sen Wi-Fi-verkon; Home Assistantin mobiilisovelluksessa on sellainen.",
+              "usual_ssid": "Sen tavallinen verkko, jota käytetään, kun mikään lähde ei kerro sitä. Toinen näytetään ristiriidoissa.",
+              "bssid_entity": "Laitteen anturi, joka kertoo sitä palvelevan radion osoitteen: se osoittaa tukiaseman.",
               "access_point_unknown": "Asiakkaalle, joka tunnetaan vain reitittimensä verkossa. Ota käyttöön, kun mikään lähde ei nimeä sen tukiasemaa; tukiasemaan sijoittaminen poistaa tämän käytöstä."
             }
           },
-          "radios": {
-            "name": "Wi-Fi-radiot",
+          "served": {
+            "name": "Palveltava verkko",
+            "description": "Radiot ja verkkojen nimet ilmoitetaan laitteen tiedoissa, toiminnolla ”Muokkaa radioita ja verkkoja”.",
             "data": {
-              "broadcast_ssids": "Lähetettävät SSID:t (yksi riville)",
-              "radio_bssids": "Radioiden BSSID:t (välilyönnein erotettuina)",
               "reported_ap_name": "Reitittimen ilmoittama tukiaseman nimi (yksi riville)",
-              "network_max_age": "Verkkohavainnon voimassaolo",
-              "wifi_subnets": "Wi-Fi-asiakkaiden aliverkot (IPv4 CIDR, välilyönnein erotettuina)",
-              "lan_subnets": "Tämän laitteen reitittämät LAN-aliverkot (IPv4 CIDR)"
+              "lan_subnets": "Tämän laitteen reitittämät LAN-aliverkot (IPv4 CIDR)",
+              "wifi_subnets": "Wi-Fi-asiakkaiden aliverkot (IPv4 CIDR, välilyönnein erotettuina)"
+            },
+            "data_description": {
+              "reported_ap_name": "Millä nimellä reititin kutsuu tätä tukiasemaa: näin asiakkaat liitetään siihen. Hallinta › Tehtävää kysyy, kun se puuttuu.",
+              "lan_subnets": "Tämän reitittimen verkko, esimerkiksi 192.168.1.0/24: sitä käytetään osoitesuunnitelmassa ja asiakkaiden liittämiseen.",
+              "wifi_subnets": "Vain jos tämän tukiaseman Wi-Fi-asiakkailla on oma verkko: osoite liittää ne siihen."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Poissaolohälytys",
           "target": "Poissaoloilmoituksen vastaanottaja",
           "recovery": "Ilmoita, kun se on jälleen verkossa"
-        }
+        },
+        "data_description": {
+          "minutes": "Kuinka kauan ilman vastausta ennen ilmoitusta. 0: ei poissaolohälytystä, ei edes tärkeästä laitteesta. 1440: yksi päivä.",
+          "target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Ilmoitukset)."
+        },
+        "description": "Kohde: {scope}. Laitteet, joiden hälytyksestä se nyt päättää: {covered}. Tallennettuna se koskee heti niitä kaikkia."
       },
       "equipment": {
         "title": "Laitteet",
@@ -864,7 +908,11 @@
       "router_has_clients": "Tämän reitittimen verkossa on muita laitteita: sen roolia ei voi vaihtaa. Liitä ne ensin toiseen reitittimeen kohdassa Hallinta › Laitteet.",
       "retention_removes": "Näiden arvojen tallentaminen poistaa historiasta lopullisesti {removed} ratkaistua häiriötä. Vahvista lähettämällä uudelleen.",
       "tracker_presence_lost": "Tämän laitteen läsnäolo tulee reitittimen seuraimesta, joka kuuluu edelliselle laitteelle. Säilytä se valitsemalla seurain kohdassa Läsnäolo tai jatka ilman sitä lähettämällä uudelleen.",
-      "invalid_mac": "Kirjoita MAC-osoitteet kuutena heksadesimaalinumeroparina, esimerkiksi 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Kirjoita MAC-osoitteet kuutena heksadesimaalinumeroparina, esimerkiksi 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Tämä arvo ei kelpaa.",
+      "root_has_parent": "Verkon ylimmällä laitteella ei ole ylempää laitetta: poista jompikumpi.",
+      "role_declares_network": "Tämä laite ilmoittaa Wi-Fi-radioita tai palvelemansa verkon: poista ne ennen kuin vaihdat sen tyypin.",
+      "invalid_subnet": "Kirjoita IPv4-verkkoja, kuten 192.168.1.0/24, välilyönneillä erotettuina."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "ei vielä tunnistettu",
         "detected_router": "reitittimen havaitsema",
         "detected_radio": "radion tunnistama",
-        "detected_last_known": "viimeksi tunnettu"
+        "detected_last_known": "viimeksi tunnettu",
+        "detected_never": "ei mitään, verkkolaitteen yhteys ilmoitetaan"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-kuuntelijat"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Laite",
+        "label": "Tunniste",
+        "area": "Alue",
+        "network": "Verkko",
+        "important": "tärkeiden laitteiden hälytys",
+        "rule": "sääntö",
+        "none": "ei hälytystä",
+        "new": "sitä koskeva sääntö, muuten tärkeiden laitteiden hälytys"
       }
     }
   },

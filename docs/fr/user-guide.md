@@ -17,6 +17,7 @@ Centre réseau représente les liaisons physiques déclarées, exploite les mesu
 - [Ce qui s’arrête avec un équipement](#ce-qui-sarrête-avec-un-équipement)
 - [Observations du routeur et des bornes Wi-Fi](#observations-du-routeur-et-des-bornes-wi-fi)
 - [Radios et réseaux Wi-Fi d’une borne](#radios-et-réseaux-wi-fi-dune-borne)
+- [À quoi servent vos réseaux Wi-Fi](#à-quoi-servent-vos-réseaux-wi-fi)
 - [Agents](#agents)
 - [Écouteurs Wi-Fi](#écouteurs-wi-fi)
 - [Conseils Wi-Fi](#conseils-wi-fi)
@@ -70,7 +71,7 @@ Dans **Centre réseau → Administration → Appareils**, sous **À trier**, exa
 
 | Réglage | Fonction |
 | --- | --- |
-| Ajouter ou modifier un équipement | Choisir le nom, le type, la racine ou le parent physique, le type de lien (filaire, Wi-Fi, maillé ou inconnu), la famille, l’adresse IPv4 facultative et l’appareil Home Assistant associé. |
+| Ajouter ou modifier un équipement | Choisir le nom, le type, le sommet du réseau ou le parent physique, le type de lien (filaire, Wi-Fi, maillé ou inconnu), la famille, les adresses MAC et IPv4 facultatives et l’appareil Home Assistant associé. |
 | Connectivité | Sélectionnez un capteur binaire de connectivité, le capteur d’état officiel Uptime Kuma ou une entité d’un appareil MQTT. Laissez le type de source vide pour le reconnaître automatiquement. L’âge maximal de la mesure est configurable pour chaque équipement et vaut 300 secondes par défaut. |
 | Alimentation | Choisissez un interrupteur à observer et un capteur de puissance. Un interrupteur arrêté peut signaler une coupure volontaire. Centre réseau lit son état. |
 | Supervision | Définir l’importance (normale ou critique), le comportement en veille, le choix strict de la source et le délai de grâce. Une mesure manquante ou périmée donne un état inconnu. Observer un équipement sans ouvrir d’incident est son suivi, réglé dans le panneau, dans l’onglet **Suivi et signalements** de sa fiche ou avec **Suivi…** sur une sélection de la table des équipements ; un équipement observé n’a pas d’interrupteur de maintenance. |
@@ -81,6 +82,8 @@ Dans **Centre réseau → Administration → Appareils**, sous **À trier**, exa
 | Configurer Internet (WAN) | Choisir séparément les entités de connectivité, de débits descendant et montant et de latence. Régler la durée de validité des mesures. Les valeurs compatibles sont converties en Mbit/s et en ms. Quand l’entité de connectivité publie un attribut `link_type`, comme l’intégration Orange Livebox, le type d’accès (par exemple **Fibre XGS-PON**) s’affiche dans l’en-tête et la fiche Internet. **Mesures de la ligne** ajoute des entités facultatives, comme la puissance fibre reçue, affichées telles que Home Assistant les présente. |
 
 Déclarez un parent uniquement si le rattachement physique est connu. Un équipement Wi-Fi sans parent reste visible dans le groupe des bornes inconnues.
+
+Quand une réponse ne peut pas être enregistrée, la fenêtre nomme chaque réglage en cause avec sa section, et dit pourquoi sous le réglage ; touchez une ligne pour y aller. Si les mêmes réglages ont changé ailleurs pendant votre saisie, rien n’est enregistré et vos réponses restent affichées : **Recharger en gardant mes réponses** les remet dans le formulaire et vous montre la valeur en vigueur de ce qui a changé des deux côtés, **Recharger sans les garder** repart de ce qui est enregistré.
 
 ### Intégrations Home Assistant facultatives
 
@@ -204,7 +207,7 @@ Toutes les captures utilisent un réseau de démonstration.
 
 L’en-tête est le même sur tous les onglets : il indique **N en ligne sur M équipements supervisés**, M comprenant les appareils en veille, en maintenance ou éteints exprès, ajoute **N hors ligne** quand certains ne répondent pas et compte à part les appareils en veille ou en maintenance ; sur téléphone, il garde l’état et l’accès Internet, et la barre d’onglets s’estompe du côté où d’autres onglets attendent. L’en-tête affiche **Trafic ↓** et **Trafic ↑** : le trafic au dernier relevé, pas le débit de la ligne ; les mesures gardent une seule décimale. Une latence de 5 secondes ou plus, en général un test de débit arrivé à expiration, s’affiche **Mesure en échec**. Sur un téléphone, l’en-tête garde une ligne courte de comptes, par exemple « À surveiller · 36/39 en ligne · 3 hors ligne · 2 en veille », et l’accès Internet. Les équipements sans nouvelles sont comptés à part, en orange, jamais parmi ceux hors ligne ; l’état autrefois nommé Inconnu se lit partout **Sans nouvelles**.
 
-Le panneau compte neuf onglets et s’ouvre sur le premier : **Vue d’ensemble**, **Infrastructure**, **Réseau**, **Wi-Fi**, **Qualité**, **Incidents**, **Journal**, **Administration** et **Configuration**. Un clic dans un onglet ne le quitte jamais : on change d’onglet par la barre d’onglets seulement. Un équipement affiche sa fiche à côté de la liste là où l’onglet a une colonne de détail (**Vue d’ensemble**, **Infrastructure**, **Réseau**, **Wi-Fi**, **Incidents**), par-dessus le dessin dans le schéma, la constellation et la carte, et dans une fenêtre par-dessus la page ailleurs ; les réglages et les revues qui appartiennent à un autre onglet s’ouvrent eux aussi dans une fenêtre. Un lien qui ouvre une page de Home Assistant porte une marque de lien externe. L’adresse du panneau nomme la vue ouverte (`?view=wifi`, par exemple) : les boutons Précédent et Suivant du navigateur passent d’une vue à l’autre et un favori rouvre la même vue ; une adresse qui nomme une vue absente du panneau ouvre la vue par défaut et le signale.
+Le panneau compte neuf onglets et s’ouvre sur le premier : **Vue d’ensemble**, **Infrastructure**, **Réseau**, **Wi-Fi**, **Qualité**, **Incidents**, **Journal**, **Administration** et **Configuration**. Un clic dans un onglet ne le quitte jamais : on change d’onglet par la barre d’onglets seulement. Un équipement affiche sa fiche à côté de la liste là où l’onglet a une colonne de détail (**Vue d’ensemble**, **Infrastructure**, **Réseau**, **Wi-Fi**, **Incidents**), par-dessus le dessin dans le schéma, la constellation et la carte, et dans une fenêtre par-dessus la page ailleurs ; les réglages et les revues qui appartiennent à un autre onglet s’ouvrent eux aussi dans une fenêtre. Un lien qui ouvre une page de Home Assistant porte une marque de lien externe. L’adresse du panneau nomme la vue ouverte (`?view=wifi`, par exemple) et, dans **Administration** et **Configuration**, la section ouverte et l’état de la liste des appareils : un favori ou un lien copié rouvre la même chose. Les boutons Précédent et Suivant du navigateur parcourent les vues et les sections ouvertes, et vous rendent l’endroit où vous lisiez et la commande utilisée. Tant qu’une fenêtre est ouverte, Précédent la ferme, après avoir demandé ce que devient ce qui n’est pas enregistré. Une adresse qui nomme une vue absente du panneau ouvre la vue par défaut et le signale.
 
 Les filtres sont groupés par critère (**État**, **Liaison**, **Borne**, **Sévérité**), chacun avec son propre **Tous**, et les groupes se combinent. Vous pouvez passer d’une vue à l’autre et retrouver la branche, le zoom et la position de lecture tant que le panneau reste ouvert. Sur téléphone, la fiche d’un équipement monte du bas de l’écran, ses actions à portée de pouce.
 
@@ -258,7 +261,7 @@ Une borne d’un réseau maillé dont le câble est coupé, ou débranché, cont
 
 Trois conditions : la borne est déclarée **filaire**, sa fiche a l’entité de suivi que lui donne son routeur (**Modifier → Présence → Entité de suivi du client sur le routeur**, ou celle de son appareil Home Assistant), et ce routeur l’a vue au moins une fois sur son câble. TP-Link Router le dit pour les bornes d’un réseau EasyMesh. Une borne que son routeur a toujours vue en Wi-Fi est une déclaration à corriger : **Administration → À faire** la signale dans **Cohérence**. Si la borne doit désormais fonctionner sans câble, déclarez sa liaison en **Maillage** et l’avertissement s’en va.
 
-**Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement, appareils terminaux compris, par nom, adresse MAC ou IP. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
+**Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement par nom, adresse MAC ou IP : l’ossature d’abord, puis, sous **Ailleurs dans le réseau**, les autres appareils. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
 
 ![Infrastructure dans le panneau latéral](../screenshots/panel-infrastructure-fr.png)
 
@@ -300,13 +303,13 @@ Chaque équipement a une seule fiche, d’où qu’on l’ouvre. Elle se lit en 
 - **qui le voit**, avec les signalements qui lui sont rattachés et de quoi en [dissocier un](inventaire-reseau.md#identifier-un-doublon) ;
 - **Fusionner avec une autre fiche…**, qui le compare avec un autre de vos équipements.
 
-Un changement attend **Enregistrer**, qui se place alors au pied de la fiche avec ce qu’il va faire. Vous pouvez consulter un autre onglet entre-temps ; fermer la fiche avant d’enregistrer avertit une fois, et la refermer quitte sans enregistrer.
+Un changement attend **Enregistrer**, qui se place alors au pied de la fiche avec ce qu’il va faire. Vous pouvez consulter un autre onglet entre-temps ; fermer la fiche avant d’enregistrer vous demande si vous voulez **Reprendre la saisie** ou **Abandonner les modifications**. Toutes les fenêtres où vous saisissez ou choisissez quelque chose font de même, le formulaire de modification compris.
 
 ### Onglet Wi-Fi
 
 Dans **Wi-Fi**, chaque groupe a un seul titre, la borne ou le réseau du routeur dont la borne reste à identifier, et indique d’où vient son rattachement (signalé par la borne, estimé d’après l’adresse IP, dernière borne connue, connu seulement sur le réseau du routeur, ou déclaré dans l’arbre) ; une borne n’apparaît qu’une fois, et quand ses clients viennent de preuves différentes, la ligne nomme chacune avec son compte ; un groupe dont la borne est inconnue propose **Choisir la borne de ces N clients**. Un client montre son nom et son signal, puis son adresse entière et sa bande ; celui qui ne répond pas montre son état à la place de sa bande.
 
-Une ligne reste au-dessus de la liste : **Clients** ou **[Conseils](#conseils-wi-fi)**, le nombre de clients au signal faible (sélectionnez-le pour ne garder qu’eux), la recherche, **Affichage** (les filtres par état et par borne, et le sens des niveaux de signal) et le tri, par nom ou par signal. Quand vous ouvrez un client, il reste au même endroit de l’écran pendant que la liste se resserre à côté de sa fiche.
+Une ligne reste au-dessus de la liste : **Clients**, **[Réseaux](#à-quoi-servent-vos-réseaux-wi-fi)** ou **[Conseils](#conseils-wi-fi)**, le nombre de clients au signal faible (sélectionnez-le pour ne garder qu’eux), la recherche, **Affichage** (les filtres par état et par borne, et le sens des niveaux de signal) et le tri, par nom ou par signal. Quand vous ouvrez un client, il reste au même endroit de l’écran pendant que la liste se resserre à côté de sa fiche.
 
 ### Onglet Qualité
 
@@ -335,7 +338,7 @@ Tant que des incidents sont ouverts, l’onglet **Incidents** porte un compteur,
 
 Rattacher des appareils n’a pas de section à part : les appareils qui attendent sont la carte **Appareils à placer** d’**À faire**, une sélection d’appareils configurés se rattache depuis sa barre, et une liste d’adresses collée se donne depuis cette carte (**Depuis une liste…**) ou sous la table des appareils configurés, le tout dans la même [fenêtre de placement](#client-placement). **Import et sauvegarde** prend un fichier YAML ou un document collé, exporte l’arbre du réseau et télécharge ou restaure la sauvegarde complète des réglages. Il fabrique aussi [le dossier du réseau à imprimer](#dossier-du-reseau).
 
-L’éditeur d’équipement range ses champs par sections, identité et place dans le réseau d’abord, et ne montre les radios Wi-Fi, la section du client Wi-Fi et les alertes que là où elles s’appliquent : pas de client Wi-Fi pour un switch ou une liaison filaire, pas d’alertes pour un équipement observé.
+L’éditeur d’équipement range ses champs par sections, identité et place dans le réseau d’abord, et dit sous chaque réglage ce qu’il fait et ce qui se passe quand il reste vide. Une section ne s’affiche que là où elle s’applique : pas de client Wi-Fi pour un équipement du réseau ou une liaison filaire, pas d’alertes pour un équipement observé, et **Réseau desservi** pour les bornes, les routeurs et les passerelles seulement. Ce qu’un équipement **diffuse** (radios, noms de réseau, BSSID) n’est pas dans ce formulaire : cela se décrit dans **Modifier les radios et réseaux…**, sur sa fiche, et seulement là.
 
 ### La liste des appareils
 
@@ -345,7 +348,7 @@ L’éditeur d’équipement range ses champs par sections, identité et place d
 - **Configurés** : vos équipements, de la racine vers les clients ;
 - **Ignorés** : ce que vous avez choisi de laisser de côté.
 
-À côté, trois raccourcis en pointillés montrent une partie de vos appareils configurés, chacun avec son compte : **En pause**, **[Mises à jour](#mises-à-jour-des-équipements)** et **À placer**. La liste s’ouvre sur **Configurés**. Les incohérences réseau se traitent depuis **Administration → À faire**, et ce qui a changé entre deux dates est la vue **Comparaison** du **Journal**.
+À côté, trois raccourcis en pointillés montrent une partie de vos appareils configurés, chacun avec son compte : **En pause**, **[Mises à jour](#mises-à-jour-des-équipements)** et **À placer**. La liste s’ouvre sur **Configurés**, puis sur l’état où vous l’avez laissée ; **N à trier**, à côté d’**Appareils**, ouvre directement les appareils à trier. Les incohérences réseau se traitent depuis **Administration → À faire**, et ce qui a changé entre deux dates est la vue **Comparaison** du **Journal**.
 
 Les colonnes sont les mêmes dans les trois états : l’appareil, ses adresses (l’adresse IP au-dessus de l’adresse MAC), ce à quoi il est rattaché, son suivi et qui le voit. Le suivi donne l’état de l’appareil dans une étiquette (**À trier**, **Supervisé**, **Observé** ou **Ignoré**) et, dessous, la question que pose un appareil à trier, par exemple **Même appareil que « NAS » ?**, ou la façon dont la présence d’un appareil configuré est lue. Sur un téléphone, chaque appareil s’empile : son nom, puis le reste dessous.
 
@@ -356,6 +359,8 @@ Une seule ligne d’outils se trouve au-dessus de la liste : la recherche, **Fil
 **À trier.** Touchez une ligne pour ouvrir sa fiche. Sous le nom se trouve le fabricant ; sans fabricant déclaré, celui de l’interface réseau est nommé, avec son origine. Un appareil dont l’adresse MAC est privée (inventée par un téléphone ou une montre, et susceptible de changer) l’indique, et les nouveaux appareils d’un même nom qui n’ont que des adresses privées partagent une ligne qui les déplie. Un nouvel appareil signalé par plusieurs intégrations apparaît **une seule fois**, sous le nom qui dit le plus de lui, avec toutes ses sources : votre réponse vaut pour tous ses signalements. La fiche s’ouvre dans une fenêtre au-dessus de la liste, un volet bas sur téléphone, avec **Précédent** et **Suivant** pour parcourir les appareils à trier sans la refermer ; un signalement qui partage une MAC avec un seul équipement possible est accepté d’office et apparaît sous cet équipement, où **Dissocier** le refuse ; une nouvelle adresse voisine de celle d’un routeur, d’un switch ou d’une borne configurés y attend comme interface probable, avec **La rattacher**. Prenez votre temps : le réseau continue de vivre derrière la fiche, et votre réponse n’est refusée que si l’appareil lui-même a changé entre-temps. La fiche dit alors que rien n’a été enregistré et montre ce qu’est l’appareil maintenant.
 
 **Plusieurs à la fois.** Cochez plusieurs nouveaux appareils, ou tous avec la case au-dessus de la liste, et répondez une seule fois : **Ajouter…** avec un même suivi, **Associer…** à l’un de vos équipements, **Ignorer** ou **Supprimer…**. Une question sur un appareil que vous avez peut-être déjà se règle à part. Si un appareil ne peut pas être enregistré, les autres le sont, et il reste coché.
+
+**Une recherche garde ce que vous avez coché.** La barre compte les appareils cochés que la recherche masque (**3 sélectionnés · 2 masqués**) et reste là même sans aucun résultat. Cliquez sur ce compte pour voir toute la sélection, décocher un appareil ou **Garder les visibles**. Une action qui toucherait un appareil masqué les nomme d’abord et demande : **Seulement les visibles** ou **Toute la sélection**. Rien n’est envoyé avant votre réponse. Les appareils configurés fonctionnent de la même façon.
 
 ![Trois appareils à trier, une seule réponse](../screenshots/device-sorting-fr.png)
 
@@ -377,7 +382,7 @@ Dans la dernière colonne, **qui voit un appareil** ouvre la même fiche sur son
 
 ![Les mises à jour des équipements : une à installer, une en cours, ce qui est à jour et ce que Home Assistant ne sait pas](../screenshots/equipment-updates-fr.png)
 
-**Administration → Appareils → Mises à jour** rassemble les mises à jour de vos équipements :
+**Administration → Appareils → Mises à jour** rassemble les mises à jour de vos équipements, ou des appareils que votre recherche nomme :
 
 - **ce qui est à installer**, avec la version installée et la version disponible ; **Voir dans Home Assistant** ouvre la mise à jour, d’où vous la lancez ;
 - **ce qui est à jour**, en nommant une version que vous avez choisi d’ignorer dans Home Assistant ;
@@ -454,7 +459,7 @@ Centre réseau lit l’adresse, de la source la plus directe à la moins directe
 4. l’hôte que surveille une sonde ping **Uptime Kuma** liée à la fiche ;
 5. l’adresse de la page de configuration de l’appareil.
 
-Une adresse saisie dans **Modifier → Présence** sert jusqu’à ce qu’une source en signale une, puis elle est remplacée. Un équipement qui ne répond pas garde sa **dernière adresse connue**, avec la date de sa dernière observation sur le réseau (un routeur qui s’en souvient n’est pas une observation). Quand le routeur donne cette adresse à un autre appareil, l’équipement la rend et reprend sa prochaine adresse à son retour ; une adresse saisie reste.
+Une adresse saisie dans **Modifier → Adresses** sert jusqu’à ce qu’une source en signale une, puis elle est remplacée. Un équipement qui ne répond pas garde sa **dernière adresse connue**, avec la date de sa dernière observation sur le réseau (un routeur qui s’en souvient n’est pas une observation). Quand le routeur donne cette adresse à un autre appareil, l’équipement la rend et reprend sa prochaine adresse à son retour ; une adresse saisie reste.
 
 Un équipement qui **répond sans adresse MAC ou IP connue** le dit en orange sur sa ligne et dans sa fiche, et **Administration → À faire** le liste. Deux façons de le compléter : activer le balayage des adresses ci-dessous, ou saisir l’adresse dans la fiche. Un **switch non manageable** n’a pas d’adresse propre : cochez **Sans adresse réseau (switch non manageable)** dans son formulaire, et aucune adresse ne lui est demandée. Un appareil placé sur le réseau d’une box ou d’un routeur auquel Home Assistant n’est pas relié n’est pas non plus relancé pour son adresse IP : rien ici ne peut la lire, et sa fiche le dit avec le nom de ce réseau. Vous pouvez toujours la saisir, et elle se remplit d’elle-même dès qu’une intégration de cette box la donne.
 
@@ -527,7 +532,7 @@ Les plages ne réduisent pas le [balayage des adresses](#adresses--mac-ip-et-bal
 
 **Quand les réservations sont lues sur le routeur**, il n’y a rien à déclarer. Une ligne sous les plages dit combien le routeur en garde, quelle intégration les a lues et combien correspondent à un équipement. Une adresse que le routeur garde sans que personne l’utilise a une case plus claire, **réservée, non utilisée**, et ne compte plus parmi les libres. La liste est lue avec les adresses, toutes les cinq minutes par défaut. Tant que l’intégration ne répond pas, la dernière liste reste, et la ligne dit quand elle a été lue. Une réservation ajoutée ou libérée sur le routeur est donc suivie toute seule. Il ne reste qu’une chose à dire ici : qu’une adresse est **fixée sur l’appareil**, ce qu’aucun routeur ne sait. La fiche indique **réservée sur le routeur (lue par TP-Link Router)** sous son adresse IP.
 
-**Sinon, dites comment un équipement obtient son adresse** : **Dynamique** (par défaut), **Réservée** (une réservation sur le serveur DHCP du routeur, donc une adresse fixe distribuée par DHCP) ou **Fixée sur l’appareil**. Trois endroits ouvrent la même fenêtre **Attribution de l’adresse** : **Plus → Attribution de l’adresse…** dans une fiche, **Adresse…** pour les équipements sélectionnés dans **Administration → Appareils**, et le constat du plan lui-même. Le formulaire natif a le même champ (**Modifier → Présence → Attribution de l’adresse IP**). La fiche le dit ensuite sous son adresse IP.
+**Sinon, dites comment un équipement obtient son adresse** : **Dynamique** (par défaut), **Réservée** (une réservation sur le serveur DHCP du routeur, donc une adresse fixe distribuée par DHCP) ou **Fixée sur l’appareil**. Trois endroits ouvrent la même fenêtre **Attribution de l’adresse** : **Plus → Attribution de l’adresse…** dans une fiche, **Adresse…** pour les équipements sélectionnés dans **Administration → Appareils**, et le constat du plan lui-même. Le formulaire natif a le même champ (**Modifier → Adresses → Attribution de l’adresse IP**). La fiche le dit ensuite sous son adresse IP.
 
 ![Fenêtre Attribution de l’adresse](../screenshots/address-assignment-window-fr.png)
 
@@ -604,7 +609,7 @@ La fiche d’une borne, d’un routeur ou d’une passerelle montre **ce qu’il
 ![Radios et réseaux Wi-Fi d’une borne de démonstration](../screenshots/wifi-radios-fr.png)
 
 - **Radios.** Chaque radio a une bande (2,4, 5 ou 6 GHz). La norme (Wi-Fi 4 à Wi-Fi 7), le débit maximal et la largeur de canal sont facultatifs : ce que vous laissez vide se lit **non précisé**, et rien n’est rempli avec une valeur type. Le débit est une capacité déclarée, jamais une mesure.
-- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau (principal, objets connectés, invités) l’est aussi.
+- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau y est rappelé, et [se dit une seule fois pour toutes vos bornes](#à-quoi-servent-vos-réseaux-wi-fi) : **Dire à quoi ils servent…** ouvre cette fenêtre par-dessus celle-ci. Un réseau nommé doit avoir au moins une radio cochée : sinon **Enregistrer** vous le dit et vous y amène. Pour retirer un réseau, utilisez la croix de sa ligne.
 - **Place dans le réseau Wi-Fi.** Si l’équipement est le contrôleur d’un maillage, l’un de ses agents ou une borne autonome, et si sa liaison vers le réseau est filaire ou sans fil.
 
 Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID qui n’est pas une adresse valide ou qui figure deux fois, et une norme qui n’existe pas sur une bande sont refusés, avec la raison.
@@ -618,6 +623,22 @@ Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID
 **Ce que les bornes y gagnent.** Quand un client rapporte le BSSID d’un réseau que sa borne déclare déjà, et qu’aucun autre équipement ne peut porter ce BSSID, la case se remplit seule et le Journal le dit. Un nom de réseau que la borne ne déclare pas, ou un BSSID que deux bornes pourraient porter, est seulement **proposé** : **Administration → À faire → Bornes à compléter** ouvre la fenêtre, qui montre la proposition en pointillés jusqu’à l’enregistrement. Une proposition qui n’est pas un réseau de cette borne (celui d’un voisin, par exemple) peut être **refusée** : elle n’est plus faite pour cet équipement, et la fenêtre liste les propositions refusées avec **Proposer de nouveau**. Une norme et un débit ne sont jamais devinés.
 
 Un client vu sur un réseau, ou sur une bande, que sa borne ne déclare pas est listé parmi les incohérences (**Administration → À faire → Cohérence → Voir les incohérences…**) : soit la déclaration est incomplète, soit le client n’est pas là où l’arbre le dit.
+
+## À quoi servent vos réseaux Wi-Fi
+
+[English](../user-guide.md#what-your-wi-fi-networks-are-for)
+
+![Les réseaux Wi-Fi d’une maison de démonstration, et la fenêtre qui dit à quoi sert l’un d’eux](../screenshots/wifi-networks-fr.png)
+
+Dans le panneau, l’onglet **Wi-Fi** a une vue **Réseaux** : une ligne par nom de réseau, avec les bornes qui le diffusent, leurs bandes, et ce à quoi il sert. Vous le dites **une seule fois**, quel que soit le nombre de bornes : un même nom sous un même routeur est un seul réseau. **Modifier…** ouvre sa fenêtre :
+
+- **Usage** : **Principal**, **Secondaire**, **Objets connectés**, **Invités**, ou **Autre usage** avec vos mots. Dites lequel est votre réseau **principal** : les conseils s’occupent de lui en premier.
+- **Objectif**, facultatif : **stabilité** (jamais un canal plus large, ni un canal qu’un radar peut couper), **déplacement dans la maison** (ses appareils ne sont jamais envoyés vers un autre nom de réseau), **débit** (un canal plus large dès qu’il y a de la place) ou **compatibilité** (jamais un canal ou une largeur que certains appareils ne connaissent pas).
+- **Un autre réseau sous le même nom ?** Cochez la borne où ce nom est un réseau différent, par exemple un second routeur monté en borne : elle a alors sa propre ligne.
+
+Cela guide seulement les [conseils](#conseils-wi-fi) : rien n’est envoyé à vos bornes. Les bandes, BSSID et largeurs restent avec les [radios de chaque borne](#radios-et-réseaux-wi-fi-dune-borne).
+
+**Si vous aviez déjà dit des usages borne par borne**, ils comptent toujours. La vue propose **Dire une fois pour toutes…**, qui les ouvre tous dans une fenêtre : chaque usage est rempli quand vos bornes sont d’accord, et attend votre choix quand elles ne le sont pas. Ce que vous laissez sans choix reste tel quel. **Exporter d’abord** garde une copie de votre arbre, et **Annuler** reprend toute la réponse.
 
 ## Agents
 
@@ -724,35 +745,48 @@ Le signal que lit un écouteur dit comment il entend le client, jamais la qualit
 
 ![Conseils Wi-Fi, chaque bande dessinée à l’échelle](../screenshots/wifi-advice-fr.png)
 
-Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
+Dans le panneau, l’onglet **Wi-Fi** montre les **Clients**, les [**Réseaux**](#à-quoi-servent-vos-réseaux-wi-fi) ou les **Conseils**. Les conseils viennent de ce que vos [écouteurs Wi-Fi](#écouteurs-wi-fi) entendent de vos bornes et du signal lu pour chaque appareil. Centre réseau ne change rien sur vos équipements : vous décidez, et faites le réglage dans la borne.
 
 **Dites ce que vous attendez de chaque bande.** Chaque bande a sa partie, avec un choix qui s’applique aussitôt et ne change que ses propres conseils :
 
 | | **Compatibilité** : tout appareil se connecte et reste connecté, même ancien | **Performance** : les appareils récents vont le plus vite possible |
 | --- | --- | --- |
-| **2,4 GHz** | tout en 20 MHz, chacun son canal (1, 6 ou 11) ; Zigbee et Thread ne bougent pas, c’est votre Wi-Fi qui leur laisse la place | votre réseau principal garde 40 MHz quand les autres peuvent lui laisser la place, même si l’un d’eux doit changer de canal ; Zigbee ou Thread peuvent recevoir un autre canal |
+| **2,4 GHz** | tout en 20 MHz, chacun son canal (1, 6 ou 11) ; Zigbee et Thread ne bougent pas, c’est votre Wi-Fi qui leur laisse la place | votre réseau principal garde 40 MHz quand les autres peuvent lui laisser la place, même si l’un d’eux doit changer de canal ; Zigbee ou Thread peuvent recevoir un autre canal, s’il y en a un vraiment libre |
 | **5 GHz** | 80 MHz au plus, chacun sa place, et votre réseau principal sur les canaux 36 à 48 : tous les appareils les voient, et aucun radar ne peut y couper votre Wi-Fi | les largeurs sont gardées, et des réseaux peuvent se partager une place tant qu’elle est peu occupée ; un canal plus large est proposé à votre réseau principal là où il y a de la place |
 | **6 GHz** | chacun sa place ; un nom diffusé en 6 GHz seulement est signalé, puisque la plupart des appareils ne le voient pas | comme en 5 GHz |
 
-Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performance**. Les deux conviennent à toute maison : les conseils partent de ce que sont vos bornes et vos appareils, jamais d’une marque. Votre réseau principal est celui que vous avez déclaré comme tel (**Principal** dans la fenêtre des radios), sinon celui qui a le plus de bornes et d’appareils.
+Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performance**. Les deux conviennent à toute maison : les conseils partent de ce que sont vos bornes et vos appareils, jamais d’une marque. Votre réseau principal est celui que vous avez indiqué comme **Principal** dans [Réseaux](#à-quoi-servent-vos-réseaux-wi-fi). Tant qu’aucun ne l’est, les conseils prennent celui qui a le plus de radios, et le disent là où cela compte.
 
 **Un seul plan par bande.** Centre réseau regarde tous vos réseaux ensemble et dit où chacun devrait se trouver : une ligne par réseau, ce qui change d’abord (*canal 1 · 40 MHz → canal 1 · 20 MHz*), puis ce qui reste. Deux conseils ne se contredisent donc jamais. En plus de ce que vous attendez de la bande, il tient compte :
 
 - **des réseaux au même endroit.** Ils parlent chacun leur tour, ce qui compte quand le canal est chargé ;
 - **du trafic des autres**, une fois les canaux [analysés](#analyse-des-canaux). Le vôtre suit vos réseaux où qu’ils aillent : il ne compte jamais contre un canal ;
-- **de Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Chacun a sa ligne : **déjà dégagé**, **sera dégagé**, **sous votre Wi-Fi**, ou le canal à prendre. Changer celui-là peut obliger à associer de nouveau certains appareils.
+- **de Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Chacun a sa ligne : **déjà dégagé**, **sera dégagé**, **sous votre Wi-Fi**, ou le canal à prendre. Changer celui-là peut obliger à associer de nouveau certains appareils. Ce canal est toujours dégagé de votre Wi-Fi **et** de vos autres réseaux Zigbee et Thread ; quand il n’en reste aucun, la carte le dit et conseille de garder le canal actuel. Le canal 26 n’est jamais proposé : beaucoup d’appareils ne le connaissent pas. Deux réseaux qu’une même radio fait fonctionner changent ensemble, et la carte les nomme.
 
-Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : des réseaux qui continuent de se partager une place, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
+Sous chaque ligne, le plan dit ce que **ce** changement apporte et ce qui reste partagé :
 
-Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors que vos réseaux sont bien répartis, avec l’origine de ce trafic une fois les canaux analysés (la limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à**), et **des appareils qui captent mal**. Quand leur borne a un réseau 2,4 GHz qui porte un nom à lui, il est proposé : il porte plus loin.
+- les noms que la borne y diffuse, avec l’usage de chacun : une radio change de canal avec tous ses réseaux ;
+- avec une coche, les réseaux qu’elle ne croise plus, et les réseaux Zigbee et Thread qu’elle ne recouvre plus ;
+- avec un point, ce qu’elle continue de partager : un réseau sur le même canal parle à son tour, un réseau à cheval gêne ;
+- en 5 et 6 GHz, les canaux que prend un canal large : *canal 48 · 160 MHz (canaux 36 à 64)* contient aussi le canal 36.
+
+Tout cela vient des canaux et des largeurs. Le gain de débit n’est pas mesuré, et la carte le dit.
+
+**Objets connectés.** Un réseau indiqué pour les **Objets connectés** est le premier à céder le 40 MHz : la plupart n’utilisent que 20 MHz, et la place revient à Zigbee et Thread. Donnez-lui l’objectif **Débit** s’il sert des caméras, par exemple.
+
+**Canaux inconnus** nomme les radios que vous avez déclarées et qu’aucun écouteur n’entend, comme le 6 GHz avec un écouteur qui ne connaît pas cette bande. Aucun conseil n’est donné pour elles.
+
+Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : quels réseaux continuent de se partager quels canaux, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
+
+Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors que vos réseaux sont bien répartis, avec l’origine de ce trafic une fois les canaux analysés (la limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à**), et **des appareils qui captent mal**. Un essai sur un réseau 2,4 GHz, qui porte plus loin, n’est proposé à un appareil que si ce réseau a **le même usage** que le sien (voir [Réseaux](#à-quoi-servent-vos-réseaux-wi-fi)), sur la borne qui le sert. Un téléphone n’est jamais envoyé sur un réseau d’objets ou d’invités, et rien n’est proposé tant qu’un usage n’est pas dit, ni pour un réseau dont l’objectif est le **déplacement dans la maison** : le conseil est alors de rapprocher l’appareil et une borne. Sélectionnez **×** à côté d’un appareil pour le mettre de côté sans les autres ; il revient si son signal faiblit au point de couper.
 
 Un écouteur ne suit que vos propres bornes : tant que vous n’avez pas [analysé les canaux](#analyse-des-canaux), les réseaux de vos voisins ne sont pas comptés, et la carte le dit.
 
-**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
+**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, avec ce qui dit où le réseau peut aller (une même radio pour deux réseaux, les canaux qu’un réseau Thread autorise), jamais les clés de ces réseaux. Centre réseau les lit parce qu’ils partagent le 2,4 GHz avec votre Wi-Fi : il ne surveille pas leurs appareils. Quand un pont ne répond plus, son dernier canal connu est gardé, vos conseils Wi-Fi ne changent pas pour autant, et le plan ne demande rien à ce réseau. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
 
 Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend dans sa bande, sous **Mis de côté**. Ce que vous mettez de côté pour un choix revient pour l’autre.
 
-Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée.
+Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé : la moyenne annoncée par les bornes sur les dix dernières minutes, alors que les colonnes de l’[analyse](#analyse-des-canaux) portent sur 24 heures. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée.
 
 Sans écouteur, seuls restent les conseils sur les signaux.
 
@@ -923,7 +957,7 @@ Chaque durée se saisit comme un nombre et une unité. Sélectionnez **Enregistr
 
 Les heures se lisent en 12 ou 24 heures comme le dit votre profil Home Assistant (**Profil → Format de l’heure**) : le panneau, les cartes, le Journal et les graphiques de qualité le suivent tous.
 
-La recherche de **Configuration** trouve un réglage ou une source par ses mots et ouvre sa section. Une section, ou un de ses blocs, dit à côté de son titre comment elle s’enregistre : **S’applique tout de suite** pour Découverte, Sources réseau, Agents, les alertes et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
+La recherche de **Configuration** trouve un réglage ou une source par ses mots et ouvre sa section. Aucune recherche du panneau ne tient compte des accents, des majuscules ni de la façon d’écrire Wi-Fi. Une section, ou un de ses blocs, dit à côté de son titre comment elle s’enregistre : **S’applique tout de suite** pour Découverte, Sources réseau, Agents, les alertes et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
 
 Le bouton **Maintenance** de la fiche d’un équipement, ou **Maintenance…** sur un incident, propose aussitôt une durée : 15 min, 1 h, 4 h, jusqu’au prochain 8 h (dans le fuseau horaire de votre profil Home Assistant) ou sans limite ; la fenêtre indique combien d’équipements placés en dessous sont couverts, et **Annuler** reste proposé dix secondes : une maintenance que l’équipement avait déjà revient avec sa propre fin. Dans **Administration → Appareils**, cochez un ou plusieurs appareils et utilisez **Maintenance…** ; **En pause** liste ce qui est suspendu et porte la maintenance de tout le réseau (voir [En pause](#la-liste-des-appareils)). La maintenance persiste après un rechargement et porte uniquement sur la supervision. Les interrupteurs Home Assistant de l’intégration commandent aussi cette maintenance.
 
@@ -933,7 +967,7 @@ Dans **Import et export YAML**, téléchargez un export privé. Fermée, la rubr
 
 **Configuration → Sources réseau** contient tout ce que Centre réseau lit, dans les six groupes de la vue d’ensemble : **Qui est connecté**, **Adresses**, **Noms et fabricants**, **Accès Internet**, **Trafic et énergie** et **Appareils Home Assistant**. Un groupe est replié : il dit combien de ses sources sont actives et les nomme, et s’ouvre de lui-même quand l’une ne répond plus. Ouvert, il donne une ligne par source : son état, ce qu’elle apporte en ce moment, ou pourquoi elle ne répond plus ou n’apporte rien, son interrupteur, qui s’applique tout de suite, et pour une intégration le lien qui l’ouvre dans Home Assistant. Les agents et les écouteurs Wi-Fi y sont aussi, sans interrupteur : **Ouvrir les agents…** mène à leur section.
 
-La recherche trouve une source par son nom ou par ce qu’elle dit, et trois choix gardent toutes les sources, celles **À vérifier** ou celles qui sont **Coupées**. Ce qui concerne un groupe se trouve à son pied :
+La recherche trouve une source par son nom ou par ce qu’elle dit, et trois choix gardent toutes les sources, celles **À vérifier** ou celles qui sont **Coupées**, chacun avec le nombre que la recherche trouve. Quand le choix masque des résultats, la page dit combien et les montre à la demande. Ce qui concerne un groupe se trouve à son pied :
 
 - **Adresses** : la fréquence de relecture des adresses, et du balayage du réseau quand il est activé : toutes les 5 minutes par défaut, de 1 minute à un jour.
 - **Noms et fabricants** : ce que les appareils annoncent d’eux-mêmes (Bonjour, UPnP, le fabricant d’après la MAC), puis ce que Centre réseau leur demande, à quelle fréquence et à partir de quelle heure, et **Interroger maintenant**.
@@ -1003,7 +1037,7 @@ Pendant les **heures silencieuses**, rien n’est envoyé. À la fin, un seul me
 
 Les équipements qui s’arrêtent ensemble font **un seul message**, envoyé 30 secondes après la première alerte. Une absence terminée avant que vous ayez pu être prévenu fait un message, pas deux.
 
-**Envoyer un essai** écrit à chaque destinataire et dit lesquels il n’a pas atteints. La ligne à côté donne le résultat du dernier envoi.
+**Envoyer un essai** écrit à chaque destinataire, puis dit combien l’ont accepté et ce que chacun a répondu. « Accepté » veut dire que le service a pris le message, pas que le téléphone l’a affiché. Un essai n’apparaît nulle part ailleurs : si personne ne l’accepte, Home Assistant ne l’affiche pas à leur place. Le dernier envoi automatique a sa propre ligne, qu’un essai ne change jamais.
 
 **Quand un destinataire est injoignable**, Home Assistant affiche l’alerte aussitôt, et Centre réseau réessaie après 1, 5 et 15 minutes, puis toutes les heures, pendant un jour. Le message dit alors qu’il est envoyé en retard. **Administration → À faire** nomme le destinataire, le nombre d’alertes qu’il n’a pas reçues et depuis quand. Un message envoyé à un téléphone pendant une coupure d’Internet peut se perdre sans que rien ne le dise : il est renvoyé au retour de l’accès.
 
@@ -1017,7 +1051,13 @@ Une **règle** couvre un équipement, une étiquette ou une pièce de Home Assis
 
 Ouvrez la fiche d’un équipement et sélectionnez **Modifier**. **Alerte d’absence** se règle en minutes, d’une minute à 30 jours : 5 pour un NAS, 1 440 pour une tondeuse. Ce délai l’emporte sur toutes les règles. **0** éteint l’alerte d’absence de cet équipement, même s’il est important. Laissé vide, les règles s’appliquent, puis l’alerte des équipements importants. **Prévenir au retour en ligne** signale aussi le retour. Sans destinataire, ce sont les destinataires communs.
 
-La fiche dit, sous **État → Alerte**, après combien de temps, qui et pourquoi cet équipement prévient, ou pourquoi il ne prévient pas, avec **Modifier…** ou **Ajouter…**.
+La fiche dit, sous **État → Alerte**, après combien de temps, qui et pourquoi cet équipement prévient, ou pourquoi il ne prévient pas, et propose, chacun avec ses mots :
+
+- **Modifier le délai de cet équipement…**, **Donner son propre délai à cet équipement…** ou **Ajouter une alerte pour cet équipement…** : le formulaire de cet équipement, ouvert sur son délai. Rien d’autre ne change. Sous le champ, le formulaire dit ce que suit aujourd’hui un délai laissé vide.
+- **Voir le réglage commun…** : les réglages des notifications, communs à tous les équipements importants, où chaque changement s’applique aussitôt.
+- **Voir la règle…** : la règle qui décide, nommée dans la fiche (*règle Pièce · Bureau*). Le formulaire dit sur quoi porte la règle et pour combien d’équipements elle décide. **Modifier sa règle…** ouvre une règle écrite pour cet équipement seul.
+
+Une règle neuve part du délai des équipements importants ; **0** veut dire aucune alerte d’absence pour ce qu’elle couvre.
 
 Le délai débute à la première absence observée. Une tondeuse en veille suivie par Ping peut déclencher son alerte tout en restant neutre dans l’état du réseau. Une mesure inconnue, un retour, une maintenance ou une pause de la supervision interrompent le décompte. Chaque absence continue est signalée une fois. **Diagnostic** donne le début de l’absence, l’heure prévue de l’alerte et son déclenchement. Après un redémarrage, la durée déjà observée est conservée et le décompte reprend à la prochaine mesure valable ; le temps où Home Assistant était arrêté est exclu. Le Journal et l’historique de l’équipement gardent l’alerte et le retour.
 
@@ -1030,11 +1070,11 @@ Un disque plein ou protégé en écriture empêche Home Assistant d’enregistre
 Dans l’onglet **Qualité**, sélectionnez **24 h**, **7 jours** ou **30 jours**. L’en-tête rappelle la période affichée et l’heure de lecture du rapport ; une période lue il y a un instant se rouvre aussitôt. 24 h, ce sont les dernières 24 heures ; 7 et 30 jours sont des jours de calendrier, aujourd’hui compris, comme dans **Journal → Semaine** et dans l’onglet **Stabilité** d’une fiche.
 
 - **Chiffres clés.** La disponibilité de l’accès Internet et du réseau local sur le temps observé, avec le nombre de coupures, leur durée totale et, pour le réseau local, le temps dégradé, compté comme disponible. Un pourcentage n’est jamais arrondi vers le haut : 100 % veut dire qu’aucune coupure n’a été enregistrée. Viennent ensuite la latence médiane et le trafic moyen de la période, chacun avec son nombre de mesures et une petite courbe. Sur 7 et 30 jours, les débits de trafic viennent des statistiques horaires de Home Assistant quand leur capteur en a, et leur nombre se lit en moyennes horaires.
-- **Ce sur quoi reposent les chiffres.** Une phrase donne le temps observé sur la période et, quand une seule plage est sans mesure, ses dates. Le temps sans mesure vient d’un arrêt ou d’un redémarrage de Home Assistant, ou d’un enregistrement incomplet de Recorder ; une exécution de Home Assistant interrompue brutalement compte jusqu’à son dernier état enregistré. Les pourcentages portent sur le temps observé, et la profondeur d’historique dépend de Recorder.
-- **Disponibilité.** Une bande par réseau, une case par heure (sur 24 heures) ou par jour : verte quand le réseau a répondu tout du long, orange quand le réseau local a été dégradé cinq minutes ou plus, rouge quand une coupure y a commencé ou duré, hachurée sans mesure enregistrée. Une dégradation plus courte laisse la case verte, avec un trait orange au pied ; sélectionnez la case pour lire sa durée.
+- **Ce sur quoi reposent les chiffres.** Quand plus d’un centième de la période n’a pas été mesuré, le chiffre clé donne le temps d’observation à côté de son pourcentage : 100 % sur une heure, ce n’est pas 100 % sur une journée. Sans aucune mesure, c’est un tiret. Sinon, une phrase sous les chiffres donne le temps observé et, quand une seule plage est sans mesure, ses dates. Le temps sans mesure vient d’un arrêt ou d’un redémarrage de Home Assistant, ou d’un enregistrement incomplet de Recorder ; une exécution de Home Assistant interrompue brutalement compte jusqu’à son dernier état enregistré. Les pourcentages portent sur le temps observé, et la profondeur d’historique dépend de Recorder.
+- **Disponibilité.** Une bande par réseau, une case par heure (sur 24 heures) ou par jour : verte quand le réseau a répondu tout du long, orange quand le réseau local a été dégradé cinq minutes ou plus, rouge quand une coupure y a commencé ou duré, hachurée de gris sans mesure enregistrée. Une case hachurée par-dessus sa couleur n’a été mesurée qu’en partie, avec ou sans coupure. Une dégradation plus courte laisse la case verte, avec un trait orange au pied ; sélectionnez la case pour lire sa durée.
 - **Mesures.** Sous les bandes et sur les mêmes colonnes, la latence médiane et le trafic moyen en réception et en émission de chaque période ; la courbe en tirets est l’émission. Survolez ou touchez les courbes pour lire une période ; sur 7 ou 30 jours, zoomez à la molette ou en pinçant, ou utilisez le curseur placé dessous.
 - **Période sélectionnée.** Sélectionnez une case, une colonne d’une courbe ou une coupure pour lire cette période à côté des graphiques : disponibilité, coupures, mesures et leur nombre. Elle est ombrée sur les courbes. **‹** et **›** passent à la période précédente et à la suivante ; pour lire ce qui s’est passé ce jour-là, ouvrez l’onglet **Journal** sur ce jour. Le rapport s’ouvre sur la période la plus récente qui a connu une coupure.
-- **Coupures.** Les dix dernières coupures de chaque réseau, la plus récente en premier, avec leur début et leur durée. Choisissez un équipement dans **Comparer à un équipement** pour lire la qualité propre de cet équipement : un chiffre clé avec sa disponibilité sur la période, ses absences et leur durée totale (le temps en veille, en maintenance ou éteint exprès n’est pas compté), une bande à lui sous les deux réseaux, et ce qu’il a fait pendant les coupures Internet, ou, sans coupure, qu’il n’y a rien à rapprocher ; **Diagnostic** ouvre alors sa fiche.
+- **Coupures.** Les dix dernières coupures de chaque réseau, la plus récente en premier, avec leur début et leur durée. Choisissez un équipement dans **Comparer à un équipement** pour lire la qualité propre de cet équipement : un chiffre clé avec sa disponibilité sur la période, ses absences et leur durée totale (le temps en veille, en maintenance ou éteint exprès n’est pas compté, et il est donné à part), une bande à lui sous les deux réseaux, grise pour une période passée ainsi, et ce qu’il a fait pendant les coupures Internet, ou, sans coupure, qu’il n’y a rien à rapprocher ; **Diagnostic** ouvre alors sa fiche.
 - **Dégradations récurrentes** liste les phénomènes décrits [plus bas](#dégradations-récurrentes-et-changements-dinfrastructure).
 - **Lu à voix haute.** Sous chaque courbe, une phrase dit ce qu’elle montre : la latence médiane avec ses valeurs la plus basse et la plus haute et leurs dates, le nombre de mesures et la plus longue période sans mesure, ou le trafic moyen descendant et montant. Les lecteurs d’écran l’annoncent avec la courbe.
 - **Sources** nomme l’entité derrière chaque mesure ; sélectionnez-en une pour l’ouvrir dans Home Assistant.
@@ -1090,8 +1130,8 @@ L’onglet **Dernières 24 h** consulte Recorder quand il s’affiche pour la pr
 
 L’onglet **Stabilité** d’une fiche dit si un équipement est stable. Choisissez la période sur sa première ligne, **7 jours** ou **30 jours**. Une période se compte en jours de calendrier, aujourd’hui compris : sept jours, ce sont aujourd’hui et les six jours d’avant, et l’onglet montre donc sept cases.
 
-- **Deux chiffres** : la part du temps mesuré où il était en ligne, et ses coupures.
-- **Jour par jour** : une case par jour, rouge après une coupure. Un jour hachuré n’a été mesuré qu’en partie, parce que Home Assistant était arrêté ou que l’équipement était en veille ou en maintenance : ce temps n’est jamais compté comme une coupure.
+- **Deux chiffres** : la part du temps mesuré où il était en ligne, et ses coupures, avec le temps sur lequel elles ont été comptées quand une partie de la période n’a pas été mesurée.
+- **Jour par jour** : une case par jour, rouge après une coupure, grise quand il a été en veille, en maintenance ou éteint exprès toute la journée. Un jour hachuré n’a été mesuré qu’en partie, parce que Home Assistant était arrêté par exemple : ce temps n’est jamais compté comme une coupure, et un jour rouge peut être hachuré aussi.
 - **Ses bornes** : où il a passé son temps, et combien de fois il est passé de l’une à l’autre.
 - **Signal Wi-Fi** : sa moyenne et sa valeur la plus basse, jour par jour, quand l’équipement a son propre capteur de signal dans Home Assistant.
 - **À retenir** : ses coupures, ses déplacements, ce que vous avez changé, avec leurs dates.

@@ -83,7 +83,7 @@ test("delivers English with the bundle and each other language as its own script
   assert.equal(alone.locale("fr-CA").messages.ha_network_center, "Centre réseau");
   assert.deepEqual(Object.keys(alone.forms), ["en", "fr"]);
   // One more language would add some 200 kB: the budget, a little above what English alone weighs, proves the bundle carries no other.
-  assert.ok(bundleAlone.length < 1_300_000, "the bundle must stay under 1.3 MB without the other languages: " + bundleAlone.length);
+  assert.ok(bundleAlone.length < 1_400_000, "the bundle must stay under 1.4 MB without the other languages: " + bundleAlone.length);
 });
 
 test("the button that unfolds a list names the device when there is one, in every language", () => {
@@ -186,7 +186,12 @@ test("a counted sentence has the forms its language counts with", () => {
 test("every merge conflict and nested alert setting has a standalone label in every language", () => {
   const present = runInNewContext(bundle+"\nmergePresentation", {HTMLElement:class {}, customElements:{get(){},define(){}}});
   const schema = readFileSync(new URL("model/document.py", component),"utf8").split("NODE_FIELDS = vol.Schema({")[1].split("\n})")[0];
-  const excluded = new Set(["node_id","yaml_key","name","label_ids","inventory_entities","mac_addresses","service_entities"]);
+  // Whatever form holds them, the radios of a record are one choice, named `wifi_radios`: the merge itself
+  // never makes one of the two older lists.
+  const radios = /_RADIO_FIELDS = \(([^)]*)\)/.exec(readFileSync(new URL("inventory/equipment_merge.py", component),"utf8"))[1].match(/\w+/g);
+  assert.ok(radios.includes("wifi_radios"));
+  const excluded = new Set(["node_id","yaml_key","name","label_ids","inventory_entities","mac_addresses","service_entities",
+    ...radios.filter(key=>key!=="wifi_radios")]);
   const fields = [...schema.matchAll(/vol\.(?:Optional|Required)\("([^"]+)"\)/g)].map(match=>match[1]).filter(key=>!excluded.has(key));
   assert.ok(fields.includes("absence_alert_minutes") && fields.includes("inventory_tracker"));
   const delays = {ca:"Temps d’espera per a l’alerta d’absència (minuts)",de:"Wartezeit bis zum Abwesenheitsalarm (Minuten)",

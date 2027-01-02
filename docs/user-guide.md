@@ -17,6 +17,7 @@ Network Center maintains a declared physical network graph in Home Assistant. It
 - [What stops with an equipment](#what-stops-with-an-equipment)
 - [Router and Wi-Fi observations](#router-and-wi-fi-observations)
 - [Radios and Wi-Fi networks of an access point](#radios-and-wi-fi-networks-of-an-access-point)
+- [What your Wi-Fi networks are for](#what-your-wi-fi-networks-are-for)
 - [Agents](#agents)
 - [Wi-Fi listeners](#wi-fi-listeners)
 - [Wi-Fi advice](#wi-fi-advice)
@@ -70,7 +71,7 @@ In **Network Center → Administration → Devices**, under **To sort**, review 
 
 | Setting | What it controls |
 | --- | --- |
-| **Add a device** or **Edit a device** | Name, type, physical root or parent, wired/Wi-Fi/mesh/unknown link, family, optional IPv4 address and associated Home Assistant device. |
+| **Add a device** or **Edit a device** | Name, type, top of the network or parent, wired/Wi-Fi/mesh/unknown link, family, optional MAC and IPv4 addresses and associated Home Assistant device. |
 | Connectivity source | Select a connectivity binary sensor, the status sensor from the official Uptime Kuma integration or an entity of an MQTT device. Leave the source type unset for automatic registry detection. Set the maximum connectivity reading age for each device. The default is 300 seconds. |
 | Power | Select an optional observed switch and a power sensor. An off switch can qualify an intentional shutdown. The integration reads it without changing its state. |
 | Monitoring policy | Choose importance (normal or critical), sleeping behavior, strict source selection and the grace period before a fault qualifies. Observing a device without raising incidents is its tracking, set in the panel, in the **Tracking and reports** tab of the device's record or with **Tracking…** on a selection of the equipment table; an observed device has no maintenance switch. |
@@ -81,6 +82,8 @@ In **Network Center → Administration → Devices**, under **To sort**, review 
 | **Configure Internet (WAN)** | Independently select connectivity, download, upload and latency entities, and set reading validity periods. The view displays compatible rates in Mbit/s and latency in ms. When the connectivity entity publishes a `link_type` attribute, such as the Orange Livebox integration, the access type (for example **Fibre XGS-PON**) appears in the header and the Internet details. **Line measurements** adds optional entities, such as the received fibre power, shown as Home Assistant formats them. |
 
 Use the parent to represent a confirmed physical link. Leave the parent unset for an unplaced node. A Wi-Fi device without a declared parent can still have a status and appear under Unknown access point.
+
+When an answer cannot be saved, the window names each setting concerned with its section, and says why under the setting; press a line to go there. When the same settings were changed elsewhere while you were typing, nothing is saved and your answers stay in view: **Reload and keep my answers** puts them back in the form and shows the value in force of what changed on both sides, **Reload without them** starts again from what is saved.
 
 ### Optional Home Assistant integrations
 
@@ -203,7 +206,7 @@ All screenshots show a synthetic demonstration network.
 
 The header is the same on every tab and reads **N of M supervised devices online**, sleeping, maintained and switched-off devices included in M, adds **N offline** when some do not answer and counts sleeping or maintained devices apart; on a phone it keeps the status and the Internet access, and the tab bar fades on the side where more tabs wait. The header shows **Traffic ↓** and **Traffic ↑**: the traffic at the last reading, not the capacity of the line; measured figures keep one decimal. A latency of 5 seconds or more, usually a speed test that timed out, reads **Failed measurement**. On a phone the header keeps one short line of counts, for example “Attention · 36/39 online · 3 offline · 2 sleeping”, and the Internet access. Equipment without news is counted apart, in orange, never among the offline ones; the state formerly named Unknown reads **No news** everywhere.
 
-The panel has nine tabs and opens on the first: **Overview**, **Infrastructure**, **Network**, **Wi-Fi**, **Quality**, **Incidents**, **Journal**, **Administration** and **Configuration**. A click inside a tab never leaves it: you change tab from the tab bar only. A device shows its record beside the list where the tab has a details column (**Overview**, **Infrastructure**, **Network**, **Wi-Fi**, **Incidents**), over the drawing in the schematic, the constellation and the map, and in a window over the page elsewhere; settings and reviews that belong to another tab open in a window too. A link that opens a page of Home Assistant carries an external-link mark. The panel address names the open view (`?view=wifi`, for example), so the browser's Back and Forward buttons move between views and a bookmark reopens the same view; an address naming a view the panel does not have opens the default view and says so.
+The panel has nine tabs and opens on the first: **Overview**, **Infrastructure**, **Network**, **Wi-Fi**, **Quality**, **Incidents**, **Journal**, **Administration** and **Configuration**. A click inside a tab never leaves it: you change tab from the tab bar only. A device shows its record beside the list where the tab has a details column (**Overview**, **Infrastructure**, **Network**, **Wi-Fi**, **Incidents**), over the drawing in the schematic, the constellation and the map, and in a window over the page elsewhere; settings and reviews that belong to another tab open in a window too. A link that opens a page of Home Assistant carries an external-link mark. The panel address names the open view (`?view=wifi`, for example) and, in **Administration** and **Configuration**, the open section and the state of the list of devices: a bookmark or a copied link reopens the same thing. The browser's Back and Forward buttons go through the views and the sections you opened, and give you back the place you were reading and the command you used. While a window is open, Back closes it, after asking about what you did not save. An address naming a view the panel does not have opens the default view and says so.
 
 Filters are grouped by criterion (**Status**, **Link**, **Access point**, **Severity**), each with its own **All**, and the groups combine. While the panel stays open, switching views preserves the current branch, zoom and scroll position. On a phone, device details rise from the bottom of the screen with their actions kept in reach.
 
@@ -257,7 +260,7 @@ An access point of a mesh whose cable is cut, or unplugged, goes on by Wi-Fi. No
 
 Three conditions: the access point is declared **wired**, its record has the tracker its router gives it (**Edit → Presence → Client tracker reported by the router**, or the tracker of its Home Assistant device), and that router has seen it on its cable at least once. TP-Link Router says it for the access points of an EasyMesh network. An access point its router always saw on Wi-Fi is a declaration to correct: **Administration → To do** lists it under **Consistency**. If the access point is now meant to work without a cable, declare its link as **Mesh** and the warning goes.
 
-**Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment, end devices included, by name, MAC or IP address. Select a row to read its record beside the table.
+**Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment by name, MAC or IP address: the backbone first, then, under **Elsewhere in the network**, the other devices. Select a row to read its record beside the table.
 
 ![Infrastructure in the sidebar panel](screenshots/panel-infrastructure-en.png)
 
@@ -299,13 +302,13 @@ Each device has one record, whatever opens it. It reads in tabs: **Overview**, *
 - **who sees it**, with the reports attached to it and the way to [take one apart](network-inventory.md#resolve-duplicate-equipment);
 - **Merge with another record…**, which compares it with another device of yours.
 
-A change waits for **Save**, which then stands at the foot of the record with what it will do. You may look at another tab meanwhile; closing the record before saving warns once, and closing again leaves without saving.
+A change waits for **Save**, which then stands at the foot of the record with what it will do. You may look at another tab meanwhile; closing the record before saving asks whether you want to **Continue editing** or **Discard the changes**. Every window where you type or choose something does the same, the edit form included.
 
 ### Wi-Fi tab
 
 In **Wi-Fi**, each group has one title, the access point or the router network whose access point is still to identify, and says where its attachment comes from (reported by the access point, estimated from the IP address, the last access point known, known only on the router network, or declared in the tree); an access point appears once, and when its clients come from different evidence the line names each with its count; a group whose access point is unknown offers **Choose the access point of these N clients**. A client shows its name and its signal, then its whole address and its band; one that does not answer shows its state instead of its band.
 
-One line stays above the list: **Clients** or **[Advice](#wi-fi-advice)**, the number of clients with a weak signal (select it to keep only those), the search, **Display** (the filters by state and by access point, and what the levels of a signal mean) and the order, by name or by signal. When you open a client, it stays where it was on the screen while the list narrows beside its record.
+One line stays above the list: **Clients**, **[Networks](#what-your-wi-fi-networks-are-for)** or **[Advice](#wi-fi-advice)**, the number of clients with a weak signal (select it to keep only those), the search, **Display** (the filters by state and by access point, and what the levels of a signal mean) and the order, by name or by signal. When you open a client, it stays where it was on the screen while the list narrows beside its record.
 
 ### Quality tab
 
@@ -334,7 +337,7 @@ While incidents are open, the **Incidents** tab carries a count, orange while al
 
 Attaching devices has no section of its own: the devices that wait are the **Devices to place** card of **To do**, a selection of the configured devices is attached from its bar, and a pasted list of addresses is taken from that card (**From a list…**) or under the table of the configured devices, all in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the network tree and downloads or restores the full settings backup. It also makes [the network file to print](#network-file).
 
-The equipment editor groups its fields in sections, identity and position first, and shows the Wi-Fi radios, the Wi-Fi client section and the alerts only where they apply: no Wi-Fi client section for a switch or a wired link, no alerts for observed equipment.
+The equipment editor groups its fields in sections, identity and position first, and says under each setting what it does and what happens when it is left empty. It shows a section only where it applies: no Wi-Fi client section for network equipment or a wired link, no alerts for observed equipment, and **Network served** for access points, routers and gateways only. What an equipment **broadcasts** (radios, network names, BSSIDs) is not in this form: it is described in **Edit radios and networks…**, in its record, and only there.
 
 ### The list of devices
 
@@ -344,7 +347,7 @@ The equipment editor groups its fields in sections, identity and position first,
 - **Configured**: your equipment, from the root to the clients;
 - **Ignored**: what you chose to leave out.
 
-Beside them, three dashed shortcuts show a part of your configured devices, each with its count: **Paused**, **[Updates](#equipment-updates)** and **To place**. The list opens on **Configured**. The network inconsistencies are reviewed from **Administration → To do**, and what changed between two dates is the **Comparison** view of the **Journal**.
+Beside them, three dashed shortcuts show a part of your configured devices, each with its count: **Paused**, **[Updates](#equipment-updates)** and **To place**. The list opens on **Configured**, then on the state you left it on; **N to sort**, beside **Devices**, opens the devices to sort directly. The network inconsistencies are reviewed from **Administration → To do**, and what changed between two dates is the **Comparison** view of the **Journal**.
 
 The columns are the same in the three states: the device, its addresses (the IP address over the MAC address), what it is attached to, its tracking and who sees it. The tracking gives the state of the device as a label (**To sort**, **Supervised**, **Observed** or **Ignored**) and, under it, the question a device to sort asks you, for example **The same device as “NAS”?**, or how the presence of a configured one is read. On a phone each device stacks: its name, then the rest under it.
 
@@ -355,6 +358,8 @@ One line of tools stands above the list: the search, **Filters**, **Run discover
 **To sort.** Press a line to open its record. Under the name stands the manufacturer; without a reported one, the vendor of the network interface is named, with its origin. A device whose MAC address is private (made up by a phone or a watch, and liable to change) says so, and new devices of one name that only carry private addresses share one line that unfolds them. A new device that several integrations report shows **once**, under the name that says the most, with all its sources: your answer is for all its reports. The record opens in a dialog above the list, a bottom sheet on a phone, with **Previous** and **Next** to go through the devices to sort without closing it; a report that shares a MAC with a single possible equipment is accepted on its own and shows under that equipment, where **Dissociate** rejects it; a new address next to one of a configured router, switch or access point waits there as a probable interface, with **Attach to it**. You can take your time: the network goes on living behind the record, and your answer is refused only when the device itself changed meanwhile. The record then says that nothing was saved and shows what the device is now.
 
 **Several at once.** Tick several new devices, or all of them with the box above the list, and answer once for all: **Add…** with one tracking, **Associate…** with one of your devices, **Ignore** or **Remove…**. A question about a device you may already have is answered on its own. If one device cannot be saved, the others are, and it stays ticked.
+
+**A search keeps what you ticked.** The bar counts the ticked devices the search hides (**3 selected · 2 hidden**) and stays there even when nothing matches. Press that count to see the whole selection, untick a device or **Keep only those shown**. A command that would reach a hidden device names them first and asks: **Only those shown** or **The whole selection**. Nothing is sent until you answer. The configured devices work the same way.
 
 ![Three devices to sort answered together](screenshots/device-sorting-en.png)
 
@@ -376,7 +381,7 @@ In the last column, **who sees a device** opens the same record on its **Trackin
 
 ![The updates of the equipment: one to install, one being installed, what is up to date and what Home Assistant does not know](screenshots/equipment-updates-en.png)
 
-**Administration → Devices → Updates** gathers the updates of your equipment in one place:
+**Administration → Devices → Updates** gathers the updates of your equipment in one place, or of the devices your search names:
 
 - **what is to install**, with the version installed and the one available; **See in Home Assistant** opens the update, from which you start it;
 - **what is up to date**, a version you chose to skip in Home Assistant being named;
@@ -453,7 +458,7 @@ Network Center reads the address, most direct source first, from:
 4. the host an **Uptime Kuma** ping monitor bound to the record pings;
 5. the address of the device's configuration page.
 
-An address you type in **Edit → Presence** is used until a source reports one, then replaced. An equipment that does not answer keeps its **last known** address, with the date it was last observed on the network (a router remembering it is not an observation). When the router hands that address to another device, the equipment gives it back and takes its next address when it returns; an address you typed stays.
+An address you type in **Edit → Addresses** is used until a source reports one, then replaced. An equipment that does not answer keeps its **last known** address, with the date it was last observed on the network (a router remembering it is not an observation). When the router hands that address to another device, the equipment gives it back and takes its next address when it returns; an address you typed stays.
 
 An equipment that **answers without a known MAC or IP address** says so in orange on its row and in its record, and **Administration → To do** lists it. Two ways to complete it: turn on the address sweep below, or type the address in the record. An **unmanaged switch** has no address of its own: tick **No network address (unmanaged switch)** in its form and it is never asked for one. A device on the network of a box or a router that Home Assistant is not connected to is not asked for its IP address either: nothing here can read it, and its record says so with the name of that network. You can still type it, and it fills in by itself once an integration of that box gives it.
 
@@ -526,7 +531,7 @@ The ranges do not narrow the [address sweep](#addresses-mac-ip-and-the-address-s
 
 **When the reservations are read on the router**, there is nothing to declare. A line under the ranges says how many the router keeps, which integration read them and how many match an equipment. An address the router keeps while nobody uses it has a lighter cell, **reserved, not in use**, and no longer counts as free. The list is read with the addresses, every five minutes by default. While the integration does not answer, the last list stands, and the line says when it was read. A reservation you add or free on the router is therefore followed by itself. One thing is left to say here: that an address is **set on the device**, which no router knows. The record says **reserved on the router (read by TP-Link Router)** under its IP address.
 
-**Otherwise, say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Presence → IP address assignment**). The record then says so under its IP address.
+**Otherwise, say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Addresses → IP address assignment**). The record then says so under its IP address.
 
 ![Address assignment window](screenshots/address-assignment-window-en.png)
 
@@ -603,7 +608,7 @@ The record of an access point, router or gateway shows **what it broadcasts**: o
 ![Radios and Wi-Fi networks of a synthetic access point](screenshots/wifi-radios-en.png)
 
 - **Radios.** Each radio has a band (2.4, 5 or 6 GHz). The standard (Wi-Fi 4 to Wi-Fi 7), the maximum rate and the channel width are optional: what you leave empty reads **not specified**, and nothing is filled with a typical value. The rate is a declared capacity, never a measurement.
-- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network (main, connected devices, guests) is optional too.
+- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network is shown there, and [said once for all your access points](#what-your-wi-fi-networks-are-for): **Say what they are for…** opens that window over this one. A named network needs at least one ticked radio: **Save** tells you otherwise and takes you there. To take a network out, use the cross of its row.
 - **Place in the Wi-Fi network.** Whether the equipment is the controller of a mesh, one of its agents or a standalone access point, and whether its link to the network is wired or wireless.
 
 Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is not a valid address or appears twice, and a standard that does not exist on a band are refused, with the reason.
@@ -617,6 +622,22 @@ Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is
 **What the access points gain.** When a client reports the BSSID of a network its access point already declares, and no other equipment could own that BSSID, the cell fills in by itself and the Journal says so. A network name the access point does not declare, or a BSSID two access points could own, is only **proposed**: **Administration → To do → Access points to complete** opens the window, which shows the proposal dashed until you save. A proposal that is not this access point's network (a neighbour's, for instance) can be **refused**: it is no longer made for that equipment, and the window lists the refused proposals with **Offer again**. A standard and a rate are never guessed.
 
 A client seen on a network, or on a band, that its access point does not declare is listed among the inconsistencies (**Administration → To do → Consistency → Review the inconsistencies…**): either the declaration is incomplete, or the client is not where the tree says.
+
+## What your Wi-Fi networks are for
+
+[Français](fr/user-guide.md#à-quoi-servent-vos-réseaux-wi-fi)
+
+![The Wi-Fi networks of a synthetic home, and the window that says what one of them is for](screenshots/wifi-networks-en.png)
+
+In the panel, the **Wi-Fi** tab has a **Networks** view: one line per network name, with who broadcasts it on which bands, and what it is for. You say it **once**, whatever the number of access points: the same name below one router is one network. **Edit…** opens its window:
+
+- **Use**: **Main**, **Secondary**, **Connected devices**, **Guests**, or **Other use** with a word of your own. Say which one is your **main** network: the advice looks after it first.
+- **Goal**, optional: **stability** (never a wider channel, nor one a radar can cut), **moving about the home** (its devices are never sent to another network name), **speed** (a wider channel as soon as there is room) or **compatibility** (never a channel or a width some devices do not know).
+- **Another network under the same name?** Tick the access point where that name is a different network, a router of its own for instance: it gets its own line.
+
+This only guides the [advice](#wi-fi-advice): nothing is sent to your access points. The bands, BSSIDs and widths stay with the [radios of each access point](#radios-and-wi-fi-networks-of-an-access-point).
+
+**If you had already said uses access point by access point**, they go on counting. The view offers **Say it once…**, which opens them all in one window: each use is filled in where your access points agree, and waits for your choice where they do not. What you leave without a choice stays as it was. **Export first** keeps a copy of your tree, and **Undo** takes the whole answer back.
 
 ## Agents
 
@@ -723,35 +744,48 @@ The signal a listener reads is how well it hears the client, never the quality o
 
 ![Wi-Fi advice, with each band drawn to scale](screenshots/wifi-advice-en.png)
 
-In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
+In the panel, the **Wi-Fi** tab shows the **Clients**, the [**Networks**](#what-your-wi-fi-networks-are-for) or the **Advice**. The advice comes from what your [Wi-Fi listeners](#wi-fi-listeners) hear of your access points and from the signal read for each device. Network Center changes nothing on your equipment: you decide, and make the change in the access point.
 
 **Say what each band is for.** Each band has its part, with a choice that applies at once and changes the advice of that band alone:
 
 | | **Compatibility**: every device connects and stays connected, even an old one | **Performance**: recent devices go as fast as they can |
 | --- | --- | --- |
-| **2.4 GHz** | everything at 20 MHz, a channel each (1, 6 or 11); Zigbee and Thread do not move, your Wi-Fi leaves them the place | your main network keeps 40 MHz when the others can leave it the room, even if one of them has to change channel; Zigbee or Thread may be given another channel |
+| **2.4 GHz** | everything at 20 MHz, a channel each (1, 6 or 11); Zigbee and Thread do not move, your Wi-Fi leaves them the place | your main network keeps 40 MHz when the others can leave it the room, even if one of them has to change channel; Zigbee or Thread may be given another channel, when one is really free |
 | **5 GHz** | 80 MHz at most, a place each, and your main network on channels 36 to 48: every device sees them, and no radar can stop your Wi-Fi there | widths are kept, and networks may share a place as long as it is hardly busy; a wider channel is offered to your main network where there is room |
 | **6 GHz** | a place each; a name broadcast on 6 GHz only is told, since most devices do not see it | as on 5 GHz |
 
-At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both are fit for any home: the advice goes by what your access points and your devices are, never by a brand. Your main network is the one you declared as such (**Main** in the radio window), else the one with the most access points and devices.
+At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both are fit for any home: the advice goes by what your access points and your devices are, never by a brand. Your main network is the one you said to be **Main** in [Networks](#what-your-wi-fi-networks-are-for). While none is, the advice takes the one with the most radios, and says so where it matters.
 
 **One plan per band.** Network Center looks at all your networks together and says where each one should stand: a line per network, what changes first (*channel 1 · 40 MHz → channel 1 · 20 MHz*), then what stays. Two pieces of advice therefore never contradict each other. Beside what the band is for, it rests on:
 
 - **networks in one place.** They take turns to talk, which matters once the channel is busy;
 - **the others’ traffic**, once the channels were [analysed](#channel-analysis). Yours follows your networks wherever they go: it never counts against a channel;
-- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again.
+- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again. The channel is always clear of your Wi-Fi **and** of your other Zigbee and Thread networks; when none is left, the card says so and advises to keep the current one. Channel 26 is never proposed: many devices do not know it. Two networks that one radio runs change together, and the card names them.
 
-A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: networks that go on sharing a place, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
+Under each line, the plan says what **that** change brings and what stays shared:
 
-Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. When their access point has a 2.4 GHz network with a name of its own, it is proposed: it reaches further.
+- the names the access point broadcasts there, with what each is for: a radio changes channel with all of them;
+- with a tick, the networks it no longer meets, and the Zigbee and Thread networks it no longer covers;
+- with a dot, what it goes on sharing: a network on the same channel takes its turn, and one astride gets in the way;
+- on 5 and 6 GHz, the channels a wide one takes: *channel 48 · 160 MHz (channels 36 to 64)* also holds channel 36.
+
+All of this comes from the channels and the widths. The gain in speed is not measured, and the card says so.
+
+**Connected devices.** A network said to be for **Connected devices** is the first to give up 40 MHz: most of them use 20 MHz only, and Zigbee and Thread get the room. Give it the goal **Speed** if it serves cameras, for instance.
+
+**Channels unknown** names the radios you declared and no listener hears, such as 6 GHz with a listener that does not know that band. Nothing is advised about them.
+
+A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: which networks go on sharing which channels, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
+
+Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. A device is offered a trial on a 2.4 GHz network, which reaches further, only when that network has **the same use** as its own (see [Networks](#what-your-wi-fi-networks-are-for)), on the access point that serves it. A phone is never sent to a network for objects or for guests, and nothing is proposed while a use is not said, nor to a network whose goal is **moving about the home**: the advice is then to bring the device and an access point closer. Select **×** beside a device to set it aside without the others; it comes back if its signal becomes weak enough to drop.
 
 A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so.
 
-**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
+**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, with what says where the network may go (one radio for two networks, the channels a Thread network allows), never the keys of these networks. Network Center reads them because they share 2.4 GHz with your Wi-Fi: it does not watch their devices. When a bridge stops answering, its last known channel is kept, your Wi-Fi advice does not change because of it, and the plan asks nothing of that network. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
 
 **To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits in its band, under **Set aside**. What you set aside for one choice comes back for the other.
 
-Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured.
+Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy: the average the access points announced over the last ten minutes, while the columns of the [analysis](#channel-analysis) cover 24 hours. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured.
 
 Without a listener, only the advice about the signals remains.
 
@@ -922,7 +956,7 @@ Each duration is typed as a number and a unit. Select **Save** to apply the chan
 
 Times read in 12 or 24 hours as your Home Assistant profile says (**Profile → Time format**): the panel, the cards, the Journal and the quality charts all follow it.
 
-The search of **Configuration** finds a setting or a source by its words and opens its section. A section, or a block of it, says beside its title how it is saved: **Applies at once** for Discovery, Network sources, Agents, the alerts and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
+The search of **Configuration** finds a setting or a source by its words and opens its section. No search of the panel minds accents, capital letters or the way you spell Wi-Fi. A section, or a block of it, says beside its title how it is saved: **Applies at once** for Discovery, Network sources, Agents, the alerts and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
 
 Select **Maintenance** in a device’s details, or **Maintenance…** on an incident, to choose a duration at once: 15 min, 1 h, 4 h, until the next 8:00 (in the time zone of your Home Assistant profile) or no time limit; the dialog says how many devices below it are covered, and **Undo** stays available for ten seconds: a maintenance the device already had comes back with its own end. In **Administration → Devices**, tick one or several devices and use **Maintenance…**; **Paused** lists what is paused and holds the maintenance of the whole network (see [Paused](#the-list-of-devices)). Maintenance survives a reload and is separate from device power control. The Home Assistant maintenance switches can also enable or disable supervision.
 
@@ -932,7 +966,7 @@ Under **YAML import and export**, download a private backup before making broad 
 
 **Configuration → Network sources** holds everything Network Center reads, in the six groups of the overview: **Who is connected**, **Addresses**, **Names and makers**, **Internet access**, **Traffic and power** and **Home Assistant devices**. A group is folded: it says how many of its sources are active and names them, and opens by itself when one no longer answers. Open, it gives one line per source: its state, what it brings now, or why it no longer answers or gives nothing, its switch, which applies at once, and for an integration the link that opens it in Home Assistant. The agents and the Wi-Fi listeners stand there too, without a switch: **Open the agents…** leads to their section.
 
-The search finds a source by its name or by what it says, and three choices keep every source, those **To check** or those that are **Off**. What belongs to a group stands at its foot:
+The search finds a source by its name or by what it says, and three choices keep every source, those **To check** or those that are **Off**, each with how many the search finds. When the choice hides results, the page says how many and shows them on demand. What belongs to a group stands at its foot:
 
 - **Addresses**: how often the addresses are read again, and the network swept when the sweep is on: every 5 minutes by default, from 1 minute to a day.
 - **Names and makers**: what the devices announce by themselves (Bonjour, UPnP, the maker from the MAC address), then what Network Center asks them, how often and from what hour, and **Ask now**.
@@ -1002,7 +1036,7 @@ During the **silent hours** nothing is sent. At the end, one message says what i
 
 Equipment that stops together makes **one message**, sent 30 seconds after the first alert. An absence that is over before you could be told makes one message, not two.
 
-**Send a test** writes to every recipient and says which ones it did not reach. The line beside it gives the outcome of the last send.
+**Send a test** writes to every recipient, then says how many accepted it and what each one answered. “Accepted” means that the service took the message, not that the phone showed it. A test appears nowhere else: if nobody accepts it, Home Assistant does not show it in their place. The last automatic send has a line of its own, which a test never changes.
 
 **When a recipient cannot be reached**, Home Assistant shows the alert at once, and Network Center tries again after 1, 5 and 15 minutes, then every hour, for a day. The message then says that it is late. **Administration → To do** names the recipient, how many alerts it has not received and since when. A message sent to a phone while the Internet access is down may be lost without anyone saying so: it is told again once the access is back.
 
@@ -1016,7 +1050,13 @@ A **rule** covers an equipment, a Home Assistant label or area, or a whole netwo
 
 Open the record of an equipment and select **Edit**. **Absence alert** takes minutes, from 1 minute to 30 days: 5 for a NAS, 1,440 for a mower. It wins over every rule. **0** turns the absence alert of this equipment off, even if it is important. Left empty, the rules apply, then the alert of the important equipment. **Notify when back online** also tells the return. An empty recipient uses the common ones.
 
-The record says, under **State → Alert**, after how long, whom and why this equipment alerts, or why it does not, with **Change…** or **Add…**.
+The record says, under **State → Alert**, after how long, whom and why this equipment alerts, or why it does not, and offers, each under its own words:
+
+- **Change the delay of this device…**, **Give this device its own delay…** or **Add an alert for this device…**: the form of this equipment, opened on its delay. Nothing else changes. Under the field, the form says what an empty delay follows today.
+- **See the common setting…**: the notification settings, shared by every important device, where each change applies at once.
+- **See the rule…**: the rule that decides, named in the record (*rule Area · Office*). The form says what the rule is about and for how many equipment it decides. **Change its rule…** opens a rule written for this equipment alone.
+
+A new rule starts with the delay of the important equipment; **0** means no absence alert for what the rule covers.
 
 The delay starts with the first absence observed. A sleeping mower with a working Ping source can trigger an alert while staying neutral in the health of the network. An unknown reading, a return, a maintenance or a pause of supervision interrupts the count. Each continuous absence is told once. **Diagnostics** gives the start of the absence, the time the alert is due and its time. After a restart the time already observed is kept and the count resumes with the next valid reading; the time Home Assistant was stopped is left out. The Journal and the history of the equipment keep the alert and the return.
 
@@ -1029,11 +1069,11 @@ A full or write-protected disk stops Home Assistant from saving without any visi
 Open the **Quality** tab and select **24 hr**, **7 days** or **30 days**. The header says which period is shown and when the report was read; a period read a moment ago reopens at once. 24 hr are the last 24 hours; 7 and 30 days are days of the calendar, today included, as in **Journal → Week** and in the **Stability** tab of a record.
 
 - **Key figures.** The availability of the Internet access and of the local network over the observed time, with the number of outages, their total duration and, for the local network, the degraded time, which counts as available. A percentage is never rounded up: 100 % means that no outage was recorded. Then the median latency and the mean traffic of the period, each with its number of readings and a small curve. Over 7 and 30 days the traffic rates come from Home Assistant's hourly statistics when their sensor has them, and their count reads as hourly means.
-- **What the figures rest on.** One sentence gives the observed time out of the period and, when a single stretch has no measurement, its dates. Time without a measurement comes from Home Assistant being stopped or restarting, or from an incomplete Recorder record; a run of Home Assistant that ended abruptly counts up to its last recorded state. Percentages cover the observed time, and Recorder retention limits the historical range.
-- **Availability.** One strip per network, one cell per hour (over 24 hours) or per day: green when the network answered throughout, orange when the local network was degraded for five minutes or more, red when an outage started or lasted in it, hatched without a recorded measurement. A shorter degradation leaves the cell green, with an orange line at its foot; select the cell to read how long it lasted.
+- **What the figures rest on.** When more than a hundredth of the period was not measured, the key figure gives the time it was observed beside its percentage: 100 % over one hour is not 100 % over a day. Without any measurement it is a dash. One sentence under the figures gives the observed time otherwise and, when a single stretch has no measurement, its dates. Time without a measurement comes from Home Assistant being stopped or restarting, or from an incomplete Recorder record; a run of Home Assistant that ended abruptly counts up to its last recorded state. Percentages cover the observed time, and Recorder retention limits the historical range.
+- **Availability.** One strip per network, one cell per hour (over 24 hours) or per day: green when the network answered throughout, orange when the local network was degraded for five minutes or more, red when an outage started or lasted in it, hatched grey without a recorded measurement. A cell hatched over its own colour was measured in part only, with or without an outage. A shorter degradation leaves the cell green, with an orange line at its foot; select the cell to read how long it lasted.
 - **Measurements.** Under the strips and on the same columns, the median latency and the mean download and upload traffic of each period; the dashed line is the upload. Hover or touch the plots to read a period; over 7 or 30 days, zoom with the wheel or a pinch, or use the slider below them.
 - **Selected period.** Select a cell, a column of a plot or an outage to read that period beside the charts: availability, outages, measurements and their counts. It is shaded on the plots. **‹** and **›** move to the previous and the next period; to read what happened that day, open the **Journal** tab on it. The report opens on the most recent period with an outage.
-- **Outages.** The ten most recent outages of each network, newest first, with their start and duration. Choose equipment in **Compare with equipment** to read that equipment's own quality: a key figure with its availability over the period, its absences and their total duration (sleeping, maintenance and switched-off time are left out), a strip of its own under the two networks, and what it did during the Internet outages, or, without an outage, that there is nothing to compare; **Diagnostics** then opens that equipment.
+- **Outages.** The ten most recent outages of each network, newest first, with their start and duration. Choose equipment in **Compare with equipment** to read that equipment's own quality: a key figure with its availability over the period, its absences and their total duration (the time it slept, was under maintenance or was switched off on purpose is left out, and given apart), a strip of its own under the two networks, grey for a period spent that way, and what it did during the Internet outages, or, without an outage, that there is nothing to compare; **Diagnostics** then opens that equipment.
 - **Recurring degradation** lists the patterns described [below](#recurring-degradation-and-infrastructure-changes).
 - **Read aloud.** Under each plot one sentence says what it shows: the median latency with its lowest and highest values and their dates, the number of samples and the longest stretch without a measurement, or the mean traffic down and up. Screen readers announce it with the plot.
 - **Sources** names the entity behind each measurement; select one to open it in Home Assistant.
@@ -1089,8 +1129,8 @@ The **Last 24 h** tab reads Home Assistant Recorder when it is first shown. It g
 
 The **Stability** tab of a record tells whether an equipment is steady. Choose the period on its first line, **7 days** or **30 days**. A period is counted in calendar days, today included: seven days are today and the six days before it, so the tab shows seven cells.
 
-- **Two figures**: the share of the measured time it was online, and its outages.
-- **Day by day**: one cell per day, red after an outage. A hatched day was partly not measured, because Home Assistant was stopped or the equipment was asleep or under maintenance: that time is never counted as an outage.
+- **Two figures**: the share of the measured time it was online, and its outages, with the time they were counted over when a part of the period was not measured.
+- **Day by day**: one cell per day, red after an outage, grey when it was asleep, under maintenance or switched off on purpose all day. A hatched day was partly not measured, because Home Assistant was stopped for instance: that time is never counted as an outage, and a red day can be hatched too.
 - **Its access points**: where it spent its time, and how many times it moved from one to another.
 - **Wi-Fi signal**: its average and its lowest value, day by day, when the equipment has a signal sensor of its own in Home Assistant.
 - **Worth remembering**: its outages, its moves, what you changed, with their dates.

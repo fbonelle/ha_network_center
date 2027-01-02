@@ -7,6 +7,8 @@ type WorkshopTab = "todo" | "equipment" | "import";
 const workshopTabs: WorkshopTab[] = ["todo", "equipment", "import"];
 
 interface AdminWorkshopHost {
+  /** Another section, or the devices to sort: the address follows before the page is drawn, with a step of the history when a command asked. */
+  moved(step: boolean): void;
   hass(): TopologyHass | undefined;
   snapshot(): Snapshot | undefined;
   messages(): TopologyMessages;
@@ -92,6 +94,9 @@ type EquipmentPart = "paused" | "place";
 class AdminWorkshop {
   readonly element = document.createElement("div");
   private nav = document.createElement("div");
+  private tabs = document.createElement("div");
+  // The devices to sort, counted beside their section: the one command that opens the list on them.
+  private sorting = document.createElement("button");
   panels = new Map<WorkshopTab, HTMLElement>();
   private buttons = new Map<WorkshopTab, HTMLButtonElement>();
   private tab: WorkshopTab = "todo";
@@ -115,7 +120,10 @@ class AdminWorkshop {
       count: (term, part) => this.matching(term, part).shown.length + (part === "paused" && !term && host.snapshot()?.global_maintenance ? 1 : 0),
       // Before the first revision there is no equipment to list yet.
       table: (term, part) => this.host.snapshot() ? this.equipmentTable(term, part) : document.createElement("div"),
-      updates: () => ({waiting: this.updates.waiting, view: () => this.updates.draw()}),
+      updates: term => {
+        const named = new Set(this.matching(term).shown.map(({node}) => node.node_id));
+        return {waiting: this.updates.waiting(named), view: () => this.updates.draw(named)};
+      },
       add: () => this.host.openOptions("add_node", this.host.messages().workshop.add_blank),
       unseen: () => this.unseenIgnored(),
       changed: () => {
@@ -126,7 +134,12 @@ class AdminWorkshop {
     this.updates.focusDevice = index => this.panels.get("equipment")!
       .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
     this.nav.className = "nc-workshop-nav";
-    this.nav.setAttribute("role", "tablist");
+    this.tabs.className = "nc-workshop-tabs";
+    this.tabs.setAttribute("role", "tablist");
+    this.sorting.type = "button";
+    this.sorting.className = "nc-workshop-sort";
+    this.sorting.onclick = () => this.openSorting();
+    this.nav.append(this.tabs, this.sorting);
     for (const tab of workshopTabs) {
       const button = document.createElement("button");
       button.type = "button";
@@ -141,15 +154,15 @@ class AdminWorkshop {
       panel.setAttribute("aria-labelledby", button.id);
       this.buttons.set(tab, button);
       this.panels.set(tab, panel);
-      this.nav.append(button);
+      this.tabs.append(button);
     }
-    // Arrow keys move between the sections, as in any tab list.
-    this.nav.addEventListener("keydown", event => {
+    // Arrow keys move between the sections, as in any tab list, without a step of the history for each.
+    this.tabs.addEventListener("keydown", event => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (!step) return;
       const index = (workshopTabs.indexOf(this.tab) + step + workshopTabs.length) % workshopTabs.length;
       event.preventDefault();
-      this.show(workshopTabs[index]);
+      this.show(workshopTabs[index], false);
       this.buttons.get(workshopTabs[index])?.focus();
     });
     // The list of devices stands in its section from the start: its windows open over any tab, from the page it is in.
@@ -168,11 +181,23 @@ class AdminWorkshop {
     this.panels.get("import")!.append(this.host.yaml());
   }
 
-  /** Opens one section. */
-  show(tab: WorkshopTab) {
+  /** Opens one section; `step` when it is one the reader comes back from. */
+  show(tab: WorkshopTab, step = true) {
     this.tab = tab;
     console.debug("[ha_network_center] Opened an Administration section: section=%s", tab);
+    this.host.moved(step);
     this.update();
+  }
+
+  /** Chooses the section an address names, when there is one of that name: the next drawing shows it. */
+  settle(section: string) {
+    this.tab = workshopTabs.find(tab => tab === section) ?? this.tab;
+  }
+
+  /** Opens the devices to sort, whatever the list showed: what their count announces. The section itself opens on the state it was left on. */
+  private openSorting() {
+    this.host.devices().settle("sort", true);
+    this.show("equipment");
   }
 
   /** Redraws the navigation and the open section from the current snapshot. */
@@ -201,8 +226,9 @@ class AdminWorkshop {
     const w = this.host.messages().workshop;
     const number = (count: number) => count.toLocaleString(this.host.language());
     const todo = this.findings(snapshot).length, sorting = this.host.devices().waiting;
-    const badges: Record<WorkshopTab, string> = {todo: todo ? number(todo) : "",
-      equipment: sorting ? fillText(this.host.messages().workflow.to_sort_count, {count: number(sorting)}) : "", import: ""};
+    const badges: Partial<Record<WorkshopTab, string>> = {todo: todo ? number(todo) : ""};
+    this.sorting.hidden = !sorting;
+    writeText(this.sorting, sorting ? fillText(this.host.messages().workflow.to_sort_count, {count: number(sorting)}) : "");
     for (const tab of workshopTabs) {
       const button = this.buttons.get(tab)!;
       const label = document.createElement("span");
@@ -211,7 +237,7 @@ class AdminWorkshop {
       if (badges[tab]) {
         const count = document.createElement("span");
         count.className = "nc-workshop-count";
-        count.textContent = badges[tab];
+        count.textContent = badges[tab]!;
         count.toggleAttribute("data-alert", tab === "todo");
         button.append(count);
       }
@@ -324,7 +350,7 @@ class AdminWorkshop {
     const ordered = part ? every.filter(({node}) => part === "paused" ? equipmentPause(node) : waiting?.has(node.node_id)).map(({node}) => ({node, depth: 0})) : every;
     // A search looks where the columns show: the name, the room, the addresses, the role, and who sees the equipment.
     const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type),
-      ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
+      ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value && searchable(value).includes(term))) : ordered;
     return {ordered, shown};
   }
 
@@ -353,17 +379,18 @@ class AdminWorkshop {
     // alone opens no incident, and one already in maintenance is extended or ended instead.
     const pausable = chosen.filter(node => equipmentPause(node) !== "maintenance" && maintenancePauses(snapshot.nodes, node.node_id)).map(node => node.node_id);
     const toPlace = this.toPlace(snapshot), waiting = chosen.filter(node => toPlace.has(node.node_id)).map(node => node.node_id);
-    const bar = this.bar.draw(chosen.map(node => node.name), [
+    const inView = new Set(shown.map(({node}) => node.node_id));
+    const bar = this.bar.draw(chosen.map(node => ({id: node.node_id, name: node.name, address: equipmentAddress(m, node), hidden: !inView.has(node.node_id)})), [
       ...this.pauseCommands(chosen),
-      ...(waiting.length ? [{label: m.waiting_placement.todo_place, run: () => this.host.openWaitingPlacement(waiting)}] : []),
-      {label: w.move, hint: m.selection.move, run: () => this.openMove()},
-      {label: w.tracking, hint: m.selection.tracking, run: () => this.openTracking()},
+      ...(waiting.length ? [{label: m.waiting_placement.todo_place, ids: waiting, run: (ids: string[]) => this.host.openWaitingPlacement(ids)}] : []),
+      {label: w.move, hint: m.selection.move, run: ids => this.openMove(new Set(ids), true)},
+      {label: w.tracking, hint: m.selection.tracking, run: ids => this.openTracking(new Set(ids))},
       // How the selected equipment get their address: reserved on the router, set on the equipment, or
       // dynamic; and a maintenance. What is paused leaves the room to what ends its pause.
-      ...(part !== "paused" ? [{label: m.plan.assign_action, hint: m.selection.address, run: () => this.host.openAssignment([...this.selected])}] : []),
-      ...(part !== "paused" && pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, run: () => this.host.quickMaintenance(pausable)}] : []),
-      {label: m.removal.menu, hint: m.selection.remove, danger: true, run: () => this.host.removeEquipment({nodeIds: [...this.selected]})},
-    ], () => { this.selected.clear(); this.renderEquipment(); });
+      ...(part !== "paused" ? [{label: m.plan.assign_action, hint: m.selection.address, run: (ids: string[]) => this.host.openAssignment(ids)}] : []),
+      ...(part !== "paused" && pausable.length ? [{label: w.maintenance, hint: m.selection.maintenance, ids: pausable, run: (ids: string[]) => this.host.quickMaintenance(ids)}] : []),
+      {label: m.removal.menu, hint: m.selection.remove, danger: true, run: ids => this.host.removeEquipment({nodeIds: ids})},
+    ], ids => { this.selected = new Set(ids); this.renderEquipment(); });
     // The table: one row per record, selection first; the name opens its record.
     const table = document.createElement("div");
     table.className = "nc-table";
@@ -494,8 +521,8 @@ class AdminWorkshop {
     this.openMove(new Set(ids));
   }
 
-  /** Opens the attachment dialog for these records, or for the selection of the table. */
-  private openMove(targets: ReadonlySet<string> = this.selected) {
+  /** Opens the attachment dialog for these records; `ticked` when they are those of the table, which the move then unticks. */
+  private openMove(targets: ReadonlySet<string>, ticked = false) {
     const snapshot = this.host.snapshot();
     if (!snapshot || !targets.size) return;
     const m = this.host.messages();
@@ -541,14 +568,13 @@ class AdminWorkshop {
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.move_action, kind: "primary", onClick: () => void this.applyBulk(shell, targets,
         {parent_id: parent.value || null, ...(link !== "keep" ? {link} : {}), previous},
-        this.host.plural(pluralForms(w, "moved"), count))},
+        this.host.plural(pluralForms(w, "moved"), count), ticked)},
     ]);
     shell.onClosed = undefined;
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private openTracking() {
-    const targets: ReadonlySet<string> = this.selected;
+  private openTracking(targets: ReadonlySet<string>) {
     if (!targets.size) return;
     const m = this.host.messages();
     const w = m.workshop;
@@ -578,7 +604,7 @@ class AdminWorkshop {
     const actions = () => shell.setActions([
       {label: m.placement.close, kind: "secondary", onClick: () => shell.requestClose()},
       {label: w.tracking_action, kind: "primary", disabled: !tracking, onClick: () => void this.applyBulk(shell, targets, {tracking},
-        this.host.plural(pluralForms(w, "tracked"), count))},
+        this.host.plural(pluralForms(w, "tracked"), count), true)},
     ]);
     const segments = shellSegmented(w.col_tracking, [
       {value: "supervise", label: m.inventory.supervise}, {value: "observe", label: r.observe_short},
@@ -592,7 +618,7 @@ class AdminWorkshop {
     shell.show(this.element.getRootNode() as Node);
   }
 
-  private async applyBulk(shell: DialogShell, targets: ReadonlySet<string>, change: Record<string, unknown>, done: string) {
+  private async applyBulk(shell: DialogShell, targets: ReadonlySet<string>, change: Record<string, unknown>, done: string, ticked: boolean) {
     const hass = this.host.hass();
     const w = this.host.messages().workshop;
     if (!hass) return;
@@ -604,7 +630,7 @@ class AdminWorkshop {
         targets.size, Object.keys(change).filter(key => key !== "previous").join(","));
       shell.dialog.close();
       // A change made from a device record leaves the selection of the table as it is.
-      if (targets === this.selected) this.selected.clear();
+      if (ticked) for (const id of targets) this.selected.delete(id);
       this.host.showToast(done);
       this.update();
     } catch (error) {
@@ -680,7 +706,7 @@ class AdminWorkshop {
     const snapshot = this.host.snapshot(), hass = this.host.hass();
     if (!snapshot || !hass) return "";
     console.debug("[ha_network_center] Network file made: equipment=%d", snapshot.nodes.length);
-    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: displayNodes(snapshot.nodes), observer: snapshot.observer_node_id,
+    return networkFileHtml(this.host.messages(), topologyLocale(hass.language).language, {nodes: displayNodes(snapshot.nodes), networks: snapshot.wifi_networks, observer: snapshot.observer_node_id,
       plans: snapshot.address_plans, now: new Date(), timeZone: this.host.timeZone()});
   }
 

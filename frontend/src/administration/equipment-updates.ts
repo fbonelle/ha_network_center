@@ -71,8 +71,10 @@ class EquipmentUpdates {
 
   constructor(private readonly host: EquipmentUpdatesHost, private readonly changed: () => void) {}
 
-  /** How many updates wait to be installed, once they were read. */
-  get waiting() { return this.answer?.flatMap(item => item.updates).filter(update => update.state === "available").length ?? 0; }
+  /** How many updates wait to be installed on these equipment, once they were read. */
+  waiting(named: ReadonlySet<string>) {
+    return this.answer?.filter(item => named.has(item.node_id)).flatMap(item => item.updates).filter(update => update.state === "available").length ?? 0;
+  }
 
   private followed() { return this.answer?.flatMap(item => item.updates.map(update => update.entity_id)) ?? []; }
 
@@ -209,10 +211,10 @@ class EquipmentUpdates {
     return table;
   }
 
-  /** The whole view: what is to install, what is up to date, and what Home Assistant does not say. */
-  draw(): HTMLElement {
+  /** The whole view for the equipment the search names: what is to install, what is up to date, and what Home Assistant does not say. */
+  draw(named: ReadonlySet<string>): HTMLElement {
     const m = this.host.messages(), words = m.updates, language = this.host.language();
-    const nodes = this.host.snapshot()?.nodes ?? [];
+    const nodes = (this.host.snapshot()?.nodes ?? []).filter(node => named.has(node.node_id));
     const page = document.createElement("div"), head = document.createElement("div"), title = document.createElement("h3");
     page.className = "nc-workshop-box equipment-updates";
     head.className = "update-header";

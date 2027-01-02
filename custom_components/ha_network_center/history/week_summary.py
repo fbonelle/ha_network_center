@@ -146,11 +146,10 @@ def _to_look_at(lines: Sequence[tuple[str, Entry]], report: Mapping[str, Any], s
     found += sorted(unstable.values(), key=lambda row: -row["count"])
     found += _unsettled_radios(lines, names)
     kept = [item for item in advice if item["level"] == "act" and not item["aside"]]
-    for item in kept:
-        if item["kind"] == "weak":
-            found.append({"kind": "weak", "clients": [client["node_id"] for client in item["clients"]],
-                          "names": [names.get(client["node_id"], "") for client in item["clients"]],
-                          "signal_dbm": min(client["signal_dbm"] for client in item["clients"])})
+    # One line for the week, whatever the cards the advice shares these devices between.
+    if weak := sorted((client for item in kept if item["kind"] == "weak" for client in item["clients"]), key=lambda client: client["signal_dbm"]):
+        found.append({"kind": "weak", "clients": [client["node_id"] for client in weak], "names": [names.get(client["node_id"], "") for client in weak],
+                      "signal_dbm": weak[0]["signal_dbm"]})
     if wifi := sum(item["kind"] != "weak" for item in kept):
         found.append({"kind": "wifi", "count": wifi})
     if waiting:
@@ -201,7 +200,7 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     home = await read_home_networks(hass, entry)
     snapshot, now = runtime.get_snapshot(), dt_util.utcnow().timestamp()
     advice = (await hass.async_add_executor_job(partial(
-        wifi_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
+        wifi_advice, snapshot["nodes"], snapshot["wifi_networks"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
         modes_in_force(entry.options.get(WIFI_MODES)))))["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)

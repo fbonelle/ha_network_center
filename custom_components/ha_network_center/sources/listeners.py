@@ -379,6 +379,13 @@ def listening_now(index: ListenerIndex, states: Any) -> frozenset[str]:
     return frozenset(name for name, listener in index.listeners.items() if _listening(listener, states))
 
 
+def listened_bands(index: ListenerIndex, states: Any) -> frozenset[float]:
+    """The bands the listeners that listen now can hear, all of them together."""
+    states = index.over(states)
+    return frozenset().union(*(supported_bands(states.get(listener.status) if listener.status else None)
+                               for listener in index.listeners.values() if _listening(listener, states)))
+
+
 def _listening(listener: Listener, states: Any) -> bool:
     """Whether a listener hears now what its trackers say."""
     return listener_state(states.get(listener.status) if listener.status else None) == "listening"

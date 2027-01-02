@@ -587,22 +587,47 @@
               "node_type": "Type d’équipement",
               "area_id": "Pièce",
               "label_ids": "Étiquettes",
-              "icon": "Icône de l’équipement",
               "family": "Famille",
-              "device_id": "Appareil Home Assistant",
-              "is_root": "Racine physique"
+              "icon": "Icône de l’équipement",
+              "device_id": "Appareil Home Assistant"
+            },
+            "data_description": {
+              "node_type": "Un routeur porte un réseau, un switch relie des câbles, une borne diffuse le Wi-Fi ; ce choix décide de ce que sa fiche propose.",
+              "area_id": "Vide, elle suit celle de l’appareil Home Assistant associé.",
+              "family": "Un groupe de votre choix, par exemple Caméras, pour filtrer les vues et les cartes.",
+              "device_id": "Donne à cet équipement son fabricant, son modèle, sa pièce et ses traceurs."
             }
           },
           "position": {
             "name": "Place dans le réseau",
             "data": {
+              "is_root": "Sommet du réseau",
               "parent_id": "Parent physique",
               "link": "Liaison",
               "speed_mbps": "Vitesse Ethernet déclarée (Mbit/s)",
               "link_confirmed": "Liaison physique vérifiée"
             },
             "data_description": {
-              "link": "« Selon les observations » reprend la liaison que les sources détectent : aujourd’hui {detected}. Choisissez une liaison seulement pour corriger ce qui est détecté."
+              "is_root": "Pour l’équipement relié à Internet, que rien ne précède : il n’a pas de parent.",
+              "parent_id": "L’équipement sur lequel il est branché, ou sa borne Wi-Fi. Laissez vide si vous ne savez pas : les observations le placent.",
+              "link": "« Selon les observations » reprend la liaison que les sources détectent : aujourd’hui {detected}. Choisissez une liaison seulement pour corriger ce qui est détecté.",
+              "speed_mbps": "Celle du câble. Une déclaration, jamais une mesure.",
+              "link_confirmed": "Vous avez vu le câble : ne plus signaler que le routeur le voit en Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Adresses",
+            "data": {
+              "mac_addresses": "Adresses MAC",
+              "ip": "Adresse IPv4",
+              "ip_assignment": "Attribution de l’adresse IP",
+              "unmanaged": "Sans adresse réseau (switch non manageable)"
+            },
+            "data_description": {
+              "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
+              "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
+              "ip_assignment": "Une déclaration, pas une lecture. Une adresse réservée est toujours la même, où qu’elle soit dans la plage DHCP.",
+              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Source de connectivité",
               "state_source": "Type de source",
+              "strict": "Source stricte",
               "connectivity_max_age": "Âge maximal de la mesure de connectivité",
-              "mac_addresses": "Adresses MAC",
-              "ip": "Adresse IPv4",
-              "unmanaged": "Sans adresse réseau (switch non manageable)",
               "router_tracker": "Entité de suivi du client sur le routeur",
               "tracker_router_id": "Routeur fournissant ce suivi",
+              "network_max_age": "Âge maximal de ce que disent ses traceurs",
               "grace_period": "Délai de grâce",
               "sleepy": "Équipement en veille",
               "expected_checkin_interval": "Intervalle de retour attendu",
-              "checkin_tolerance": "Tolérance supplémentaire",
-              "strict": "Source stricte",
-              "ip_assignment": "Attribution de l’adresse IP"
+              "checkin_tolerance": "Tolérance supplémentaire"
             },
             "data_description": {
-              "state_entity": "Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
-              "mac_addresses": "L’adresse MAC identifie l’équipement. Elle est remplie par les sources ; n’en saisissez une que pour un équipement qu’aucune source ne signale.",
-              "ip": "Suit l’adresse que les sources donnent pour l’adresse MAC. Une adresse saisie est remplacée dès qu’une source en signale une.",
-              "unmanaged": "Pour un équipement qui n’a ni adresse MAC ni adresse IP propre : il n’est jamais signalé comme en manquant.",
-              "ip_assignment": "Une déclaration, pas une lecture. Une adresse réservée est toujours la même, où qu’elle soit dans la plage DHCP."
+              "state_entity": "Ce qui dit s’il répond. Vide, ses traceurs en décident. Une entité MQTT de l’appareil sert de présence : un message récent indique qu’il est connecté, une entité indisponible (dernière volonté) qu’il est déconnecté.",
+              "state_source": "Laissez vide : l’entité choisie le dit déjà.",
+              "strict": "Seule la source choisie décide. Sinon, toute autre preuve qu’il répond compte aussi.",
+              "connectivity_max_age": "Au-delà, une mesure lue à intervalles réguliers ne compte plus. Vide : le délai de Configuration › Supervision.",
+              "router_tracker": "Le traceur par lequel votre routeur signale cet appareil : il donne sa présence, son réseau et sa borne.",
+              "network_max_age": "Au-delà, la présence, la borne et la bande qu’ils donnent ne comptent plus.",
+              "grace_period": "Ce que doit durer une panne avant d’être retenue. Vide : le délai de Configuration › Supervision.",
+              "sleepy": "Il ne répond que par moments (pile, économie d’énergie) : son silence n’est pas une panne.",
+              "expected_checkin_interval": "Son plus long silence normal ; au-delà, c’est une panne. Vide : aucun silence n’en est une.",
+              "checkin_tolerance": "Ajoutée à ce silence avant de parler de panne."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Mode de supervision Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Un service en panne est signalé à part : l’équipement reste en ligne.",
               "kuma_mode": "S’applique à Uptime Kuma. Les capteurs d’état officiels supervisent un service par défaut. Les anciens capteurs binaires mesurent la joignabilité par défaut."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Interrupteur d’alimentation observé",
               "power_sensor": "Capteur de puissance",
               "traffic_sensor": "Capteur de débit du lien avec le parent"
+            },
+            "data_description": {
+              "power_switch": "Éteint, il dit que l’équipement est coupé volontairement. Centre réseau le lit et ne le commande jamais."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Destinataire de l’alerte d’absence"
             },
             "data_description": {
-              "absence_alert_minutes": "Délai en minutes (0 = désactivé). Exemples : NAS 5, tondeuse 1440.",
+              "importance": "Critique : sa panne ouvre un incident critique et vous prévient, même pour un simple appareil.",
+              "absence_alert_minutes": "Vide, aujourd’hui : {inherited}. 0 : jamais d’alerte pour cet équipement. 1440 : un jour.",
               "absence_notify_target": "Laissez vide pour utiliser les destinataires communs (Configuration › Notifications)."
             }
           },
           "wifi": {
             "name": "Client Wi-Fi",
+            "description": "Ce que cet appareil dit de son propre Wi-Fi. Inutile quand son routeur ou un écouteur le dit déjà.",
             "data": {
               "ssid_entity": "Capteur SSID",
               "usual_ssid": "SSID habituel",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Borne non communiquée : ne plus demander"
             },
             "data_description": {
+              "ssid_entity": "Un capteur de l’appareil qui donne son réseau Wi-Fi ; l’application mobile de Home Assistant en fournit un.",
+              "usual_ssid": "Son réseau habituel, retenu quand aucune source ne dit le sien. Un autre est signalé dans les incohérences.",
+              "bssid_entity": "Un capteur de l’appareil qui donne l’adresse de la radio qui le sert : elle désigne sa borne.",
               "access_point_unknown": "Pour un client connu seulement sur le réseau de son routeur. À activer quand aucune source ne donne sa borne ; le placer sous une borne désactive ce choix."
             }
           },
-          "radios": {
-            "name": "Radios Wi-Fi",
+          "served": {
+            "name": "Réseau desservi",
+            "description": "Les radios et les noms de réseau se déclarent dans la fiche de l’équipement, avec « Modifier les radios et réseaux ».",
             "data": {
-              "broadcast_ssids": "SSID diffusés (un par ligne)",
-              "radio_bssids": "BSSID des radios (séparés par des espaces)",
               "reported_ap_name": "Nom de la borne indiqué par le routeur (un par ligne)",
-              "network_max_age": "Durée de validité des observations réseau",
-              "wifi_subnets": "Sous-réseaux des clients Wi-Fi (CIDR IPv4, séparés par des espaces)",
-              "lan_subnets": "Sous-réseaux LAN desservis (CIDR IPv4)"
+              "lan_subnets": "Sous-réseaux LAN desservis (CIDR IPv4)",
+              "wifi_subnets": "Sous-réseaux des clients Wi-Fi (CIDR IPv4, séparés par des espaces)"
+            },
+            "data_description": {
+              "reported_ap_name": "Comment le routeur appelle cette borne : c’est ainsi que ses clients y sont rattachés. Administration › À faire le demande quand il manque.",
+              "lan_subnets": "Le réseau de ce routeur, par exemple 192.168.1.0/24 : il sert au plan d’adressage et rattache ses clients.",
+              "wifi_subnets": "Seulement si les clients Wi-Fi de cette borne ont un réseau à eux : leur adresse les y rattache."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Alerte d’absence",
           "target": "Destinataire de l’alerte d’absence",
           "recovery": "Prévenir au retour en ligne"
-        }
+        },
+        "data_description": {
+          "minutes": "Combien de temps sans réponse avant de prévenir. 0 : aucune alerte d’absence, même pour un équipement important. 1440 : un jour.",
+          "target": "Laissez vide pour utiliser les destinataires communs (Configuration › Notifications)."
+        },
+        "description": "Pour : {scope}. Équipements dont elle décide l’alerte aujourd’hui : {covered}. Une fois enregistrée, elle vaut aussitôt pour tous."
       },
       "equipment": {
         "title": "Équipements",
@@ -864,7 +908,11 @@
       "router_has_clients": "D’autres équipements sont sur le réseau de ce routeur : son rôle ne peut pas changer. Rattachez d’abord ces équipements à un autre routeur, dans Administration › Équipements.",
       "retention_removes": "Enregistrer ces valeurs retire définitivement {removed} incidents résolus de l’historique. Validez de nouveau pour confirmer.",
       "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle.",
-      "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Cette valeur n’est pas valide.",
+      "root_has_parent": "Un équipement au sommet du réseau n’a pas de parent : retirez l’un des deux.",
+      "role_declares_network": "Cet équipement déclare des radios Wi-Fi ou un réseau desservi : retirez-les avant de changer son type.",
+      "invalid_subnet": "Saisissez des réseaux IPv4 comme 192.168.1.0/24, séparés par des espaces."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "rien de détecté pour l’instant",
         "detected_router": "détectée par le routeur",
         "detected_radio": "détectée par la radio",
-        "detected_last_known": "la dernière connue"
+        "detected_last_known": "la dernière connue",
+        "detected_never": "aucune, celle d’un équipement réseau se déclare"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Écouteurs Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Équipement",
+        "label": "Étiquette",
+        "area": "Pièce",
+        "network": "Réseau",
+        "important": "l’alerte des équipements importants",
+        "rule": "la règle",
+        "none": "aucune alerte",
+        "new": "la règle qui le couvre, sinon l’alerte des équipements importants"
       }
     }
   },

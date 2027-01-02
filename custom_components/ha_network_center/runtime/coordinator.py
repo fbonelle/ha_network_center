@@ -32,6 +32,7 @@ from ..alerts.alert_delivery import AlertQueue
 from ..alerts.alert_messages import WORDS, Writer
 from ..alerts.alert_outages import LOCAL, Outage, Reach, decode_outage, decode_reach, from_former
 from ..alerts.alert_settings import AlertSettings
+from ..alerts.delivery_log import DeliveryLog
 from ..alerts.version_notice import VERSION_WORDS, VersionNotices
 from ..const import (
     DOMAIN,
@@ -60,6 +61,7 @@ from ..model.uplinks import Uplinks
 from ..model.wifi_modes import modes_in_force
 from ..sources.link_quality import LinkSources, published_links
 from ..sources.direct_listeners import DirectListener
+from ..sources.home_radios import Known
 from ..sources.listener_versions import ListenerVersion, listener_versions, to_update, with_agents
 from ..sources.listeners import (
     LISTENER_SOURCE,
@@ -145,6 +147,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Those a setting changed during the pause in progress: what follows from it is told once it ends.
         self._changed_in_pause: frozenset[UUID] = frozenset()
         self.journal = IncidentJournal(hass, entry_id)
+        self.deliveries = DeliveryLog(hass)
         # Supervision settings shared by every equipment (Configuration › Supervision).
         self.source_states = SourceStates(hass, set())
         self.discovery_settings = {"targets": [], "virtual_neighbors": False}
@@ -166,7 +169,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.quality_cache: dict[tuple[int, float | None, tuple[tuple[str, str], ...]], tuple[float, dict[str, Any]]] = {}
         self.journal_recent: dict[tuple[str, str | None], tuple[float, dict[str, Any]]] = {}
         # The Zigbee and Thread networks last read, with the sources turned off then and when.
-        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...]] | None = None
+        self.home_networks: tuple[frozenset[str], float, tuple[HomeNetwork, ...], Known] | None = None
         self.home_networks_lock = Lock()
         # Journal days being read, shared by identical requests, and past days already
         # assembled (they no longer change), newest last.
@@ -328,6 +331,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.access_points_left: frozenset[tuple[str, str]] = frozenset()
         self._unknown_aps: dict[UUID, str] = {}
         self.ap_answers: dict[str, dict[str, Any]] = {}
+        # What the last answers about the Wi-Fi networks wrote, for the same.
+        self.network_answers: dict[str, dict[str, Any]] = {}
         # What the last associations wrote, and their ends, so that each can be undone (``association_commands``).
         self.inventory_answers: dict[str, dict[str, Any]] = {}
         # What the last changes of a maintenance wrote, each with what it replaced (``undo_maintenance``).
@@ -474,6 +479,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
         await self.load_texts()
+        await self.deliveries.open()
         self.digests.restore(await self.digests.store.async_load())
         await self.channel_watch.load()
         saved = await self.absence_store.async_load()
@@ -924,7 +930,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
             agents=agents,
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), wifi_modes=self.wifi_modes, sources=self.sources,
-            radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
+            wifi_networks=self.topology.wifi_networks, radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,

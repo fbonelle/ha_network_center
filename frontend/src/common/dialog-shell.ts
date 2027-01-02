@@ -44,6 +44,17 @@ function saveModeLabel(mode: "now" | "staged" | "rule", text: string) {
   return label;
 }
 
+/** What a surface holds that nothing saved yet. */
+interface ShellDraft {
+  /** Whether what is typed or chosen differs from what is saved: original values put back are no change. */
+  changed: () => boolean;
+  /** Gives it up. */
+  discard?: () => void;
+  /** Brings it into view before asking, when something else stands in its place. */
+  reveal?: () => void;
+  words: () => TopologyMessages["record"];
+}
+
 /**
  * Where settings are shown and saved: a body, a banner above it, and under it a short result,
  * what saving will do and the actions. A window is one, with a header and a way to close; a tab
@@ -58,6 +69,13 @@ class ShellSurface {
   protected readonly note = document.createElement("span");
   protected readonly actions = document.createElement("div");
   private resultTimer?: number;
+  /** Given by what is edited here, so that leaving never loses it without an answer. */
+  draft?: ShellDraft;
+  // The question about unsaved changes is in the banner; where the reader was in the body before it.
+  private asking = false;
+  private place?: HTMLElement;
+  // What the banner said before the question, which an answer brings back.
+  private former?: {said: Node[]; tone?: string; role: string | null};
 
   /** `frame` holds the parts and says, while a save is under way, that the surface is busy. */
   constructor(readonly frame: HTMLElement) {
@@ -74,6 +92,53 @@ class ShellSurface {
     this.actions.className = "nc-dialog-actions";
     this.footer.className = "nc-dialog-footer";
     this.footer.append(this.note, this.actions);
+    this.body.addEventListener("focusin", event => { if (event.target instanceof HTMLElement) this.place = event.target; });
+    // The reader went on editing: an answer is always about what is there now, never about an earlier state.
+    for (const type of ["input", "change", "click", "value-changed"]) this.body.addEventListener(type, () => this.withdraw());
+  }
+
+  /**
+   * Goes on when nothing waits to be saved; else asks, each time, what becomes of it. Returns
+   * whether it went on at once.
+   */
+  leave(onward: () => void) {
+    if (this.frame.hasAttribute("aria-busy")) return false;
+    if (!this.draft?.changed()) { onward(); return true; }
+    this.draft.reveal?.();
+    this.ask(this.draft.words(), () => { this.draft?.discard?.(); onward(); });
+    return false;
+  }
+
+  /** Asks whether unsaved changes are given up; `onward` runs once they are. */
+  ask(words: TopologyMessages["record"], onward: () => void) {
+    const former = this.asking ? this.former : this.banner.hidden ? undefined
+      : {said: [...this.banner.childNodes], tone: this.banner.dataset.tone, role: this.banner.getAttribute("role")};
+    this.showBanner("warning", words.unsaved_title, words.unsaved_text,
+      {label: words.keep_editing, onClick: () => {
+        this.withdraw();
+        (this.place?.isConnected ? this.place : this.body.querySelector<HTMLElement>(focusableControls))?.focus({preventScroll: true});
+      }},
+      {label: words.discard_changes, onClick: () => { this.withdraw(); onward(); }});
+    this.asking = true;
+    this.former = former;
+    this.focusQuestion();
+  }
+
+  /** Whether the question stands in the banner: a page drawn again meanwhile leaves it there. */
+  get questioned() { return this.asking; }
+
+  /** Gives the focus to the answer that loses nothing. */
+  focusQuestion() { if (this.asking) this.focusBanner(); }
+
+  private withdraw() {
+    if (!this.asking) return;
+    const former = this.former;
+    this.clearBanner();
+    if (!former) return;
+    this.banner.replaceChildren(...former.said);
+    this.banner.dataset.tone = former.tone;
+    this.banner.setAttribute("role", former.role ?? "status");
+    this.banner.hidden = false;
   }
 
   /** The parts in the order they are read: the banner, the body, the result, the effect, the actions. */
@@ -111,6 +176,23 @@ class ShellSurface {
     }
   }
 
+  /** Gives the focus to the control the note of the footer is about, and ties the two until the next edit. */
+  point(control: HTMLElement) {
+    this.note.id ||= "nc-dialog-note-" + Math.random().toString(36).slice(2, 9);
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", this.note.id);
+    const settle = () => {
+      control.removeAttribute("aria-invalid");
+      control.removeAttribute("aria-describedby");
+      this.body.removeEventListener("input", settle);
+      this.body.removeEventListener("change", settle);
+    };
+    this.body.addEventListener("input", settle);
+    this.body.addEventListener("change", settle);
+    control.scrollIntoView({block: "nearest", inline: "nearest"});
+    control.focus({preventScroll: true});
+  }
+
   /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
   showResult(text: string, follow?: {label: string; onClick: () => void}) {
     window.clearTimeout(this.resultTimer);
@@ -135,13 +217,14 @@ class ShellSurface {
   }
 
   /** A banner at the top of the body: nothing applied, a refused write, a failure. */
-  showBanner(tone: ShellTone, title: string, text: string, action?: {label: string; onClick: () => void}) {
+  showBanner(tone: ShellTone, title: string, text: string, ...commands: {label: string; onClick: () => void}[]) {
+    this.asking = false;
     const heading = document.createElement("strong");
     heading.textContent = title;
     const detail = document.createElement("span");
     detail.textContent = text;
     this.banner.replaceChildren(heading, ...(text ? [detail] : []));
-    if (action) {
+    for (const action of commands) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "nc-button";
@@ -155,7 +238,10 @@ class ShellSurface {
     this.banner.hidden = false;
   }
 
-  clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
+  clearBanner() { this.asking = false; this.former = undefined; this.banner.hidden = true; this.banner.replaceChildren(); }
+
+  /** Gives the focus to the first answer the banner offers. */
+  focusBanner() { this.banner.querySelector<HTMLElement>("button")?.focus({preventScroll: true}); }
 
   /** What saving will do, just above the actions; no block, nothing shown. */
   setEffect(blocks: HTMLElement[]) {
@@ -164,6 +250,7 @@ class ShellSurface {
   }
 
   setBusy(busy: boolean) {
+    if (busy) this.withdraw();
     this.frame.toggleAttribute("aria-busy", busy);
     this.body.inert = busy;
     for (const button of this.actions.querySelectorAll("button")) {
@@ -185,6 +272,25 @@ function focusedElement(): Element | null {
   return active;
 }
 
+/** A control of a page, by what names it: the page may be drawn again before the focus comes back to it. */
+interface ControlMark {root: Document | ShadowRoot; element: HTMLElement; key: string; place: number; position: number}
+
+/** What has the focus now, out of `aside`; nothing when the page itself has it. */
+function markFocus(aside?: Node): ControlMark | undefined {
+  const active = focusedElement() as HTMLElement | null, root = active?.getRootNode();
+  if (!active || active === document.body || aside?.contains(active) || !(root instanceof ShadowRoot || root instanceof Document)) return undefined;
+  const key = controlKey(active), controls: Element[] = shownControls(root);
+  const alike = controls.filter(control => controlKey(control) === key);
+  return {root, element: active, key, place: Math.max(0, alike.indexOf(active)), position: Math.max(0, controls.indexOf(active))};
+}
+
+/** The control that now stands for a marked one: itself, the one of its name at its place, else the one at its position when `nearest` asks for it. */
+function markedControl(mark: ControlMark, nearest: boolean): HTMLElement | undefined {
+  if (mark.element.isConnected && mark.element.getClientRects().length) return mark.element;
+  const controls = shownControls(mark.root), alike = controls.filter(control => controlKey(control) === mark.key);
+  return alike[mark.place] ?? alike[alike.length - 1] ?? (nearest ? controls[Math.min(mark.position, controls.length - 1)] : undefined);
+}
+
 class DialogShell extends ShellSurface {
   readonly dialog: HTMLDialogElement;
   private readonly header = document.createElement("header");
@@ -199,11 +305,9 @@ class DialogShell extends ShellSurface {
   private readonly navigation = document.createElement("div");
   // The command the window was opened from, with what names it: the browser gives it the focus back
   // once the window closes, unless the page behind was drawn again meanwhile.
-  private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number; position: number};
+  private opener?: ControlMark;
   /** Runs once the dialog has closed, by its button, Escape or the code. */
   onClosed?: () => void;
-  /** Asked before closing; return false to keep the dialog open. */
-  beforeClose?: () => boolean;
 
   constructor(className: string, closeLabel: string) {
     super(document.createElement("dialog"));
@@ -257,8 +361,7 @@ class DialogShell extends ShellSurface {
       // What had it in the window has it still, out of sight, until the page is drawn.
       const held = focusedElement();
       if (opener && !opener.element.isConnected && (!held || held === document.body || this.dialog.contains(held))) {
-        const controls = shownControls(opener.root), alike = controls.filter(control => controlKey(control) === opener.key);
-        (alike[opener.place] ?? alike[alike.length - 1] ?? controls[Math.min(opener.position, controls.length - 1)])?.focus({preventScroll: true});
+        markedControl(opener, true)?.focus({preventScroll: true});
       }
     });
   }
@@ -321,21 +424,15 @@ class DialogShell extends ShellSurface {
   show(parent: Node) {
     if (!this.dialog.isConnected) parent.appendChild(this.dialog);
     if (this.dialog.open) return;
-    const active = focusedElement(), root = active?.getRootNode();
-    this.opener = undefined;
-    if (active && active !== document.body && !this.dialog.contains(active) && (root instanceof ShadowRoot || root instanceof Document)) {
-      const key = controlKey(active), controls: Element[] = shownControls(root);
-      const alike = controls.filter(control => controlKey(control) === key);
-      this.opener = {root, element: active, key, place: Math.max(0, alike.indexOf(active)), position: Math.max(0, controls.indexOf(active))};
-    }
+    this.opener = markFocus(this.dialog);
     this.dialog.showModal();
   }
 
   focusTitle() { this.title.focus({preventScroll: true}); }
 
-  requestClose() {
-    if (this.beforeClose && !this.beforeClose()) return;
-    this.dialog.close();
+  /** Closes as its own button does, then goes on: not while a save is under way, nor before unsaved changes got an answer. */
+  requestClose(onward?: () => void) {
+    this.leave(() => { this.dialog.close(); onward?.(); });
   }
 }
 
@@ -532,7 +629,7 @@ const dialogShellStyles = `
   .nc-dialog-banner[data-tone=info] {background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas))}
   .nc-dialog-banner strong {font-size:var(--nc-font-m);font-weight:500}
   .nc-dialog-banner span {font-size:var(--nc-font-m);line-height:20px}
-  .nc-dialog-banner button {align-self:flex-start}
+  .nc-dialog-banner button {align-self:flex-start;text-align:start}
   .nc-dialog-body {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 24px 24px;display:flex;flex-direction:column;gap:24px}
   .nc-dialog-body > :is(h3,legend) {margin:0}
   .nc-section-title {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:24px}
@@ -660,6 +757,7 @@ const dialogShellStyles = `
   .nc-field textarea {padding:12px 14px;min-height:120px}
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
+  .nc-dialog-body input[type=checkbox][aria-invalid=true],.nc-dialog-body td [aria-invalid=true],.nc-radio-rate [aria-invalid=true] {outline:2px solid var(--topology-critical);outline-offset:2px}
   .nc-step-description {white-space:pre-line}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}
@@ -696,6 +794,11 @@ const dialogShellStyles = `
   .nc-stale-list label {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
   .nc-stale-list input {flex:none;width:20px;height:20px;accent-color:var(--topology-accent)}
   .nc-stale-list small {flex-basis:100%;padding-inline-start:30px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* The ticked lines a search hides, named before a command reaches them. */
+  .nc-selection-window .nc-dialog-body > p {margin:0}
+  .nc-selection-hidden {margin:0;padding:0;border:0;list-style:none;display:grid;gap:8px;overflow-wrap:anywhere}
+  .nc-selection-hidden li {display:grid}
+  .nc-selection-hidden small {font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   /* The removal window: what goes, then each device below, indented by its level. */
   .nc-menu-item[data-danger] {margin-top:8px;color:color-mix(in srgb,var(--topology-critical) 65%,var(--primary-text-color))}
   .nc-dialog.nc-removal-window {width:min(36rem,calc(100vw - 2rem))}
@@ -843,10 +946,23 @@ const dialogShellStyles = `
   /* A choice goes under its name when one line cannot hold both. */
   .nc-radio-field {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-width:0;font-size:var(--nc-font-m);
     color:var(--secondary-text-color)}
-  .nc-radio-window :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
+  :is(.nc-radio-window,.nc-networks-window) :is(select,input[type=text]) {box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid var(--divider-color);
     border-radius:10px;font:inherit;font-size:var(--nc-font-m);color:var(--primary-text-color);background:var(--card-background-color,Canvas)}
-  .nc-radio-window :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
+  :is(.nc-radio-window,.nc-networks-window) :is(select,input):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-radio-field select {width:9.5rem;max-width:100%}
+  .nc-networks-window .nc-radio-field :is(select,input) {width:15rem;max-width:100%}
+  .nc-networks-window .nc-network-card {display:flex;flex-direction:column;gap:10px;min-width:0;margin:0}
+  .nc-network-card .nc-network-apart {margin:0}
+  .nc-network-card .nc-section-title {overflow-wrap:anywhere}
+  .nc-network-fields {display:flex;flex-direction:column;gap:8px}
+  .nc-network-said {margin:0;padding:8px 12px;border-inline-start:3px solid var(--warning-color,#b17822);font-size:var(--nc-font-s);line-height:18px;
+    color:var(--primary-text-color);overflow-wrap:anywhere}
+  .nc-network-apart > summary {min-height:32px;display:flex;align-items:center;cursor:pointer;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  .nc-network-tick {display:flex;align-items:center;gap:10px;min-height:36px;font-size:var(--nc-font-m);cursor:pointer}
+  .nc-network-tick input {width:20px;height:20px;margin:0;flex:none;accent-color:var(--topology-accent)}
+  .nc-network-tick span {min-width:0;overflow-wrap:anywhere}
+  .nc-radio-uses {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .nc-radio-grid td.nc-radio-use {font-size:var(--nc-font-m);line-height:40px;overflow-wrap:anywhere}
   .nc-radio-rate {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
   .nc-radio-rate input {width:min(7.5rem,100%);text-align:end}
   .nc-radio-grid-box {overflow-x:auto}
@@ -889,6 +1005,8 @@ const dialogShellStyles = `
     .nc-radio-grid td[data-label]:not(:has(.nc-radio-cell))::before {content:attr(data-label);display:block;font-size:var(--nc-font-s);
       color:var(--secondary-text-color)}
     .nc-radio-field select,.nc-radio-place select {width:auto;flex:1;min-width:0}
+    .nc-networks-window .nc-radio-field :is(select,input) {width:auto;flex:1 1 12rem;min-width:0}
+    .nc-radio-grid td.nc-radio-use {line-height:20px}
     .nc-radio-place label {flex:1 1 100%}
   }
   @media (pointer:coarse),(max-width:600px) {

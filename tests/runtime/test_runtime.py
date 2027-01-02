@@ -423,6 +423,8 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         rt.run_log.store = AsyncMock()
         rt.run_log.store.async_delay_save = MagicMock()
         rt.run_log.add("discovery", 1_000_000.0, {"runs": 1})
+        rt.deliveries.store = MagicMock(async_save=AsyncMock())
+        rt.deliveries.note("absence", "delivered")
         rt.alert_shown = ("NAS no longer answers", "Since 12:00")
         hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
         with patch.object(integration.frontend, "async_remove_panel"), patch.object(integration.frontend, "remove_extra_js_url"), \
@@ -432,6 +434,8 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(rt.alert_shown, "nobody follows what is down any more")
         rt.run_log.store.async_save.assert_awaited_once_with({"days": rt.run_log.days})
         self.assertFalse(rt.run_log.pending)
+        rt.deliveries.store.async_save.assert_awaited_once_with(rt.deliveries.last)
+        self.assertTrue(rt.deliveries.closed, "a send that ends after the unload is told to nobody")
 
 
 class RecordedLastAnswerTests(unittest.IsolatedAsyncioTestCase):

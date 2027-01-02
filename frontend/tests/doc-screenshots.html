@@ -22,6 +22,7 @@
 <script src="threshold-catalogue.js"></script>
 <script src="failure-impact.js"></script>
 <script src="access-point-networks.js"></script>
+<script src="fixture-networks.js"></script>
 <script src="../../custom_components/ha_network_center/frontend/ha_network_center.js" defer></script>
 <script type="module">
 // Synthetic panel for the user guide screenshots: every name, address and identifier
@@ -137,7 +138,8 @@ Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufa
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
 // The backbone is told of without a rule; the NAS by its own.
 for (const node of nodes) if (ids.includes(node.node_id)) node.alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "important"};
-nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule"};
+nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule",
+  rule: {scope: "area:office", name: fr ? "Bureau" : "Office"}};
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
 // Declared radios: the router and the two access points say what they broadcast. The hall
@@ -235,7 +237,7 @@ const tabs = {controls: "configuration", discovery: "configuration", providers: 
   plan: "infrastructure", planwindow: "infrastructure", assign: "infrastructure", planfindings: "administration", linkquality: "wifi",
   wifitab: "wifi", supervision: "configuration", alerts: "configuration", thresholds: "configuration", effect: "inventory", bulkeffect: "administration", linkquestion: "administration", accesspoint: "administration",
   removal: "administration", removebranch: "administration", uses: "administration", known: "inventory", joined: "inventory", apart: "inventory", inventorylist: "inventory", sorting: "inventory", paused: "inventory", todowindow: "administration", todo: "administration",
-  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
+  sourcefailure: "overview", sourcedetail: "overview", weakpoints: "infrastructure", impact: "infrastructure", advice: "wifi", channels: "wifi", networks: "wifi", networksgather: "wifi", networksedit: "wifi", agents: "configuration", agenttrouble: "configuration", agentlistener: "configuration", agentfollow: "configuration", agentcontrols: "configuration", agentadd: "configuration", agentbroker: "configuration", agentnetwork: "administration", networkfile: "administration", paper: "administration", updates: "administration", week: "journal", life: "wifi"};
 // The information sources of the first page: every one answers but a scanner that no longer says who is there.
 // The pictures of a failure turn the router integration into one that no longer answers, with the equipment it leaves without news.
 const failing = view === "sourcefailure" || view === "sourcedetail";
@@ -286,7 +288,16 @@ if (failing) for (const id of ["client2", "client5", "client8", "phone2"])
   Object.assign(nodes.find(node => node.node_id === id), {effective_status: "unknown", silent: {cause: "unavailable", provider: "tplink_router", source: "tplink_router"}});
 // The access points of another network, drawn on the first page: "points-" then its name in access-point-networks.js.
 const pointsOf = name => ({nodes: demoAccessPoints[name], unknown_access_points: [], incidents: []});
-const snapshot = {revision: 1, nodes, sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
+// What the administrator of this home said of its networks, once for all their access points; "networksgather" is the home that did not yet.
+let networkUses = view === "networksgather" || params.get("check") === "networks" ? {} : {"router|Demo": {purpose: "main", goal: "mobility"}, "router|Demo-IoT": {purpose: "iot", goal: "stability"}};
+if (view === "networksgather" || params.get("check") === "networks") {
+  // Two access points that disagree, one that says nothing, and another router with a network of the same name.
+  const radio = (id, band, name) => nodes.find(node => node.node_id === id).wifi_radios.find(item => item.band_ghz === band).networks.find(network => network.ssid === name);
+  delete radio("cellar-ap", 2.4, "Demo").purpose;
+  delete radio("cellar-ap", 5, "Demo").purpose;
+  nodes.find(node => node.node_id === "cellar-ap").wifi_radios[0].networks.push({ssid: "Demo-IoT", bssid: "02:00:5e:20:00:23", purpose: "guest"});
+}
+const snapshot = {revision: 1, nodes, wifi_networks: fixtureNetworks(nodes, networkUses), sources: demoSources, agents: demoAgents, address_plans: addressPlans, incidents: [{incident_id: "i1", cause: "printer", severity: "normal", opened_at: now - 5400, affected: ["printer"]}],
   discovery_settings: {targets: ["notify.mobile_demo"], virtual_neighbors: false},
   // Who is told of an outage: a phone, silent at night; Administration shows what an unset recipient gives.
   alert_settings: {targets: ["administration", "todo"].includes(view) ? [] : ["notify.mobile_demo"], quiet_start: "22:00", quiet_end: "07:00", outage: true, outage_minutes: 5,
@@ -378,29 +389,31 @@ const demoLife = (id, days) => {
 const plainBands = {
   2.4: {
     compatibility: {told: {band_ghz: 2.4, mode: "compatibility"},
-      plan: {token: "00000000000000a2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
+      plan: {token: "00000000000000a2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
         home: [{name: "Thread", channel: 15, covered: true, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}}]}},
-    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55]}, wide: true},
-      plan: {token: "00000000000000b2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, gains: {apart: [{place: 0}, {place: 2}], home: [{name: "Thread", channel: 15}]}, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, gains: {apart: [{place: 0}, {place: 1}]}, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}},
+    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "cellar-ap"}]], channels: [11, 11]}], utilization: [31, 55]}, wide: true},
+      plan: {token: "00000000000000b2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
         home: [{name: "Thread", channel: 15, covered: true, to: 20}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}}]}}},
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, left: {same: [2]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, left: {same: [0]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}}},
   5: {
     compatibility: {told: {band_ghz: 5, mode: "compatibility"},
-      plan: {token: "00000000000000a5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}, to: {channel: 52, width: 80}, radar: true},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}, to: {channel: 100, width: 80}}]}},
-    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27]}}}}
+      plan: {token: "00000000000000a5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 52, width: 80, block: [52, 64]}, gains: {apart: [{place: 2}]}, radar: true, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 100, width: 80, block: [100, 112]}, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}},
+    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "router", index: 2}]], channels: [100, 128]}], utilization: [18, 27]}}}}
 };
 const demoModes = {2.4: "compatibility", 5: "performance", 6: "performance"}, setAside = new Set();
 const demoAdvice = {bands: plainBands, more: {},
-  weak: {token: "00000000000000c1", kind: "weak", level: "act", aside: false, network: "Demo-IoT",
-    clients: [{node_id: "client9", signal_dbm: -81, band_ghz: 5}, {node_id: "client7", signal_dbm: -76, band_ghz: 5}]},
+  weak: {kind: "weak", level: "act", network: "Demo-2G", router_id: "router",
+    clients: [{node_id: "client9", signal_dbm: -84, band_ghz: 5, token: "00000000000000c9"}, {node_id: "client7", signal_dbm: -81, band_ghz: 5, token: "00000000000000c7"}]},
+  // Two radios of 6 GHz are declared, and the listener does not hear that band: nothing is advised about them.
+  unheard: [{node_id: "router", band_ghz: 6, width: 320, reason: "band"}, {node_id: "ap", band_ghz: 6, width: 320, reason: "band"}],
   home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
   radios: [
     {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
@@ -412,10 +425,13 @@ const demoAdvice = {bands: plainBands, more: {},
     {node_id: "ap", band_ghz: 5, channel: 48, width: 80, low: 5170, high: 5250, network: 1, utilization: 12, stations: 2},
     {node_id: "router", index: 2, band_ghz: 5, channel: 100, width: 160, low: 5490, high: 5650, network: 3, utilization: 18, stations: 2}],
   fine: {good: 24, fair: 9, protected: true, clear: [{name: "Zigbee ZHA", channel: 25}], together: [["ap", "router"]]}};
+// Weak signals are set aside device by device: those that were make a card of their own, whose token stands for each of them.
+const weakCards = weak => [false, true].map(aside => weak.clients.filter(client => setAside.has(client.token) === aside)).map((clients, aside) =>
+  ({...weak, aside: !!aside, clients, token: ("f" + clients.map(client => client.token.slice(-2)).join("")).padStart(16, "0")})).filter(card => card.clients.length);
 // The answer for the modes in force: what is to do first.
 const adviceNow = () => {
   const {bands, weak, more, ...rest} = demoAdvice, now = [2.4, 5].map(band => bands[band][demoModes[band]]);
-  const advice = [...now.map(band => band.plan), weak].filter(Boolean).map(item => ({...item, aside: setAside.has(item.token)}));
+  const advice = [...now.map(band => band.plan).filter(Boolean).map(item => ({...item, aside: setAside.has(item.token)})), ...weakCards(weak)];
   return structuredClone({...rest, ...more, bands: now.map(band => band.told), advice: advice.sort((a, b) => (a.level !== "act") - (b.level !== "act"))});
 };
 // The same network once a listener analysed its channels: the usage, and what the backend concludes from it (model/channel_usage.py).
@@ -427,28 +443,28 @@ const analysedChannels = {2.4: [[1, 38, 24, 0, 46], [2, 29, 20, 0, 34], [3, 23, 
 const analysedBands = {
   2.4: {
     compatibility: {told: {band_ghz: 2.4, mode: "compatibility"},
-      plan: {token: "00000000000000a2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
+      plan: {token: "00000000000000a2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
         home: [{name: "Thread", channel: 15, covered: true, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, neighbours: 0},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2}]}},
-    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55]}, wide: true, reach: 0},
-      plan: {token: "00000000000000b2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, gains: {apart: [{place: 0}, {place: 2}], home: [{name: "Thread", channel: 15}]}, neighbours: 0, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, gains: {apart: [{place: 0}, {place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}},
+    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "cellar-ap"}]], channels: [11, 11]}], utilization: [31, 55]}, wide: true, reach: 0},
+      plan: {token: "00000000000000b2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
         home: [{name: "Thread", channel: 15, covered: true, to: 20}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2}]}}},
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, left: {same: [2]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, left: {same: [0]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}}},
   5: {
     compatibility: {told: {band_ghz: 5, mode: "compatibility"},
-      plan: {token: "00000000000000a5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}, to: {channel: 116, width: 80}, neighbours: 0, radar: true},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}, to: {channel: 100, width: 80}, neighbours: 1}]}},
-    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27]}},
-      plan: {token: "00000000000000b5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "router", index: 1}, {node_id: "ap"}], utilization: [18, 27], mode: "performance", why: "room", wider: 160,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true, to: {channel: 48, width: 160}, neighbours: 2, radar: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}}]}}}
+      plan: {token: "00000000000000a5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 116, width: 80, block: [116, 128]}, gains: {apart: [{place: 2, both: true}]}, neighbours: 0, radar: true, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 100, width: 80, block: [100, 112]}, gains: {apart: [{place: 0, both: true}]}, neighbours: 1, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}},
+    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "router", index: 2}]], channels: [100, 128]}], utilization: [18, 27]}},
+      plan: {token: "00000000000000b5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "router", index: 1}, {node_id: "ap"}], utilization: [18, 27], mode: "performance", why: "room", wider: 160,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, left: {same: [2]}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, to: {channel: 48, width: 160, block: [36, 64]}, neighbours: 2, radar: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, left: {same: [0]}, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}}}
 };
 if ([view, params.get("check")].includes("channels")) {
   demoAdvice.bands = analysedBands;
@@ -533,7 +549,7 @@ const feeds = new Set();
 // What the backend tells between two whole snapshots: the fields that changed, and the rows'.
 const publishDelta = (changes, node_changes = {}) => { Object.assign(snapshot, changes, {revision: snapshot.revision + 1});
   for (const feed of feeds) feed({base_revision: snapshot.revision - 1, revision: snapshot.revision, changes, node_changes}); };
-const publish = change => { Object.assign(snapshot, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
+const publish = change => { Object.assign(snapshot, {wifi_networks: fixtureNetworks(change.nodes ?? snapshot.nodes, networkUses)}, change, {revision: snapshot.revision + 1}); for (const feed of feeds) feed({...snapshot}); };
 // What needs attention stands first on the page, at every size, and only while something does:
 // a device asleep, under maintenance or off on purpose asks for nothing. It comes and goes above
 // the other blocks without moving what a reader further down the page has in view.
@@ -791,7 +807,7 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
   connection: {subscribeMessage: async callback => { feeds.add(callback); callback(snapshot); return () => feeds.delete(callback); }},
   callWS: async message => {
     switch (message.type) {
-      case "ha_network_center/network_quality": return quality;
+      case "ha_network_center/network_quality": return window.answerQuality ? window.answerQuality(message) : quality;
       case "ha_network_center/wifi_advice": {
         (window.adviceAsked ??= []).push(1);
         const read = adviceNow();
@@ -801,9 +817,27 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
       case "ha_network_center/set_aside_wifi_advice": {
         (window.sent ??= []).push(message);
         if (window.refuseAdvice) throw {code: "not_found", message: "refused"};
-        setAside[message.aside ? "add" : "delete"](message.token);
+        const meant = weakCards(demoAdvice.weak).find(card => card.token === message.token)?.clients.map(client => client.token) ?? [message.token];
+        for (const token of meant) setAside[message.aside ? "add" : "delete"](token);
         return adviceNow();
       }
+      case "ha_network_center/set_wifi_networks": {
+        (window.sent ??= []).push(message);
+        if (window.refuseNetworks) throw {code: window.refuseNetworks, message: "refused"};
+        window.formerUses = [networkUses, structuredClone(nodes)];
+        networkUses = settleFixtureNetworks(nodes, networkUses, message.networks);
+        // What is settled leaves the radios of its access points.
+        const settledNames = new Set(message.networks.map(item => item.ssid));
+        publish({nodes: snapshot.nodes.map(node => node.wifi_radios ? {...node, wifi_radios: node.wifi_radios.map(radio => ({...radio, networks: radio.networks.map(({purpose, ...network}) =>
+          settledNames.has(network.ssid) || !purpose ? network : {...network, purpose})}))} : node)});
+        return {undo: "c".repeat(32), networks: snapshot.wifi_networks};
+      }
+      case "ha_network_center/undo_wifi_networks":
+        (window.sent ??= []).push(message);
+        if (window.refuseNetworks) throw {code: window.refuseNetworks, message: "refused"};
+        networkUses = window.formerUses[0];
+        publish({nodes: window.formerUses[1]});
+        return {};
       case "ha_network_center/set_wifi_mode": {
         (window.sent ??= []).push(message);
         if (window.holdMode) await window.holdMode;
@@ -877,7 +911,19 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         return snapshot.alert_settings;
       }
       case "ha_network_center/drop_address": (window.sent ??= []).push(message); window.addressDropped = true; return {};
-      case "ha_network_center/delivery_status": return {last: {at: now - 5400, purpose: "alert", outcome: "delivered"}};
+      case "ha_network_center/delivery_status":
+        window.sendsRead = (window.sendsRead ?? 0) + 1;
+        if (window.refuseSends) throw {code: "unavailable"};
+        return {automatic: {at: now - 5400, purpose: "absence", outcome: "delivered"}, test: window.lastTest
+          ?? {at: now - 86400, results: {"notify.mobile_demo": "delivered", "notify.tablet_demo": "timeout"}}};
+      case "ha_network_center/test_notification": {
+        (window.testsAsked ??= []).push(message.entity_ids.join());
+        await settle(80);
+        if (window.refuseTest) throw {code: "timeout"};
+        // As the backend keeps it: what each recipient answered, in the order it was asked.
+        window.lastTest = {at: now - 60, results: Object.fromEntries(message.entity_ids.map(id => [id, window.testAnswers?.[id] ?? "delivered"]))};
+        return {test: window.lastTest};
+      }
       // A fresh signal was measured a moment ago: the record says so beside where it was read.
       case "ha_network_center/get_node": return {node: {signal_at: now - 40, former_macs: message.node_id === "nas" && ["former", "alerting"].includes(params.get("check")) && !window.addressDropped
         ? [{mac: "02:00:5e:10:00:0e", seen_at: now - 34 * 86400}] : []}};
@@ -921,7 +967,14 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         {line: 1, node: "phone1", evidence: "IP", status: "matched"},
         {line: 2, node: "phone2", evidence: "IP", status: "matched"},
         {line: 3, node: null, evidence: "IP", status: "unknown"}]};
-      case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
+      case "ha_network_center/inventory_identity": {
+        const saved = window.identities ??= {};
+        if (message.profile) {
+          if (window.refuseIdentity) throw {code: "unavailable"};
+          saved[message.key] = Object.fromEntries(Object.entries(message.profile).filter(([, value]) => value));
+        }
+        return {profile: saved[message.key] ?? {}, candidates: [], facts: [], observations: {}, read_at: new Date(now * 1000).toISOString(), router: null, ap: null, band: null, link: null};
+      }
       case "frontend/get_translations": return {resources: {}};
       case "manifest/list": return [];
       case "history/history_during_period": return {};
@@ -1079,6 +1132,7 @@ const cardViews = {
   "tree-detail": [["network-center-tree-card", {}]],
   "wifi-card": [["network-center-wifi-card", {}]],
   "conflicts-card": [["network-center-conflicts-card", {}]],
+  "incidents-card": [["network-center-incidents-card", {}]],
 };
 if (cardViews[view]) {
   try {
@@ -1189,6 +1243,40 @@ if (cardViews[view]) {
         const squeezed = rows.filter(row => row.offsetWidth && row.offsetWidth < 120);
         if (!rows.length || squeezed.length) throw new Error("A status takes the place of " + squeezed.length + " names out of " + rows.length);
       }
+    }
+    if (params.get("check") === "branch") {
+      // A card limited to a branch counts and lists the incidents that start in it or reach it, once each.
+      const card = gallery.querySelector("network-center-incidents-card"), page = card.shadowRoot, must = (truth, text) => { if (!truth) throw new Error(text); };
+      const incident = (incident_id, cause, severity, affected) => ({incident_id, cause, severity, affected, opened_at: now - 600});
+      const outside = incident("outside", "printer", "critical", ["printer"]), external = incident("external", "office", "critical", ["office", "hall", "cellar-ap", "client7"]),
+        inside = incident("inside", "cellar-ap", "normal", ["cellar-ap", "client7", "client8"]);
+      const says = () => ({chips: ["all", "critical", "normal"].map(key => page.querySelector('.incident-controls .filter-chip[data-filter="' + key + '"] small').textContent).join(),
+        active: [...page.querySelectorAll(".incident-controls button")].find(button => button.textContent.startsWith(card.messages.active)).querySelector("small").textContent,
+        rows: [...page.querySelectorAll(".incident-row [data-cause]")].map(row => row.dataset.cause).join()});
+      const shows = async (incidents, active, chips, rows, text) => {
+        publishDelta({incidents}, {});
+        await settle(150);
+        const now = says();
+        must(now.active === String(active) && now.chips === chips && now.rows === rows, text + ": " + JSON.stringify(now));
+      };
+      const branch = async root => { card.setConfig({type: "custom:network-center-incidents-card", ...(root ? {root} : {})}); await settle(150); };
+      await branch("hall");
+      await shows([outside], 0, "0,0,0", "", "An incident of another branch must count nowhere");
+      must(page.textContent.includes(card.messages.no_active_incidents), "and the card says that nothing is open");
+      await shows([outside, external], 1, "1,1,0", "office", "One that starts above and reaches the branch counts once");
+      await shows([outside, external, inside], 2, "2,1,1", "office,cellar-ap", "and one that starts in it once too");
+      // The severity chosen changes the list, never the counts.
+      page.querySelector('.incident-controls .filter-chip[data-filter="normal"]').click();
+      await settle(150);
+      must(says().rows === "cellar-ap" && says().chips === "2,1,1" && says().active === "2", "A severity keeps the counts: " + JSON.stringify(says()));
+      page.querySelector('.incident-controls .filter-chip[data-filter="all"]').click();
+      // Another branch, then the whole network, without loading the card again.
+      await branch("office");
+      await shows([outside, external, inside], 3, "3,2,1", "printer,office,cellar-ap", "A wider branch");
+      await branch("ap");
+      await shows([outside, external, inside], 0, "0,0,0", "", "A branch none of them reaches");
+      await branch();
+      await shows([outside, external, inside], 3, "3,2,1", "printer,office,cellar-ap", "Without a branch, the whole network");
     }
     // The cards follow a change told alone as the panel does.
     if (params.get("check") === "partial") await checkPartialRevisions(gallery);
@@ -1429,6 +1517,23 @@ if (cardViews[view]) {
     }
     root.activeElement?.blur();
   }
+  if (view === "networks" || view === "networksgather" || view === "networksedit") {
+    // The second view of the Wi-Fi tab: what each network is for; then the window that says it for all of them.
+    deep('[data-wifi-mode="networks"]').click();
+    await settle(400);
+    if (!deep(".wifi-networks-list li")) throw new Error("The Wi-Fi networks are not shown");
+    if (view === "networksgather") {
+      deep(".wifi-networks-gather button").click();
+      await settle(400);
+      if (!deep(".nc-networks-window[open]")) throw new Error("The window of the networks is not shown");
+    }
+    if (view === "networksedit") {
+      deep(".wifi-networks-list li:nth-child(2) button").click();
+      await settle(400);
+      if (!deep(".nc-networks-window[open]")) throw new Error("The window of a network is not shown");
+    }
+    root.activeElement?.blur();
+  }
   if (view === "advice" || view === "channels") {
     // The second view of the Wi-Fi tab: what to change, the bands to scale and what is fine.
     deep('[data-wifi-mode="advice"]').click();
@@ -1588,8 +1693,8 @@ if (cardViews[view]) {
     const actions = () => [...part.querySelectorAll(".nc-dialog-actions button")].map(button => button.textContent).join();
     if (actions()) throw new Error("Nothing waits to be saved yet: " + actions());
     part.querySelector('.nc-segmented [data-value="observe"]').click();
-    if (actions() !== (fr ? "Abandonner,Enregistrer" : "Discard,Save")) throw new Error("A change must bring Discard and Save: " + actions());
-    // Closing the record keeps it once, on this tab, with a word about the change.
+    if (actions() !== (fr ? "Abandonner,Enregistrer le suivi" : "Discard,Save the tracking")) throw new Error("A change must bring Discard and Save: " + actions());
+    // Closing the record keeps it, on this tab, with a word about the change.
     record.querySelector('.record-tabs [data-tab="overview"]').click();
     await settle();
     const close = record.querySelector(".inspector-close");
@@ -1597,7 +1702,7 @@ if (cardViews[view]) {
     await settle();
     const banner = record.querySelector(".record-tracking .nc-dialog-banner");
     if (card.selection !== "nas" || record.querySelector('.record-tabs [aria-selected="true"]').dataset.tab !== "tracking" || banner.hidden)
-      throw new Error("A record with unsaved changes must stay once, and say so");
+      throw new Error("A record with unsaved changes must stay, and ask");
     part.querySelector(".nc-dialog-actions button").click();
     await settle();
     if (actions() || !banner.hidden) throw new Error("Giving a change up must take the actions and the warning away");
@@ -1605,6 +1710,175 @@ if (cardViews[view]) {
     await settle();
     if (!/1 (signalement rattaché|report attached)/.test(record.querySelector(".inspector-facts").textContent))
       throw new Error("The record does not name what the inventory holds");
+  }
+  if (params.get("check") === "drafts") {
+    // What is typed or chosen is never left without an answer, in each editor and by each way out; going on keeps the exact values.
+    const words = panel.messages.record, must = (truth, text) => { if (!truth) throw new Error(text); };
+    const answers = host => [...host.querySelectorAll(".nc-dialog-banner:not([hidden]) button")], active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const asked = host => answers(host).map(button => button.textContent).join() === [words.keep_editing, words.discard_changes].join();
+    const write = (input, value) => { input.focus(); input.value = value; input.dispatchEvent(new Event("input", {bubbles: true, composed: true})); input.dispatchEvent(new Event("change", {bubbles: true})); };
+    if (view === "explorer") {
+      const card = root.querySelector("network-center-explorer-card"), record = card.shadowRoot;
+      await card.selectNode("nas");
+      await settle(300);
+      const part = () => record.querySelector(".record-tracking"), shown = () => record.querySelector('.record-tabs [aria-selected="true"]')?.dataset.tab;
+      const go = async tab => { record.querySelector('.record-tabs [data-tab="' + tab + '"]').click(); await settle(250); };
+      // On a phone the record is a window of its own: Escape asks the same question as its close button.
+      const leave = async way => {
+        if (way === "Escape" && record.querySelector("dialog.detail-dialog[open]")) record.querySelector("dialog.detail-dialog").dispatchEvent(new Event("cancel", {cancelable: true}));
+        else record.querySelector(".inspector-close").click();
+        await settle(250);
+      };
+      const identity = async () => {
+        part().querySelector("details.nc-fold").open = true;
+        part().querySelector(".inventory-identity").open = true;
+        await settle(250);
+        return part().querySelectorAll(".inventory-identity form input");
+      };
+      const choice = value => part().querySelector('.nc-segmented [data-value="' + value + '"]'), chosen = () => part().querySelector('.nc-segmented [aria-checked="true"]').dataset.value;
+      const saveTracking = () => [...part().querySelectorAll(".nc-dialog-actions button")].find(button => button.textContent === words.save_tracking);
+      await trackingOf(card);
+      const first = chosen(), other = first === "observe" ? "supervise" : "observe";
+      // The identity alone: nothing waits behind the Save of the tracking, and the record asks all the same.
+      let [maker, model] = await identity();
+      write(maker, "  Demo maker ");
+      for (const way of ["close", "Escape"]) {
+        await go("overview");
+        await leave(way);
+        must(card.selection === "nas" && shown() === "tracking" && asked(part()) && active() === answers(part())[0], "An identity typed must be asked about, on its tab: " + way + " " + shown() + " " + part()?.textContent.slice(0, 200));
+        answers(part())[0].click();
+        await settle(100);
+        must(!answers(part()).length && maker.isConnected && maker.value === "  Demo maker " && active() === maker, "Going on must keep what was typed and give the focus back: " + maker.value + " " + active()?.outerHTML?.slice(0, 120));
+      }
+      // Asked about the identity, the reader changes the tracking: that is another question.
+      await leave("close");
+      choice(other).click();
+      await settle(100);
+      must(!answers(part()).length, "An edit must withdraw the question");
+      await leave("close");
+      must(card.selection === "nas" && asked(part()), "An edit made after a question must be asked about in turn");
+      // Another equipment, then back: each keeps its own.
+      answers(part())[0].click();
+      const held = inventory.rows.find(row => row.node === "nas");
+      inventory.rows.push({...held, key: "printer", node: "printer", name: "Printer", macs: ["02:00:5e:10:03:01"], gathered: [], reports: []});
+      await panel.networkInventory.load();
+      await card.selectNode("printer");
+      await settle(300);
+      await trackingOf(card);
+      must(!saveTracking() && !part().querySelector(".inventory-identity[open]"), "Another equipment must not take over what was typed for the first");
+      await leave("close");
+      must(card.selection !== "printer", "Nothing waits for the other equipment");
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      [maker, model] = part().querySelectorAll(".inventory-identity form input");
+      must(maker?.value === "  Demo maker " && chosen() === other && saveTracking(), "What was typed for an equipment must be there when it is back: " + maker?.value + " " + chosen());
+      // A refused save keeps what was typed; once saved, the tracking still waits.
+      const submit = part().querySelector(".inventory-identity form button[type=submit]");
+      must(submit.textContent === words.save_identity, "Each Save must say what it saves: " + submit.textContent);
+      window.refuseIdentity = true;
+      submit.click();
+      await settle(150);
+      must(maker.value === "  Demo maker ", "A refused identity must keep what was typed");
+      window.refuseIdentity = false;
+      submit.click();
+      await settle(200);
+      must(window.identities.nas?.manufacturer === "Demo maker" && chosen() === other && saveTracking(), "Saving the identity must leave the tracking as it waits: " + JSON.stringify(window.identities));
+      await leave("close");
+      must(asked(part()), "The tracking still waits");
+      // The other way round: a tracking saved leaves the identity typed meanwhile.
+      answers(part())[0].click();
+      write(model, "Demo model");
+      saveTracking().click();
+      await settle(300);
+      must(!saveTracking() && model.isConnected && model.value === "Demo model", "Saving the tracking must leave the identity as it is typed");
+      await leave("close");
+      must(card.selection === "nas" && asked(part()), "The identity still waits");
+      // The value it had, put back: nothing waits any more.
+      write(model, "");
+      must(!answers(part()).length, "An edit must withdraw the question");
+      await leave("close");
+      must(card.selection !== "nas", "Original values put back are no change");
+      // Given up, it is forgotten.
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      [maker, model] = await identity();
+      write(model, "Given up");
+      await leave("close");
+      answers(part())[1].click();
+      await settle(250);
+      must(card.selection !== "nas", "Giving up must close the record");
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      must((await identity())[1].value === "", "What was given up must be forgotten");
+    } else if (view === "sorting") {
+      // A device to sort: an answer that would take its record away asks about the identity typed for it, and so does closing from another record.
+      window.answersApply = true;
+      window.sent = [];
+      devicesPanel().querySelector('[data-item="station"]').click();
+      await settle(300);
+      const dialog = root.querySelector("dialog.inventory-record[open]"), press = async label => { [...dialog.querySelectorAll(".nc-dialog-footer button")].find(button => button.textContent === label || button.getAttribute("aria-label") === label).click(); await settle(250); };
+      const identity = async () => {
+        dialog.querySelector("details.nc-fold").open = true;
+        dialog.querySelector(".inventory-identity").open = true;
+        await settle(250);
+        return dialog.querySelector(".inventory-identity form input");
+      };
+      const title = dialog.querySelector(".nc-dialog-title").textContent, maker = await identity(), primary = () => dialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+      write(maker, "Demo maker");
+      primary().click();
+      await settle(200);
+      must(!window.sent.length && asked(dialog), "An answer must not drop what was typed: " + JSON.stringify(window.sent));
+      answers(dialog)[0].click();
+      must(maker.value === "Demo maker", "Going on must keep what was typed");
+      const step = [...dialog.querySelectorAll(".nc-dialog-nav button")].find(button => !button.disabled);
+      if (step) {
+        step.click();
+        await settle(250);
+        must(dialog.querySelector(".nc-dialog-title").textContent !== title && !answers(dialog).length, "Another record of the queue opens without a question");
+        dialog.querySelector(".nc-dialog-close").click();
+        await settle(200);
+        must(dialog.open && asked(dialog) && dialog.querySelector(".nc-dialog-title").textContent === title && dialog.querySelector(".inventory-identity form input").value === "Demo maker",
+          "Closing must show the record that holds what was typed, and ask");
+        answers(dialog)[0].click();
+      }
+      primary().click();
+      await settle(200);
+      answers(dialog)[1].click();
+      await settle(300);
+      must(window.sent.length === 1 && window.sent[0].decision.key === "station", "Given up, the answer must be sent once: " + JSON.stringify(window.sent));
+    } else {
+      // The windows that declare something, on their ports or on their radios.
+      const dialog = [...root.querySelectorAll("dialog[open]")].at(-1), close = () => dialog.querySelector(".nc-dialog-close"), number = dialog.querySelectorAll("input[type=number],input[inputmode]");
+      const escape = () => dialog.dispatchEvent(new Event("cancel", {cancelable: true})), text = dialog.querySelectorAll("input:not([type=checkbox]):not([type=radio])");
+      const [one, two] = number.length > 1 ? number : text, before = [one.value, two.value];
+      const typed = String(Number(before[0] || 10) + 1);
+      write(one, typed);
+      for (const way of [() => close().click(), escape, () => [...dialog.querySelectorAll(".nc-dialog-actions button")].find(button => button.textContent === panel.messages.placement.close).click()]) {
+        way();
+        await settle(100);
+        must(dialog.open && asked(dialog), "What is typed must be asked about: " + dialog.querySelector(".nc-dialog-banner").textContent);
+        answers(dialog)[0].click();
+        await settle(50);
+        must(dialog.open && one.value === typed && !answers(dialog).length, "Going on must keep what was typed");
+      }
+      close().click();
+      await settle(100);
+      const live = index => [...(number.length > 1 ? dialog.querySelectorAll("input[type=number],input[inputmode]") : dialog.querySelectorAll("input:not([type=checkbox]):not([type=radio])"))][index];
+      write(live(1), "7");
+      must(!answers(dialog).length, "An edit must withdraw the question");
+      close().click();
+      await settle(100);
+      must(dialog.open && asked(dialog), "An edit made after a question must be asked about in turn");
+      // Original values put back, then a last change given up.
+      write(live(0), before[0]);
+      write(live(1), before[1]);
+      close().click();
+      await settle(150);
+      must(!dialog.open, "Original values put back are no change: " + dialog.querySelector(".nc-dialog-banner").textContent);
+    }
   }
   if (view === "administration" && params.get("check") === "alerting") {
     // Alerts nobody receives are the first things to do; what decides them opens over the tab.
@@ -2165,24 +2439,170 @@ if (cardViews[view]) {
     if (shown(week()) || !host.querySelector(".network-changes > ol > li") || mode("day").getAttribute("aria-pressed") !== "true" || host.activeElement !== mode("day")) throw new Error("The day did not come back");
     if (window.weekAsked.length !== 2) throw new Error("The week was asked " + window.weekAsked.length + " times");
   }
+  if (params.get("check") === "steady") {
+    // Choosing moves nothing: in every group where one choice is pressed (the views of a tab, its filters, the tabs
+    // of a record, a period), each button keeps its place and its width, and the band of a title its height.
+    // A phone draws its scrollbar over the page: it takes no room there.
+    if (innerWidth < 740) document.documentElement.style.scrollbarWidth = "none";
+    const all = (from, selector, found = []) => { for (const item of from.querySelectorAll("*")) { if (item.matches(selector)) found.push(item); if (item.shadowRoot) all(item.shadowRoot, selector, found); } return found; };
+    const states = ["aria-pressed", "aria-selected", "aria-checked"], kinds = "[role=group],[role=tablist],[role=radiogroup],nav,.view-switch", chosen = button => states.some(state => button.getAttribute(state) === "true");
+    const choices = group => [...group.querySelectorAll("button,[role=tab],[role=radio]")].filter(button => button.getClientRects().length && states.some(state => button.hasAttribute(state)));
+    const groups = () => all(document, kinds).filter(group => group.getClientRects().length && choices(group).length > 1 && choices(group).filter(chosen).length === 1
+      && choices(group).every(button => button.parentElement.closest(kinds) === group));
+    const name = group => (group.getAttribute("aria-label") ?? "") + " ." + group.className.replaceAll(" ", "."), word = button => button.dataset.view ?? button.dataset.tab ?? button.dataset.list ?? button.textContent.replace(/\(.*\)|\d+/g, "").trim();
+    const place = group => {
+      let down = 0, along = 0;
+      for (let item = group; item; item = item.parentElement ?? item.getRootNode().host) { down += item.scrollTop ?? 0; along += item.scrollLeft ?? 0; }
+      return {buttons: new Map(choices(group).map(button => { const box = button.getBoundingClientRect(); return [word(button), [box.left + along, box.top + down, box.width]]; })), band: group.closest(".overview-head")?.getBoundingClientRect().height};
+    };
+    const moved = [], found = [...new Set(groups().map(name))];
+    for (const which of found) {
+      const find = () => groups().find(group => name(group) === which), before = find();
+      if (!before) continue;
+      const first = place(before), start = word(choices(before).find(chosen));
+      for (const choice of [...first.buttons.keys()].filter(item => item !== start).concat(start)) {
+        const group = find();
+        // A filter of another criterion may be kept beside this one: the group then has two choices.
+        if (!group) break;
+        choices(group).find(button => word(button) === choice)?.click();
+        await settle(350);
+        const now = find() && place(find());
+        if (!now) break;
+        for (const [button, box] of now.buttons) if (first.buttons.get(button)?.some((value, index) => Math.abs(value - box[index]) > 1))
+          moved.push(which + ": " + choice + " moves " + button + " from " + first.buttons.get(button).map(Math.round) + " to " + box.map(Math.round));
+        if (first.band !== undefined && Math.abs(first.band - now.band) > 1) moved.push(which + ": " + choice + " makes the band " + Math.round(now.band) + " px high, not " + Math.round(first.band));
+      }
+    }
+    if (!found.length || moved.length) throw new Error(found.length ? moved.slice(0, 5).join("\n") : "No group of choices was found");
+  }
+  if (params.get("check") === "networks") {
+    // What each Wi-Fi network is for: told as its access points say it, gathered in one answer that leaves a
+    // choice to the reader, edited alone, set apart, taken back, and read the same in every place that tells it.
+    const m = panel.messages, w = m.wifi_networks, uses = m.radios.purposes, page = () => deep(".wifi-networks"), host = page().getRootNode();
+    const spaced = text => text.replace(/\s+/g, " ").trim(), mode = name => deep('[data-wifi-mode="' + name + '"]'), lines = () => [...page().querySelectorAll("li")];
+    const read = () => lines().map(line => [line.querySelector(".wifi-network-name").textContent, line.querySelector(".wifi-network-use").textContent].join("=")).join("|");
+    const shell = () => host.querySelector(".nc-networks-window[open]"), cards = () => [...shell().querySelectorAll(".nc-network-card")], choices = (card, place = 0) => card.querySelectorAll("select")[place];
+    const choose = (control, value) => { control.focus(); control.value = value; control.dispatchEvent(new Event("change", {bubbles: true})); };
+    const act = kind => shell().querySelector('.nc-dialog-actions [data-kind="' + kind + '"]'), edit = name => lines().find(line => line.querySelector(".wifi-network-name").textContent === name).querySelector("button");
+    const toast = () => deep(".nc-toast"), sent = () => window.sent?.at(-1);
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified) throw new Error("The networks read " + read());
+    if (!mode("networks").textContent.includes("(1)") || mode("networks").getAttribute("aria-pressed") !== "true") throw new Error("The view does not count the network to settle: " + mode("networks").textContent);
+    if (deep(".wifi-bar").querySelector('input[type="search"],.view-settings,.analysis-state')) throw new Error("What goes with the clients or with the analysis stays over the networks");
+    const told = spaced(lines()[1].querySelector(".wifi-network-said").textContent);
+    if (!told.includes(uses.iot) || !told.includes(uses.guest)) throw new Error("The access points that disagree are not told: " + told);
+    // Gathered: each use where they agree, no choice made where they do not, and that one is left as it is.
+    const gather = page().querySelector(".wifi-networks-gather button");
+    gather.focus();
+    gather.click();
+    await settle(300);
+    if (cards().map(card => choices(card).value).join() !== "main,?" || cards().length !== 2) throw new Error("The window does not open on what is known: " + cards().map(card => choices(card).value));
+    if (!spaced(shell().querySelector(".nc-dialog-note").textContent).startsWith("1 ") || act("primary").disabled) throw new Error("A network left without a choice has to be told, and holds nobody else: " + shell().querySelector(".nc-dialog-note").textContent);
+    if (!cards()[0].textContent.includes(spaced(w.partial.split("{names}")[0]))) throw new Error("The access point that says nothing is not told");
+    shell().querySelector(".nc-dialog-close").click();
+    await settle(300);
+    if (shell() || host.activeElement !== page().querySelector(".wifi-networks-gather button")) throw new Error("Nothing was changed: the window closes at once, and gives the focus back");
+    gather.click();
+    await settle(300);
+    act("primary").click();
+    await settle(400);
+    if (shell() || sent().type !== "ha_network_center/set_wifi_networks" || sent().networks.length !== 1 || sent().networks[0].ssid !== "Demo" || sent().networks[0].purpose !== "main") throw new Error("What was sent: " + JSON.stringify(sent()));
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified || !lines()[1].querySelector(".wifi-network-said")) throw new Error("The network without a choice did not stay as it was: " + read());
+    // Edited alone: a word of the reader's own, a goal and its effect, and an access point where the name is another network.
+    edit("Demo-IoT").focus();
+    edit("Demo-IoT").click();
+    await settle(300);
+    if (!act("primary").disabled) throw new Error("There is nothing to save before a choice");
+    choose(choices(cards()[0]), "custom");
+    const word = cards()[0].querySelector('input[type="text"]');
+    if (!word || host.activeElement !== choices(cards()[0])) throw new Error("The choice lost the focus, or a custom use has no field");
+    word.value = "Demo cameras";
+    word.dispatchEvent(new Event("input", {bubbles: true}));
+    choose(choices(cards()[0], 1), "stability");
+    if (cards()[0].querySelector('input[type="text"]').value !== "Demo cameras" || !spaced(cards()[0].textContent).includes(spaced(w.goal_hints.stability))) throw new Error("The goal does not say what it does, or the word was lost");
+    const ticks = [...cards()[0].querySelectorAll('.nc-network-apart input')];
+    if (!cards()[0].querySelector(".nc-network-apart").open || ticks.length !== 2) throw new Error("The access points that disagree are not offered to be set apart");
+    ticks.forEach(tick => tick.click());
+    if (!act("primary").disabled) throw new Error("A network cannot be set apart everywhere");
+    ticks[0].click();
+    shell().querySelector(".nc-dialog-close").click();
+    await settle(200);
+    if (!shell() || shell().querySelector(".nc-dialog-banner").hidden) throw new Error("What was typed has to be asked about");
+    shell().querySelector(".nc-dialog-banner button").click();
+    window.refuseNetworks = "settings_changed";
+    act("primary").click();
+    await settle(300);
+    if (!shell() || !spaced(shell().querySelector(".nc-dialog-banner").textContent).includes(spaced(w.changed))) throw new Error("A refusal is not told in the window");
+    window.refuseNetworks = undefined;
+    act("primary").click();
+    await settle(400);
+    const {token: _, ...answer} = sent().networks[0];
+    if (JSON.stringify(answer) !== JSON.stringify({router_id: "router", ssid: "Demo-IoT", purpose: "custom", label: "Demo cameras", goal: "stability", apart: ["cellar-ap"]})) throw new Error("What was sent: " + JSON.stringify(answer));
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=Demo cameras · " + w.goals.stability + "|Demo-IoT=" + m.radios.unspecified) throw new Error("The networks read " + read());
+    if (host.activeElement !== edit("Demo-IoT") || mode("networks").textContent.includes("(")) throw new Error("The focus left the line, or something is still said to be to settle");
+    // Taken back from the toast: each access point says again what it said.
+    [...toast().querySelectorAll("button")].find(button => button.textContent === m.record.undo).click();
+    await settle(400);
+    if (read() !== "Demo=" + uses.main + "|Demo-IoT=" + m.radios.unspecified || !lines()[1].querySelector(".wifi-network-said")) throw new Error("The answer was not taken back: " + read());
+    // The same use on the record of an access point, in its radio window, and from there in the window of the networks.
+    edit("Demo-IoT").click();
+    await settle(300);
+    choose(choices(cards()[0]), "secondary");
+    act("primary").click();
+    await settle(400);
+    const view = deep(".wifi-networks").getRootNode().host;
+    await view.selectNode("ap");
+    await settle(500);
+    const row = [...deep(".record-radios tbody").rows].map(line => spaced(line.cells[0].textContent));
+    if (!row.some(text => text.startsWith("Demo-IoT" + uses.secondary)) || !row.some(text => text.startsWith("Demo" + uses.main))) throw new Error("The record tells other uses: " + row.join("|"));
+    view.openRadios("ap");
+    await settle(300);
+    const radios = () => host.querySelector(".nc-radio-window[open]"), told2 = () => [...radios().querySelectorAll(".nc-radio-use")].map(cell => cell.textContent).join("|");
+    if (told2() !== uses.main + "|" + uses.secondary || radios().querySelector(".nc-radio-grid select")) throw new Error("The radio window has a use of its own: " + told2());
+    const say = radios().querySelector(".nc-radio-uses button");
+    say.focus();
+    say.click();
+    await settle(300);
+    choose(choices(cards()[1]), "guest");
+    act("primary").click();
+    await settle(400);
+    if (!radios() || told2() !== uses.main + "|" + uses.guest) throw new Error("The radio window did not follow the use said over it: " + told2());
+    if (!host.activeElement?.closest(".nc-radio-uses")) throw new Error("The focus did not come back to the radio window");
+    // No zone wider than its place, whatever the width.
+    for (const zone of [page(), radios().querySelector(".nc-dialog-body")]) if (zone.scrollWidth > zone.clientWidth + 1) throw new Error("It scrolls sideways: " + zone.className);
+    radios().querySelector(".nc-dialog-close").click();
+    await settle(200);
+    if (deep("nav [aria-pressed=true]")?.dataset.view !== "wifi" && root.querySelector('nav [aria-pressed="true"]')?.dataset.view !== "wifi") throw new Error("The tab was left");
+  }
   if (params.get("check") === "advice") {
     // The advice beside the clients: how many ask for something, what each band is for, one set aside then
     // taken back, a refusal, the devices it names, and a list of clients that comes back as it was.
     const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
+    const at = element => element.getBoundingClientRect();
     const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice ?? card.dataset.channels).join(), tools = () => host.querySelector(".wifi-bar");
-    if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,settled,weak") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
+    if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,settled,unheard,weak") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
     if (tools().querySelector('input[type="search"],.view-settings')) throw new Error("The search of the clients stays over the advice");
     const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i:not([data-home])')].map(bar => bar.getBoundingClientRect());
     const home = [...view().querySelectorAll('[data-band="2.4"] .channel-track i[data-home]')];
     if (home.length !== 2 || home.map(bar => bar.hasAttribute("data-told")).join() !== "true,false" || home[0].closest("li").querySelector("button")
       || home[0].getBoundingClientRect().right > bars[0].right) throw new Error("Zigbee and Thread are not drawn where they stand");
     const read = text => text.replace(/[\u00a0\u202f]/g, " "), section = band => view().querySelector('[data-advice-band="' + band + '"]');
-    const table = band => [...section(band).querySelectorAll(".advice-plan tr")].map(row => read(row.textContent));
+    const table = band => [...section(band).querySelectorAll(".advice-plan tr:not(.advice-reasons)")].map(row => read(row.textContent));
+    const reasons = band => [...section(band).querySelectorAll(".advice-reasons")].map(row => read(row.textContent)), fill = (text, values) => read(text.replace(/\{(\w+)\}/g, (_, key) => values[key]));
+    const called = id => panel.snapshot.nodes.find(node => node.node_id === id).name;
     const now = table(2.4);
     if (now.length !== 5 || !/1 · 40 MHz → .*1 · 20 MHz$/.test(now[0]) || !now[2].endsWith(panel.messages.channels.unchanged)
       || !now[3].endsWith(words.home_freed) || !now[4].endsWith(words.home_clear)) throw new Error("The arrangement of a band reads " + JSON.stringify(now));
+    // Under each change, what it brings by itself; on its line, every network the radio carries with what it is for.
+    const [first, second, ...none] = reasons(2.4), uses = panel.messages.radios.purposes;
+    if (none.length || !first.includes("Thread") || first.includes("Zigbee") || !first.includes(called("gateway")) || !second.includes(called("gateway")) || second.includes("Thread")
+      || !now[0].includes("Demo-2G (" + uses.main + ")") || !now[1].includes("Demo-IoT (" + uses.iot + ")")) throw new Error("What each change brings reads " + JSON.stringify([now, reasons(2.4)]));
+    // 6 GHz, which no listener hears, is said to be unknown: no mode, no drawing, no arrangement.
+    if (!section(6).textContent.includes(words.unheard_title) || !read(section(6).textContent).includes("320 MHz") || section(6).querySelector(".nc-segmented,.channel-chart,.advice-plan")) throw new Error("6 GHz reads " + section(6).textContent);
+    // The share of the time an analysis found and the load a radio announces are two figures: each says what it covers.
+    if ([...section(2.4).querySelectorAll(".channel-chart .advice-notes")].at(-1)?.textContent !== words.load_period) throw new Error("The load does not say what it covers");
     // A band with nothing to change says so, and that two networks go on sharing a place.
-    if (table(5).length || !section(5).querySelector('[data-channels="settled"]').textContent.includes(words.nothing) || !read(section(5).textContent).includes("27")) throw new Error("A settled band reads " + section(5).textContent);
+    if (table(5).length || !section(5).querySelector('[data-channels="settled"]').textContent.includes(words.nothing) || !read(section(5).textContent).includes("27")
+      || !read(section(5).textContent).includes(fill(words.block, {first: 100, last: 128}).replace(/^\S+ /, ""))) throw new Error("A settled band reads " + section(5).textContent);
     if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
     if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
     publishDelta({}, {client1: {effective_status: "offline"}});
@@ -2215,19 +2635,19 @@ if (cardViews[view]) {
     if (modeOf(2.4) !== "compatibility" || view().activeElement !== choice(2.4, "compatibility") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The arrows do not choose the mode");
     choice(5, "compatibility").click();
     await settle(300);
-    if (kinds() !== "plan,plan,weak" || table(5).length !== 3 || !/52 · 80 MHz$/.test(table(5)[0]) || mode("advice").textContent.includes("(3)")) throw new Error("5 GHz for every device reads " + JSON.stringify(table(5)));
+    if (kinds() !== "plan,plan,unheard,weak" || table(5).length !== 3 || !/52 · 80 MHz/.test(table(5)[0]) || mode("advice").textContent.includes("(3)")) throw new Error("5 GHz for every device reads " + JSON.stringify(table(5)));
     choice(5, "performance").click();
     await settle(300);
     const readings = window.adviceAsked.length;
     window.refuseAdvice = true;
     view().querySelector('[data-advice-token="00000000000000a2"]').click();
     await settle(200);
-    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,settled,weak") throw new Error("A refusal is not told");
+    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,settled,unheard,weak") throw new Error("A refusal is not told");
     if (window.adviceAsked.length !== readings + 1) throw new Error("What was refused is not asked again: " + window.adviceAsked.length);
     window.refuseAdvice = false;
     view().querySelector('[data-advice-token="00000000000000a2"]').click();
     await settle(200);
-    if (kinds() !== "settled,weak" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
+    if (kinds() !== "settled,unheard,weak" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
     if (!view().activeElement?.closest(".wifi-advice")) throw new Error("The focus left the advice");
     if (!section(2.4).querySelector(".advice-aside")) throw new Error("What is set aside does not wait in its band");
     view().querySelector(".advice-aside summary").click();
@@ -2236,7 +2656,28 @@ if (cardViews[view]) {
     if (back?.textContent !== words.take_back) throw new Error("The advice set aside is not listed");
     back.click();
     await settle(200);
-    if (kinds() !== "plan,settled,weak" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    if (kinds() !== "plan,settled,unheard,weak" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    // One device of a card is set aside without the other, which stays told; the card then stands for the one that is left, and each comes back as it left.
+    const weak = () => [...view().querySelectorAll('.advice-card[data-advice="weak"]')].filter(card => !card.closest(".advice-aside")), devicesOf = card => [...card.querySelectorAll("[data-advice-device]")].map(item => item.dataset.adviceDevice).join();
+    const out = () => view().querySelector('.advice-columns .advice-aside');
+    const crosses = [...weak()[0].querySelectorAll(".advice-device-aside")];
+    if (devicesOf(weak()[0]) !== "client9,client7" || crosses.length !== 2 || crosses.some(cross => at(cross).width < 24 || at(cross).height < 24 || !cross.getAttribute("aria-label").startsWith(words.aside + " · ")))
+      throw new Error("Each device of a card needs its own way out: " + weak()[0].textContent);
+    crosses[1].focus();
+    crosses[1].click();
+    await settle(200);
+    if (devicesOf(weak()[0]) !== "client9" || weak()[0].querySelector(".advice-device-aside") || !/^\D*1\D/.test(weak()[0].querySelector("h4").textContent) || !out()?.querySelector("summary").textContent.endsWith("(1)")
+      || view().activeElement !== out().querySelector("summary") || !mode("advice").textContent.includes("(2)")) throw new Error("One device was not set aside alone: " + view().querySelector(".advice-columns").textContent);
+    weak()[0].querySelector(".advice-foot button").click();
+    await settle(200);
+    if (weak().length || devicesOf(out()) !== "client9,client7" || !mode("advice").textContent.includes("(1)")) throw new Error("The card that was left was not set aside");
+    out().open = true;
+    out().querySelectorAll(".advice-device-aside")[0].click();
+    await settle(200);
+    if (devicesOf(weak()[0]) !== "client9" || devicesOf(out()) !== "client7") throw new Error("One device did not come back alone");
+    out().querySelector(".advice-foot button").click();
+    await settle(200);
+    if (kinds() !== "plan,settled,unheard,weak" || out() || devicesOf(weak()[0]) !== "client9,client7") throw new Error("The devices did not come back together");
     // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
     let release;
     const asked = window.adviceAsked.length;
@@ -2249,7 +2690,7 @@ if (cardViews[view]) {
     window.holdAdvice = undefined;
     release();
     await settle(300);
-    if (kinds() !== "settled,weak" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
+    if (kinds() !== "settled,unheard,weak" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
     view().querySelector(".advice-aside").open = true;
     view().querySelector('.advice-aside [data-advice-token="00000000000000a2"]').click();
     await settle(200);
@@ -2269,9 +2710,9 @@ if (cardViews[view]) {
     if (host.querySelector(".wifi-tile") || !mode("advice")) throw new Error("A list without a client loses the way to the advice");
     mode("advice").click();
     await settle(300);
-    if (kinds() !== "plan,settled,weak") throw new Error("The advice does not open from an empty list");
+    if (kinds() !== "plan,settled,unheard,weak") throw new Error("The advice does not open from an empty list");
     // The line of tools stays where it is whatever the tab shows, and so does a client whose record opens, then closes.
-    const at = element => element.getBoundingClientRect(), modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
+    const modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
     mode("clients").click();
     search.value = "";
     search.dispatchEvent(new Event("input", {bubbles: true}));
@@ -2436,6 +2877,119 @@ if (cardViews[view]) {
       await settle(300);
       must(network().textContent.includes(m.workshop.network_idle), "The maintenance of the network must end from its line");
     }
+  }
+  if (params.get("check") === "hiddenticks") {
+    // Devices ticked, then hidden by a search: what is sent follows the answer given about them, and nothing is sent without one.
+    const page = devicesPanel(), m = panel.messages, must = (truth, text) => { if (!truth) throw new Error(text); };
+    const shown = element => element?.getClientRects().length > 0, bar = () => page.querySelector(".nc-selection-bar");
+    const calls = [], call = hass.callWS;
+    panel.hass = {...hass, callWS: message => { calls.push(message); return call(message); }};
+    window.answersApply = true;
+    const field = () => page.querySelector(".inventory-toolbar input[type=search]");
+    const search = async text => { field().focus(); field().value = text; field().dispatchEvent(new Event("input")); await settle(300); };
+    const command = async label => {
+      const wide = bar().querySelector(".nc-selection-commands");
+      if (shown(wide)) [...wide.querySelectorAll("button")].find(button => button.textContent === label).click();
+      else {
+        bar().querySelector(".nc-selection-actions").click();
+        await settle(150);
+        [...root.querySelectorAll("dialog.selection-menu[open] .nc-menu-item")].find(item => item.querySelector("span").textContent === label).click();
+      }
+      await settle(250);
+    };
+    const window_ = () => root.querySelector("dialog.selection-window[open]"), actions = () => [...window_().querySelectorAll(".nc-dialog-footer button")];
+    const press = async start => { actions().find(button => button.textContent.startsWith(start)).click(); await settle(350); };
+    const only = m.selection.only_shown.split("(")[0], every = m.selection.every.split("(")[0];
+    const count = () => bar().querySelector("span").textContent;
+    const hiddenText = number => (number === 1 ? m.selection.hidden_one : m.selection.hidden_other).replace("{count}", String(number));
+    // The new devices: three ticked, the search then leaves one.
+    const ignored = () => calls.filter(({decision}) => decision).map(({decision}) => decision.key + ">" + decision.policy).join();
+    const box = key => page.querySelector('[data-item="' + key + '"]')?.closest('[role="row"]')?.querySelector('input[type="checkbox"]');
+    must(count().startsWith("3") && !count().includes("·"), "Nothing is hidden yet: " + count());
+    await search("station");
+    must(count().endsWith(hiddenText(2)) && box("station")?.checked && !box("printer"), "The bar must count what the search hides: " + count());
+    await command(m.record.ignore);
+    must(window_() && !calls.length && [...window_().querySelectorAll(".nc-selection-hidden li")].length === 2 && !window_().querySelector(".nc-selection-hidden").textContent.includes("station"),
+      "The hidden devices must be named before anything is sent: " + window_()?.textContent);
+    actions()[0].click();
+    await settle(300);
+    must(!window_() && !calls.length && count().startsWith("3"), "A cancelled command must send nothing and keep the selection: " + JSON.stringify(calls));
+    await command(m.record.ignore);
+    await press(only);
+    must(ignored() === "station>ignore", "Only the device shown must be sent: " + ignored());
+    // Nothing matches any more: the selection stays within reach, and only the whole of it can be meant.
+    must(!page.querySelector(".inventory-line") && shown(bar()) && count().endsWith(hiddenText(2)) && count().startsWith("2"), "The selection left with the last result: " + page.textContent.slice(-200));
+    await command(m.record.ignore);
+    must(actions().length === 2 && !window_().textContent.includes(only), "Nothing is shown, so nothing shown can be meant: " + window_().textContent);
+    actions()[0].click();
+    await settle(300);
+    // The selection read whole: one unticked, then only those shown kept.
+    bar().querySelector("span button").click();
+    await settle(200);
+    const ticks = () => [...window_().querySelectorAll('input[type="checkbox"]')];
+    must(ticks().length === 2 && ticks().every(tick => tick.checked), "The review must list the whole selection: " + window_()?.textContent);
+    ticks()[0].focus();
+    ticks()[0].click();
+    await settle(100);
+    must(count().startsWith("1") && root.activeElement === ticks()[0], "A device unticked in the review must leave the selection: " + count());
+    ticks()[0].click();
+    await settle(100);
+    actions()[0].click();
+    await settle(200);
+    calls.length = 0;
+    await search("printer");
+    await command(m.record.ignore);
+    await press(every);
+    must(ignored() === "printer>ignore,plug>ignore" || ignored() === "plug>ignore,printer>ignore", "Both must be sent once each: " + ignored());
+    must(bar().hidden, "What was answered is no longer ticked: " + count());
+    await search("");
+    // The configured equipment: the same bar, with a command that applies at once and the removal, which keeps its own window.
+    devicesList("known").click();
+    await settle(300);
+    const line = id => page.querySelector('.nc-row[data-node="' + id + '"]'), tick = async id => { line(id).querySelector("input").click(); await settle(80); };
+    const held = {maintenance: true, maintenance_inherited: false, maintenance_until: null, effective_status: "maintenance"};
+    publishDelta({}, {nas: held, "cellar-ap": held});
+    await settle(200);
+    for (const id of ["nas", "cellar-ap", "camera"]) await tick(id);
+    await search(nodes.find(node => node.node_id === "nas").name);
+    calls.length = 0;
+    await command(m.workshop.end);
+    must(window_()?.querySelectorAll(".nc-selection-hidden li").length === 1 && !calls.length, "A command concerns the paused equipment alone: " + window_()?.textContent);
+    await press(only);
+    must(calls.filter(({type}) => type.endsWith("set_maintenance")).map(({node_ids}) => node_ids.join()).join("|") === "nas", "Only the equipment shown must be changed: " + JSON.stringify(calls));
+    must(count().endsWith(hiddenText(2)), "What was left out stays ticked: " + count());
+    await command(m.removal.menu);
+    await press(every);
+    const removal = root.querySelector("dialog.nc-removal-window[open]"), asked = calls.find(({type}) => type.endsWith("removal_preview"));
+    must(removal && asked.node_ids.slice().sort().join() === "camera,cellar-ap,nas" && !calls.some(({type}) => type.endsWith("remove_equipment")), "The removal must keep its own window: " + JSON.stringify(asked));
+    removal.querySelector(".nc-dialog-footer button").click();
+    await settle(300);
+    // Every line shown is ticked and unticked without touching those the search hides.
+    const all = () => page.querySelector(".nc-row-head input");
+    if (shown(all())) {
+      all().click();
+      await settle(80);
+      must(count().startsWith("2") && count().endsWith(hiddenText(2)), "Unticking what is shown must leave the rest: " + count());
+      all().click();
+      await settle(80);
+    }
+    bar().querySelector("span button").click();
+    await settle(200);
+    await press(m.selection.keep_shown);
+    must(count().startsWith("1") && !count().includes("·"), "Only those shown must stay ticked: " + count());
+    // A tracking changed for some leaves the others ticked.
+    await search("");
+    await tick("camera");
+    await search(nodes.find(node => node.node_id === "camera").name);
+    await command(m.workshop.tracking);
+    await press(only);
+    const tracking = [...root.querySelectorAll("dialog[open]")].at(-1);
+    [...tracking.querySelectorAll('[role="radio"]')].find(radio => radio.textContent.includes(m.record.observe_short)).click();
+    await settle(100);
+    [...tracking.querySelectorAll(".nc-dialog-footer button")].at(-1).click();
+    await settle(300);
+    must(calls.filter(({type}) => type.endsWith("update_nodes")).map(({node_ids, tracking}) => node_ids + ">" + tracking).join() === "camera>observe" && count().startsWith("1") && count().endsWith(hiddenText(1)),
+      "The change must reach the equipment meant and leave the other ticked: " + JSON.stringify(calls.at(-1)) + " " + count());
   }
   if (params.get("check") === "updates") {
     // One update to install and one running, their entity opened over the tab, and what an entity that changes asks again.
@@ -2758,7 +3312,7 @@ if (cardViews[view]) {
         || Math.abs(groupBox.right - lineBox.right) > 1 || Math.abs((groupBox.top + groupBox.bottom) - (nameBox.top + nameBox.bottom)) > 12)
       throw new Error("The period is not chosen on one line: " + [Math.round(groupBox.width), Math.round(groupBox.height), Math.round(lineBox.width)].join());
     const strip = life().querySelector('[data-life="days"] .life-strip'), states = [...strip.children].map(cell => cell.dataset.state);
-    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || states.filter(state => state === "partial").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
+    if (states.length !== 30 || states.filter(state => state === "down").length !== 1 || strip.querySelectorAll("[data-partial]").length !== 5 || !strip.getAttribute("aria-label").includes(words.days))
       throw new Error("The days read " + states.join());
     if (life().querySelectorAll(".life-names li").length !== 2 || !life().querySelector('[data-life="places"]').textContent.includes(words.steady)) throw new Error("The access points are not told");
     // The other period is asked once, the choice keeps the focus, and a state that changes asks nothing.
@@ -2944,6 +3498,70 @@ if (cardViews[view]) {
       panel.viewModeButtons.get(mode).click();
       await settle(700);
     }]));
+  }
+  if (params.get("check") === "testsend") {
+    // A test of every recipient: one result whoever answers first, apart from the automatic sends, and nothing said that nobody confirmed.
+    const names = {"notify.alpha": "Alpha demo phone", "notify.bravo": "Bravo demo phone"};
+    for (const [id, name] of Object.entries(names)) hass.states[id] = {state: "unknown", attributes: {friendly_name: name}};
+    panel.hass = {...hass};
+    const page = () => root.querySelector(".nc-alerts"), control = name => page().querySelector('[data-control="' + name + '"]');
+    const words = panel.messages, toast = () => root.querySelector(".nc-toast")?.textContent ?? "";
+    const expect = (said, held, found = "") => { if (!held) throw new Error(said + (found ? ": “" + found + "”" : "")); };
+    const said = () => page().querySelector(".nc-last-sends").textContent;
+    const answers = () => [...page().querySelectorAll(".nc-last-sends li")].map(item => item.textContent).join("|");
+    const start = sentence => sentence.split("{when}")[1].split("{accepted}")[0];
+    const press = async (order, given) => {
+      publishDelta({alert_settings: {...snapshot.alert_settings, targets: order}});
+      await settle(120);
+      window.testAnswers = given;
+      window.testsAsked = [];
+      control("test").focus();
+      control("test").click();
+      control("test").click();
+      await settle(40);
+      expect("The test must read as under way and keep the focus", control("test").getAttribute("aria-disabled") === "true" && root.activeElement === control("test"));
+      await settle(200);
+      expect("A test must ask once for all its recipients", window.testsAsked.join("|") === order.join(), window.testsAsked.join("|"));
+      expect("The test must be ready again with the focus", !control("test").hasAttribute("aria-disabled") && root.activeElement === control("test"));
+      return answers();
+    };
+    expect("The last automatic send is missing", said().includes(words.settings.outcome_delivered), said());
+    const partial = {"notify.alpha": "failed"}, details = [];
+    for (const order of [Object.keys(names), Object.keys(names).reverse()]) {
+      details.push(await press(order, partial));
+      expect("A partial test must say so", said().includes(start(words.alerts.test_some)) && toast().includes(start(words.alerts.test_some)), said());
+    }
+    expect("The same answers read differently in another order", details[0] === details[1] && details[0].startsWith("Alpha demo phone · " + words.settings.outcome_failed), details.join(" / "));
+    // Opened again over another tab, the same detail is there.
+    const reads = window.sendsRead;
+    root.querySelector('nav button[data-view="overview"]').click();
+    await settle(300);
+    panel.showAlertsWindow();
+    await settle(300);
+    expect("The last sends must be read again once the section comes back into view", window.sendsRead === reads + 1, window.sendsRead + " after " + reads);
+    expect("The detail of the test left", answers() === details[0], answers());
+    await press(Object.keys(names), {});
+    expect("A test everybody accepted must say so", said().includes(start(words.alerts.test_all)), said());
+    await press(Object.keys(names), {"notify.alpha": "timeout", "notify.bravo": "unavailable"});
+    expect("A test nobody accepted must say so", said().includes(start(words.alerts.test_none)) && said().includes(words.settings.outcome_timeout)
+      && said().includes(words.alerts.outcome_unavailable), said());
+    expect("The automatic send keeps its own outcome", said().includes(words.settings.outcome_delivered), said());
+    // A request without an answer, then a reading that fails: neither a receipt nor a fallback is claimed, and both can be tried again.
+    window.refuseTest = window.refuseSends = true;
+    await press(Object.keys(names), {});
+    expect("An unanswered test claims something", toast() === words.alerts.test_unanswered, toast());
+    expect("An unread status must say so and offer to try again", said().includes(words.alerts.unread) && control("sends"), said());
+    window.refuseTest = window.refuseSends = false;
+    control("sends").click();
+    await settle(150);
+    expect("The status must be read again", !said().includes(words.alerts.unread) && !control("sends"), said());
+    // A recipient Home Assistant no longer holds keeps its line, by its identifier.
+    delete hass.states["notify.bravo"];
+    panel.hass = {...hass};
+    publishDelta({alert_settings: {...snapshot.alert_settings, targets: ["notify.alpha"]}});
+    await settle(120);
+    expect("The answer of a recipient that left is missing", said().includes("notify.bravo"), said());
+    if (panel.view !== "overview") throw new Error("The window left its tab");
   }
   if (params.get("check") === "recipients") {
     // Who is told, chosen one after the other: each answer comes back alone, as from the backend, and shows at once.
@@ -3137,6 +3755,324 @@ if (cardViews[view]) {
     devicesList("sort").click();
     await settle(300);
     if (!configured || titles() !== configured) throw new Error("The states of the list should share their columns: " + configured + " / " + titles());
+  }
+  if (params.get("check") === "coverage") {
+    // The quality report: a late answer replaces nothing, and each figure says how much of its period was measured.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const page = () => root.querySelector(".quality"), q = panel.messages.quality, asked = [];
+    const period = async days => { page().querySelector('.quality-period [data-value="' + days + '"]').click(); await settle(120); };
+    const latencyTile = () => [...page().querySelectorAll(".quality-tile")].find(tile => tile.textContent.startsWith(q.median_latency)).querySelector(".quality-figure").textContent;
+    const median = value => ({...structuredClone(quality), metrics: {latency: {median: value, count: 9, unit: "ms"}}});
+    const thresholds = async value => { publishDelta({thresholds: {...panel.snapshot.thresholds, degraded_minutes: value}}, {}); await settle(150); };
+    const leave = async () => { root.querySelector('nav [data-view="journal"]').click(); await settle(150); root.querySelector('nav [data-view="quality"]').click(); await settle(200); };
+    window.answerQuality = message => new Promise(answer => asked.push({message, answer}));
+    for (const [order, limit] of [["the later answer first", 7], ["the earlier answer first", 8]]) {
+      await period(1);
+      await thresholds(limit + 20);
+      asked.at(-1).answer(median(5));
+      await settle(100);
+      asked.length = 0;
+      await period(30);
+      must(asked.length === 1, "The period is asked once: " + asked.length);
+      // The thresholds change while it is read: it is read again, and the first reading is nobody's any more.
+      await thresholds(limit);
+      must(asked.length === 2, "Another threshold reads it again: " + asked.length);
+      for (const place of order.startsWith("the later") ? [1, 0] : [0, 1]) { asked[place].answer(median(place ? 22 : 11)); await settle(120); }
+      must(latencyTile().startsWith("22"), "With " + order + " the report reads " + latencyTile());
+      await leave();
+      must(asked.length === 2 && latencyTile().startsWith("22"), "Opened again, with " + order + ", it reads " + latencyTile() + " after " + asked.length + " requests");
+      await period(7);
+      await period(30);
+      must(latencyTile().startsWith("22"), "and after another period " + latencyTile());
+      asked.at(-1).answer(median(33));
+      await settle(100);
+      must(latencyTile().startsWith("22"), "An answer about another period must not take its place");
+    }
+    // One measured hour of a day, without then with an outage; nothing measured; an equipment that sleeps.
+    const hour = 3600, whole = 86400, one = {available: hour, down: 0, degraded: 0, unknown: whole - hour, outages: 0}, none = {...one, available: 0, unknown: whole};
+    const cut = {...one, available: hour - 60, down: 60, outages: 1}, asleep = {...one, paused: whole - hour};
+    let reading = 0;
+    const read = async (network, device) => {
+      const total = told => ({...told, outages: told.outages ? [[now - 7200, now - 7140]] : []});
+      const report = {patterns: [], start: now - 7 * whole, end: now, correlation: [], metrics: {}, networks: {wan: total(network), lan: total(network)}, ...(device ? {device: total(device)} : {}),
+        buckets: [{start: now - whole, end: now, networks: {wan: network, lan: network, ...(device ? {device} : {})}, metrics: {}}]};
+      window.answerQuality = async () => report;
+      await thresholds(10 + ++reading);
+      await settle(150);
+      const tiles = [...page().querySelectorAll(".quality-tile")], cells = [...page().querySelectorAll(".quality-strip button")];
+      cells[0].click();
+      must(!/undefined|NaN|\{/.test(page().textContent), "Each sentence must be whole: " + page().textContent);
+      return {figure: tiles[0].querySelector(".quality-figure").textContent.replace(/\s/g, ""), tile: tiles[0].textContent, tone: tiles[0].dataset.tone, own: page().querySelector('.quality-tile[data-role="device"]')?.textContent ?? "",
+        cells: cells.map(cell => cell.dataset.state + (cell.hasAttribute("data-partial") ? "+" : "")).join(), label: cells[0].getAttribute("aria-label"), legend: page().querySelector(".quality-legend").textContent,
+        outages: [...page().querySelectorAll(".quality-card")].find(card => card.textContent.startsWith(q.outages)).textContent, coverage: page().querySelector(".quality-coverage").textContent,
+        facts: page().querySelector(".quality-facts").textContent};
+    };
+    const observed = q.coverage.split("{observed}")[0].trim(), hours = count => new RegExp("(^|\\D)" + count + "\\s?(h|hr)");
+    let said = await read(one);
+    must(said.figure === "100%" && said.tile.includes(observed) && hours(1).test(said.tile) && said.cells === "available+,available+" && said.legend.includes(q.partial), "One measured hour: " + JSON.stringify(said));
+    must(said.outages.includes(q.no_outage_measured) && !said.outages.includes(q.no_outage) && !said.coverage.includes(observed) && said.label.includes(q.unmeasured), "No outage of the time measured alone: " + JSON.stringify(said));
+    said = await read(cut);
+    must(/^98[.,]33%$/.test(said.figure) && said.tile.includes(observed) && said.cells === "down+,down+" && said.label.includes(q.unmeasured), "An outage hides no missing time: " + JSON.stringify(said));
+    said = await read(none);
+    must(said.figure === "—" && !said.tone && said.tile.includes(q.unmeasured) && said.cells === "unknown,unknown" && said.outages.includes(q.unmeasured) && !said.legend.includes(q.partial), "Nothing measured claims nothing: " + JSON.stringify(said));
+    const choice = page().querySelector("select");
+    choice.value = "nas";
+    choice.dispatchEvent(new Event("change"));
+    said = await read({...one, available: whole, unknown: 0}, asleep);
+    must(said.cells === "available,available,available" && said.own.includes(q.paused) && !said.own.includes(observed) && said.coverage.includes(observed), "Time asleep is no missing measurement: " + JSON.stringify(said));
+    said = await read({...one, available: whole, unknown: 0}, one);
+    must(said.cells === "available,available,available+" && said.own.includes(observed) && said.legend.includes(q.partial), "The legend names what one strip alone shows: " + JSON.stringify(said));
+    said = await read({...one, available: whole, unknown: 0}, {...none, paused: whole});
+    must(said.cells === "available,available,paused" && said.own.includes("—") && said.legend.includes(q.paused) && !said.facts.includes(panel.messages.unknown), "A day asleep has its own colour: " + JSON.stringify(said));
+  }
+  if (params.get("check") === "search") {
+    // What a view counts and offers is what its search and its filters leave, one view at a time.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const type = async (field, text) => { field.focus(); field.value = text; field.dispatchEvent(new Event("input", {bubbles: true})); await settle(120); };
+    const inView = element => element.getClientRects().length > 0, controls = host => [...host.querySelectorAll("button, input, select, textarea, summary")].filter(inView);
+    const words = panel.messages;
+    if (view === "controls") {
+      // Configuration: nothing matches, nothing of another section is left to change.
+      const page = root.querySelector(".nc-settings"), search = page.querySelector(".nc-settings-nav input[type=search]"), content = page.querySelector(".nc-settings-content");
+      const before = controls(content).length;
+      await type(search, "zzz");
+      must(before > 0 && !controls(content).length, "No setting of a section the search leaves out may stay in view: " + controls(content).slice(0, 4).map(control => control.outerHTML.slice(0, 80)));
+      panel.render();
+      await settle();
+      must(!controls(content).length, "nor come back with a revision of the network");
+      const clear = [...page.querySelectorAll(".nc-settings-nav button")].find(button => button.textContent === words.panel_tasks.clear);
+      must(clear && inView(clear) && page.querySelector(".nc-settings-nav").textContent.includes(words.settings.no_match), "It must say so and offer to clear the search");
+      clear.click();
+      await settle();
+      must(search.value === "" && controls(content).length === before && root.activeElement === search, "Cleared, the section is back, the focus in the field");
+      for (const text of ["wi-fi", "wifi", "WI FI", "ecouteur", "écouteur"].slice(0, fr ? 5 : 3)) {
+        await type(search, text);
+        must([...page.querySelectorAll(".nc-settings-list button")].some(button => inView(button) && button.dataset.section === "agents"), "Spelling must not matter: " + text);
+      }
+      await type(search, "");
+    } else if (view === "providers") {
+      // The sources: what the choice leaves out is told, and shown on demand with the search kept.
+      const page = root.querySelector(".source-settings"), search = page.querySelector(".source-search"), rows = () => [...page.querySelectorAll(".source-rows > *")].filter(row => !row.hidden).map(row => row.dataset.key);
+      const chip = choice => page.querySelector('[data-choice="' + choice + '"]'), number = choice => Number(/\d+/.exec(chip(choice).textContent)[0]);
+      const active = panel.snapshot.sources.find(source => source.state === "active" && !panel.sourceSettings.host.needsLook({...source})), name = words.provider_names?.[active.key] ?? active.name;
+      chip("off").click();
+      await type(search, name);
+      const note = page.querySelector(".source-settings > [role=status]:not(:empty)");
+      must(!rows().includes(active.key) && note && note.textContent.includes("1"), "A source the choice hides must be told: " + name + " / " + page.querySelector(".source-settings")?.textContent);
+      must(number("off") === rows().length && number("all") >= 1 && number("all") < panel.snapshot.sources.length, "Each choice counts what the search finds: " + [chip("all").textContent, chip("off").textContent, rows().length]);
+      [...note.querySelectorAll("button")].find(button => button.textContent === words.journal.show_all).click();
+      await settle();
+      must(rows().includes(active.key) && search.value === name && chip("all").getAttribute("aria-pressed") === "true", "Shown on demand, the search kept: " + rows());
+      await type(search, "zzz");
+      [...page.querySelectorAll("[role=status] button")].find(button => button.textContent === words.panel_tasks.clear).click();
+      await settle();
+      must(search.value === "" && number("all") === new Set(rows()).size, "Cleared, every source is back: " + [chip("all").textContent, new Set(rows()).size]);
+    } else if (view === "updates") {
+      // The updates follow the search of the list, counts included.
+      const page = devicesPanel(), search = page.querySelector(".inventory-top input[type=search]"), names = () => [...page.querySelectorAll(".update-name .nc-link, .update-device > span")].filter(inView).map(name => name.textContent);
+      const all = names(), [one] = [...page.querySelectorAll(".update-name .nc-link")].map(name => name.textContent), count = () => Number(/\d+/.exec(devicesList("updates").textContent)?.[0] ?? 0);
+      must(all.length > 3 && count() >= 1, "Several devices here: " + all);
+      await type(search, one);
+      must(names().length && names().every(name => name.includes(one)) && count() === page.querySelectorAll(".update-action").length - page.querySelectorAll(".update-action .nc-chip").length, "Only the updates of the devices searched: " + names() + " / " + devicesList("updates").textContent);
+      const counted = [...page.querySelectorAll('.update-group h4')].map(title => title.textContent);
+      must(!counted.some(title => title.includes(words.updates.unknown)), "and no group of other devices: " + counted);
+      await type(search, "zzz");
+      must(!names().length && count() === 0 && page.textContent.includes(words.panel_tasks.no_results), "Nothing found must be said: " + names());
+      [...page.querySelectorAll("button")].find(button => button.textContent === words.panel_tasks.clear).click();
+      await settle();
+      must(names().join() === all.join(), "Cleared, every device is back");
+    } else if (view === "infrastructure") {
+      // The backbone finds any device, and says which stand elsewhere in the network.
+      const page = root.querySelector("network-center-infrastructure-card").shadowRoot, search = page.querySelector(".infrastructure-search");
+      const rows = () => [...page.querySelectorAll(".infrastructure-table tbody tr")].map(row => row.matches(".infrastructure-elsewhere") ? "#" : row.querySelector(".nc-link, button")?.textContent ?? "");
+      const own = rows(), device = panel.snapshot.nodes.find(node => node.node_id === "sensor");
+      must(own.length > 2 && !own.includes("#"), "The backbone alone without a search: " + own);
+      await type(search, device.name);
+      must(rows()[0] === "#" && rows().length === 2 && page.querySelector(".infrastructure-elsewhere").textContent.includes("1"), "A device of elsewhere must be told apart: " + rows());
+      const shared = own[0].slice(0, 1).toLowerCase();
+      await type(search, shared);
+      const mixed = rows(), line = mixed.indexOf("#");
+      must(line > 0 && mixed.length - line - 1 === Number(/\d+/.exec(page.querySelector(".infrastructure-elsewhere").textContent)[0]), "The backbone first, then the others with their count: " + mixed);
+      await type(search, "");
+      must(rows().join() === own.join(), "and the backbone alone again");
+    } else if (view === "wifitab") {
+      // The Wi-Fi clients: the origins of a group add up to the clients in view.
+      const page = root.querySelector("network-center-wifi-card").shadowRoot;
+      const said = () => [...page.querySelectorAll(".wifi-station-heading")].map(title => {
+        let tiles = title; while (!tiles.matches(".wifi-tiles")) tiles = tiles.nextElementSibling;
+        const origins = [...title.nextElementSibling.textContent.matchAll(/\((\d+)\)/g)].map(found => Number(found[1]));
+        return {clients: tiles.children.length, origins: origins.reduce((sum, count) => sum + count, 0), several: origins.length};
+      });
+      const mixed = panel.snapshot.nodes.filter(node => page.querySelector('.wifi-tile[data-live-node="' + node.node_id + '"]') && node.parent_id === "cellar-ap");
+      must(said().some(group => group.several > 1 && group.origins === group.clients), "A group of several origins: " + JSON.stringify(said()));
+      // One weak client of each origin, among several.
+      const weak = [mixed.find(node => node.observed_wifi_parent_id), mixed.find(node => !node.observed_wifi_parent_id)];
+      publishDelta({}, Object.fromEntries(panel.snapshot.nodes.filter(node => node.node_type !== "access_point").map(node => [node.node_id, {link_quality: {signal_dbm: weak.includes(node) ? -84 : -50, signal_level: weak.includes(node) ? "weak" : "good", signal_source: "router"}}])));
+      await settle(200);
+      page.querySelector('[data-tool="weak"]').click();
+      await settle(200);
+      must(said().length === 1 && said()[0].clients === 2 && said()[0].origins === 2, "With the weak signals alone, the origins must count them alone: " + JSON.stringify(said()));
+    } else if (view === "journal") {
+      // The Journal offers the routine it can show, and no other.
+      const page = root.querySelector(".network-changes");
+      const routine = page.querySelector(".journal-routine"), tile = family => page.querySelector('.journal-tile[data-family="' + family + '"]');
+      const held = [...page.querySelectorAll('[data-routine="true"]')], family = held[0].dataset.family, offered = () => routine.hidden ? 0 : Number(/\d+/.exec(routine.textContent)?.[0] ?? 1);
+      must(held.length && offered() === held.length, "The day offers its routine: " + [held.length, routine.textContent]);
+      for (const each of [...page.querySelectorAll(".journal-tile[data-family]")].map(button => button.dataset.family).filter(Boolean)) {
+        tile(each).click();
+        await settle(80);
+        const revealed = held.filter(line => line.dataset.family === each).length;
+        must(offered() === revealed, "With one family, the routine of that family alone: " + [each, offered(), revealed]);
+        if (revealed) {
+          const before = held.filter(inView).length;
+          routine.click();
+          await settle(80);
+          must(before === 0 && held.filter(inView).length === revealed, "Each line offered must show: " + [each, before, held.filter(inView).length]);
+          routine.click();
+        }
+        tile(each).click();
+        await settle(80);
+      }
+      must(family && offered() === held.length, "and the whole routine again");
+    }
+  }
+  if (params.get("check") === "address") {
+    // The address names the section of a page and the devices to sort: opened by a link, by its copy or again, it shows the same thing,
+    // and Back and Forward go through the sections a command opened, with the place and the command the reader left.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const named = () => ["view", "section", "category"].map(key => new URLSearchParams(location.search).get(key) ?? "").join("/");
+    const sectionOf = host => host.querySelector('.administration:not([hidden]) .nc-workshop [role="tab"][aria-selected="true"]')?.dataset.tab
+      ?? host.querySelector('.configuration:not([hidden]) .nc-settings-list [aria-selected="true"]')?.dataset.section;
+    const stateOf = host => host.querySelector('.nc-workshop-panel[data-tab="equipment"] .inventory-states [aria-pressed="true"]')?.dataset.list;
+    const candidates = host => [...host.querySelectorAll('.nc-workshop-panel[data-tab="equipment"]:not([hidden]) .inventory-results[data-list="sort"] [data-item]')].map(item => item.dataset.item).join();
+    const go = async way => { history[way](); await settle(450); };
+    const bare = () => { const url = new URL(location.href); for (const key of ["view", "section", "category", "equipment"]) url.searchParams.delete(key); return url; };
+    // The page opened anew at an address, as a link, its copy and a reload do.
+    const opened = async address => {
+      const url = bare();
+      for (const [key, value] of Object.entries(address)) url.searchParams.set(key, value);
+      history.replaceState(null, "", url.href);
+      const fresh = document.createElement("ha-network-center-panel");
+      document.body.append(fresh);
+      fresh.hass = hass;
+      await settle(700);
+      const result = {named: named(), section: sectionOf(fresh.shadowRoot), state: stateOf(fresh.shadowRoot), candidates: candidates(fresh.shadowRoot),
+        empty: fresh.shadowRoot.querySelector('.inventory-results[data-list="sort"] .nc-workshop-empty')?.textContent};
+      fresh.remove();
+      await settle(50);
+      return result;
+    };
+    const canonical = "administration/equipment/new_devices", all = candidates(root);
+    must(all.split(",").length > 1, "Several devices wait here: " + all);
+    must(named() === canonical, "The address must name the section in view and its devices to sort: " + named());
+
+    // A general way in and the way to the devices to sort are two commands, and each keeps its meaning.
+    const tab = name => root.querySelector('.nc-workshop [role="tab"][data-tab="' + name + '"]'), pending = () => root.querySelector(".nc-workshop-sort");
+    must(pending()?.getClientRects().length && !pending().closest('[role="tab"], [role="tablist"]'), "The count of the devices to sort must be a command of its own");
+    devicesList("known").click();
+    await settle(200);
+    must(named() === "administration/equipment/", "The address follows the state of the list: " + named());
+    const steps = history.length;
+    tab("todo").click();
+    await settle(200);
+    tab("equipment").click();
+    await settle(300);
+    must(stateOf(root) === "known", "The section opens on the state it was left on: " + stateOf(root));
+    must(history.length === steps + 2, "A section opened by a click is a step of the history: " + (history.length - steps));
+    tab("todo").click();
+    await settle(200);
+    pending().focus();
+    pending().click();
+    await settle(400);
+    must(sectionOf(root) === "equipment" && stateOf(root) === "sort" && candidates(root) === all && named() === canonical, "The count must open the devices it counts: " + [sectionOf(root), stateOf(root), named()]);
+    await go("back");
+    must(sectionOf(root) === "todo" && named() === "administration/todo/" && active() === pending(), "Back must give the section and its command back: " + [named(), active()?.outerHTML.slice(0, 120)]);
+    await go("back");
+    must(sectionOf(root) === "equipment" && stateOf(root) === "known" && named() === "administration/equipment/", "then the list as it was left: " + [named(), stateOf(root)]);
+    await go("forward");
+    await go("forward");
+    must(stateOf(root) === "sort" && named() === canonical && candidates(root) === all, "Forward goes the same way: " + named());
+
+    // What is typed or moved through with the keyboard is no step.
+    const before = history.length, search = devicesPanel().querySelector('.inventory-top input[type="search"]');
+    for (const text of ["w", "we"]) { search.focus(); search.value = text; search.dispatchEvent(new Event("input", {bubbles: true})); await settle(60); }
+    search.value = ""; search.dispatchEvent(new Event("input", {bubbles: true}));
+    tab("equipment").focus();
+    for (const key of ["ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowRight"]) { active().dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await settle(60); }
+    must(history.length === before && named() === canonical, "Keystrokes must stay out of the history: " + [history.length - before, named()]);
+
+    // From Discovery to Notifications, and back: the section, its place and the command.
+    root.querySelector('nav [data-view="configuration"]').click();
+    await settle(300);
+    root.querySelector('.nc-settings-list [data-section="discovery"]').click();
+    await settle(300);
+    must(named() === "configuration/discovery/", "The address must name the section of Configuration: " + named());
+    const scroller = [...root.querySelectorAll("*")].find(element => element.getClientRects().length && element.scrollHeight > element.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(element).overflowY) && element.contains(root.querySelector(".nc-settings")));
+    if (scroller) scroller.scrollTop = 40;
+    const place = scroller?.scrollTop, link = [...root.querySelectorAll('.nc-settings-panel[data-section="discovery"] button')].find(button => button.textContent === panel.messages.discovery.set_in_notifications || /Notifications/.test(button.textContent));
+    must(link, "Discovery leads to the notifications");
+    link.focus({preventScroll: true});
+    link.click();
+    await settle(300);
+    must(sectionOf(root) === "alerts" && named() === "configuration/alerts/", "It opens their section: " + named());
+    await go("back");
+    must(sectionOf(root) === "discovery" && named() === "configuration/discovery/" && active() === link, "Back must go back to Discovery, on the command used: " + [named(), active()?.outerHTML.slice(0, 120)]);
+    must(!scroller || scroller.scrollTop === place, "and at the same place: " + [scroller?.scrollTop, place]);
+    await go("forward");
+    must(sectionOf(root) === "alerts", "Forward opens the notifications again");
+    await go("back");
+    await go("back");
+    must(sectionOf(root) === "supervision", "then the section Configuration opened on: " + named());
+    await go("back");
+    must(sectionOf(root) === "equipment" && candidates(root) === all && named() === canonical, "Back from another tab gives the devices to sort back: " + named());
+
+    // With a window open, Back closes the window, after its question when something waits in it.
+    devicesPanel().querySelector('[data-item="station"]').click();
+    await settle(300);
+    const record = root.querySelector("dialog.inventory-record"), words = panel.messages.record;
+    await go("back");
+    must(!record.open && named() === canonical, "Back must close the window in view and stay there: " + [record.open, named()]);
+    devicesPanel().querySelector('[data-item="station"]').click();
+    await settle(300);
+    record.querySelector("details.nc-fold").open = true;
+    record.querySelector(".inventory-identity").open = true;
+    await settle(250);
+    const maker = record.querySelector(".inventory-identity form input");
+    maker.focus();
+    maker.value = "Typed";
+    maker.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
+    await go("back");
+    const answers = () => [...record.querySelectorAll(".nc-dialog-banner:not([hidden]) button")];
+    must(record.open && answers().length === 2 && named() === canonical, "Back must ask about what is not saved: " + [record.open, answers().length, named()]);
+    answers()[0].click();
+    await settle(100);
+    must(maker.isConnected && maker.value === "Typed", "and going on keeps it");
+    await go("back");
+    answers().at(-1).click();
+    await settle(250);
+    must(!record.open && named() === canonical, "Given up, the window closes on the list it was opened from");
+
+    // The same link, whatever its form, and for any number of devices; the last one gone, the list says so.
+    const rows = inventory.rows.slice(), waits = row => row.policy === "review" && !row.node;
+    for (const count of ["all", "one", "none"]) {
+      const kept = rows.filter(waits).find(row => row.key === "station");
+      const lines = count === "all" ? rows : rows.filter(row => !waits(row) && !(row.reports ?? []).some(report => !report.report_review) || count === "one" && row === kept);
+      inventory.rows.splice(0, inventory.rows.length, ...lines);
+      const forms = [{view: "inventory", category: "new_devices"}, {view: "administration", category: "new_devices"}, {view: "administration", section: "equipment", category: "new_devices"}];
+      const results = [];
+      for (const form of forms) results.push(await opened(form));
+      const expected = count === "all" ? all : count === "one" ? "station" : "";
+      for (const result of results) must(result.named === canonical && result.section === "equipment" && result.state === "sort" && result.candidates === expected,
+        "Every form of the link must show the same devices, " + count + ": " + JSON.stringify(results));
+      must(count !== "none" || results.every(result => result.empty === panel.messages.panel_tasks.none_pending), "With nothing left the list must say so: " + JSON.stringify(results));
+    }
+    inventory.rows.splice(0, inventory.rows.length, ...rows);
+    // A link without a state opens the configured devices, one that names nothing known the section the panel opens on.
+    const general = await opened({view: "administration", section: "equipment"}), unknown = await opened({view: "administration", section: "nowhere", category: "nothing"});
+    must(general.section === "equipment" && general.state === "known" && unknown.section === "todo" && unknown.named === "administration/todo/", "Other links: " + JSON.stringify([general, unknown]));
+    const settings = await opened({view: "configuration", section: "alerts"});
+    must(settings.section === "alerts" && settings.named === "configuration/alerts/", "A section of Configuration has its link: " + JSON.stringify(settings));
   }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every

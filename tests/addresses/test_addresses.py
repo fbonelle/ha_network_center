@@ -1138,10 +1138,12 @@ class PayloadTests(TestCase):
 
     def test_a_radio_equipment_publishes_its_radios_and_a_client_what_they_say_of_it(self):
         from custom_components.ha_network_center.model.radios import Radio, RadioNetwork
+        from custom_components.ha_network_center.model.topology import Topology
 
         target = self.runtime({})
         radios = (Radio(5, "wifi6", 2402, None, (RadioNetwork("home", MAC, "main"),)),)
         ap = self.node(node_type="access_point", wifi_radios=radios, mesh_role="agent")
+        target.topology = Topology([ap])
         self.assertEqual(target._radio_payload(ap, {}), {"mesh_role": "agent", "wifi_radios": [
             {"band_ghz": 5, "standard": "wifi6", "max_rate_mbps": 2402,
              "networks": [{"ssid": "home", "bssid": MAC, "purpose": "main"}]}]})

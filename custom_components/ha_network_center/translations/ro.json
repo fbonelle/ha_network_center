@@ -587,22 +587,47 @@
               "node_type": "Tip de dispozitiv",
               "area_id": "Zonă",
               "label_ids": "Etichete",
-              "icon": "Pictograma dispozitivului",
               "family": "Familie",
-              "device_id": "Dispozitiv Home Assistant",
-              "is_root": "Rădăcină fizică"
+              "icon": "Pictograma dispozitivului",
+              "device_id": "Dispozitiv Home Assistant"
+            },
+            "data_description": {
+              "node_type": "Un router poartă o rețea, un switch leagă cabluri, un punct de acces emite Wi-Fi; această alegere decide ce oferă fișa sa.",
+              "area_id": "Goală, o urmează pe cea a dispozitivului Home Assistant asociat.",
+              "family": "Un grup ales de dumneavoastră, de exemplu Camere, pentru a filtra vizualizările și cardurile.",
+              "device_id": "Dă acestui dispozitiv producătorul, modelul, încăperea și trackerele."
             }
           },
           "position": {
             "name": "Poziția în rețea",
             "data": {
+              "is_root": "Vârful rețelei",
               "parent_id": "Părinte fizic",
               "link": "Legătură",
               "speed_mbps": "Viteză Ethernet declarată (Mbit/s)",
               "link_confirmed": "Conexiune fizică verificată"
             },
             "data_description": {
-              "link": "„După observații” ia legătura detectată de surse: astăzi {detected}. Alegeți o legătură numai pentru a corecta ce este detectat."
+              "is_root": "Pentru dispozitivul conectat la internet, fără nimic deasupra: nu are părinte.",
+              "parent_id": "Dispozitivul la care este conectat sau punctul său de acces Wi-Fi. Lăsați gol dacă nu știți: observațiile îl plasează.",
+              "link": "„După observații” ia legătura detectată de surse: astăzi {detected}. Alegeți o legătură numai pentru a corecta ce este detectat.",
+              "speed_mbps": "Cea a cablului. O declarație, niciodată o măsurătoare.",
+              "link_confirmed": "Ați văzut cablul: nu mai semnala că routerul îl vede pe Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Adrese",
+            "data": {
+              "mac_addresses": "Adrese MAC",
+              "ip": "Adresă IPv4",
+              "ip_assignment": "Atribuirea adresei IP",
+              "unmanaged": "Fără adresă de rețea (switch neadministrabil)"
+            },
+            "data_description": {
+              "mac_addresses": "Adresa MAC identifică dispozitivul. Este completată din surse; introduceți una numai pentru un dispozitiv pe care nicio sursă nu îl raportează.",
+              "ip": "Urmează adresa pe care sursele o raportează pentru adresa MAC. O adresă introdusă este înlocuită de îndată ce o sursă raportează una.",
+              "ip_assignment": "O declarație, nu o citire. O adresă rezervată este mereu aceeași, oriunde s-ar afla în intervalul DHCP.",
+              "unmanaged": "Pentru un dispozitiv fără adresă MAC sau IP proprie: nu este niciodată trecut ca fiind fără adresă."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Sursa conectivității",
               "state_source": "Tipul sursei",
+              "strict": "Sursă strictă",
               "connectivity_max_age": "Vechimea maximă a citirii de conectivitate",
-              "mac_addresses": "Adrese MAC",
-              "ip": "Adresă IPv4",
-              "unmanaged": "Fără adresă de rețea (switch neadministrabil)",
               "router_tracker": "Trackerul clientului raportat de router",
               "tracker_router_id": "Routerul care raportează acest tracker",
+              "network_max_age": "Vechimea maximă a ceea ce spun trackerele sale",
               "grace_period": "Răgaz",
               "sleepy": "Dispozitiv care intră în repaus",
               "expected_checkin_interval": "Intervalul așteptat între contacte",
-              "checkin_tolerance": "Toleranță suplimentară",
-              "strict": "Sursă strictă",
-              "ip_assignment": "Atribuirea adresei IP"
+              "checkin_tolerance": "Toleranță suplimentară"
             },
             "data_description": {
-              "state_entity": "O entitate MQTT a dispozitivului contează ca prezență: un mesaj recent înseamnă conectat, o entitate indisponibilă (last will) înseamnă deconectat.",
-              "mac_addresses": "Adresa MAC identifică dispozitivul. Este completată din surse; introduceți una numai pentru un dispozitiv pe care nicio sursă nu îl raportează.",
-              "ip": "Urmează adresa pe care sursele o raportează pentru adresa MAC. O adresă introdusă este înlocuită de îndată ce o sursă raportează una.",
-              "unmanaged": "Pentru un dispozitiv fără adresă MAC sau IP proprie: nu este niciodată trecut ca fiind fără adresă.",
-              "ip_assignment": "O declarație, nu o citire. O adresă rezervată este mereu aceeași, oriunde s-ar afla în intervalul DHCP."
+              "state_entity": "Ce spune dacă răspunde. Gol, decid trackerele sale. O entitate MQTT a dispozitivului contează ca prezență: un mesaj recent înseamnă conectat, o entitate indisponibilă (last will) înseamnă deconectat.",
+              "state_source": "Lăsați gol: entitatea aleasă o spune deja.",
+              "strict": "Decide numai sursa aleasă. Altfel, orice altă dovadă că răspunde contează și ea.",
+              "connectivity_max_age": "Peste aceasta, o măsurătoare citită la intervale nu mai contează. Gol: termenul din Configurație › Supraveghere.",
+              "router_tracker": "Trackerul prin care routerul semnalează acest dispozitiv: îi dă prezența, rețeaua și punctul de acces.",
+              "network_max_age": "Peste aceasta, prezența, punctul de acces și banda pe care le dau nu mai contează.",
+              "grace_period": "Cât trebuie să dureze o defecțiune ca să conteze. Gol: termenul din Configurație › Supraveghere.",
+              "sleepy": "Răspunde numai din când în când (baterie, economie de energie): tăcerea sa nu este o defecțiune.",
+              "expected_checkin_interval": "Cea mai lungă tăcere normală; peste ea, este o defecțiune. Gol: nicio tăcere nu este.",
+              "checkin_tolerance": "Se adaugă la această tăcere înainte de a vorbi de defecțiune."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Modul de monitorizare Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Un serviciu căzut este semnalat separat: dispozitivul rămâne online.",
               "kuma_mode": "Se aplică numai la Uptime Kuma. Senzorii de stare oficiali monitorizează implicit serviciul. Senzorii binari mai vechi verifică implicit accesibilitatea gazdei."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Întrerupător de alimentare observat",
               "power_sensor": "Senzor de putere",
               "traffic_sensor": "Senzorul vitezei traficului pe legătura cu părintele"
+            },
+            "data_description": {
+              "power_switch": "Oprit, spune că dispozitivul este întrerupt intenționat. Centru de rețea îl citește și nu îl comandă niciodată."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Destinatarul notificării de absență"
             },
             "data_description": {
-              "absence_alert_minutes": "Întârziere în minute (0 = dezactivat). Exemplu: NAS 5, mașină de tuns iarba 1440.",
+              "importance": "Critică: defecțiunea sa deschide un incident critic și vă anunță, chiar și pentru un simplu dispozitiv.",
+              "absence_alert_minutes": "Gol, astăzi: {inherited}. 0: niciodată o alertă pentru acest dispozitiv. 1440: o zi.",
               "absence_notify_target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Notificări)."
             }
           },
           "wifi": {
             "name": "Client Wi-Fi",
+            "description": "Ce spune acest dispozitiv despre propriul Wi-Fi. Inutil când routerul sau un ascultător o spune deja.",
             "data": {
               "ssid_entity": "Senzorul SSID al clientului",
               "usual_ssid": "SSID obișnuit",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Punct de acces neraportat: nu mai întrebați"
             },
             "data_description": {
+              "ssid_entity": "Un senzor al dispozitivului care îi dă rețeaua Wi-Fi; aplicația mobilă Home Assistant oferă unul.",
+              "usual_ssid": "Rețeaua sa obișnuită, folosită când nicio sursă nu o spune. Alta este semnalată între neconcordanțe.",
+              "bssid_entity": "Un senzor al dispozitivului care dă adresa radioului ce îl deservește: îi indică punctul de acces.",
               "access_point_unknown": "Pentru un client cunoscut numai în rețeaua routerului său. Activați când nicio sursă nu îi numește punctul de acces; plasarea sub un punct de acces dezactivează această opțiune."
             }
           },
-          "radios": {
-            "name": "Radiouri Wi-Fi",
+          "served": {
+            "name": "Rețea deservită",
+            "description": "Radiourile și numele de rețea se declară în fișa dispozitivului, cu „Editați radiourile și rețelele”.",
             "data": {
-              "broadcast_ssids": "SSID-uri difuzate (câte unul pe linie)",
-              "radio_bssids": "BSSID-urile radiourilor (separate prin spații)",
               "reported_ap_name": "Numele punctului de acces raportat de router (câte unul pe linie)",
-              "network_max_age": "Valabilitatea unei observații de rețea",
-              "wifi_subnets": "Subrețelele clienților Wi-Fi (IPv4 CIDR, separate prin spații)",
-              "lan_subnets": "Subrețelele LAN rutate de acest dispozitiv (IPv4 CIDR)"
+              "lan_subnets": "Subrețelele LAN rutate de acest dispozitiv (IPv4 CIDR)",
+              "wifi_subnets": "Subrețelele clienților Wi-Fi (IPv4 CIDR, separate prin spații)"
+            },
+            "data_description": {
+              "reported_ap_name": "Cum numește routerul acest punct de acces: așa sunt atașați clienții la el. Administrare › De făcut îl cere când lipsește.",
+              "lan_subnets": "Rețeaua acestui router, de exemplu 192.168.1.0/24: servește planului de adrese și îi atașează clienții.",
+              "wifi_subnets": "Numai dacă clienții Wi-Fi ai acestui punct de acces au o rețea proprie: adresa îi atașează la el."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Alertă de absență",
           "target": "Destinatarul notificării de absență",
           "recovery": "Notificare când revine online"
-        }
+        },
+        "data_description": {
+          "minutes": "Cât timp fără răspuns înainte de a anunța. 0: nicio alertă de absență, nici pentru un dispozitiv important. 1440: o zi.",
+          "target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Notificări)."
+        },
+        "description": "Pentru: {scope}. Dispozitive a căror alertă o decide astăzi: {covered}. Odată salvată, este valabilă imediat pentru toate."
       },
       "equipment": {
         "title": "Dispozitive",
@@ -864,7 +908,11 @@
       "router_has_clients": "Alte dispozitive sunt în rețeaua acestui router: rolul său nu se poate schimba. Conectați-le mai întâi la alt router, în Administrare › Dispozitive.",
       "retention_removes": "Salvarea acestor valori elimină definitiv {removed} incidente rezolvate din istoric. Trimiteți din nou pentru a confirma.",
       "tracker_presence_lost": "Prezența acestui dispozitiv provine de la un tracker al routerului care aparține dispozitivului anterior. Alegeți acel tracker la Prezență pentru a o păstra sau trimiteți din nou pentru a continua fără el.",
-      "invalid_mac": "Introduceți adresele MAC ca șase perechi de cifre hexazecimale, de exemplu 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Introduceți adresele MAC ca șase perechi de cifre hexazecimale, de exemplu 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Această valoare nu este validă.",
+      "root_has_parent": "Un dispozitiv din vârful rețelei nu are părinte: scoateți unul dintre cele două.",
+      "role_declares_network": "Acest dispozitiv declară radiouri Wi-Fi sau o rețea deservită: scoateți-le înainte de a-i schimba tipul.",
+      "invalid_subnet": "Introduceți rețele IPv4, de exemplu 192.168.1.0/24, separate prin spații."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "nimic detectat încă",
         "detected_router": "detectată de router",
         "detected_radio": "detectată de radio",
-        "detected_last_known": "ultima cunoscută"
+        "detected_last_known": "ultima cunoscută",
+        "detected_never": "niciuna, cea a unui echipament de rețea se declară"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Ascultători Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Dispozitiv",
+        "label": "Etichetă",
+        "area": "Zonă",
+        "network": "Rețea",
+        "important": "alerta dispozitivelor importante",
+        "rule": "regula",
+        "none": "nicio alertă",
+        "new": "regula care îl acoperă, altfel alerta dispozitivelor importante"
       }
     }
   },

@@ -11,8 +11,9 @@
  * when they changed since the window was opened.
  */
 interface RadioColumn { id: number; band?: number; standard?: WifiStandard; rate: string; width?: number }
-interface RadioCell { bssid: string; proposed: boolean }
-interface RadioRow { ssid: string; purpose: WifiPurpose | ""; cells: Map<number, RadioCell>; proposed: boolean }
+/** What a network is for is said with its network (`wifi-networks.ts`): a cell only gives back the use it was shown with. */
+interface RadioCell { bssid: string; proposed: boolean; use?: WifiPurpose }
+interface RadioRow { ssid: string; cells: Map<number, RadioCell>; proposed: boolean }
 
 const radioBands = [2.4, 5, 6];
 const radioStandards: Record<number, WifiStandard[]> = {2.4: ["wifi4", "wifi6", "wifi7"], 5: ["wifi4", "wifi5", "wifi6", "wifi7"], 6: ["wifi6e", "wifi7"]};
@@ -54,12 +55,17 @@ function radioGrid(radios: WifiRadio[]): {columns: RadioColumn[]; rows: RadioRow
     for (const network of radio.networks) {
       // A BSSID without a name keeps a row of its own until it is named.
       let row = network.ssid ? rows.find(item => item.ssid === network.ssid) : undefined;
-      if (!row) rows.push(row = {ssid: network.ssid ?? "", purpose: "", cells: new Map(), proposed: false});
-      if (network.purpose) row.purpose = network.purpose;
-      row.cells.set(id, {bssid: (network.bssid ?? "").toUpperCase(), proposed: false});
+      if (!row) rows.push(row = {ssid: network.ssid ?? "", cells: new Map(), proposed: false});
+      row.cells.set(id, {bssid: (network.bssid ?? "").toUpperCase(), proposed: false, ...(network.purpose ? {use: network.purpose} : {})});
     }
   });
   return {columns, rows};
+}
+
+/** The use every radio of a row says, for one more radio that broadcasts it; none when they differ or say nothing. */
+function radioRowUse(row: RadioRow): WifiPurpose | undefined {
+  const said = new Set([...row.cells.values()].map(cell => cell.use));
+  return said.size === 1 ? [...said][0] : undefined;
 }
 
 /** The radios the grid describes, as the command takes them; a radio without a band and without a network is dropped. */
@@ -72,7 +78,7 @@ function radioPayload(columns: RadioColumn[], rows: RadioRow[]): WifiRadio[] {
       // A network name is kept as typed: a space at either end is part of the name the clients report.
       const ssid = row.ssid, bssid = cell?.bssid.trim().toLowerCase().replace(/-/g, ":") ?? "";
       if (!cell || !(ssid || bssid)) continue;
-      networks.push({...(ssid ? {ssid} : {}), ...(bssid ? {bssid} : {}), ...(ssid && row.purpose ? {purpose: row.purpose} : {})});
+      networks.push({...(ssid ? {ssid} : {}), ...(bssid ? {bssid} : {}), ...(ssid && cell.use ? {purpose: cell.use} : {})});
     }
     if (column.band == null && !networks.length) continue;
     const rate = Number(column.rate);
@@ -87,22 +93,49 @@ function radioPayload(columns: RadioColumn[], rows: RadioRow[]): WifiRadio[] {
   return radios;
 }
 
-/** What keeps the grid from being saved: the first problem found, as a message key, or nothing. */
-function radioProblem(columns: RadioColumn[], rows: RadioRow[]): "name_long" | "name_twice" | "bssid" | "bssid_twice" | "rate" | "" {
-  const names = rows.map(row => row.ssid).filter(Boolean);
-  if (names.some(name => new TextEncoder().encode(name).length > 32)) return "name_long";
-  if (new Set(names).size !== names.length) return "name_twice";
-  const addresses = rows.flatMap(row => [...row.cells.values()].map(cell => cell.bssid.trim().toLowerCase().replace(/-/g, ":"))
-    .filter(Boolean));
-  if (addresses.some(address => !bssidPattern.test(address) || parseInt(address.slice(0, 2), 16) & 1)) return "bssid";
-  if (new Set(addresses).size !== addresses.length) return "bssid_twice";
-  if (columns.some(column => column.rate.trim() && !(Number.isInteger(Number(column.rate)) && Number(column.rate) >= 1
-    && Number(column.rate) <= 10000000))) return "rate";
-  return "";
+/**
+ * What a row holds that no radio would carry, were the grid saved as it is: a name on no radio, or
+ * a ticked radio without the name or the BSSID it needs. A blank row holds nothing, and
+ * a BSSID without a name is a declaration of its own.
+ */
+function radioRowLacks(row: RadioRow): "no_radio" | "unnamed" | undefined {
+  if (row.ssid) return row.cells.size ? undefined : "no_radio";
+  return [...row.cells.values()].some(cell => !cell.bssid.trim()) ? "unnamed" : undefined;
 }
 
-function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapshot, locale: ReturnType<typeof topologyLocale>,
-                         nodeId: string, saved?: () => void) {
+interface RadioProblem {
+  kind: "name_long" | "name_twice" | "no_radio" | "unnamed" | "bssid" | "bssid_twice" | "rate";
+  /** Where it stands: a row, one of its radios, or a radio alone. */
+  row?: RadioRow;
+  column?: RadioColumn;
+}
+
+/** What keeps the grid from being saved: the first problem found, with its place, or nothing. */
+function radioProblem(columns: RadioColumn[], rows: RadioRow[]): RadioProblem | undefined {
+  const long = rows.find(row => new TextEncoder().encode(row.ssid).length > 32);
+  if (long) return {kind: "name_long", row: long};
+  const twice = rows.find((row, index) => row.ssid && rows.findIndex(other => other.ssid === row.ssid) < index);
+  if (twice) return {kind: "name_twice", row: twice};
+  for (const row of rows) {
+    const lacks = radioRowLacks(row);
+    if (lacks) return {kind: lacks, row};
+  }
+  const addresses = new Set<string>();
+  for (const row of rows) for (const column of columns) {
+    const address = row.cells.get(column.id)?.bssid.trim().toLowerCase().replace(/-/g, ":");
+    if (!address) continue;
+    if (!bssidPattern.test(address) || parseInt(address.slice(0, 2), 16) & 1) return {kind: "bssid", row, column};
+    if (addresses.has(address)) return {kind: "bssid_twice", row, column};
+    addresses.add(address);
+  }
+  const column = columns.find(item => item.rate.trim() && !(Number.isInteger(Number(item.rate)) && Number(item.rate) >= 1
+    && Number(item.rate) <= 10000000));
+  return column && {kind: "rate", column};
+}
+
+function showRadioWindow(host: NetworksWindowHost, nodeId: string, saved?: () => void) {
+  const {root, hass, locale} = host, snapshot = host.snapshot();
+  if (!snapshot) return;
   const node = snapshot.nodes.find(item => item.node_id === nodeId);
   if (!node) return;
   const m = locale.messages, words = m.radios, language = locale.language;
@@ -133,8 +166,12 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     }
   }
   const names = new Map(snapshot.nodes.map(item => [item.node_id, item.name]));
+  // The networks as they are now: a use said from this window shows here at once.
+  let networks: readonly WifiNetworkUse[] = snapshot.wifi_networks ?? [];
+  const mine = () => networks.filter(item => item.access_points.some(point => point.node_id === nodeId));
   const declaration = new DeclarationWindow("nc-radio-window", {icon: "mdi:access-point", title: words.title, eyebrow: node.name}, m,
-    () => JSON.stringify([radioPayload(columns, rows), meshRole, backhaul]));
+    // A row that could not be saved as it is counts too: the payload alone does not hold it.
+    () => JSON.stringify([radioPayload(columns, rows), rows.filter(radioRowLacks).map(row => [row.ssid, [...row.cells]]), meshRole, backhaul]));
   const shell = declaration.shell;
 
   const select = (label: string, options: [string, string][], value: string, onChange: (value: string) => void) => {
@@ -164,8 +201,9 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       columns.splice(loose < 0 ? columns.length : loose, 0, column = {id: nextId++, band: proposal.band_ghz, rate: ""});
     }
     let row = rows.find(item => item.ssid === proposal.ssid);
-    if (!row) rows.push(row = {ssid: proposal.ssid, purpose: "", cells: new Map(), proposed: true});
-    row.cells.set(column.id, {bssid: proposal.bssid.toUpperCase(), proposed: true});
+    if (!row) rows.push(row = {ssid: proposal.ssid, cells: new Map(), proposed: true});
+    const use = radioRowUse(row);
+    row.cells.set(column.id, {bssid: proposal.bssid.toUpperCase(), proposed: true, ...(use ? {use} : {})});
     proposals = proposals.filter(item => item !== proposal);
   }
 
@@ -297,6 +335,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     rate.value = column.rate;
     rate.placeholder = words.unspecified;
     rate.setAttribute("aria-label", words.max_rate);
+    rate.dataset.rate = String(column.id);
     rate.oninput = () => { column.rate = rate.value; footer(); };
     const rateBox = document.createElement("span");
     rateBox.className = "nc-radio-rate";
@@ -386,7 +425,14 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
       name.value = row.ssid;
       name.placeholder = words.network_placeholder;
       name.setAttribute("aria-label", words.network);
-      name.oninput = () => { row.ssid = name.value; footer(); };
+      name.dataset.network = "";
+      // What the boxes, the addresses and the button of the row are called follows its name as it is typed.
+      const called: (() => void)[] = [], call = (control: HTMLElement, text: () => string) => {
+        const write = () => { control.setAttribute("aria-label", text()); if (control instanceof HTMLButtonElement) control.title = text(); };
+        called.push(write);
+        write();
+      };
+      name.oninput = () => { row.ssid = name.value; for (const write of called) write(); footer(); };
       line.insertCell().append(name);
       for (const column of columns) {
         const cell = line.insertCell();
@@ -398,19 +444,20 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
         const tick = document.createElement("input");
         tick.type = "checkbox";
         tick.checked = !!state;
-        tick.setAttribute("aria-label", format(words.broadcast_on, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
+        call(tick, () => format(words.broadcast_on, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
         const address = document.createElement("input");
         address.type = "text";
         address.className = "nc-radio-bssid";
         address.value = state?.bssid ?? "";
         address.placeholder = "BSSID";
         address.hidden = !state;
-        address.setAttribute("aria-label", format(words.bssid_of, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
+        call(address, () => format(words.bssid_of, {network: row.ssid || words.network_placeholder, band: bandOf(column)}));
         const band = document.createElement("span");
         band.className = "nc-radio-cell-band";
         band.textContent = bandOf(column);
         tick.onchange = () => {
-          if (tick.checked) row.cells.set(column.id, {bssid: address.value, proposed: false});
+          const use = radioRowUse(row);
+          if (tick.checked) row.cells.set(column.id, {bssid: address.value, proposed: false, ...(use ? {use} : {})});
           else row.cells.delete(column.id);
           address.hidden = !tick.checked;
           footer();
@@ -423,21 +470,28 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
         box.append(tick, band);
         cell.append(box, address);
       }
-      const purposes: [string, string][] = [["", words.unspecified], ["main", words.purposes.main], ["iot", words.purposes.iot],
-        ["guest", words.purposes.guest]];
-      const purpose = line.insertCell();
+      // What the network is for belongs to all its access points: it is read here, and said in its own window.
+      const purpose = line.insertCell(), network = networkOn(networks, nodeId, row.ssid);
       purpose.dataset.label = words.purpose;
-      purpose.append(select(words.purpose, purposes, row.purpose, value => { row.purpose = value as WifiPurpose | ""; }));
+      purpose.className = "nc-radio-use";
+      purpose.textContent = (network && networkUseText(m, network)) || words.unspecified;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "nc-icon-button";
-      remove.title = format(words.remove_network, {network: row.ssid || words.network_placeholder});
-      remove.setAttribute("aria-label", remove.title);
+      call(remove, () => format(words.remove_network, {network: row.ssid || words.network_placeholder}));
       remove.append(shellIcon("mdi:close"));
       remove.onclick = () => { rows.splice(rows.indexOf(row), 1); render(); };
       line.insertCell().append(remove);
     }
     return table;
+  }
+
+  /** Where the uses of these networks are said: once for all their access points, in their own window over this one. */
+  function usesLine() {
+    const line = document.createElement("p"), edit = quiet(m.wifi_networks.edit_uses, () => showNetworksWindow({...host, saved: now => { networks = now; render(); }}, mine()));
+    line.className = "nc-field-help nc-radio-uses";
+    line.append(m.wifi_networks.said_once + " ", edit);
+    return line;
   }
 
   /** The grid in a box of its own: with many radios it scrolls there, never the window. */
@@ -490,7 +544,7 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     empty.textContent = words.no_radio;
     empty.hidden = columns.length > 0;
     const addNetwork = quiet(words.add_network, () => {
-      rows.push({ssid: "", purpose: "", cells: new Map(), proposed: false});
+      rows.push({ssid: "", cells: new Map(), proposed: false});
       render();
       const inputs = shell.body.querySelectorAll<HTMLInputElement>(".nc-radio-grid tbody tr:last-child input[type=text]");
       inputs[0]?.focus();
@@ -506,7 +560,8 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
     replaceShown(shell.body, [
       ...(proposals.length ? [proposalStrip()] : []),
       section(words.radios, words.radios_hint, cards, empty, addRadio),
-      section(words.networks, words.networks_hint, ...(columns.length ? [gridBox()] : []), addNetwork),
+      // Without any radio left, the networks still named stay in view: each is ticked on another radio, or removed.
+      section(words.networks, words.networks_hint, ...(columns.length || rows.length ? [gridBox()] : []), ...(mine().length ? [usesLine()] : []), addNetwork),
       section(words.place, "", place),
       ...(refusals.length ? [refusalStrip()] : [])]);
     footer();
@@ -514,8 +569,19 @@ function showRadioWindow(root: ShadowRoot, hass: TopologyHass, snapshot: Snapsho
 
   function footer() {
     const problem = radioProblem(columns, rows);
-    declaration.footer([{label: m.record.save, kind: "primary", disabled: !declaration.changed() || !!problem, onClick: () => void save()}],
-      problem ? words.problems[problem] : words.footer);
+    declaration.footer([{label: m.record.save, kind: "primary", disabled: !declaration.changed(), onClick: () => { if (problem) show(problem); else void save(); }}],
+      problem ? format(words.problems[problem.kind], {network: problem.row?.ssid ?? ""}) : words.footer);
+  }
+
+  /** Takes the reader to what keeps the grid from being saved, which the footer names. */
+  function show(problem: RadioProblem) {
+    const line = problem.row && shell.body.querySelectorAll<HTMLElement>(".nc-radio-grid tbody tr")[rows.indexOf(problem.row)];
+    const cell = (column: RadioColumn) => line?.querySelectorAll<HTMLElement>("td")[1 + columns.indexOf(column)];
+    const control = problem.kind === "rate" ? shell.body.querySelector<HTMLElement>(`[data-rate="${problem.column!.id}"]`)
+      : problem.kind === "no_radio" ? line?.querySelector<HTMLElement>("input[type=checkbox]") ?? line?.querySelector<HTMLElement>("button")
+      : problem.column ? cell(problem.column)?.querySelector<HTMLElement>(".nc-radio-bssid") : line?.querySelector<HTMLElement>("[data-network]");
+    console.debug("[ha_network_center] Radios not sent: problem=%s", problem.kind);
+    if (control) shell.point(control);
   }
 
   function save() {

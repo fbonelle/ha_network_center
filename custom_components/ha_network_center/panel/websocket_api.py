@@ -24,7 +24,7 @@ from ..const import (
 from ..inventory.discovery import EXCLUDED_DEVICES, candidates
 from ..inventory.known_devices import former_addresses
 from ..inventory.placement import placement_candidates, placement_rows
-from ..inventory.source_repairs import REPAIR_TARGET
+from ..inventory.source_repairs import READER_LANGUAGE, REPAIR_TARGET
 from ..model.alert_rules import DEFAULT_SCOPE
 from ..model.attachment import named_or_heard
 from ..model.command_payloads import UpdateNodes
@@ -312,6 +312,8 @@ def get_candidates(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
 @websocket_api.websocket_command({
     vol.Required("type"): "ha_network_center/open_equipment_options",
     vol.Required("target"): vol.Any("wan", "observer", "alert_rules", vol.In(PANEL_STEPS), vol.All(str, _uuid)),
+    # What the form says of the present is written in this language; without it, in that of Home Assistant.
+    vol.Optional("language"): vol.All(str, vol.Match(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$")),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -325,7 +327,7 @@ async def open_equipment_options(hass: HomeAssistant, connection: ActiveConnecti
         connection.send_error(msg["id"], "unknown_node", "Unknown equipment")
         return
     # The options flow reads which settings to open from this key of its context.
-    context = cast("ConfigFlowContext", {REPAIR_TARGET: target})
+    context = cast("ConfigFlowContext", {REPAIR_TARGET: target, **({READER_LANGUAGE: msg["language"]} if "language" in msg else {})})
     result = await hass.config_entries.options.async_init(entry.entry_id, context=context)
     if result["type"] != "form":
         # A source with nothing to offer (no tracker, no DHCP match) ends its flow at once.
@@ -699,10 +701,11 @@ def register(hass: HomeAssistant) -> None:
         update_network_control,
     )
     from .transfer_commands import export_topology, import_topology
+    from .wifi_network_commands import set_wifi_networks, undo_wifi_networks
 
     for command in (
         removal_preview, remove_equipment, known_device, drop_address, separate_device, undo_inventory_answer, identify_access_point, undo_access_point,
-        set_wifi_radios, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
+        set_wifi_radios, set_wifi_networks, undo_wifi_networks, acknowledge_wifi_security, set_listener_radio, acknowledge_listener_versions, remove_ignored, set_address_alert, set_alerts, acknowledge_address_changes, set_switch_ports,
         set_address_ranges, link_history, acknowledge_lost_sources, setting_preview, tracking_preview,
         interrogate_now, get_topology, subscribe_topology, get_incidents, get_node, get_candidates,
         export_topology, import_topology, set_maintenance, undo_maintenance, set_switched_off, set_display, set_supervision, read_thresholds, set_thresholds, refuse_wifi_proposal, retention_preview, update_network_control, set_discovery_setting, open_equipment_options, wifi_sources, place_clients, match_pasted_clients, update_nodes, delivery_status, test_notification, journal_day, network_inventory, merge_equipment, manage_sources, inventory_report, inventory_identity, network_quality, diagnose_equipment, list_alert_rules,

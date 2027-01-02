@@ -12,9 +12,9 @@ from ..model.radios import radios_of
 from ..model.tree_yaml import REFERENCES
 
 _RADIO_FIELDS = ("wifi_radios", "radio_bssids", "broadcast_ssids")
-# Lists that are one declaration rather than a set of items: the address ranges. Two equal
-# declarations merge as one, two different ones are a choice; their items are never joined.
-_DECLARATIONS = ("dhcp_range", "static_ranges")
+# Lists that are one declaration rather than a set of items: the address ranges, the Wi-Fi networks.
+# Two equal declarations merge as one, two different ones are a choice; their items are never joined.
+_DECLARATIONS = ("dhcp_range", "static_ranges", "wifi_networks")
 
 
 def _joinable(*values: Any) -> bool:

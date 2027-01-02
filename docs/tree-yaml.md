@@ -37,7 +37,8 @@ All fields below are optional except `name`. Missing source or identity fields s
 | `network.assignment` | How the equipment gets its address: `dynamic` (default, not exported), `reserved` (a reservation on the router's DHCP server) or `static` (set on the equipment). A declaration. Where the integration of the router gives the addresses it keeps, that list says which ones are reserved and only `static` still counts: see [Address plan](user-guide.md#address-plan). |
 | `network.dhcp_range`, `static_ranges` | For a router or a gateway only: the pair of addresses its DHCP server hands out, which may cover the whole network, and at most 8 pairs kept for addresses set on the equipment. Each pair is two private IPv4 addresses, the first not above the second; ranges do not overlap. They feed the address plan and bound the address sweep. |
 | `wifi.subnets`, `usual_ssid` | List of IPv4 CIDRs for attachment estimates, client's usual SSID (at most 32 UTF-8 bytes; quote a numeric SSID). |
-| `wifi.radios` | What a router, gateway or access point broadcasts: at most 8 radios. A radio has a `band_ghz` (2.4, 5 or 6), an optional `standard` (`wifi4`, `wifi5`, `wifi6`, `wifi6e`, `wifi7`; it must exist on the band: Wi-Fi 5 on 5 GHz only, Wi-Fi 6E on 6 GHz only), an optional `max_rate_mbps` (1–10,000,000, a declared capacity, never a measurement), an optional `channel_width_mhz` (20 or 40 on 2.4 GHz; up to 160 on 5 GHz; up to 320 on 6 GHz, 320 needing Wi-Fi 7) and its `networks` (at most 16). A network has an `ssid` (at most 32 UTF-8 bytes, once per radio; quote a numeric one), an optional unicast `bssid`, unique in the tree, and an optional `purpose` (`main`, `iot`, `guest`). One radio at most may omit `band_ghz`: it lists the names and BSSIDs whose band is not known yet, and takes no standard, rate or width. See [the example](#radios-of-an-access-point). |
+| `wifi.radios` | What a router, gateway or access point broadcasts: at most 8 radios. A radio has a `band_ghz` (2.4, 5 or 6), an optional `standard` (`wifi4`, `wifi5`, `wifi6`, `wifi6e`, `wifi7`; it must exist on the band: Wi-Fi 5 on 5 GHz only, Wi-Fi 6E on 6 GHz only), an optional `max_rate_mbps` (1–10,000,000, a declared capacity, never a measurement), an optional `channel_width_mhz` (20 or 40 on 2.4 GHz; up to 160 on 5 GHz; up to 320 on 6 GHz, 320 needing Wi-Fi 7) and its `networks` (at most 16). A network has an `ssid` (at most 32 UTF-8 bytes, once per radio; quote a numeric one), an optional unicast `bssid`, unique in the tree, and an optional `purpose` (`main`, `iot`, `guest`), the older place of what `wifi.networks` says. One radio at most may omit `band_ghz`: it lists the names and BSSIDs whose band is not known yet, and takes no standard, rate or width. See [the example](#radios-of-an-access-point). |
+| `wifi.networks` | What each Wi-Fi network is for, said once on the router or gateway for all the access points below it: at most 128. A network has an `ssid`, an optional `purpose` (`main`, `secondary`, `iot`, `guest`, `custom`), for `custom` alone an optional `label` of your own (40 characters), and an optional `goal` (`stability`, `mobility`, `throughput`, `compatibility`). On an access point, an entry says that the name is another network there. See [the networks](#what-the-networks-are-for). |
 | `wifi.mesh_role`, `backhaul` | Place of a router, gateway or access point in a mesh (`controller`, `agent`, `standalone`) and its link to the network (`wired`, `wireless`). |
 | `wifi.broadcast_ssids`, `wifi.radios` as BSSIDs | Older form, still read: a list of SSIDs, and radios given as a unicast `bssid` with an optional `band_ghz`. It means the same radios; an export writes the form above, except for an older declaration that form cannot hold (more than 16 entries on one radio), which is written back in this older form. Do not give both forms for one equipment. |
 | `wifi.reported_ap_name` | The names a router gives this access point for its clients, when they differ from the equipment name: one per line, at most 480 characters in all. |
@@ -55,7 +56,7 @@ All fields below are optional except `name`. Missing source or identity fields s
 
 ## Radios of an access point
 
-A router, gateway or access point says what it broadcasts: each radio with its band, and each network name with the radios that carry it. Standard, rate, channel width, BSSID and purpose are optional; leave out what you do not know rather than guessing it.
+A router, gateway or access point says what it broadcasts: each radio with its band, and each network name with the radios that carry it. Standard, rate, channel width and BSSID are optional; leave out what you do not know rather than guessing it.
 
 ```yaml
 access-point:
@@ -69,17 +70,34 @@ access-point:
         standard: wifi6
         max_rate_mbps: 574
         networks:
-          - {ssid: Lab, purpose: main}
-          - {ssid: Lab-IoT, purpose: iot}
+          - {ssid: Lab}
+          - {ssid: Lab-IoT}
       - band_ghz: 5
         standard: wifi6
         max_rate_mbps: 2402
         channel_width_mhz: 80
         networks:
-          - {ssid: Lab, bssid: "02:00:00:00:00:10", purpose: main}
+          - {ssid: Lab, bssid: "02:00:00:00:00:10"}
 ```
 
 What the clients gain from it, without anything written on them: a client seen on `Lab-IoT` is on 2.4 GHz, since that name is declared on one band; a client seen on a name a single access point declares is placed under that access point; a client that reports the BSSID `02:00:00:00:00:10` is on the Wi-Fi 6 radio at 2,402 Mbit/s. A BSSID left out fills in by itself when a client reports it without ambiguity. The panel edits the same declaration in the **Radios and Wi-Fi networks** window of the equipment's record.
+
+## What the networks are for
+
+A network is one name within the network of one router, whatever the number of access points that broadcast it. What it is for is said once, on that router:
+
+```yaml
+router:
+  name: Router
+  role: router
+  wifi:
+    networks:
+      - {ssid: Lab, purpose: main, goal: mobility}
+      - {ssid: Lab-IoT, purpose: iot, goal: stability}
+      - {ssid: Lab-Cameras, purpose: custom, label: Cameras}
+```
+
+The bands, BSSIDs, standards and widths stay on the radios of each access point. An access point that lists a name under its own `wifi.networks` says that the name is another network there. A `purpose` written on the radios, as earlier versions did, is still read: it holds while nobody says it once, and where access points disagree the panel asks. The panel edits this in the **Networks** view of the **Wi-Fi** tab.
 
 An export leaves out a value equal to its default (`role: device`, `type: unknown`, a boolean left off, normal importance), so a tree saved through a form exports like the same tree written by hand.
 

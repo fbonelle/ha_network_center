@@ -587,22 +587,47 @@
               "node_type": "Gerätetyp",
               "area_id": "Bereich",
               "label_ids": "Labels",
-              "icon": "Gerätesymbol",
               "family": "Gruppe",
-              "device_id": "Home-Assistant-Gerät",
-              "is_root": "Physisches Wurzelgerät"
+              "icon": "Gerätesymbol",
+              "device_id": "Home-Assistant-Gerät"
+            },
+            "data_description": {
+              "node_type": "Ein Router trägt ein Netz, ein Switch verbindet Kabel, ein Zugangspunkt strahlt WLAN aus; diese Wahl bestimmt, was sein Datensatz anbietet.",
+              "area_id": "Leer folgt er dem des verknüpften Home-Assistant-Geräts.",
+              "family": "Eine eigene Gruppe, zum Beispiel Kameras, um Ansichten und Karten zu filtern.",
+              "device_id": "Gibt diesem Gerät seinen Hersteller, sein Modell, seinen Raum und seine Tracker."
             }
           },
           "position": {
             "name": "Position im Netzwerk",
             "data": {
+              "is_root": "Spitze des Netzes",
               "parent_id": "Übergeordnetes physisches Gerät",
               "link": "Verbindung",
               "speed_mbps": "Angegebene Ethernet-Geschwindigkeit (Mbit/s)",
               "link_confirmed": "Physische Verbindung geprüft"
             },
             "data_description": {
-              "link": "„Laut Beobachtungen“ übernimmt die Verbindung, die die Quellen erkennen: heute {detected}. Wählen Sie eine Verbindung nur, um das Erkannte zu korrigieren."
+              "is_root": "Für das Gerät am Internetanschluss, über dem nichts steht: Es hat kein übergeordnetes Gerät.",
+              "parent_id": "Das Gerät, an dem es angeschlossen ist, oder sein WLAN-Zugangspunkt. Leer lassen, wenn Sie es nicht wissen: Die Beobachtungen ordnen es ein.",
+              "link": "„Laut Beobachtungen“ übernimmt die Verbindung, die die Quellen erkennen: heute {detected}. Wählen Sie eine Verbindung nur, um das Erkannte zu korrigieren.",
+              "speed_mbps": "Die des Kabels. Eine Angabe, nie eine Messung.",
+              "link_confirmed": "Sie haben das Kabel gesehen: nicht mehr melden, dass der Router es im WLAN sieht."
+            }
+          },
+          "addresses": {
+            "name": "Adressen",
+            "data": {
+              "mac_addresses": "MAC-Adressen",
+              "ip": "IPv4-Adresse",
+              "ip_assignment": "Zuweisung der IP-Adresse",
+              "unmanaged": "Ohne Netzwerkadresse (nicht verwaltbarer Switch)"
+            },
+            "data_description": {
+              "mac_addresses": "Die MAC-Adresse identifiziert das Gerät. Die Quellen tragen sie ein; geben Sie nur für ein Gerät eine ein, das keine Quelle meldet.",
+              "ip": "Folgt der Adresse, die die Quellen für die MAC-Adresse melden. Eine eingegebene Adresse wird ersetzt, sobald eine Quelle eine meldet.",
+              "ip_assignment": "Eine Angabe, keine Messung. Eine reservierte Adresse ist immer dieselbe, wo auch immer sie im DHCP-Bereich liegt.",
+              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Verbindungsquelle",
               "state_source": "Quellentyp",
+              "strict": "Nur die ausgewählte Quelle verwenden",
               "connectivity_max_age": "Höchstalter der Verbindungsmessung",
-              "mac_addresses": "MAC-Adressen",
-              "ip": "IPv4-Adresse",
-              "unmanaged": "Ohne Netzwerkadresse (nicht verwaltbarer Switch)",
               "router_tracker": "Client-Tracker des Routers",
               "tracker_router_id": "Meldender Router",
+              "network_max_age": "Höchstalter dessen, was seine Tracker sagen",
               "grace_period": "Karenzzeit",
               "sleepy": "Gerät mit Ruhezustand",
               "expected_checkin_interval": "Erwartetes Meldeintervall",
-              "checkin_tolerance": "Zusätzliche Toleranz",
-              "strict": "Nur die ausgewählte Quelle verwenden",
-              "ip_assignment": "Zuweisung der IP-Adresse"
+              "checkin_tolerance": "Zusätzliche Toleranz"
             },
             "data_description": {
-              "state_entity": "Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt.",
-              "mac_addresses": "Die MAC-Adresse identifiziert das Gerät. Die Quellen tragen sie ein; geben Sie nur für ein Gerät eine ein, das keine Quelle meldet.",
-              "ip": "Folgt der Adresse, die die Quellen für die MAC-Adresse melden. Eine eingegebene Adresse wird ersetzt, sobald eine Quelle eine meldet.",
-              "unmanaged": "Für ein Gerät ohne eigene MAC- oder IP-Adresse: Es wird nie als Gerät ohne Adresse aufgeführt.",
-              "ip_assignment": "Eine Angabe, keine Messung. Eine reservierte Adresse ist immer dieselbe, wo auch immer sie im DHCP-Bereich liegt."
+              "state_entity": "Was sagt, ob es antwortet. Leer entscheiden seine Tracker. Eine MQTT-Entität des Geräts dient als Anwesenheit: Eine aktuelle Nachricht bedeutet verbunden, eine nicht verfügbare Entität (Last Will) getrennt.",
+              "state_source": "Leer lassen: Die gewählte Entität sagt es schon.",
+              "strict": "Nur die gewählte Quelle entscheidet. Sonst zählt auch jeder andere Nachweis, dass es antwortet.",
+              "connectivity_max_age": "Danach zählt eine in Abständen gelesene Messung nicht mehr. Leer: die Frist unter Konfiguration › Überwachung.",
+              "router_tracker": "Der Tracker, mit dem Ihr Router dieses Gerät meldet: Er liefert Anwesenheit, Netz und Zugangspunkt.",
+              "network_max_age": "Danach zählen Anwesenheit, Zugangspunkt und Band, die sie liefern, nicht mehr.",
+              "grace_period": "Wie lange ein Ausfall dauern muss, bevor er zählt. Leer: die Frist unter Konfiguration › Überwachung.",
+              "sleepy": "Es antwortet nur ab und zu (Batterie, Stromsparen): Sein Schweigen ist kein Ausfall.",
+              "expected_checkin_interval": "Sein längstes normales Schweigen; danach ist es ein Ausfall. Leer: Kein Schweigen ist einer.",
+              "checkin_tolerance": "Kommt zu diesem Schweigen hinzu, bevor ein Ausfall gemeldet wird."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Überwachungsmodus für Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Ein ausgefallener Dienst wird getrennt gemeldet: Das Gerät bleibt online.",
               "kuma_mode": "Gilt für Uptime Kuma. Offizielle Statussensoren überwachen standardmäßig einen Dienst. Ältere Binärsensoren prüfen standardmäßig die Erreichbarkeit."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Überwachter Netzschalter",
               "power_sensor": "Leistungssensor",
               "traffic_sensor": "Datenratensensor für die Verbindung zum übergeordneten Gerät"
+            },
+            "data_description": {
+              "power_switch": "Ausgeschaltet sagt er, dass das Gerät absichtlich stromlos ist. Netzwerkzentrale liest ihn und schaltet ihn nie."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Empfänger des Abwesenheitsalarms"
             },
             "data_description": {
-              "absence_alert_minutes": "Wartezeit in Minuten (0 = aus). Beispiel: NAS 5, Mäher 1440.",
+              "importance": "Kritisch: Sein Ausfall öffnet einen kritischen Vorfall und benachrichtigt Sie, selbst bei einem einfachen Gerät.",
+              "absence_alert_minutes": "Leer, derzeit: {inherited}. 0: nie eine Warnung für dieses Gerät. 1440: ein Tag.",
               "absence_notify_target": "Leer lassen, um die gemeinsamen Empfänger zu verwenden (Konfiguration › Benachrichtigungen)."
             }
           },
           "wifi": {
             "name": "WLAN-Client",
+            "description": "Was dieses Gerät über sein eigenes WLAN sagt. Nicht nötig, wenn sein Router oder ein Mithörer es schon sagt.",
             "data": {
               "ssid_entity": "SSID-Sensor",
               "usual_ssid": "Übliche SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Zugangspunkt nicht gemeldet: nicht mehr fragen"
             },
             "data_description": {
+              "ssid_entity": "Ein Sensor des Geräts, der sein WLAN nennt; die Home-Assistant-App liefert einen.",
+              "usual_ssid": "Sein übliches Netz, verwendet, wenn keine Quelle es nennt. Ein anderes erscheint unter den Netzwerkkonflikten.",
+              "bssid_entity": "Ein Sensor des Geräts, der die Adresse des Funkmoduls nennt, das es versorgt: Sie bestimmt seinen Zugangspunkt.",
               "access_point_unknown": "Für einen Client, der nur im Netz seines Routers bekannt ist. Aktivieren, wenn keine Quelle seinen Zugangspunkt nennt; das Zuordnen zu einem Zugangspunkt schaltet dies aus."
             }
           },
-          "radios": {
-            "name": "WLAN-Funkmodule",
+          "served": {
+            "name": "Versorgtes Netz",
+            "description": "Die Funkmodule und die Netzwerknamen werden im Datensatz des Geräts angegeben, mit „Funkmodule und Netzwerke bearbeiten“.",
             "data": {
-              "broadcast_ssids": "Ausgestrahlte SSIDs (eine pro Zeile)",
-              "radio_bssids": "Funk-BSSIDs (durch Leerzeichen getrennt)",
               "reported_ap_name": "Vom Router gemeldeter Zugangspunktname (einer pro Zeile)",
-              "network_max_age": "Gültigkeit der Netzwerkbeobachtung",
-              "wifi_subnets": "WLAN-Client-Subnetze (IPv4-CIDR, durch Leerzeichen getrennt)",
-              "lan_subnets": "Geroutete LAN-Subnetze (IPv4-CIDR)"
+              "lan_subnets": "Geroutete LAN-Subnetze (IPv4-CIDR)",
+              "wifi_subnets": "WLAN-Client-Subnetze (IPv4-CIDR, durch Leerzeichen getrennt)"
+            },
+            "data_description": {
+              "reported_ap_name": "Wie der Router diesen Zugangspunkt nennt: So werden ihm seine Clients zugeordnet. Verwaltung › Zu erledigen fragt danach, wenn er fehlt.",
+              "lan_subnets": "Das Netz dieses Routers, zum Beispiel 192.168.1.0/24: Es dient dem Adressplan und ordnet ihm seine Clients zu.",
+              "wifi_subnets": "Nur wenn die WLAN-Clients dieses Zugangspunkts ein eigenes Netz haben: Ihre Adresse ordnet sie ihm zu."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Abwesenheitsalarm",
           "target": "Empfänger des Abwesenheitsalarms",
           "recovery": "Bei erneuter Erreichbarkeit benachrichtigen"
-        }
+        },
+        "data_description": {
+          "minutes": "Wie lange ohne Antwort, bevor gewarnt wird. 0: keine Abwesenheitswarnung, auch nicht für ein wichtiges Gerät. 1440: ein Tag.",
+          "target": "Leer lassen, um die gemeinsamen Empfänger zu verwenden (Konfiguration › Benachrichtigungen)."
+        },
+        "description": "Für: {scope}. Geräte, deren Warnung sie derzeit bestimmt: {covered}. Nach dem Speichern gilt sie sofort für alle."
       },
       "equipment": {
         "title": "Geräte",
@@ -864,7 +908,11 @@
       "router_has_clients": "Andere Geräte sind im Netz dieses Routers: seine Rolle kann nicht geändert werden. Ordnen Sie diese Geräte zuerst einem anderen Router zu, unter Verwaltung › Geräte.",
       "retention_removes": "Das Speichern dieser Werte entfernt {removed} behobene Störungen endgültig aus dem Verlauf. Zum Bestätigen erneut absenden.",
       "tracker_presence_lost": "Die Anwesenheit dieses Geräts stammt von einem Router-Tracker, der zum vorherigen Gerät gehört. Wähle diesen Tracker unter Anwesenheit, um sie zu behalten, oder sende erneut, um ohne sie fortzufahren.",
-      "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Dieser Wert ist ungültig.",
+      "root_has_parent": "Ein Gerät an der Spitze des Netzes hat kein übergeordnetes Gerät: Entfernen Sie eines von beiden.",
+      "role_declares_network": "Dieses Gerät deklariert WLAN-Funkmodule oder ein versorgtes Netz: Entfernen Sie diese, bevor Sie seinen Typ ändern.",
+      "invalid_subnet": "Geben Sie IPv4-Netzwerke wie 192.168.1.0/24 ein, durch Leerzeichen getrennt."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "noch nichts erkannt",
         "detected_router": "vom Router erkannt",
         "detected_radio": "per Funk erkannt",
-        "detected_last_known": "die zuletzt bekannte"
+        "detected_last_known": "die zuletzt bekannte",
+        "detected_never": "keine, die eines Netzwerkgeräts wird deklariert"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "WLAN-Mithörer"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Gerät",
+        "label": "Label",
+        "area": "Bereich",
+        "network": "Netzwerk",
+        "important": "die Warnung der wichtigen Geräte",
+        "rule": "die Regel",
+        "none": "keine Warnung",
+        "new": "die Regel, die es erfasst, sonst die Warnung der wichtigen Geräte"
       }
     }
   },

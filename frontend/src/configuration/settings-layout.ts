@@ -23,6 +23,8 @@ const settingsSections: SettingsSection[] = ["supervision", "discovery", "source
 const immediateSections: SettingsSection[] = ["discovery", "sources", "agents"];
 
 interface SettingsLayoutHost {
+  /** Another section: the address follows before the page is drawn, with a step of the history when a command asked. */
+  moved(step: boolean): void;
   hass(): TopologyHass | undefined;
   snapshot(): Snapshot | undefined;
   messages(): TopologyMessages;
@@ -66,7 +68,8 @@ class SettingsLayout {
     this.list.className = "nc-settings-list";
     this.list.setAttribute("role", "tablist");
     this.list.setAttribute("aria-orientation", "vertical");
-    this.noMatch.className = "nc-field-help";
+    this.noMatch.className = "nc-field-help nc-settings-none";
+    this.noMatch.setAttribute("role", "status");
     this.noMatch.hidden = true;
     this.content.className = "nc-settings-content";
     this.heading.className = "nc-settings-heading";
@@ -93,7 +96,7 @@ class SettingsLayout {
       const next = visible[(visible.indexOf(this.section) + step + visible.length) % visible.length];
       if (!next) return;
       event.preventDefault();
-      this.show(next);
+      this.show(next, false);
       this.buttons.get(next)!.focus();
     });
     this.device.className = "nc-settings-device";
@@ -118,13 +121,28 @@ class SettingsLayout {
   /** Whether the layout was in view at its last update. */
   private inView = false;
 
-  show(section: SettingsSection) {
+  /** Opens one section; `step` when it is one the reader comes back from. */
+  show(section: SettingsSection, step = true) {
     this.section = section;
     console.debug("[ha_network_center] Opened a Configuration section: section=%s", section);
+    this.host.moved(step);
     this.update();
     this.reveal();
     this.unfold();
     this.host.shown(section);
+  }
+
+  /** Chooses the section an address names, when there is one of that name and no search leaves it out: the next drawing shows it. */
+  settle(section: string) {
+    const named = settingsSections.find(known => known === section);
+    if (!named) return;
+    if (this.buttons.get(named)!.hidden) this.clearSearch();
+    this.section = named;
+  }
+
+  private clearSearch() {
+    this.search.value = "";
+    this.filter();
   }
 
   /**
@@ -132,10 +150,7 @@ class SettingsLayout {
    * the focus goes to its place in the list, as when the list itself is used.
    */
   open(section: SettingsSection) {
-    if (this.buttons.get(section)!.hidden) {
-      this.search.value = "";
-      this.filter();
-    }
+    if (this.buttons.get(section)!.hidden) this.clearSearch();
     this.show(section);
     this.buttons.get(section)!.focus();
   }
@@ -171,7 +186,10 @@ class SettingsLayout {
     const s = m.settings;
     this.search.placeholder = s.search;
     this.search.setAttribute("aria-label", s.search);
-    this.noMatch.textContent = s.no_match;
+    this.noMatch.replaceChildren(s.no_match, " ", inventoryButton(m.panel_tasks.clear, () => {
+      this.clearSearch();
+      this.search.focus();
+    }));
     for (const section of settingsSections) {
       const button = this.buttons.get(section)!;
       const name = document.createElement("span");
@@ -215,15 +233,17 @@ class SettingsLayout {
 
   /** Keeps the sections whose words contain the search; opens the first when the current one goes. */
   private filter() {
-    const term = this.search.value.trim().toLocaleLowerCase(this.host.language());
+    const term = searchable(this.search.value.trim());
     const matches = settingsSections.filter(section => !term || [this.buttons.get(section)!.textContent ?? "",
-      this.panels.get(section)!.textContent ?? ""].some(text => text.toLocaleLowerCase(this.host.language()).includes(term)));
+      this.panels.get(section)!.textContent ?? ""].some(text => searchable(text).includes(term)));
     for (const section of settingsSections) this.buttons.get(section)!.hidden = !matches.includes(section);
+    // Nothing matches: no setting of the section in view stands there as if it did.
     this.noMatch.hidden = matches.length > 0;
-    if (matches.length && !matches.includes(this.section)) this.show(matches[0]);
+    this.content.hidden = !matches.length;
+    if (matches.length && !matches.includes(this.section)) this.show(matches[0], false);
     // What is found in a folded block of the section in view is unfolded.
     if (term) for (const block of this.panels.get(this.section)!.querySelectorAll<HTMLDetailsElement>(".source-block"))
-      if (block.textContent?.toLocaleLowerCase(this.host.language()).includes(term)) block.open = true;
+      if (searchable(block.textContent ?? "").includes(term)) block.open = true;
   }
 
   /** What belongs to this device alone, apart from the settings shared by every user. */
@@ -285,6 +305,7 @@ const settingsStyles = `
   .nc-settings-device {display:grid;gap:4px;padding:12px;border:1px dashed var(--divider-color);border-radius:12px;font-size:var(--nc-font-s)}
   .nc-settings-device p {margin:0;color:var(--secondary-text-color)}
   .nc-settings-content {display:grid;gap:16px;min-width:0}
+  .nc-settings-content[hidden] {display:none}
   .nc-settings-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
   .nc-settings-heading h3 {margin:0;font-size:var(--nc-font-xl,20px);font-weight:500}
   .nc-settings-heading small {color:var(--secondary-text-color);font-size:var(--nc-font-s)}

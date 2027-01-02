@@ -25,7 +25,7 @@ class ReachTests(unittest.TestCase):
         self.assertEqual((list(reached_24(1, 5)), list(reached_24(11, 7))), (list(range(1, 9)), list(range(4, 14))))
 
     def test_the_channels_come_with_the_advice(self):
-        answer = wifi_advice([], DEFAULTS, usage=analysed(5, {40: 2}, c36=3, c40=9))
+        answer = wifi_advice([], [], DEFAULTS, usage=analysed(5, {40: 2}, c36=3, c40=9))
         self.assertEqual(answer["channels"], [{"band_ghz": 5, "channel": 36, "busy": 3, "own": 1, "networks": 0, "peak": 3},
                                               {"band_ghz": 5, "channel": 40, "busy": 9, "own": 4, "networks": 2, "peak": 9}])
         self.assertEqual(answer["rooms"], [])

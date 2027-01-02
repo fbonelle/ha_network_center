@@ -52,14 +52,19 @@ type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
  */
 type DeviceList = "sort" | "known" | "ignored" | "paused" | "place" | "updates";
 
+/** The state of the list an address names: the devices to sort by the name the notifications give them, the configured ones by none. */
+const listOf = (category: string | undefined): DeviceList => category === newDevicesCategory ? "sort"
+  : (["ignored", "paused", "place", "updates"] as const).find(list => list === category) ?? "known";
+const categoryOf = (list: DeviceList) => list === "sort" ? newDevicesCategory : list === "known" ? undefined : list;
+
 /** What the list of devices takes from Administration, which draws the tree of the configured equipment. */
 interface ConfiguredDevices {
   /** How many configured equipment the words name, all of them without words; `part` counts the paused ones or those to place. */
   count(term: string, part?: EquipmentPart): number;
   /** The table of the configured equipment the words name, or of a part of them, with its selection bar and what stands under it. */
   table(term: string, part?: EquipmentPart): HTMLElement;
-  /** How many updates wait to be installed, and the view that lists them. */
-  updates(): {waiting: number; view(): HTMLElement};
+  /** How many updates wait to be installed on the equipment the words name, and the view that lists them. */
+  updates(term: string): {waiting: number; view(): HTMLElement};
   /** Opens a blank record. */
   add(): void;
   /** The ignored records no source has seen for long: what to say of them, and the window that removes them. */
@@ -230,8 +235,8 @@ class NetworkInventory {
     if (open) void this.load();
     else this.closeDialog();
   }
-  /** Whether another record can take the place of the one in view, whose unsaved changes warn once. */
-  leaveRecord() { return this.record.leave(); }
+  /** Goes on once the record in view left, its unsaved changes having got their answer. */
+  leaveRecord(onward: () => void) { this.record.leave(onward); }
   /**
    * Opens the record a key names; false when the inventory holds it no more, undefined when it
    * cannot be read. A device known by its MAC address changes key once it is added: the row
@@ -256,6 +261,7 @@ class NetworkInventory {
     const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
     if (this.element.getClientRects().length) {
       this.list = category === "new_devices" ? "sort" : category;
+      this.onListed?.(true);
       this.selected = row.key;
       this.open = true;
       this.draw();
@@ -374,8 +380,7 @@ class NetworkInventory {
     if (hass && this.messages && this.data) compareInventoryEquipment(this.dialogHost(),hass,this.messages,row,()=>this.data?.rows ?? [],(decision,shown)=>this.decide(decision,shown),()=>void this.load());
   }
   /** Opens the window that removes the new devices ticked. One something sees now would come back at once: the window then offers to ignore them instead. */
-  private removeTicked() {
-    const rows = this.tickedRows();
+  private removeTicked(rows: InventoryRow[]) {
     this.removal({keys: rows.map(row => row.key), ignore: () => this.bulk.ignore(rows, true)});
   }
   /** Opens the window that removes the equipment or the device of a row, over the list. */
@@ -396,13 +401,23 @@ class NetworkInventory {
   private closeDialog() {
     this.record.close();
   }
-  /** Shows one state of the list, as a card of To do or an address asks, with every device of that state. */
-  showList(list: DeviceList) {
-    this.closeDialog();
+  /** The state of the list in view. */
+  get listed() { return this.list; }
+  /** The state of the list changed in place, by the reader or for the device an address names (`keep`). */
+  onListed?: (keep: boolean) => void;
+  // The state was chosen from elsewhere: the next drawing is a whole one.
+  private stale = false;
+  /**
+   * Chooses the state of the list, as an address or the count of the devices to sort asks; the next
+   * drawing shows it, with every device of that state when `whole`: a search is then given up.
+   */
+  settle(list: DeviceList, whole: boolean) {
+    if (whole) {
+      this.closeDialog();
+      this.query = this.search.value = "";
+    }
     this.list = list;
-    this.query = this.search.value = "";
-    this.open = true;
-    this.draw();
+    this.stale = true;
   }
   /**
    * The network changed, or the selection of the configured equipment: what lists that equipment
@@ -411,10 +426,11 @@ class NetworkInventory {
    * network, so that a line being read, or a group just unfolded, stays as it is.
    */
   redraw() {
+    if (this.stale) { this.draw(); return; }
     const {configured, messages} = this;
     const button = (list: DeviceList) => this.body.querySelector<HTMLElement>('.inventory-states [data-list="' + list + '"]');
     if ((this.list === "sort" || this.list === "ignored") && button("known") && configured && messages) {
-      const language = this.hass()?.language, term = this.query.trim().toLocaleLowerCase(language);
+      const language = this.hass()?.language, term = searchable(this.query.trim());
       const label = (list: DeviceList, name: string, count: number | undefined) => {
         const element = button(list);
         if (element) element.textContent = countedState(name, count, language);
@@ -483,7 +499,6 @@ class NetworkInventory {
   private unfolded = new Set<string>();
   reset() {
     this.closeDialog();
-    this.list = "known";
     this.query = this.search.value = "";
     this.generation++;
     this.data = undefined;
@@ -602,6 +617,7 @@ class NetworkInventory {
   private draw() {
     const labels = this.messages;
     if (!labels) return;
+    this.stale = false;
     const m = labels.inventory, language = this.hass()?.language;
     const before = this.body.querySelector<HTMLElement>(".inventory-results"), strip = this.body.querySelector<HTMLElement>(".inventory-groups");
     const place = before && this.drawnList === this.list ? this.scroller(before).scrollTop : undefined;
@@ -678,14 +694,14 @@ class NetworkInventory {
     // The devices of each state the words searched name: every device without words. One search
     // looks in every state, and each state says how many it found.
     const rows = this.data?.rows ?? [];
-    const term = this.query.trim().toLocaleLowerCase(language);
+    const term = searchable(this.query.trim());
     const found = (row: InventoryRow) => [row.name,...row.macs,...row.ips,...this.sourceNames(row),...(row.providers ?? [])]
-      .some(value=>value.toLocaleLowerCase(language).includes(term));
+      .some(value=>searchable(value).includes(term));
     // A question answers to the name of the equipment it concerns too, any other line to those of its reports.
     const named = (entry: InventoryEntry) => !term || found(entry.item) || (entry.item.reports ?? []).some(found);
     const sorting = this.sortingEntries(labels).filter(entry => entry.fresh ? named(entry) : !term || found(entry.shown) || found(entry.item));
     const ignored: InventoryEntry[] = rows.filter(item => item.policy === "ignore").map(item => ({item, shown: item})).filter(named);
-    const updates = configured?.updates();
+    const updates = configured?.updates(term);
     const number = (count:number) => count.toLocaleString(language);
     const line = document.createElement("div"), states = document.createElement("div");
     line.className = "inventory-states";
@@ -697,6 +713,7 @@ class NetworkInventory {
         if (this.list === list) return;
         this.closeDialog();
         this.list = list;
+        this.onListed?.(false);
         console.debug("[ha_network_center] Devices list changed: state=%s", list);
         this.draw();
       });
@@ -737,8 +754,14 @@ class NetworkInventory {
       // The devices to sort are one queue: a report to compare, then a new device, each with its own question.
       this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, this.line);
     };
-    if (this.list !== "sort" && this.list !== "ignored") {
-      if (configured) list.append(this.list === "updates" ? configured.updates().view() : configured.table(term, this.list === "known" ? undefined : this.list));
+    const nothingFound = () => [labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
+      this.query = this.search.value = "";
+      this.draw();
+      this.search.focus();
+    })];
+    if (this.list === "updates" && term && !configured?.count(term)) list.append(...nothingFound());
+    else if (this.list !== "sort" && this.list !== "ignored") {
+      if (configured) list.append(this.list === "updates" ? updates!.view() : configured.table(term, this.list === "known" ? undefined : this.list));
     } else {
       const entries = this.list === "sort" ? sorting : ignored;
       this.visible = [...new Set(entries.map(entry=>entry.item.key))];
@@ -757,25 +780,27 @@ class NetworkInventory {
             this.draw();
           }}} : {}),
         }));
-        if (this.list === "sort") {
-          // One answer for several new devices: a question about a report keeps its own window.
-          const chosen = this.tickedRows();
-          this.ticked = new Set(chosen.map(row => row.key));
-          const r = labels.record;
-          list.append(this.bar.draw(chosen.map(row => row.name), [
-            {label: r.add + "…", hint: labels.selection.add, run: () => this.bulk.add(this.tickedRows())},
-            {label: r.associate + "…", hint: labels.selection.associate, run: () => this.bulk.associate(this.tickedRows())},
-            {label: r.ignore, hint: labels.selection.ignore, run: () => void this.bulk.ignore(this.tickedRows())},
-            {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: () => this.removeTicked()},
-          ], () => { this.ticked.clear(); this.draw(); }));
-        }
       } else if (term) {
-        list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
-          this.query = this.search.value = "";
-          this.draw();
-          this.search.focus();
-        }));
-      } else if (this.data) list.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+        list.append(...nothingFound());
+      } else if (this.data) {
+        const empty = document.createElement("p");
+        empty.className = "nc-workshop-empty";
+        empty.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+        list.append(empty);
+      }
+      if (this.list === "sort") {
+        // One answer for several new devices: a question about a report keeps its own window. The bar stays
+        // whatever the search finds: what was ticked before it still waits for its answer.
+        const chosen = this.tickedRows(), shown = new Set(this.visible), r = labels.record;
+        this.ticked = new Set(chosen.map(row => row.key));
+        const rows = (keys: string[]) => this.tickedRows().filter(row => keys.includes(row.key));
+        list.append(this.bar.draw(chosen.map(row => ({id: row.key, name: row.name, address: inventoryAddress(row), hidden: !shown.has(row.key)})), [
+          {label: r.add + "…", hint: labels.selection.add, run: keys => this.bulk.add(rows(keys))},
+          {label: r.associate + "…", hint: labels.selection.associate, run: keys => this.bulk.associate(rows(keys))},
+          {label: r.ignore, hint: labels.selection.ignore, run: keys => void this.bulk.ignore(rows(keys))},
+          {label: labels.removal.menu, hint: labels.selection.remove, danger: true, run: keys => this.removeTicked(rows(keys))},
+        ], keys => { this.ticked = new Set(keys); this.draw(); }));
+      }
       if (this.list === "ignored" && ignored.length) {
         // One list of ignored devices: those excluded from discovery in earlier versions are in it.
         const note = document.createElement("p");

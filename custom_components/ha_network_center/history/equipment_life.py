@@ -99,6 +99,11 @@ def access_points(lines: Iterable[Mapping[str, Any]], online: Sequence[Span], cu
                                             for name, seconds in sorted(spent.items(), key=lambda item: (-item[1], item[0].casefold()))]}
 
 
+def _paused(told: Mapping[str, Any]) -> dict[str, float]:
+    """The part of the unknown time that is known: asleep, under maintenance or switched off on purpose."""
+    return {"paused": told["paused"]} if told.get("paused") else {}
+
+
 def summarize_life(start: float, end: float, lines: Sequence[Mapping[str, Any]], presence: str, report: Mapping[str, Any] | None,
                    online: Sequence[Span], current: str | None, signal: Sequence[tuple[float, float, float]],
                    limits: Mapping[str, float], disproved: str | None = None) -> dict[str, Any]:
@@ -114,9 +119,10 @@ def summarize_life(start: float, end: float, lines: Sequence[Mapping[str, Any]],
         days = [bucket for bucket in report["buckets"] if bucket["end"] > start and "device" in bucket["networks"]]
         forgotten = max(0.0, start - report["buckets"][0]["start"]) if report["buckets"] else 0.0
         found["availability"] = {
-            "available": device["available"], "down": device["down"], "unknown": max(0.0, device["unknown"] - forgotten), "outages": len(device["outages"]),
+            "available": device["available"], "down": device["down"], "unknown": max(0.0, device["unknown"] - forgotten), **_paused(device),
+            "outages": len(device["outages"]),
             "days": [{"at": bucket["start"], "available": bucket["networks"]["device"]["available"], "down": bucket["networks"]["device"]["down"],
-                      "unknown": max(0.0, bucket["networks"]["device"]["unknown"] - max(0.0, start - bucket["start"])),
+                      "unknown": max(0.0, bucket["networks"]["device"]["unknown"] - max(0.0, start - bucket["start"])), **_paused(bucket["networks"]["device"]),
                       "outages": bucket["networks"]["device"]["outages"]} for bucket in days]}
     if (places := access_points(lines, online, current, start, end, disproved)) is not None:
         found["access_points"] = places

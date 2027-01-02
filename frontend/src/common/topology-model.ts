@@ -233,7 +233,7 @@ interface TopologyNode {
    * it. Absent when nothing alerts for it; zero minutes for an important equipment its own delay
    * or a rule silences.
    */
-  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"};
+  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"; /** The rule that decides: what it is about, as its stored key and its name. */ rule?: {scope: string; name: string}};
   setup?: {
     tracking: "supervise" | "observe" | "ignore";
     presence: string;
@@ -247,7 +247,28 @@ interface TopologyNode {
 }
 
 type WifiStandard = "wifi4" | "wifi5" | "wifi6" | "wifi6e" | "wifi7";
+/** What a network is for, as the radios of an access point may say it; a network itself has more words for it (`WifiUse`). */
 type WifiPurpose = "main" | "iot" | "guest";
+type WifiUse = WifiPurpose | "secondary" | "custom";
+type WifiGoal = "stability" | "mobility" | "throughput" | "compatibility";
+/**
+ * One Wi-Fi network of the home: a name within the network of one router, with what it is for.
+ * `state` is `set` once an administrator settled it; else it is what the radios of its access points
+ * say, the older way: `agreed`, `partial` (some say nothing), `conflict`, or `unset`. `differs` is a
+ * settled one a radio contradicts, as after an import.
+ */
+interface WifiNetworkUse {
+  router_id: string;
+  ssid: string;
+  token: string;
+  state: "set" | "differs" | "agreed" | "partial" | "conflict" | "unset";
+  purpose?: WifiUse;
+  label?: string;
+  goal?: WifiGoal;
+  /** It is another network than the one its router has under that name: `router_id` is then its access point. */
+  own?: boolean;
+  access_points: {node_id: string; bands: number[]; no_band?: boolean; said?: WifiPurpose[]; silent?: boolean}[];
+}
 interface WifiNetwork { ssid?: string; bssid?: string; purpose?: WifiPurpose }
 /** One radio: a radio without a band holds the names whose band is not declared yet. */
 interface WifiRadio {
@@ -417,6 +438,8 @@ interface Snapshot {
   /** Records that lost a source entity Home Assistant deleted, while nothing replaces it and nobody acknowledged it. */
   lost_sources?: {node_id: string; fields: string[]}[];
   // Networks the clients report that an access point does not declare yet.
+  /** The Wi-Fi networks of the home, each with what it is for. */
+  wifi_networks?: WifiNetworkUse[];
   wifi_proposals?: WifiProposal[];
   // The proposals an administrator refused, which can be offered again.
   wifi_refusals?: {node_id: string; ssid: string; bssid?: string}[];
@@ -527,6 +550,16 @@ function addressSourceLabel(messages: TopologyMessages, source: string | null | 
   return source ? names[source] ?? names.router : "";
 }
 
+/**
+ * A text as the searches compare it: without case nor accents, and with one spelling of Wi-Fi, so
+ * that "reseau" finds "Réseau" and "wifi" finds "Wi-Fi". Both the words typed and what they are
+ * looked for in go through it; an address reads the same but for its case. It serves the searches
+ * alone: what identifies something is compared as it is written.
+ */
+function searchable(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\bwi[-\u2010\u2011 ](?=f|$)/g, "wi");
+}
+
 const focusableControls = "button, a[href], input, select, textarea, summary, [tabindex]";
 
 /** What tells a control from the others of its page, from one drawing to the next: its own key, else its kind and its name. */
@@ -577,6 +610,11 @@ function replaceShown(host: HTMLElement, drawn: readonly Node[]) {
     const shown = (control: HTMLElement) => control.getClientRects().length > 0;
     (alike[place] ?? alike[alike.length - 1] ?? controls.slice(position).find(shown) ?? controls.slice(0, position).reverse().find(shown))?.focus({preventScroll: true});
   }
+}
+
+/** Runs each time an element comes into view, however it had left it: another tab, another section, a window that closed, a scroll. */
+function onArrival(element: HTMLElement, arrived: () => void) {
+  new IntersectionObserver(entries => { if (entries.at(-1)!.isIntersecting) arrived(); }).observe(element);
 }
 
 /**

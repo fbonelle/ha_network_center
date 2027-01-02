@@ -21,6 +21,8 @@ interface LanTopologyView {
   openWaitingPlacement: typeof lanTopologyOpenWaitingPlacement;
   openAccessPoints: typeof lanTopologyOpenAccessPoints;
   openRadios: typeof lanTopologyOpenRadios;
+  networksHost: typeof lanTopologyNetworksHost;
+  openNetworks: typeof lanTopologyOpenNetworks;
   openPorts: typeof lanTopologyOpenPorts;
   openRanges: typeof lanTopologyOpenRanges;
   linkQualityFacts: typeof lanTopologyLinkQualityFacts;
@@ -51,6 +53,8 @@ LanTopologyView.prototype.openPlacement = lanTopologyOpenPlacement;
 LanTopologyView.prototype.openWaitingPlacement = lanTopologyOpenWaitingPlacement;
 LanTopologyView.prototype.openAccessPoints = lanTopologyOpenAccessPoints;
 LanTopologyView.prototype.openRadios = lanTopologyOpenRadios;
+LanTopologyView.prototype.networksHost = lanTopologyNetworksHost;
+LanTopologyView.prototype.openNetworks = lanTopologyOpenNetworks;
 LanTopologyView.prototype.openPorts = lanTopologyOpenPorts;
 LanTopologyView.prototype.openRanges = lanTopologyOpenRanges;
 LanTopologyView.prototype.linkQualityFacts = lanTopologyLinkQualityFacts;
@@ -512,6 +516,15 @@ function lanTopologyOpenPorts(this: LanTopologyView, nodeId: string) {
 
 function lanTopologyOpenRadios(this: LanTopologyView, nodeId: string) {
   if (!this.current || !this.snapshot) return;
-  showRadioWindow(this.shadowRoot!, this.current, this.snapshot, this.locale, nodeId,
-    () => this.showToast(this.messages.radios.saved));
+  showRadioWindow(this.networksHost(), nodeId, () => this.showToast(this.messages.radios.saved));
+}
+
+/** What the windows of the Wi-Fi networks need of the view they stand over. */
+function lanTopologyNetworksHost(this: LanTopologyView): NetworksWindowHost {
+  return {root: this.shadowRoot!, hass: this.current!, locale: this.locale, snapshot: () => this.snapshot, showToast: (text, follow) => this.showToast(text, follow)};
+}
+
+/** Says what one or several Wi-Fi networks are for, over the view in use. */
+function lanTopologyOpenNetworks(this: LanTopologyView, networks: readonly WifiNetworkUse[]) {
+  if (this.current && this.snapshot) showNetworksWindow(this.networksHost(), networks);
 }

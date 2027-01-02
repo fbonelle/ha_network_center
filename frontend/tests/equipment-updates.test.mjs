@@ -45,6 +45,7 @@ test("a download that goes on asks for nothing again, its end does", () => {
 
 test("a change is asked about once, however many states follow it before the answer", async () => {
   const waiting = [], states = {"update.demo": {state: "on", attributes: {installed_version: "1", latest_version: "2"}}};
+  const every = new Set(["nas"]);
   const hass = {states, callWS: () => new Promise(answer => waiting.push(answer))};
   const updates = new EquipmentUpdates({hass: () => hass, snapshot: () => ({nodes: [{node_id: "nas", mac_addresses: []}]})}, () => {});
   const answer = async state => {
@@ -53,7 +54,8 @@ test("a change is asked about once, however many states follow it before the ans
   };
   updates.read();
   await answer("available");
-  assert.equal(updates.waiting, 1);
+  assert.equal(updates.waiting(every), 1);
+  assert.equal(updates.waiting(new Set(["phone"])), 0, "those of the equipment searched only");
   states["update.demo"] = {state: "on", attributes: {installed_version: "1", latest_version: "2", in_progress: true}};
   for (let step = 0; step < 10; step++) updates.follow();
   assert.equal(waiting.length, 2);
@@ -62,7 +64,7 @@ test("a change is asked about once, however many states follow it before the ans
   for (let step = 0; step < 10; step++) updates.follow();
   assert.equal(waiting.length, 3);
   await answer("current");
-  assert.equal(updates.waiting, 0);
+  assert.equal(updates.waiting(every), 0);
   updates.follow();
   assert.equal(waiting.length, 3);
 });

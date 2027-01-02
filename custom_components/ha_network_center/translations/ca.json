@@ -587,22 +587,47 @@
               "node_type": "Tipus de dispositiu",
               "area_id": "Àrea",
               "label_ids": "Etiquetes",
-              "icon": "Icona del dispositiu",
               "family": "Família",
-              "device_id": "Dispositiu de Home Assistant",
-              "is_root": "Arrel física"
+              "icon": "Icona del dispositiu",
+              "device_id": "Dispositiu de Home Assistant"
+            },
+            "data_description": {
+              "node_type": "Un encaminador porta una xarxa, un commutador uneix cables i un punt d’accés difon el Wi-Fi; aquesta elecció decideix què ofereix la seva fitxa.",
+              "area_id": "Buida, segueix la del dispositiu de Home Assistant associat.",
+              "family": "Un grup a la vostra elecció, per exemple Càmeres, per filtrar les vistes i les targetes.",
+              "device_id": "Dona a aquest equip el fabricant, el model, l’habitació i els rastrejadors."
             }
           },
           "position": {
             "name": "Posició a la xarxa",
             "data": {
+              "is_root": "Cim de la xarxa",
               "parent_id": "Dispositiu físic superior",
               "link": "Enllaç",
               "speed_mbps": "Velocitat Ethernet declarada (Mbit/s)",
               "link_confirmed": "Connexió física verificada"
             },
             "data_description": {
-              "link": "«Segons les observacions» pren l’enllaç que detecten les fonts: avui {detected}. Trieu un enllaç només per corregir el que s’ha detectat."
+              "is_root": "Per a l’equip connectat a Internet, sense res per sobre: no té dispositiu superior.",
+              "parent_id": "L’equip al qual està endollat, o el seu punt d’accés Wi-Fi. Deixeu-ho buit si no ho sabeu: les observacions el situen.",
+              "link": "«Segons les observacions» pren l’enllaç que detecten les fonts: avui {detected}. Trieu un enllaç només per corregir el que s’ha detectat.",
+              "speed_mbps": "La del cable. Una declaració, mai una mesura.",
+              "link_confirmed": "Heu vist el cable: no avisar més que l’encaminador el veu per Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Adreces",
+            "data": {
+              "mac_addresses": "Adreces MAC",
+              "ip": "Adreça IPv4",
+              "ip_assignment": "Assignació de l’adreça IP",
+              "unmanaged": "Sense adreça de xarxa (commutador no gestionable)"
+            },
+            "data_description": {
+              "mac_addresses": "L’adreça MAC identifica l’equip. L’omplen les fonts; escriviu-ne una només per a un equip que cap font no assenyala.",
+              "ip": "Segueix l’adreça que les fonts donen per a l’adreça MAC. Una adreça escrita se substitueix tan bon punt una font n’assenyala una.",
+              "ip_assignment": "Una declaració, no una lectura. Una adreça reservada és sempre la mateixa, sigui on sigui dins l’interval DHCP.",
+              "unmanaged": "Per a un equip que no té adreça MAC ni IP pròpia: mai no s’assenyala que li’n falti."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Font de connectivitat",
               "state_source": "Tipus de font",
+              "strict": "Utilitza només la font seleccionada",
               "connectivity_max_age": "Antiguitat màxima de la mesura de connectivitat",
-              "mac_addresses": "Adreces MAC",
-              "ip": "Adreça IPv4",
-              "unmanaged": "Sense adreça de xarxa (commutador no gestionable)",
               "router_tracker": "Rastrejador del client a l’encaminador",
               "tracker_router_id": "Encaminador que informa del client",
+              "network_max_age": "Edat màxima del que diuen els seus rastrejadors",
               "grace_period": "Període de gràcia",
               "sleepy": "Dispositiu que pot entrar en repòs",
               "expected_checkin_interval": "Interval de comunicació previst",
-              "checkin_tolerance": "Tolerància addicional",
-              "strict": "Utilitza només la font seleccionada",
-              "ip_assignment": "Assignació de l’adreça IP"
+              "checkin_tolerance": "Tolerància addicional"
             },
             "data_description": {
-              "state_entity": "Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat.",
-              "mac_addresses": "L’adreça MAC identifica l’equip. L’omplen les fonts; escriviu-ne una només per a un equip que cap font no assenyala.",
-              "ip": "Segueix l’adreça que les fonts donen per a l’adreça MAC. Una adreça escrita se substitueix tan bon punt una font n’assenyala una.",
-              "unmanaged": "Per a un equip que no té adreça MAC ni IP pròpia: mai no s’assenyala que li’n falti.",
-              "ip_assignment": "Una declaració, no una lectura. Una adreça reservada és sempre la mateixa, sigui on sigui dins l’interval DHCP."
+              "state_entity": "El que diu si respon. Buit, ho decideixen els seus rastrejadors. Una entitat MQTT del dispositiu serveix de presència: un missatge recent indica que està connectat i una entitat no disponible (última voluntat), que està desconnectat.",
+              "state_source": "Deixeu-ho buit: l’entitat triada ja ho diu.",
+              "strict": "Només decideix la font triada. Si no, qualsevol altra prova que respon també compta.",
+              "connectivity_max_age": "Passada aquesta edat, una mesura llegida a intervals deixa de comptar. Buit: el termini de Configuració › Supervisió.",
+              "router_tracker": "El rastrejador amb què l’encaminador indica aquest dispositiu: en dona la presència, la xarxa i el punt d’accés.",
+              "network_max_age": "Passada aquesta edat, la presència, el punt d’accés i la banda que donen deixen de comptar.",
+              "grace_period": "El que ha de durar una fallada per tenir-se en compte. Buit: el termini de Configuració › Supervisió.",
+              "sleepy": "Només respon de tant en tant (pila, estalvi d’energia): el seu silenci no és cap fallada.",
+              "expected_checkin_interval": "El seu silenci normal més llarg; passat aquest, és una fallada. Buit: cap silenci no ho és.",
+              "checkin_tolerance": "S’afegeix a aquest silenci abans de parlar de fallada."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Mode de supervisió d’Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Un servei que falla s’indica a part: l’equip continua en línia.",
               "kuma_mode": "S’aplica a Uptime Kuma. Els sensors d’estat oficials supervisen un servei per defecte. Els sensors binaris antics mesuren l’accessibilitat per defecte."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Interruptor d’alimentació observat",
               "power_sensor": "Sensor de potència",
               "traffic_sensor": "Sensor de velocitat de l’enllaç al dispositiu superior"
+            },
+            "data_description": {
+              "power_switch": "Apagat, diu que l’equip està tallat expressament. Centre de xarxa el llegeix i mai no l’acciona."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Destinatari de l’alerta d’absència"
             },
             "data_description": {
-              "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
+              "importance": "Crítica: la seva fallada obre un incident crític i us avisa, fins i tot per a un simple dispositiu.",
+              "absence_alert_minutes": "Buit, avui: {inherited}. 0: mai cap alerta per a aquest equip. 1440: un dia.",
               "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Notificacions)."
             }
           },
           "wifi": {
             "name": "Client Wi-Fi",
+            "description": "El que aquest dispositiu diu del seu propi Wi-Fi. No cal quan l’encaminador o una escolta ja ho diu.",
             "data": {
               "ssid_entity": "Sensor SSID",
               "usual_ssid": "SSID habitual",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Punt d’accés no comunicat: no tornar a preguntar"
             },
             "data_description": {
+              "ssid_entity": "Un sensor del dispositiu que dona la seva xarxa Wi-Fi; l’aplicació mòbil de Home Assistant en proporciona un.",
+              "usual_ssid": "La seva xarxa habitual, usada quan cap font no la diu. Una altra s’indica entre les incoherències.",
+              "bssid_entity": "Un sensor del dispositiu que dona l’adreça de la ràdio que el serveix: n’indica el punt d’accés.",
               "access_point_unknown": "Per a un client conegut només a la xarxa del seu encaminador. Activa-ho quan cap font indiqui el seu punt d’accés; col·locar-lo sota un punt d’accés ho desactiva."
             }
           },
-          "radios": {
-            "name": "Ràdios Wi-Fi",
+          "served": {
+            "name": "Xarxa que serveix",
+            "description": "Les ràdios i els noms de xarxa es declaren a la fitxa de l’equip, amb «Edita ràdios i xarxes».",
             "data": {
-              "broadcast_ssids": "SSID emesos (un per línia)",
-              "radio_bssids": "BSSID de les ràdios (separats per espais)",
               "reported_ap_name": "Nom del punt d’accés indicat per l’encaminador (un per línia)",
-              "network_max_age": "Vigència de les observacions de xarxa",
-              "wifi_subnets": "Subxarxes dels clients Wi-Fi (CIDR IPv4, separades per espais)",
-              "lan_subnets": "Subxarxes LAN encaminades (CIDR IPv4)"
+              "lan_subnets": "Subxarxes LAN encaminades (CIDR IPv4)",
+              "wifi_subnets": "Subxarxes dels clients Wi-Fi (CIDR IPv4, separades per espais)"
+            },
+            "data_description": {
+              "reported_ap_name": "Com anomena l’encaminador aquest punt d’accés: així s’hi associen els seus clients. Administració › Per fer ho demana quan falta.",
+              "lan_subnets": "La xarxa d’aquest encaminador, per exemple 192.168.1.0/24: serveix per al pla d’adreces i associa els seus clients.",
+              "wifi_subnets": "Només si els clients Wi-Fi d’aquest punt d’accés tenen una xarxa pròpia: la seva adreça els hi associa."
             }
           }
         }
@@ -829,7 +868,12 @@
           "minutes": "Alerta d’absència",
           "target": "Destinatari de l’alerta d’absència",
           "recovery": "Avisa quan torni a estar en línia"
-        }
+        },
+        "data_description": {
+          "minutes": "Quant de temps sense resposta abans d’avisar. 0: cap alerta d’absència, ni tan sols per a un equip important. 1440: un dia.",
+          "target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Notificacions)."
+        },
+        "description": "Per a: {scope}. Equips dels quals decideix avui l’alerta: {covered}. Un cop desada, val de seguida per a tots."
       },
       "equipment": {
         "title": "Equips",
@@ -864,7 +908,11 @@
       "router_has_clients": "Altres equips són a la xarxa d’aquest encaminador: el seu rol no pot canviar. Vinculeu primer aquests equips a un altre encaminador, a Administració › Equips.",
       "retention_removes": "Desar aquests valors elimina definitivament {removed} incidents resolts de l’historial. Envieu de nou per confirmar.",
       "tracker_presence_lost": "La presència d’aquest equip prové d’un rastrejador de l’encaminador que pertany al dispositiu anterior. Trieu aquest rastrejador a Presència per conservar-la, o envieu de nou per continuar sense.",
-      "invalid_mac": "Escriviu les adreces MAC com sis parells de dígits hexadecimals, per exemple 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Escriviu les adreces MAC com sis parells de dígits hexadecimals, per exemple 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Aquest valor no és vàlid.",
+      "root_has_parent": "Un equip al cim de la xarxa no té dispositiu superior: traieu-ne un dels dos.",
+      "role_declares_network": "Aquest equip declara ràdios Wi-Fi o una xarxa que serveix: traieu-les abans de canviar-ne el tipus.",
+      "invalid_subnet": "Escriviu xarxes IPv4 com ara 192.168.1.0/24, separades per espais."
     }
   },
   "selector": {
@@ -898,12 +946,25 @@
         "detected_none": "res detectat de moment",
         "detected_router": "detectat per l’encaminador",
         "detected_radio": "detectat per la ràdio",
-        "detected_last_known": "l’últim conegut"
+        "detected_last_known": "l’últim conegut",
+        "detected_never": "cap, el d’un equip de xarxa es declara"
       }
     },
     "source": {
       "options": {
         "wifi_listener": "Escoltes Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Equip",
+        "label": "Etiqueta",
+        "area": "Àrea",
+        "network": "Xarxa",
+        "important": "l’alerta dels equips importants",
+        "rule": "la regla",
+        "none": "cap alerta",
+        "new": "la regla que el cobreix, si no l’alerta dels equips importants"
       }
     }
   },

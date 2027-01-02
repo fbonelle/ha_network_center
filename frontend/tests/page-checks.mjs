@@ -10,7 +10,7 @@
 export const WINDOWS = 3;
 
 /** Every screen of the panel and every card a phone shows. */
-const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","comparison","life","inventory","administration","configuration",
+const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","weakpoints","impact","networks","networksgather","advice","channels","networkfile","updates","wifi","quality","incidents","journal","week","comparison","life","inventory","administration","configuration",
   "supervision","alerts","thresholds","display","transfer","wifitab","linkquality","ports","portswindow","pathrate","radios","announcements","providers","plan","planwindow","assign","planfindings",
   "wifientities","effect","bulkeffect","linkquestion","accesspoint","pasted","removal","removebranch","uses","known","joined","apart","sorting","paused","todo","todowindow","agents","agenttrouble","agentlistener","agentcontrols","agentfollow","agentadd","agentbroker","agentnetwork",
   // The Lovelace cards shown alone, whose text the panel's screens do not cover (the
@@ -19,7 +19,7 @@ const SCREENS = ["overview","sourcefailure","sourcedetail","infrastructure","wea
 
 /** The languages with the longest words, on the screens where words have the least room. */
 const LONG_WORDS = [["overview",["de","fi","hu","uk"]],["points-three",["de","hu","fi","pl"]],["agentbroker",["de","fi","hu","uk"]],["tree-card",["de","it","fi","pl","uk"]],["announcements",["pl","uk","fi","da","nb"]],
-  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["sorting",["de","fi","hu","uk"]],["paused",["de","fi","hu","uk"]],["todo",["de","fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
+  ["providers",["hu","fi","sv","da","nb"]],["incidents",["uk"]],["thresholds",["da"]],["alerts",["de","fi","pl","uk"]],["supervision",["de","nl"]],["known",["fi","uk"]],["apart",["de","fi","hu","uk"]],["sorting",["de","fi","hu","uk"]],["paused",["de","fi","hu","uk"]],["todo",["de","fi","uk"]],["weakpoints",["de","fi","uk"]],["impact",["fi","pl"]],["networks",["de","fi","pl"]],["networksgather",["de","fi","hu","uk"]],["advice",["de","fi","hu","uk"]],["sourcefailure",["de","fi","uk"]],["sourcedetail",["de","fi","hu","pl","uk"]],["accesspoint",["de","fi","pl","hu","uk"]]];
 
 /**
  * The pages to check, the longest first: a long page started last would be waited for alone.
@@ -56,7 +56,7 @@ export function pageChecks() {
   // Then the Wi-Fi advice beside the clients, the channels heard, the file to print, the updates,
   // the week and the comparison of two days beside the day of the Journal, the last days of a client,
   // then one answer for several devices to sort and what is paused on purpose.
-  for (const [shot,check,languages] of [["weakpoints","impact",["en","fr","uk"]],["advice","advice",["en","fr"]],["channels","channels",["en","fr","uk"]],["networkfile","networkfile",["en","fr"]],
+  for (const [shot,check,languages] of [["weakpoints","impact",["en","fr","uk"]],["networks","networks",["en","fr"]],["advice","advice",["en","fr"]],["channels","channels",["en","fr","uk"]],["networkfile","networkfile",["en","fr"]],
     ["updates","updates",["en","fr","uk"]],["week","week",["en","fr","uk"]],["comparison","compare",["en","fr","uk"]],["life","life",["en","fr","uk"]],["sorting","sorting",["en","fr","uk"]],["paused","paused",["en","fr","uk"]]]) {
     for (const language of languages) pages.push({language,width:{en:1300,fr:390,uk:360}[language],height:900,shot,check});
   }
@@ -70,6 +70,10 @@ export function pageChecks() {
   // keyboard, on a wide window; every screen is checked for it at phone width with its layout.
   for (const shot of ["overview","points-office","infrastructure","inventory","sorting","quality","incidents","wifitab","journal","providers","radios","alerts","explorer-card","tree-card"])
     pages.push({language:"en",width:1300,height:900,shot,check:"frames"});
+  // Choosing another view, filter, tab or period moves no button and changes the height of no band.
+  for (const [width,height] of [[1300,900],[390,900]])
+    for (const shot of ["overview","infrastructure","wifitab","journal","diagram","explorer","inventory","quality","incidents","administration","configuration","life","impact","card","wifi-card","tree-card"])
+      pages.push({language:"fr",width,height,shot,check:"steady"});
   // The access points of ten networks of every shape, under their routers.
   for (const [language,width] of [["en",1300],["fr",390],["uk",360],["en",2000],["fr",820]]) pages.push({language,width,height:900,shot:"overview",check:"points"});
   // The backend tells what changed alone: every screen then shows what it would show drawn whole.
@@ -77,6 +81,18 @@ export function pageChecks() {
     pages.push({language:"en",width:1300,height:900,shot,check:"partial",limit:300_000});
   // Who is told: recipients added and taken out one after the other, in the section and in its window.
   for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"alerts",check:"recipients"});
+  for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"alerts",check:"testsend"});
+  for (const [language,width] of [["fr",1300],["en",390]]) pages.push({language,width,height:900,shot:"sorting",check:"hiddenticks"});
+  // What is not saved: the record with its tracking and its identity, then the ports and the radios.
+  for (const shot of ["explorer","sorting","portswindow","radios"]) for (const [language,width] of [["en",1050],["fr",390]]) pages.push({language,width,height:900,shot,check:"drafts"});
+  // What a search and a filter leave is what the view counts and offers, one view at a time.
+  for (const shot of ["controls","providers","updates","infrastructure","wifitab","journal"]) for (const [language,width] of [["fr",1300],["en",390]]) pages.push({language,width,height:900,shot,check:"search"});
+  // The quality report: late answers, and how much of each period was measured.
+  for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"quality",check:"coverage"});
+  // A card limited to a branch: what its incidents count, and another branch without a reload.
+  for (const [language,width] of [["en",1050],["fr",390]]) pages.push({language,width,height:900,shot:"incidents-card",check:"branch"});
+  // The address of each section and of the devices to sort, Back and Forward through them, over a window too.
+  for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"sorting",check:"address",limit:120_000});
   // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.
   for (const [language,shot] of [["en","administration"],["fr","overview"],["en","infrastructure"],["fr","wifi"],["fr","topology"],["en","diagram"],["en","incidents"]]) pages.push({language,width:1300,height:900,shot,check:"keepfocus",limit:120_000});
   // The red texts no screen of the bench shows by itself, in the light and in the dark theme.
