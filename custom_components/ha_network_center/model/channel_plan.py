@@ -22,8 +22,10 @@ from .impact import ImpactMap, names_of_radio
 # The three channels of 2.4 GHz that do not touch each other at 20 MHz.
 CLEAR_24 = (1, 6, 11)
 # The channels of Zigbee and Thread on 2.4 GHz, and those tried first for a network to move: they
-# stand between or beyond the three clear channels of Wi-Fi. Many devices do not know channel 26.
+# stand between or beyond the three clear channels of Wi-Fi. Many devices do not know channel 26, or
+# use it at a lower power: no network is ever sent there.
 HOME_CHANNELS = range(11, 27)
+LAST_CHANNEL = 26
 HOME_FIRST = (25, 20, 15, *(channel for channel in range(24, 10, -1) if channel not in (20, 15)))
 # The channels where an access point first listens for radars.
 RADAR = range(52, 145)
@@ -142,6 +144,21 @@ class HomeNetwork:
 
     name: str
     channel: int
+    # Its devices follow a change of channel by themselves; else some may have to be paired again.
+    follows: bool = False
+    # Its radio runs the other protocol too: the networks it runs are on one channel and change it together.
+    shared_radio: bool = False
+    # The channels the network itself allows; None when nothing says it.
+    allowed: frozenset[int] | None = None
+
+    def may_stand_on(self, channel: int) -> bool:
+        """Whether nothing known of the network is against a channel."""
+        return self.allowed is None or channel in self.allowed
+
+    @property
+    def may_check_last(self) -> bool:
+        """Whether channel 26 is worth a look once no other is left: a network that says it allows it, and whose devices follow. Nothing says so of Zigbee."""
+        return self.follows and self.allowed is not None and LAST_CHANNEL in self.allowed
 
     @property
     def span(self) -> Span:

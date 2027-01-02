@@ -269,16 +269,32 @@ def _one_line(name: Any) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class HomeReading:
+    """One Zigbee or Thread network, as its integration tells it."""
+
+    channel: int | None
+    # Which one it is when its integration runs several, as their administrator named them.
+    name: str = ""
+    # It runs on a radio that also runs the other protocol: both are then on one channel, and change it together.
+    shared_radio: bool = False
+    # The channels the network itself allows, when something says it; None when nothing does.
+    allowed: frozenset[int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class HomeRadio:
     """Another radio of the home on 2.4 GHz, beside Wi-Fi: how to read the channels its networks use.
 
-    ``read_channels`` answers from what Home Assistant already holds, keeps the channel and nothing
-    else, and may raise when the integration is not ready: the caller then says nothing of it.
+    ``read_channels`` answers from what Home Assistant already holds, keeps what ``HomeReading``
+    names and nothing else, and may raise when the integration is not ready: the caller then says
+    nothing of it.
     """
 
     # The name the panel shows, with its technology: "Zigbee ZHA".
     label: str
-    read_channels: Callable[[HomeAssistant], Awaitable[Sequence[int | None]]]
+    read_channels: Callable[[HomeAssistant], Awaitable[Sequence[HomeReading]]]
+    # Its devices follow a change of channel by themselves; else some may have to be paired again.
+    follows: bool = False
     # The integration that has to run, and whose source switch counts, when it is not the connector's own.
     through: str | None = None
 

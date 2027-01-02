@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
-from .channel_plan import CLEAR_24, HOME_FIRST, RADAR, HomeNetwork, Span, Unit, open_blocks, overlap, possible_spans
+from .channel_plan import CLEAR_24, HOME_FIRST, LAST_CHANNEL, RADAR, HomeNetwork, Span, Unit, open_blocks, overlap, possible_spans
 from .channel_usage import reached_24
 from .wifi_modes import COMPATIBILITY
 
@@ -101,8 +101,9 @@ class Arrangement:
     then: list[Stand]
     usage: Channels
     home: Sequence[HomeNetwork] = ()
-    # The channel each Zigbee or Thread network that stays under the Wi-Fi could move to.
+    # The channel each Zigbee or Thread network that stays under the Wi-Fi could move to, and those no channel was confirmed for.
     home_to: dict[HomeNetwork, int] = field(default_factory=dict)
+    home_stuck: list[HomeNetwork] = field(default_factory=list)
 
     @property
     def changes(self) -> list[Unit]:
@@ -203,19 +204,32 @@ class Arrangement:
 
         ``state`` reads ``clear`` (out of the Wi-Fi, as now), ``freed`` (out of it from then on) or
         ``under`` (still covered). It is left out while the second half of a wide channel may stand there.
-        ``covered`` says that the Wi-Fi certainly stands over it now.
+        ``covered`` says that the Wi-Fi certainly stands over it now, ``shared`` that it moves with the
+        other network of its radio.
         """
         found = []
         for item in self.home:
             told: dict[str, Any] = {**item.reference(), **({"covered": True} if _covers(self.now, item) else {})}
             if item in self.home_to:
                 told["to"] = self.home_to[item]
+                if item.shared_radio and sum(other.shared_radio and other in self.home_to for other in self.home) > 1:
+                    told["shared"] = True
             elif _covers(self.then, item):
-                told["state"] = "under"
+                told = {**told, "state": "under", **self.no_channel(item)}
             elif not _reaches(self.then, item):
                 told["state"] = "freed" if _reaches(self.now, item) else "clear"
             found.append(told)
         return found
+
+
+    def no_channel(self, network: HomeNetwork) -> dict[str, Any]:
+        """What is said of a network no channel was confirmed for: that it is better left where it is, and channel 26 when it is worth a look."""
+        if network not in self.home_stuck:
+            return {}
+        last = HomeNetwork("", LAST_CHANNEL)
+        held = _reaches(self.then, last) or any(item.channel == LAST_CHANNEL for item in self.home)
+        # A radio two protocols share follows the one that knows the fewest channels.
+        return {"none": True, **({"check": LAST_CHANNEL} if network.may_check_last and not network.shared_radio and not held else {})}
 
 
 def main_of(units: Sequence[Unit]) -> int:
@@ -483,35 +497,48 @@ def arrange(band: float, mode: str, units: list[Unit], usage: Channels, home: Se
         pair = _separate(units) if mode == COMPATIBILITY else _taking_turns(band, units, usage)
         then = _search(offered, _place_cost(band, mode, units, now, start, offered, usage), pair,
                        lambda stands: _COVERED * sum(_covers(stands, network) for network in home))
-        return Arrangement(band, mode, units, now, then, usage, home)
+        arranged = Arrangement(band, mode, units, now, then, usage, home)
+        if mode != COMPATIBILITY:
+            _move_home(arranged)
+        return arranged
 
     if band == 2.4 and start[main].width == 40:
         # Performance: the main network keeps its width where it stands, else at an end of the band, where its second half is quiet and nobody astride it.
         quiet = [stand for stand in choices[main] if stand.width == 40 and _on_second_half(usage, stand) < _QUIET_HALF]
         kept = next((item for stand in quiet if not (item := best([*choices[:main], [stand], *choices[main + 1:]])).main_astride()), None)
         found = best([*choices[:main], [stand for stand in choices[main] if stand.width == 20], *choices[main + 1:]])
-        # Unless the others then fill a channel, or stand astride each other, while 20 MHz would spare them that.
-        if kept is not None and _crowding(kept) <= _crowding(found):
+        # Unless the others then fill a channel, or stand astride each other, while 20 MHz would spare them that; or
+        # unless a Zigbee or Thread network then stays under the Wi-Fi with nowhere to go, which 20 MHz would free.
+        if kept is not None and _crowding(kept) <= _crowding(found) and len(kept.home_stuck) <= len(found.home_stuck):
             found = kept
     else:
         found = best(choices)
-    if mode != COMPATIBILITY:
-        found.home_to = _home_moves(found)
     return found
 
 
-def _home_moves(found: Arrangement) -> dict[HomeNetwork, int]:
-    """A channel out of reach of the Wi-Fi for each Zigbee or Thread network that stays under it."""
+def _move_home(found: Arrangement) -> None:
+    """A channel for each Zigbee or Thread network that stays under the Wi-Fi: out of its reach, held by no other network of the home, and allowed by this one.
+
+    Each network is on a radio of its own and moves alone, even when it shares its channel today;
+    those one radio runs move together. Where no such channel is left nothing is proposed: an
+    occupied one would only move the trouble. Those whose devices follow a change of channel by
+    themselves go first, before those some devices of which may have to be paired again.
+    """
     rooms = [span for stand in found.then for span in stand.spans]
     clear = [channel for channel in HOME_FIRST if not any(overlap(HomeNetwork("", channel).span, room) for room in rooms)]
-    moves: dict[HomeNetwork, int] = {}
-    for channel in sorted({item.channel for item in found.home if _covers(found.then, item)}):
-        # The networks that share a channel today move together, away from those that stay.
-        moving = [item for item in found.home if item.channel == channel]
-        taken = {moves.get(item, item.channel) for item in found.home if item not in moving}
-        if (free := next((item for item in clear if item not in taken), next(iter(clear), None))) is not None:
-            moves.update(dict.fromkeys(moving, free))
-    return moves
+    covered = [item for item in found.home if _covers(found.then, item)]
+    together: dict[int, list[HomeNetwork]] = {}
+    for item in covered:
+        if item.shared_radio:
+            together.setdefault(item.channel, []).append(item)
+    groups = [*together.values(), *([item] for item in covered if not item.shared_radio)]
+    for group in sorted(groups, key=lambda group: (not any(item.follows for item in group), group[0].channel)):
+        held = {found.home_to.get(item, item.channel) for item in found.home if item not in group}
+        free = next((channel for channel in clear if channel not in held and all(item.may_stand_on(channel) for item in group)), None)
+        if free is None:
+            found.home_stuck += group
+        else:
+            found.home_to.update(dict.fromkeys(group, free))
 
 
 def free_rooms(usage: Channels, taken: Mapping[float, Sequence[Span]]) -> list[dict[str, Any]]:

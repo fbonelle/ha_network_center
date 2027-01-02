@@ -131,6 +131,21 @@ test("Zigbee and Thread under the Wi-Fi: which side moves", () => {
   assert.match(spaces(wifi.notes), /c’est le Wi-Fi qui leur laisse la place\.$/);
   assert.match(wifi.text, /recouvre Thread \(canal 12\)/);
   assert.deepEqual(lines(say({...wide, home: [{name: "Thread", channel: 22}]})).at(-1), "Thread | canal 22", "nothing is said of what is not known");
+  const slimmer = say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, ...fast, width: 20, home: [{name: "Thread", channel: 20, covered: true, state: "freed"}], places: [{radios: [{node_id: "router"}], from: {channel: 11, width: 40}, to: {channel: 11, width: 20}}]});
+  assert.equal(spaces(slimmer.title), "Passer en 20 MHz", "a network that stays on its channel is not spread elsewhere");
+});
+
+test("a Zigbee or Thread network without a confirmed channel is left where it is, and the card says so", () => {
+  const stays = [{radios: [{node_id: "router"}], from: {channel: 1, width: 20}}];
+  const plan = home => spaces(say({kind: "plan", why: "near", level: "info", band_ghz: 2.4, ...fast, places: stays, home}).notes);
+  const band = (under, language = "fr") => plain(bandNotes(topologyLocale(language).messages, language, {band_ghz: 2.4, ...fast, under})).map(spaces);
+  const none = "Zigbee ZHA (canal 12) : aucun canal n’est dégagé à la fois de votre Wi-Fi et de vos autres réseaux. Mieux vaut garder le canal actuel.";
+  assert.ok(plan([{name: "Thread", channel: 12, covered: true, to: 25}, {name: "Zigbee ZHA", channel: 12, covered: true, state: "under", none: true}]).endsWith(none));
+  assert.deepEqual(band([{name: "Zigbee ZHA", channel: 12, none: true}]), ["Sous votre Wi-Fi, qui n’a pas d’autre place : Zigbee ZHA (canal 12).", none]);
+  assert.match(band([{name: "Thread", channel: 12, none: true, check: 26}]).at(-1), /^Thread \(canal 12\) autorise le canal 26, mais .* : vérifiez-les tous avant d’y penser\.$/);
+  const together = plan([{name: "Thread", channel: 12, covered: true, to: 25, shared: true}, {name: "Zigbee ZHA", channel: 12, covered: true, to: 25, shared: true}]);
+  assert.match(together, /Thread et Zigbee ZHA \(canal 12\) : une même radio fait fonctionner les deux/);
+  for (const language of languages) for (const text of band([{name: "A", channel: 12, none: true}, {name: "B", channel: 12, none: true, check: 26}], language)) assert.ok(text && !/\{\w+\}|undefined/.test(text), language + ": " + text);
 });
 
 test("a busy channel says whose traffic it is, and sends to 5 GHz the devices that can", () => {
@@ -153,7 +168,7 @@ test("a weak signal is said to drop only far under the fair level, and names a n
 
 test("every kind reads whole in every language", () => {
   const radios = [{node_id: "router"}], place = {radios, from: {channel: 6, width: 20}}, moved = {...place, to: {channel: 11, width: 20}};
-  const plan = {kind: "plan", band_ghz: 2.4, ...fast, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under"}, {name: "C", channel: 14}]};
+  const plan = {kind: "plan", band_ghz: 2.4, ...fast, places: [moved, place], home: [...home, {name: "A", channel: 12, to: 20}, {name: "B", channel: 13, state: "under", none: true, check: 26}, {name: "C", channel: 14}, {name: "D", channel: 15, to: 20, shared: true}]};
   const whys = ["wide", "keep", "overlap", "crowded", "near", "load", "shared", "narrow", "room", "radar"];
   const kinds = [wide, shared, ...[compatible, fast].flatMap(mode => whys.flatMap(why => [{...plan, ...mode, why}, {...shared, ...mode, why, wider: 160, each: undefined, apart: undefined}])),
     ...[["A"], ["A", "B"], ["A", "B", "C", "D", "E"]].map(networks => ({kind: "unseen", band_ghz: 6, networks})),

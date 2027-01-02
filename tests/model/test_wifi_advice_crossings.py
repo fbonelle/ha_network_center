@@ -123,6 +123,48 @@ class CrossingTests(unittest.TestCase):
         self.assertEqual(set(reasons), {("performance", why) for why in ("keep", "wide", "overlap", "crowded", "near", "load", "shared", "room")}
                          | {("compatibility", why) for why in ("wide", "overlap", "crowded", "near", "load", "shared", "narrow", "radar", "seen")})
 
+    def test_no_zigbee_or_thread_network_is_ever_sent_onto_another_one(self):
+        chance, met = random.Random(2012027), Counter()
+        for case in range(1500):
+            mode = chance.choice(MODES)
+            # Up to sixteen networks, some on one channel; the last two may be run by one radio.
+            places = [chance.choice(range(11, 27)) for _ in range(chance.randint(1, 16))]
+            shared = chance.random() < .4 and len(places) > 2
+            if shared:
+                places[-1] = places[-2]
+            home = [(f"H{index}", channel, chance.random() < .5, shared and index >= len(places) - 2,
+                     frozenset(chance.sample(range(11, 27), chance.choice((16, chance.randint(1, 16))))) if chance.random() < .3 else None) for index, channel in enumerate(places)]
+            answer = read(*self.networks(chance, (2.4,), chance.randint(1, 4)), usage=self.usage(chance, (2.4,)), modes=dict.fromkeys(COMPATIBLE, mode), home=home)
+            [row] = answer["bands"]
+            band, known = Band(answer, {}, row), {item[0]: item for item in home}
+            told = {item["name"]: item for item in (band.plan or {}).get("home", ())}
+            final = {name: told.get(name, {}).get("to", item[1]) for name, item in known.items()}
+            with self.subTest(case=case, mode=mode, home=home):
+                for name, item in told.items():
+                    if "to" not in item:
+                        continue
+                    met["moved"] += 1
+                    self.assertEqual(mode, "performance", "nobody moves where every device has to stay connected")
+                    others = [other for other, channel in final.items() if other != name and channel == item["to"]]
+                    self.assertTrue(not others or (known[name][3] and all(known[other][3] for other in others)), "only the other network of its radio stands there")
+                    self.assertFalse(band.covered(band.then, item["to"])[1], "out of the Wi-Fi wherever it stands")
+                    self.assertTrue(item["to"] != 26 and (known[name][4] is None or item["to"] in known[name][4]))
+                if shared:
+                    self.assertEqual(len({final[item[0]] for item in home[-2:]}), 1, "one radio is on one channel")
+                for item in row.get("under", ()):
+                    if not item.get("none"):
+                        self.assertEqual(mode, "compatibility")
+                        continue
+                    met["stuck"] += 1
+                    partners = [other for other in home if other[3]] if known[item["name"]][3] else [known[item["name"]]]
+                    left = [channel for channel in range(11, 26) if not band.covered(band.then, channel)[1] and channel not in {at for other, at in final.items() if known[other] not in partners}
+                            and all(other[4] is None or channel in other[4] for other in partners)]
+                    self.assertEqual(left, [], "a channel was left for it")
+                    if "check" in item:
+                        met["check"] += 1
+                        self.assertTrue(known[item["name"]][2] and 26 in known[item["name"]][4] and 26 not in final.values())
+        self.assertGreater(min(met[name] for name in ("moved", "stuck", "check")), 5, met)
+
     def what_changes(self, band):
         plan = band.plan
         self.assertTrue(any("to" in place for place in band.places) or any("to" in home for home in plan.get("home", ())), "an arrangement changes something")

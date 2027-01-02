@@ -321,12 +321,14 @@ def _band_rows(arranged: Iterable[Arrangement]) -> list[dict[str, Any]]:
     ``wide`` says that a network of 2.4 GHz stays at 40 MHz, and ``reach`` how many networks of
     others were heard on the channels it reaches, once these were analysed: the standard has it go
     back to 20 MHz because of a single one. ``radar`` says that the main network of a band meant for
-    every device ends on a channel a radar can stop, and ``less_seen`` on which other channel some of them do not see.
+    every device ends on a channel a radar can stop, and ``less_seen`` on which other channel some
+    of them do not see. A Zigbee or Thread network that stays under the Wi-Fi because no channel
+    was confirmed for it says so (``none``).
     """
     found = []
     for item in arranged:
         sharing = _radios_of(unit for unit in item.units if any(unit in pair[:2] for pair in item.meetings(item.then)))
-        under = [network.reference() for network in item.home if network not in item.home_to and item.covers(network)]
+        under = [{**network.reference(), **item.no_channel(network)} for network in item.home if network not in item.home_to and item.covers(network)]
         reach = item.in_reach()
         found.append({"band_ghz": item.band, "mode": item.mode,
                       **({"shared": {"radios": [radio.reference() for radio in sharing], **_load(sharing)}} if sharing else {}),

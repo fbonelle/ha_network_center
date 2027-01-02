@@ -166,20 +166,29 @@ its own in `base.py`, that answers the same list.
 ### A home radio
 
 Zigbee and Thread share 2.4 GHz with the Wi-Fi, so the Wi-Fi advice counts with their channels. No
-entity gives them. A connector says how to read them with `HomeRadio(label, read_channels,
-through)`: the name the panel shows, a coroutine that answers the channels (11 to 26) from what
-Home Assistant already holds, and the integration that has to run when it is not the connector's
-own (`mqtt` for Zigbee2MQTT). Three rules hold:
+entity gives them. A connector says how to read them with `HomeRadio(label, read_channels, follows,
+through)`: the name the panel shows, a coroutine that answers from what Home Assistant already
+holds, whether its devices follow a change of channel by themselves, and the integration that has to run when it is not the
+connector's own (`mqtt` for Zigbee2MQTT). The coroutine gives one `HomeReading` per network:
+
+| Field | What it says |
+| --- | --- |
+| `channel` | The channel of the network, 11 to 26 |
+| `name` | Which one it is, when its integration runs several |
+| `shared_radio` | Its radio runs the other protocol too, as Home Assistant says it: both then change channel together. Two networks on one channel prove nothing of the kind |
+| `allowed` | The channels the network itself allows, when something says it; left out when nothing does, which never makes a channel eligible |
+
+Three rules hold:
 
 - it asks nothing of the radio and writes nothing;
-- it keeps the channel and nothing else: the settings of these networks hold their keys;
+- it keeps these fields and nothing else: the settings of these networks hold their keys;
 - it may raise while its integration is not ready. The caller logs the type of the error and goes
   on without that network; what was read serves for ten minutes.
 
 An integration it imports is imported inside the coroutine and named in `after_dependencies` in the
 manifest: Home Assistant then installs its libraries for everyone and starts it before Network
 Center. That suits a light one, like Thread. For a heavy one, look for what it offers the others: ZHA
-has a platform that answers its channel and nothing else, loaded from the integration that runs, so a
+has a platform that answers its channel and whether its radio is shared, and nothing else, loaded from the integration that runs, so a
 home without Zigbee installs nothing and waits for nothing.
 
 [`tests/connectors/test_home_radios.py`](../tests/connectors/test_home_radios.py) holds the checks.

@@ -16,7 +16,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.json import json_loads_object
 
-from .base import Connector, HomeRadio
+from .base import Connector, HomeRadio, HomeReading
 
 if TYPE_CHECKING:
     from homeassistant.components.mqtt import ReceiveMessage
@@ -61,12 +61,18 @@ async def _retained(hass: HomeAssistant, topic: str) -> int | None:
         stop()
 
 
-async def read_channels(hass: HomeAssistant) -> Sequence[int | None]:
-    """The channel each Zigbee2MQTT says it uses, while Home Assistant is connected to the broker."""
+async def read_channels(hass: HomeAssistant) -> Sequence[HomeReading]:
+    """The channel each Zigbee2MQTT says it uses, while Home Assistant is connected to the broker.
+
+    Several are told apart by their base topic, which their administrator chose: each has a radio of its own.
+    """
     from homeassistant.components.mqtt import is_connected
 
     bases = base_topics(hass)
-    return await asyncio.gather(*(_retained(hass, f"{base}/bridge/info") for base in bases)) if bases and is_connected(hass) else []
+    if not bases or not is_connected(hass):
+        return []
+    channels = await asyncio.gather(*(_retained(hass, f"{base}/bridge/info") for base in bases))
+    return [HomeReading(channel, name=base if len(bases) > 1 else "") for base, channel in zip(bases, channels, strict=True)]
 
 
 CONNECTOR = Connector(domain="zigbee2mqtt", name="Zigbee2MQTT", radio=HomeRadio("Zigbee2MQTT", read_channels, through="mqtt"))

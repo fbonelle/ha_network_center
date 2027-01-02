@@ -734,7 +734,7 @@ Dans le panneau, l’onglet **Wi-Fi** montre les **Clients** ou les **Conseils**
 
 | | **Compatibilité** : tout appareil se connecte et reste connecté, même ancien | **Performance** : les appareils récents vont le plus vite possible |
 | --- | --- | --- |
-| **2,4 GHz** | tout en 20 MHz, chacun son canal (1, 6 ou 11) ; Zigbee et Thread ne bougent pas, c’est votre Wi-Fi qui leur laisse la place | votre réseau principal garde 40 MHz quand les autres peuvent lui laisser la place, même si l’un d’eux doit changer de canal ; Zigbee ou Thread peuvent recevoir un autre canal |
+| **2,4 GHz** | tout en 20 MHz, chacun son canal (1, 6 ou 11) ; Zigbee et Thread ne bougent pas, c’est votre Wi-Fi qui leur laisse la place | votre réseau principal garde 40 MHz quand les autres peuvent lui laisser la place, même si l’un d’eux doit changer de canal ; Zigbee ou Thread peuvent recevoir un autre canal, s’il y en a un vraiment libre |
 | **5 GHz** | 80 MHz au plus, chacun sa place, et votre réseau principal sur les canaux 36 à 48 : tous les appareils les voient, et aucun radar ne peut y couper votre Wi-Fi | les largeurs sont gardées, et des réseaux peuvent se partager une place tant qu’elle est peu occupée ; un canal plus large est proposé à votre réseau principal là où il y a de la place |
 | **6 GHz** | chacun sa place ; un nom diffusé en 6 GHz seulement est signalé, puisque la plupart des appareils ne le voient pas | comme en 5 GHz |
 
@@ -744,7 +744,7 @@ Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performa
 
 - **des réseaux au même endroit.** Ils parlent chacun leur tour, ce qui compte quand le canal est chargé ;
 - **du trafic des autres**, une fois les canaux [analysés](#analyse-des-canaux). Le vôtre suit vos réseaux où qu’ils aillent : il ne compte jamais contre un canal ;
-- **de Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Chacun a sa ligne : **déjà dégagé**, **sera dégagé**, **sous votre Wi-Fi**, ou le canal à prendre. Changer celui-là peut obliger à associer de nouveau certains appareils.
+- **de Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Chacun a sa ligne : **déjà dégagé**, **sera dégagé**, **sous votre Wi-Fi**, ou le canal à prendre. Changer celui-là peut obliger à associer de nouveau certains appareils. Ce canal est toujours dégagé de votre Wi-Fi **et** de vos autres réseaux Zigbee et Thread ; quand il n’en reste aucun, la carte le dit et conseille de garder le canal actuel. Le canal 26 n’est jamais proposé : beaucoup d’appareils ne le connaissent pas. Deux réseaux qu’une même radio fait fonctionner changent ensemble, et la carte les nomme.
 
 Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : des réseaux qui continuent de se partager une place, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
 
@@ -752,7 +752,7 @@ Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors qu
 
 Un écouteur ne suit que vos propres bornes : tant que vous n’avez pas [analysé les canaux](#analyse-des-canaux), les réseaux de vos voisins ne sont pas comptés, et la carte le dit.
 
-**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
+**Les canaux de Zigbee et de Thread sont lus tout seuls**, sans rien à saisir : dans ZHA, dans le réseau Thread préféré de Home Assistant (celui de vos appareils Matter sur Thread) et dans Zigbee2MQTT. Seul le canal est lu, avec ce qui dit où le réseau peut aller (une même radio pour deux réseaux, les canaux qu’un réseau Thread autorise), jamais les clés de ces réseaux. Matter par Wi-Fi compte comme du Wi-Fi, et le Bluetooth n’a pas de canal à choisir.
 
 Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend dans sa bande, sous **Mis de côté**. Ce que vous mettez de côté pour un choix revient pour l’autre.
 

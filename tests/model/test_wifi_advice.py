@@ -45,7 +45,7 @@ def client(key, parent, dbm, level="weak", band=5, **fields):
 
 
 def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, modes=None, **limits):
-    return wifi_advice(rows, {**LIMITS, **limits}, aside, findings, [HomeNetwork(name, channel) for name, channel in home], usage, loads, modes)
+    return wifi_advice(rows, {**LIMITS, **limits}, aside, findings, [HomeNetwork(*item) for item in home], usage, loads, modes)
 
 
 def told(answer, kind):

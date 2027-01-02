@@ -733,7 +733,7 @@ In the panel, the **Wi-Fi** tab shows the **Clients** or the **Advice**. The adv
 
 | | **Compatibility**: every device connects and stays connected, even an old one | **Performance**: recent devices go as fast as they can |
 | --- | --- | --- |
-| **2.4 GHz** | everything at 20 MHz, a channel each (1, 6 or 11); Zigbee and Thread do not move, your Wi-Fi leaves them the place | your main network keeps 40 MHz when the others can leave it the room, even if one of them has to change channel; Zigbee or Thread may be given another channel |
+| **2.4 GHz** | everything at 20 MHz, a channel each (1, 6 or 11); Zigbee and Thread do not move, your Wi-Fi leaves them the place | your main network keeps 40 MHz when the others can leave it the room, even if one of them has to change channel; Zigbee or Thread may be given another channel, when one is really free |
 | **5 GHz** | 80 MHz at most, a place each, and your main network on channels 36 to 48: every device sees them, and no radar can stop your Wi-Fi there | widths are kept, and networks may share a place as long as it is hardly busy; a wider channel is offered to your main network where there is room |
 | **6 GHz** | a place each; a name broadcast on 6 GHz only is told, since most devices do not see it | as on 5 GHz |
 
@@ -743,7 +743,7 @@ At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both 
 
 - **networks in one place.** They take turns to talk, which matters once the channel is busy;
 - **the others’ traffic**, once the channels were [analysed](#channel-analysis). Yours follows your networks wherever they go: it never counts against a channel;
-- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again.
+- **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again. The channel is always clear of your Wi-Fi **and** of your other Zigbee and Thread networks; when none is left, the card says so and advises to keep the current one. Channel 26 is never proposed: many devices do not know it. Two networks that one radio runs change together, and the card names them.
 
 A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: networks that go on sharing a place, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
 
@@ -751,7 +751,7 @@ Two other cards may come with it: **a very busy channel** although your networks
 
 A listener follows your own access points only: until you [analyse the channels](#channel-analysis), the networks of your neighbours are not counted, and the card says so.
 
-**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
+**The channels of Zigbee and Thread are read by themselves**, with nothing to type: from ZHA, from the Thread network Home Assistant prefers (the one of your Matter devices over Thread), and from Zigbee2MQTT. Only the channel is read, with what says where the network may go (one radio for two networks, the channels a Thread network allows), never the keys of these networks. Matter over Wi-Fi counts as Wi-Fi, and Bluetooth has no channel to choose.
 
 **To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits in its band, under **Set aside**. What you set aside for one choice comes back for the other.
 

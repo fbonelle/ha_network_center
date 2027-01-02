@@ -1,7 +1,7 @@
 """The channels of the other 2.4 GHz radios of the home: Zigbee and Thread, which share the band with Wi-Fi.
 
 Each connector that knows one says how to read it (``HomeRadio``). Nothing is asked of the
-radios themselves and only a channel is kept. The channels hardly ever change: what was read
+radios themselves, and only a channel is kept, with what says where the network may go. The channels hardly ever change: what was read
 serves for ten minutes.
 """
 
@@ -48,13 +48,13 @@ async def _read_networks(hass: HomeAssistant, off: frozenset[str]) -> tuple[Home
         if needed not in hass.config.components or needed in off or connector.domain in off:
             continue
         try:
-            channels = await radio.read_channels(hass)
+            readings = await radio.read_channels(hass)
         except Exception as error:  # noqa: BLE001 - whatever another integration raises, the Wi-Fi advice goes on without it
             failed += 1
             _LOGGER.debug("Home radio could not be read: error=%s", type(error).__name__)
             continue
-        found |= {HomeNetwork(radio.label, channel) for channel in channels
-                  if isinstance(channel, int) and not isinstance(channel, bool) and channel in HOME_CHANNELS}
+        found |= {HomeNetwork(" · ".join(filter(None, (radio.label, item.name))), item.channel, radio.follows, item.shared_radio, item.allowed) for item in readings
+                  if isinstance(item.channel, int) and not isinstance(item.channel, bool) and item.channel in HOME_CHANNELS}
     networks = sorted(found, key=lambda item: (item.name.casefold(), item.channel))
     _LOGGER.debug("Home radios read: networks=%d, failed=%d", len(networks), failed)
     return tuple(networks)
