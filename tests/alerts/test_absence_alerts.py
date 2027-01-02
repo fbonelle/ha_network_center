@@ -98,6 +98,7 @@ class ScopedDeliveryTests(IsolatedAsyncioTestCase):
     async def test_an_unanswered_recipient_is_given_up_after_the_delay(self):
         import asyncio
         from custom_components.ha_network_center.alerts import notifications
+        from custom_components.ha_network_center.alerts.delivery_log import DELIVERIES
 
         async def never_answers(*_args, **_kwargs):
             await asyncio.Event().wait()
@@ -105,14 +106,13 @@ class ScopedDeliveryTests(IsolatedAsyncioTestCase):
         hass = MagicMock()
         hass.data = {}
         hass.services.async_call = never_answers
-        with patch.object(notifications, "NOTIFY_TIMEOUT_SECONDS", 0.01), patch.object(notifications, "delivery_store") as store, \
+        log = hass.data[DELIVERIES] = MagicMock()
+        with patch.object(notifications, "NOTIFY_TIMEOUT_SECONDS", 0.01), \
                 self.assertLogs(notifications._LOGGER, "WARNING") as logs:
             self.assertFalse(await notifications.send_message(hass, "notify.test", "Message", "group"))
         self.assertIn("purpose=group", logs.output[0])
         # The outcome is kept as the last delivery, without recipient or message.
-        self.assertEqual({key: value for key, value in hass.data[notifications.DELIVERY_KEY].items() if key != "at"},
-                         {"purpose": "group", "outcome": "timeout"})
-        store.return_value.async_delay_save.assert_called_once()
+        log.note.assert_called_once_with("group", "timeout")
 
     def test_router_rule_reaches_a_wired_device_through_its_switch(self):
         from custom_components.ha_network_center.runtime.coordinator import Runtime

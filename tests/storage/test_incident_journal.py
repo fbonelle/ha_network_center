@@ -34,7 +34,7 @@ class UnloadTests(RealStoreTestCase):
         runtime = MagicMock(
             journal=journal, node_entities=AsyncMock(), agent_watch=AsyncMock(), inventory_monitor=AsyncMock(), address_monitor=None,
             delivery_task=None, digests=SimpleNamespace(store=quiet, rows=[]), absence_store=quiet, maintenance_store=quiet,
-            channel_watch=MagicMock(waiting=False), run_log=MagicMock(pending=False))
+            channel_watch=MagicMock(waiting=False), run_log=MagicMock(pending=False), deliveries=MagicMock(pending=False))
         with patch.object(integration, "frontend"), patch.object(self.hass, "config_entries", create=True) as entries:
             entries.async_unload_platforms = AsyncMock(return_value=True)
             self.assertTrue(await integration.async_unload_entry(self.hass, MagicMock(runtime_data=runtime)))

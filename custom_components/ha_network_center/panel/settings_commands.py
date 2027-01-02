@@ -15,7 +15,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
-from ..alerts.notifications import last_delivery, send_message
+from ..alerts.notifications import send_message
 from ..const import (
     APPEARANCE,
     APPEARANCES,
@@ -237,12 +237,12 @@ def set_thresholds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     vol.Required("type"): "ha_network_center/delivery_status",
 })
 @websocket_api.require_admin
-@websocket_api.async_response
-async def delivery_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@callback
+def delivery_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The outcome of the last external notification, shown under the alert rules."""
-    if not _entry(hass, connection, msg):
+    if not (entry := _entry(hass, connection, msg)):
         return
-    connection.send_result(msg["id"], {"last": await last_delivery(hass)})
+    connection.send_result(msg["id"], {"last": entry.runtime_data.deliveries.last})
 
 
 @websocket_api.websocket_command({
@@ -254,14 +254,14 @@ async def delivery_status(hass: HomeAssistant, connection: ActiveConnection, msg
 @websocket_api.async_response
 async def test_notification(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send one test message to a notify entity, with the same bound as every alert."""
-    if not _entry(hass, connection, msg):
+    if not (entry := _entry(hass, connection, msg)):
         return
     if hass.states.get(msg["entity_id"]) is None:
         connection.send_error(msg["id"], "not_found", "Unknown notification entity")
         return
     delivered = await send_message(hass, [msg["entity_id"]], msg["message"], "test")
     _LOGGER.info("Test notification sent: delivered=%s", delivered)
-    connection.send_result(msg["id"], {"delivered": delivered, "last": await last_delivery(hass)})
+    connection.send_result(msg["id"], {"delivered": delivered, "last": entry.runtime_data.deliveries.last})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_network_center/alert_rules"})

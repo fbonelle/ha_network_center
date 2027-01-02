@@ -32,6 +32,7 @@ from ..alerts.alert_delivery import AlertQueue
 from ..alerts.alert_messages import WORDS, Writer
 from ..alerts.alert_outages import LOCAL, Outage, Reach, decode_outage, decode_reach, from_former
 from ..alerts.alert_settings import AlertSettings
+from ..alerts.delivery_log import DeliveryLog
 from ..alerts.version_notice import VERSION_WORDS, VersionNotices
 from ..const import (
     DOMAIN,
@@ -145,6 +146,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         # Those a setting changed during the pause in progress: what follows from it is told once it ends.
         self._changed_in_pause: frozenset[UUID] = frozenset()
         self.journal = IncidentJournal(hass, entry_id)
+        self.deliveries = DeliveryLog(hass)
         # Supervision settings shared by every equipment (Configuration › Supervision).
         self.source_states = SourceStates(hass, set())
         self.discovery_settings = {"targets": [], "virtual_neighbors": False}
@@ -474,6 +476,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
     async def restore(self) -> None:
         """Restore the incident journal and maintenance windows saved before the last restart."""
         await self.load_texts()
+        await self.deliveries.open()
         self.digests.restore(await self.digests.store.async_load())
         await self.channel_watch.load()
         saved = await self.absence_store.async_load()

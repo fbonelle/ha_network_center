@@ -23,6 +23,7 @@ from custom_components.ha_network_center.alerts.alert_outages import (
 )
 from custom_components.ha_network_center.model.alert_rules import DEFAULT_SCOPE
 from custom_components.ha_network_center.alerts.alert_settings import ALERT_SETTINGS, AlertSettings, important_nodes
+from custom_components.ha_network_center.alerts.delivery_log import DELIVERIES
 from custom_components.ha_network_center.runtime.coordinator import Runtime
 from custom_components.ha_network_center.model.health import evaluate
 from custom_components.ha_network_center.model.models import Node, Observation, Source
@@ -951,22 +952,23 @@ class SendTests(IsolatedAsyncioTestCase):
         hass = MagicMock(data={})
         hass.services.async_call = AsyncMock()
         state = hass.states.get.return_value = Obj(state="unknown", attributes={"supported_features": 1})
-        with patch.object(notifications, "delivery_store"):
-            self.assertTrue(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-            self.assertEqual(hass.services.async_call.await_args.args[:3], ("notify", "send_message", {"title": "Title", "message": "Text"}))
-            state.attributes = {}
-            await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence")
-            self.assertEqual(hass.services.async_call.await_args.args[2], {"message": "Title\nText"})
-            with self.assertLogs(notifications._LOGGER, "WARNING"):
-                hass.services.async_call.side_effect = HomeAssistantError()
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-                hass.services.async_call.reset_mock()
-                state.state = "unavailable"
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
-                hass.states.get.return_value = None
-                self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+        log = hass.data[DELIVERIES] = MagicMock()
+        self.assertTrue(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+        self.assertEqual(hass.services.async_call.await_args.args[:3], ("notify", "send_message", {"title": "Title", "message": "Text"}))
+        state.attributes = {}
+        await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence")
+        self.assertEqual(hass.services.async_call.await_args.args[2], {"message": "Title\nText"})
+        with self.assertLogs(notifications._LOGGER, "WARNING"):
+            hass.services.async_call.side_effect = HomeAssistantError()
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+            hass.services.async_call.reset_mock()
+            state.state = "unavailable"
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
+            hass.states.get.return_value = None
+            self.assertFalse(await notifications.send_alert(hass, MOBILE, "Title", "Text", "absence"))
         hass.services.async_call.assert_not_awaited()
-        self.assertEqual(hass.data[notifications.DELIVERY_KEY]["outcome"], "unavailable")
+        self.assertEqual([call.args for call in log.note.call_args_list],
+                         [("absence", "delivered")] * 2 + [("absence", "failed")] + [("absence", "unavailable")] * 2)
 
 
 class LocalNameTests(TestCase):
