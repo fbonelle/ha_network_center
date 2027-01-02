@@ -531,7 +531,7 @@ const topologyMessagesNl = {
     "off": "Uitgeschakeld",
     "no_results": "Geen resultaten",
     "clear": "Zoekopdracht wissen",
-    "none_pending": "Geen openstaande koppelingen",
+    "none_pending": "Niets te sorteren: elk gevonden apparaat heeft zijn antwoord. De volgende wachten hier.",
     "device_gone": "Dit apparaat staat niet meer in de inventaris.",
     "unavailable_sources": "Bronnen konden niet worden geladen",
     "retry": "Opnieuw proberen",

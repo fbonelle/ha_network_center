@@ -31,6 +31,7 @@ function lanTopologyBuildPanelPages(this: LanTopologyView, root: ShadowRoot) : v
     // Administration is the workshop: its sections hold the actions on the network.
     this.administration.append(this.adminWorkshop.element);
     this.adminWorkshop.mount();
+    this.networkInventory.onListed = keep => this.syncPanelAddress({keep});
     this.optionsLink.type = "button";
     this.optionsLink.className = "options-link";
     this.optionsLink.dataset.external = "";

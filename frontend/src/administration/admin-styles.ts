@@ -7,6 +7,13 @@ const workshopStyles = `
   .nc-workshop-nav button[aria-selected=true] {color:var(--primary-text-color);
     background:color-mix(in srgb,var(--topology-accent) 16%,transparent)}
   .nc-workshop-nav button:focus-visible {outline:2px solid var(--primary-color);outline-offset:-2px}
+  /* The count of the devices to sort is a command beside its section, out of the list of sections. */
+  .nc-workshop-tabs {display:contents}
+  .nc-workshop-tabs [data-tab=import] {order:2}
+  .nc-workshop-nav .nc-workshop-sort {order:1;min-height:28px;align-self:center;margin-inline:-2px 4px;padding:0 10px;border-radius:14px;font-size:var(--nc-font-s);
+    font-variant-numeric:tabular-nums;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
+  .nc-workshop-nav .nc-workshop-sort[hidden] {display:none}
+  .nc-workshop-nav .nc-workshop-sort:hover {background:color-mix(in srgb,var(--primary-text-color) 14%,transparent)}
   .nc-workshop-count {min-width:20px;padding:0 6px;border-radius:10px;font-size:var(--nc-font-s);font-variant-numeric:tabular-nums;
     text-align:center;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}
   .nc-workshop-count[data-alert] {color:var(--primary-text-color);background:color-mix(in srgb,var(--topology-warning,#f0a020) 18%,transparent)}

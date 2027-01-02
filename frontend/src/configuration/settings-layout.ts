@@ -23,6 +23,8 @@ const settingsSections: SettingsSection[] = ["supervision", "discovery", "source
 const immediateSections: SettingsSection[] = ["discovery", "sources", "agents"];
 
 interface SettingsLayoutHost {
+  /** Another section: the address follows before the page is drawn, with a step of the history when a command asked. */
+  moved(step: boolean): void;
   hass(): TopologyHass | undefined;
   snapshot(): Snapshot | undefined;
   messages(): TopologyMessages;
@@ -93,7 +95,7 @@ class SettingsLayout {
       const next = visible[(visible.indexOf(this.section) + step + visible.length) % visible.length];
       if (!next) return;
       event.preventDefault();
-      this.show(next);
+      this.show(next, false);
       this.buttons.get(next)!.focus();
     });
     this.device.className = "nc-settings-device";
@@ -118,13 +120,28 @@ class SettingsLayout {
   /** Whether the layout was in view at its last update. */
   private inView = false;
 
-  show(section: SettingsSection) {
+  /** Opens one section; `step` when it is one the reader comes back from. */
+  show(section: SettingsSection, step = true) {
     this.section = section;
     console.debug("[ha_network_center] Opened a Configuration section: section=%s", section);
+    this.host.moved(step);
     this.update();
     this.reveal();
     this.unfold();
     this.host.shown(section);
+  }
+
+  /** Chooses the section an address names, when there is one of that name and no search leaves it out: the next drawing shows it. */
+  settle(section: string) {
+    const named = settingsSections.find(known => known === section);
+    if (!named) return;
+    if (this.buttons.get(named)!.hidden) this.clearSearch();
+    this.section = named;
+  }
+
+  private clearSearch() {
+    this.search.value = "";
+    this.filter();
   }
 
   /**
@@ -132,10 +149,7 @@ class SettingsLayout {
    * the focus goes to its place in the list, as when the list itself is used.
    */
   open(section: SettingsSection) {
-    if (this.buttons.get(section)!.hidden) {
-      this.search.value = "";
-      this.filter();
-    }
+    if (this.buttons.get(section)!.hidden) this.clearSearch();
     this.show(section);
     this.buttons.get(section)!.focus();
   }
@@ -220,7 +234,7 @@ class SettingsLayout {
       this.panels.get(section)!.textContent ?? ""].some(text => text.toLocaleLowerCase(this.host.language()).includes(term)));
     for (const section of settingsSections) this.buttons.get(section)!.hidden = !matches.includes(section);
     this.noMatch.hidden = matches.length > 0;
-    if (matches.length && !matches.includes(this.section)) this.show(matches[0]);
+    if (matches.length && !matches.includes(this.section)) this.show(matches[0], false);
     // What is found in a folded block of the section in view is unfolded.
     if (term) for (const block of this.panels.get(this.section)!.querySelectorAll<HTMLDetailsElement>(".source-block"))
       if (block.textContent?.toLocaleLowerCase(this.host.language()).includes(term)) block.open = true;

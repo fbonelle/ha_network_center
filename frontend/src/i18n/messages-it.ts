@@ -531,7 +531,7 @@ const topologyMessagesIt = {
     "off": "Disattivato",
     "no_results": "Nessun risultato",
     "clear": "Cancella ricerca",
-    "none_pending": "Nessuna associazione in attesa",
+    "none_pending": "Niente da smistare: ogni dispositivo trovato ha la sua risposta. I prossimi aspetteranno qui.",
     "device_gone": "Questo dispositivo non è più nell’inventario.",
     "unavailable_sources": "Impossibile caricare le fonti",
     "retry": "Riprova",

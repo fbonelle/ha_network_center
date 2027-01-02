@@ -531,7 +531,7 @@ const topologyMessagesCa = {
     "off": "Desactivat",
     "no_results": "Cap resultat",
     "clear": "Esborra la cerca",
-    "none_pending": "Cap associació pendent",
+    "none_pending": "Res per classificar: cada dispositiu trobat té la seva resposta. Els propers esperaran aquí.",
     "device_gone": "Aquest equip ja no és a l’inventari.",
     "unavailable_sources": "No es poden carregar les fonts",
     "retry": "Torna-ho a provar",

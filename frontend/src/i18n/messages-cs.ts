@@ -1687,7 +1687,7 @@ const topologyMessagesCs = {
     "off": "Vypnuto",
     "no_results": "Žádné výsledky",
     "clear": "Vymazat hledání",
-    "none_pending": "Žádná čekající přiřazení",
+    "none_pending": "Není co třídit: každé nalezené zařízení má svou odpověď. Další budou čekat zde.",
     "device_gone": "Toto zařízení už v inventáři není.",
     "unavailable_sources": "Zdroje se nepodařilo načíst",
     "retry": "Zkusit znovu",

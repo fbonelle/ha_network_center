@@ -531,7 +531,7 @@ const topologyMessagesEn = {
     "off": "Disabled",
     "no_results": "No results",
     "clear": "Clear search",
-    "none_pending": "No pending associations",
+    "none_pending": "Nothing to sort: every device found has its answer. The next ones will wait here.",
     "device_gone": "This device is no longer in the inventory.",
     "unavailable_sources": "Unable to load sources",
     "retry": "Retry",

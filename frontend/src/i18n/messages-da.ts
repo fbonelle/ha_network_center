@@ -1553,7 +1553,7 @@ const topologyMessagesDa = {
     "off": "Slået fra",
     "no_results": "Ingen resultater",
     "clear": "Ryd søgningen",
-    "none_pending": "Ingen ventende tilknytninger",
+    "none_pending": "Intet at sortere: hver fundet enhed har fået sit svar. De næste venter her.",
     "device_gone": "Denne enhed er ikke længere i oversigten.",
     "unavailable_sources": "Kilderne kunne ikke indlæses",
     "retry": "Prøv igen",

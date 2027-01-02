@@ -102,6 +102,7 @@
     "src/common/view-feed.ts",
     "src/common/view-selection.ts",
     "src/common/view-navigation.ts",
+    "src/common/place-memory.ts",
     "src/common/topology-styles.ts",
     "src/panel/panel-styles.ts",
     "src/panel/ha_network_center.ts",

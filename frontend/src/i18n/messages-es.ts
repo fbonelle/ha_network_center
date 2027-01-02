@@ -531,7 +531,7 @@ const topologyMessagesEs = {
     "off": "Desactivado",
     "no_results": "Sin resultados",
     "clear": "Borrar búsqueda",
-    "none_pending": "Sin asociaciones pendientes",
+    "none_pending": "Nada que clasificar: cada dispositivo encontrado tiene su respuesta. Los próximos esperarán aquí.",
     "device_gone": "Este equipo ya no está en el inventario.",
     "unavailable_sources": "No se pueden cargar las fuentes",
     "retry": "Reintentar",

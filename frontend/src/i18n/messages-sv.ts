@@ -1553,7 +1553,7 @@ const topologyMessagesSv = {
     "off": "Av",
     "no_results": "Inga träffar",
     "clear": "Rensa sökningen",
-    "none_pending": "Inga väntande kopplingar",
+    "none_pending": "Inget att sortera: varje hittad enhet har fått sitt svar. Nästa väntar här.",
     "device_gone": "Enheten finns inte längre i inventariet.",
     "unavailable_sources": "Källorna kunde inte läsas in",
     "retry": "Försök igen",

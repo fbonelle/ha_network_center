@@ -1553,7 +1553,7 @@ const topologyMessagesFi = {
     "off": "Pois käytöstä",
     "no_results": "Ei tuloksia",
     "clear": "Tyhjennä haku",
-    "none_pending": "Ei odottavia yhdistämisiä",
+    "none_pending": "Ei lajiteltavaa: jokainen löydetty laite on saanut vastauksensa. Seuraavat odottavat täällä.",
     "device_gone": "Tätä laitetta ei enää ole luettelossa.",
     "unavailable_sources": "Lähteitä ei voitu ladata",
     "retry": "Yritä uudelleen",

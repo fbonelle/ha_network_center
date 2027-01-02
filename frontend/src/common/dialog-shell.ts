@@ -272,6 +272,25 @@ function focusedElement(): Element | null {
   return active;
 }
 
+/** A control of a page, by what names it: the page may be drawn again before the focus comes back to it. */
+interface ControlMark {root: Document | ShadowRoot; element: HTMLElement; key: string; place: number; position: number}
+
+/** What has the focus now, out of `aside`; nothing when the page itself has it. */
+function markFocus(aside?: Node): ControlMark | undefined {
+  const active = focusedElement() as HTMLElement | null, root = active?.getRootNode();
+  if (!active || active === document.body || aside?.contains(active) || !(root instanceof ShadowRoot || root instanceof Document)) return undefined;
+  const key = controlKey(active), controls: Element[] = shownControls(root);
+  const alike = controls.filter(control => controlKey(control) === key);
+  return {root, element: active, key, place: Math.max(0, alike.indexOf(active)), position: Math.max(0, controls.indexOf(active))};
+}
+
+/** The control that now stands for a marked one: itself, the one of its name at its place, else the one at its position when `nearest` asks for it. */
+function markedControl(mark: ControlMark, nearest: boolean): HTMLElement | undefined {
+  if (mark.element.isConnected && mark.element.getClientRects().length) return mark.element;
+  const controls = shownControls(mark.root), alike = controls.filter(control => controlKey(control) === mark.key);
+  return alike[mark.place] ?? alike[alike.length - 1] ?? (nearest ? controls[Math.min(mark.position, controls.length - 1)] : undefined);
+}
+
 class DialogShell extends ShellSurface {
   readonly dialog: HTMLDialogElement;
   private readonly header = document.createElement("header");
@@ -286,7 +305,7 @@ class DialogShell extends ShellSurface {
   private readonly navigation = document.createElement("div");
   // The command the window was opened from, with what names it: the browser gives it the focus back
   // once the window closes, unless the page behind was drawn again meanwhile.
-  private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number; position: number};
+  private opener?: ControlMark;
   /** Runs once the dialog has closed, by its button, Escape or the code. */
   onClosed?: () => void;
 
@@ -342,8 +361,7 @@ class DialogShell extends ShellSurface {
       // What had it in the window has it still, out of sight, until the page is drawn.
       const held = focusedElement();
       if (opener && !opener.element.isConnected && (!held || held === document.body || this.dialog.contains(held))) {
-        const controls = shownControls(opener.root), alike = controls.filter(control => controlKey(control) === opener.key);
-        (alike[opener.place] ?? alike[alike.length - 1] ?? controls[Math.min(opener.position, controls.length - 1)])?.focus({preventScroll: true});
+        markedControl(opener, true)?.focus({preventScroll: true});
       }
     });
   }
@@ -406,13 +424,7 @@ class DialogShell extends ShellSurface {
   show(parent: Node) {
     if (!this.dialog.isConnected) parent.appendChild(this.dialog);
     if (this.dialog.open) return;
-    const active = focusedElement(), root = active?.getRootNode();
-    this.opener = undefined;
-    if (active && active !== document.body && !this.dialog.contains(active) && (root instanceof ShadowRoot || root instanceof Document)) {
-      const key = controlKey(active), controls: Element[] = shownControls(root);
-      const alike = controls.filter(control => controlKey(control) === key);
-      this.opener = {root, element: active, key, place: Math.max(0, alike.indexOf(active)), position: Math.max(0, controls.indexOf(active))};
-    }
+    this.opener = markFocus(this.dialog);
     this.dialog.showModal();
   }
 

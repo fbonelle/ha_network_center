@@ -1553,7 +1553,7 @@ const topologyMessagesHu = {
     "off": "Kikapcsolva",
     "no_results": "Nincs találat",
     "clear": "Keresés törlése",
-    "none_pending": "Nincs függőben lévő társítás",
+    "none_pending": "Nincs rendezendő: minden talált eszköz megkapta a válaszát. A következők itt várnak majd.",
     "device_gone": "Ez az eszköz már nincs a leltárban.",
     "unavailable_sources": "A forrásokat nem sikerült betölteni",
     "retry": "Újra",

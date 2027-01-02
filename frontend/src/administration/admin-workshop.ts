@@ -7,6 +7,8 @@ type WorkshopTab = "todo" | "equipment" | "import";
 const workshopTabs: WorkshopTab[] = ["todo", "equipment", "import"];
 
 interface AdminWorkshopHost {
+  /** Another section, or the devices to sort: the address follows before the page is drawn, with a step of the history when a command asked. */
+  moved(step: boolean): void;
   hass(): TopologyHass | undefined;
   snapshot(): Snapshot | undefined;
   messages(): TopologyMessages;
@@ -92,6 +94,9 @@ type EquipmentPart = "paused" | "place";
 class AdminWorkshop {
   readonly element = document.createElement("div");
   private nav = document.createElement("div");
+  private tabs = document.createElement("div");
+  // The devices to sort, counted beside their section: the one command that opens the list on them.
+  private sorting = document.createElement("button");
   panels = new Map<WorkshopTab, HTMLElement>();
   private buttons = new Map<WorkshopTab, HTMLButtonElement>();
   private tab: WorkshopTab = "todo";
@@ -126,7 +131,12 @@ class AdminWorkshop {
     this.updates.focusDevice = index => this.panels.get("equipment")!
       .querySelectorAll<HTMLElement>('[data-group="unknown"] .update-device')[index]?.focus();
     this.nav.className = "nc-workshop-nav";
-    this.nav.setAttribute("role", "tablist");
+    this.tabs.className = "nc-workshop-tabs";
+    this.tabs.setAttribute("role", "tablist");
+    this.sorting.type = "button";
+    this.sorting.className = "nc-workshop-sort";
+    this.sorting.onclick = () => this.openSorting();
+    this.nav.append(this.tabs, this.sorting);
     for (const tab of workshopTabs) {
       const button = document.createElement("button");
       button.type = "button";
@@ -141,15 +151,15 @@ class AdminWorkshop {
       panel.setAttribute("aria-labelledby", button.id);
       this.buttons.set(tab, button);
       this.panels.set(tab, panel);
-      this.nav.append(button);
+      this.tabs.append(button);
     }
-    // Arrow keys move between the sections, as in any tab list.
-    this.nav.addEventListener("keydown", event => {
+    // Arrow keys move between the sections, as in any tab list, without a step of the history for each.
+    this.tabs.addEventListener("keydown", event => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (!step) return;
       const index = (workshopTabs.indexOf(this.tab) + step + workshopTabs.length) % workshopTabs.length;
       event.preventDefault();
-      this.show(workshopTabs[index]);
+      this.show(workshopTabs[index], false);
       this.buttons.get(workshopTabs[index])?.focus();
     });
     // The list of devices stands in its section from the start: its windows open over any tab, from the page it is in.
@@ -168,11 +178,23 @@ class AdminWorkshop {
     this.panels.get("import")!.append(this.host.yaml());
   }
 
-  /** Opens one section. */
-  show(tab: WorkshopTab) {
+  /** Opens one section; `step` when it is one the reader comes back from. */
+  show(tab: WorkshopTab, step = true) {
     this.tab = tab;
     console.debug("[ha_network_center] Opened an Administration section: section=%s", tab);
+    this.host.moved(step);
     this.update();
+  }
+
+  /** Chooses the section an address names, when there is one of that name: the next drawing shows it. */
+  settle(section: string) {
+    this.tab = workshopTabs.find(tab => tab === section) ?? this.tab;
+  }
+
+  /** Opens the devices to sort, whatever the list showed: what their count announces. The section itself opens on the state it was left on. */
+  private openSorting() {
+    this.host.devices().settle("sort", true);
+    this.show("equipment");
   }
 
   /** Redraws the navigation and the open section from the current snapshot. */
@@ -201,8 +223,9 @@ class AdminWorkshop {
     const w = this.host.messages().workshop;
     const number = (count: number) => count.toLocaleString(this.host.language());
     const todo = this.findings(snapshot).length, sorting = this.host.devices().waiting;
-    const badges: Record<WorkshopTab, string> = {todo: todo ? number(todo) : "",
-      equipment: sorting ? fillText(this.host.messages().workflow.to_sort_count, {count: number(sorting)}) : "", import: ""};
+    const badges: Partial<Record<WorkshopTab, string>> = {todo: todo ? number(todo) : ""};
+    this.sorting.hidden = !sorting;
+    writeText(this.sorting, sorting ? fillText(this.host.messages().workflow.to_sort_count, {count: number(sorting)}) : "");
     for (const tab of workshopTabs) {
       const button = this.buttons.get(tab)!;
       const label = document.createElement("span");
@@ -211,7 +234,7 @@ class AdminWorkshop {
       if (badges[tab]) {
         const count = document.createElement("span");
         count.className = "nc-workshop-count";
-        count.textContent = badges[tab];
+        count.textContent = badges[tab]!;
         count.toggleAttribute("data-alert", tab === "todo");
         button.append(count);
       }

@@ -531,7 +531,7 @@ const topologyMessagesFr = {
     "off": "Désactivé",
     "no_results": "Aucun résultat",
     "clear": "Effacer la recherche",
-    "none_pending": "Aucune association en attente",
+    "none_pending": "Rien à trier : chaque appareil trouvé a sa réponse. Les prochains attendront ici.",
     "device_gone": "Cet appareil n’est plus dans l’inventaire.",
     "unavailable_sources": "Impossible de charger les sources",
     "retry": "Réessayer",

@@ -172,6 +172,8 @@ class LanTopologyView extends HTMLElement {
   // The view shown, the view each tab opens again and the panel address: changed only
   // through this ViewNavigation.
   readonly navigation: ViewNavigation;
+  /** How each step of the history left the page, for Back and Forward. */
+  readonly places = new PlaceMemory();
   /** The view shown. */
   get view(): ShownView { return this.navigation.view; }
   workspace = document.createElement("div");
@@ -338,6 +340,7 @@ class LanTopologyView extends HTMLElement {
   });
   // Configuration: supervision, discovery, network sources, agents, alerts, thresholds, display.
   settingsLayout = new SettingsLayout({
+    moved: step => this.syncPanelAddress({step}),
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => profileTimeZone(this.current),
@@ -354,6 +357,7 @@ class LanTopologyView extends HTMLElement {
   });
   // Administration: to do, equipment, maintenance and switch-offs, attachments, import and backup.
   adminWorkshop = new AdminWorkshop({
+    moved: step => this.syncPanelAddress({step}),
     hass: () => this.current, snapshot: () => this.snapshot, messages: () => this.messages,
     language: () => this.locale.language,
     timeZone: () => profileTimeZone(this.current),
@@ -604,7 +608,10 @@ class LanTopologyView extends HTMLElement {
       // An address naming a view (a bookmark, a reload, Back after leaving the panel)
       // opens that view instead of the overview.
       const requested = this.navigation.fromAddress();
-      if (requested) this.navigation.go(requested);
+      if (requested) {
+        this.navigation.go(requested.view);
+        this.settlePlace(requested, true);
+      }
       this.panelPath = location.pathname;
       window.addEventListener("popstate", this.followPanelAddress);
       window.addEventListener("location-changed", this.followPanelNavigation);
@@ -647,6 +654,7 @@ class LanTopologyView extends HTMLElement {
     window.removeEventListener("popstate", this.followPanelAddress);
     window.removeEventListener("location-changed", this.followPanelNavigation);
     this.navigation.forgetAddress();
+    this.places.forget();
     window.removeEventListener("resize",this.sizePanel);
     window.visualViewport?.removeEventListener("resize",this.sizePanel);
     this.sizing?.disconnect();
@@ -666,14 +674,8 @@ class LanTopologyView extends HTMLElement {
 
   // Back and Forward: open the view the restored address names, without a new step.
   readonly followPanelAddress = () => {
-    const view = this.navigation.followAddress();
-    if (!view) return;
-    console.debug("[ha_network_center] Followed the panel address", view);
-    if (view === "administration") this.openAdministration();
-    else if (view === "quality") this.openQuality();
-    else if (view === "journal") this.openJournal();
-    else if (view === "configuration") this.openConfiguration();
-    else this.openPanelView?.(view);
+    const place = this.navigation.addressed();
+    if (place && !this.closeWindowForBack()) this.followPlace(place, false);
   };
 
   // Home Assistant went to an address of the panel while the panel is open (the link of a
@@ -683,14 +685,14 @@ class LanTopologyView extends HTMLElement {
   panelPath = "";
   readonly followPanelNavigation = () => {
     if (location.pathname !== this.panelPath) return;
-    const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
-    if (!names) return;
+    const place = this.navigation.fromAddress();
+    if (!place && !new URLSearchParams(location.search).get("equipment")) return;
     const address = location.href;
     this.networkInventory.leaveRecord(() => {
       const follow = () => {
         // Answered later, an address the reader has left meanwhile is followed no more.
         if (location.href !== address) return;
-        this.followPanelAddress();
+        if (place) this.followPlace(place, true);
         if (this.snapshot) this.openAddressedEquipment(this.snapshot);
       };
       // The record in view gives way to the one the address names.

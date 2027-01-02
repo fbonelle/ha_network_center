@@ -1687,7 +1687,7 @@ const topologyMessagesPl = {
     "off": "Wyłączone",
     "no_results": "Brak wyników",
     "clear": "Wyczyść wyszukiwanie",
-    "none_pending": "Brak oczekujących powiązań",
+    "none_pending": "Nic do uporządkowania: każde znalezione urządzenie ma swoją odpowiedź. Następne będą czekać tutaj.",
     "device_gone": "Tego urządzenia nie ma już w inwentarzu.",
     "unavailable_sources": "Nie udało się wczytać źródeł",
     "retry": "Ponów",

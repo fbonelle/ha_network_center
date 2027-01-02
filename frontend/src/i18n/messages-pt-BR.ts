@@ -1553,7 +1553,7 @@ const topologyMessagesPtBr = {
     "off": "Desativado",
     "no_results": "Nenhum resultado",
     "clear": "Limpar a busca",
-    "none_pending": "Nenhuma associação pendente",
+    "none_pending": "Nada a classificar: cada dispositivo encontrado tem sua resposta. Os próximos aguardarão aqui.",
     "device_gone": "Este dispositivo não está mais no inventário.",
     "unavailable_sources": "Não foi possível carregar as fontes",
     "retry": "Tentar novamente",

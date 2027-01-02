@@ -52,6 +52,11 @@ type InventoryCategory = "duplicates"|"new_devices"|"known"|"ignored";
  */
 type DeviceList = "sort" | "known" | "ignored" | "paused" | "place" | "updates";
 
+/** The state of the list an address names: the devices to sort by the name the notifications give them, the configured ones by none. */
+const listOf = (category: string | undefined): DeviceList => category === newDevicesCategory ? "sort"
+  : (["ignored", "paused", "place", "updates"] as const).find(list => list === category) ?? "known";
+const categoryOf = (list: DeviceList) => list === "sort" ? newDevicesCategory : list === "known" ? undefined : list;
+
 /** What the list of devices takes from Administration, which draws the tree of the configured equipment. */
 interface ConfiguredDevices {
   /** How many configured equipment the words name, all of them without words; `part` counts the paused ones or those to place. */
@@ -256,6 +261,7 @@ class NetworkInventory {
     const category = !row.node && row.policy === "review" ? "new_devices" : row.policy === "ignore" ? "ignored" : "known";
     if (this.element.getClientRects().length) {
       this.list = category === "new_devices" ? "sort" : category;
+      this.onListed?.(true);
       this.selected = row.key;
       this.open = true;
       this.draw();
@@ -395,13 +401,23 @@ class NetworkInventory {
   private closeDialog() {
     this.record.close();
   }
-  /** Shows one state of the list, as a card of To do or an address asks, with every device of that state. */
-  showList(list: DeviceList) {
-    this.closeDialog();
+  /** The state of the list in view. */
+  get listed() { return this.list; }
+  /** The state of the list changed in place, by the reader or for the device an address names (`keep`). */
+  onListed?: (keep: boolean) => void;
+  // The state was chosen from elsewhere: the next drawing is a whole one.
+  private stale = false;
+  /**
+   * Chooses the state of the list, as an address or the count of the devices to sort asks; the next
+   * drawing shows it, with every device of that state when `whole`: a search is then given up.
+   */
+  settle(list: DeviceList, whole: boolean) {
+    if (whole) {
+      this.closeDialog();
+      this.query = this.search.value = "";
+    }
     this.list = list;
-    this.query = this.search.value = "";
-    this.open = true;
-    this.draw();
+    this.stale = true;
   }
   /**
    * The network changed, or the selection of the configured equipment: what lists that equipment
@@ -410,6 +426,7 @@ class NetworkInventory {
    * network, so that a line being read, or a group just unfolded, stays as it is.
    */
   redraw() {
+    if (this.stale) { this.draw(); return; }
     const {configured, messages} = this;
     const button = (list: DeviceList) => this.body.querySelector<HTMLElement>('.inventory-states [data-list="' + list + '"]');
     if ((this.list === "sort" || this.list === "ignored") && button("known") && configured && messages) {
@@ -482,7 +499,6 @@ class NetworkInventory {
   private unfolded = new Set<string>();
   reset() {
     this.closeDialog();
-    this.list = "known";
     this.query = this.search.value = "";
     this.generation++;
     this.data = undefined;
@@ -601,6 +617,7 @@ class NetworkInventory {
   private draw() {
     const labels = this.messages;
     if (!labels) return;
+    this.stale = false;
     const m = labels.inventory, language = this.hass()?.language;
     const before = this.body.querySelector<HTMLElement>(".inventory-results"), strip = this.body.querySelector<HTMLElement>(".inventory-groups");
     const place = before && this.drawnList === this.list ? this.scroller(before).scrollTop : undefined;
@@ -696,6 +713,7 @@ class NetworkInventory {
         if (this.list === list) return;
         this.closeDialog();
         this.list = list;
+        this.onListed?.(false);
         console.debug("[ha_network_center] Devices list changed: state=%s", list);
         this.draw();
       });
@@ -762,7 +780,12 @@ class NetworkInventory {
           this.draw();
           this.search.focus();
         }));
-      } else if (this.data) list.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+      } else if (this.data) {
+        const empty = document.createElement("p");
+        empty.className = "nc-workshop-empty";
+        empty.textContent = this.list === "sort" ? labels.panel_tasks.none_pending : labels.workflow.empty;
+        list.append(empty);
+      }
       if (this.list === "sort") {
         // One answer for several new devices: a question about a report keeps its own window. The bar stays
         // whatever the search finds: what was ticked before it still waits for its answer.

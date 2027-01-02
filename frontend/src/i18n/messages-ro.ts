@@ -1687,7 +1687,7 @@ const topologyMessagesRo = {
     "off": "Dezactivat",
     "no_results": "Niciun rezultat",
     "clear": "Goliți căutarea",
-    "none_pending": "Nicio asociere în așteptare",
+    "none_pending": "Nimic de sortat: fiecare dispozitiv găsit și-a primit răspunsul. Următoarele vor aștepta aici.",
     "device_gone": "Acest dispozitiv nu mai este în inventar.",
     "unavailable_sources": "Sursele nu au putut fi încărcate",
     "retry": "Reîncercați",

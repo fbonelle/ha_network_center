@@ -3721,6 +3721,144 @@ if (cardViews[view]) {
     await settle(300);
     if (!configured || titles() !== configured) throw new Error("The states of the list should share their columns: " + configured + " / " + titles());
   }
+  if (params.get("check") === "address") {
+    // The address names the section of a page and the devices to sort: opened by a link, by its copy or again, it shows the same thing,
+    // and Back and Forward go through the sections a command opened, with the place and the command the reader left.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const named = () => ["view", "section", "category"].map(key => new URLSearchParams(location.search).get(key) ?? "").join("/");
+    const sectionOf = host => host.querySelector('.administration:not([hidden]) .nc-workshop [role="tab"][aria-selected="true"]')?.dataset.tab
+      ?? host.querySelector('.configuration:not([hidden]) .nc-settings-list [aria-selected="true"]')?.dataset.section;
+    const stateOf = host => host.querySelector('.nc-workshop-panel[data-tab="equipment"] .inventory-states [aria-pressed="true"]')?.dataset.list;
+    const candidates = host => [...host.querySelectorAll('.nc-workshop-panel[data-tab="equipment"]:not([hidden]) .inventory-results[data-list="sort"] [data-item]')].map(item => item.dataset.item).join();
+    const go = async way => { history[way](); await settle(450); };
+    const bare = () => { const url = new URL(location.href); for (const key of ["view", "section", "category", "equipment"]) url.searchParams.delete(key); return url; };
+    // The page opened anew at an address, as a link, its copy and a reload do.
+    const opened = async address => {
+      const url = bare();
+      for (const [key, value] of Object.entries(address)) url.searchParams.set(key, value);
+      history.replaceState(null, "", url.href);
+      const fresh = document.createElement("ha-network-center-panel");
+      document.body.append(fresh);
+      fresh.hass = hass;
+      await settle(700);
+      const result = {named: named(), section: sectionOf(fresh.shadowRoot), state: stateOf(fresh.shadowRoot), candidates: candidates(fresh.shadowRoot),
+        empty: fresh.shadowRoot.querySelector('.inventory-results[data-list="sort"] .nc-workshop-empty')?.textContent};
+      fresh.remove();
+      await settle(50);
+      return result;
+    };
+    const canonical = "administration/equipment/new_devices", all = candidates(root);
+    must(all.split(",").length > 1, "Several devices wait here: " + all);
+    must(named() === canonical, "The address must name the section in view and its devices to sort: " + named());
+
+    // A general way in and the way to the devices to sort are two commands, and each keeps its meaning.
+    const tab = name => root.querySelector('.nc-workshop [role="tab"][data-tab="' + name + '"]'), pending = () => root.querySelector(".nc-workshop-sort");
+    must(pending()?.getClientRects().length && !pending().closest('[role="tab"], [role="tablist"]'), "The count of the devices to sort must be a command of its own");
+    devicesList("known").click();
+    await settle(200);
+    must(named() === "administration/equipment/", "The address follows the state of the list: " + named());
+    const steps = history.length;
+    tab("todo").click();
+    await settle(200);
+    tab("equipment").click();
+    await settle(300);
+    must(stateOf(root) === "known", "The section opens on the state it was left on: " + stateOf(root));
+    must(history.length === steps + 2, "A section opened by a click is a step of the history: " + (history.length - steps));
+    tab("todo").click();
+    await settle(200);
+    pending().focus();
+    pending().click();
+    await settle(400);
+    must(sectionOf(root) === "equipment" && stateOf(root) === "sort" && candidates(root) === all && named() === canonical, "The count must open the devices it counts: " + [sectionOf(root), stateOf(root), named()]);
+    await go("back");
+    must(sectionOf(root) === "todo" && named() === "administration/todo/" && active() === pending(), "Back must give the section and its command back: " + [named(), active()?.outerHTML.slice(0, 120)]);
+    await go("back");
+    must(sectionOf(root) === "equipment" && stateOf(root) === "known" && named() === "administration/equipment/", "then the list as it was left: " + [named(), stateOf(root)]);
+    await go("forward");
+    await go("forward");
+    must(stateOf(root) === "sort" && named() === canonical && candidates(root) === all, "Forward goes the same way: " + named());
+
+    // What is typed or moved through with the keyboard is no step.
+    const before = history.length, search = devicesPanel().querySelector('.inventory-top input[type="search"]');
+    for (const text of ["w", "we"]) { search.focus(); search.value = text; search.dispatchEvent(new Event("input", {bubbles: true})); await settle(60); }
+    search.value = ""; search.dispatchEvent(new Event("input", {bubbles: true}));
+    tab("equipment").focus();
+    for (const key of ["ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowRight"]) { active().dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await settle(60); }
+    must(history.length === before && named() === canonical, "Keystrokes must stay out of the history: " + [history.length - before, named()]);
+
+    // From Discovery to Notifications, and back: the section, its place and the command.
+    root.querySelector('nav [data-view="configuration"]').click();
+    await settle(300);
+    root.querySelector('.nc-settings-list [data-section="discovery"]').click();
+    await settle(300);
+    must(named() === "configuration/discovery/", "The address must name the section of Configuration: " + named());
+    const scroller = [...root.querySelectorAll("*")].find(element => element.getClientRects().length && element.scrollHeight > element.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(element).overflowY) && element.contains(root.querySelector(".nc-settings")));
+    if (scroller) scroller.scrollTop = 40;
+    const place = scroller?.scrollTop, link = [...root.querySelectorAll('.nc-settings-panel[data-section="discovery"] button')].find(button => button.textContent === panel.messages.discovery.set_in_notifications || /Notifications/.test(button.textContent));
+    must(link, "Discovery leads to the notifications");
+    link.focus({preventScroll: true});
+    link.click();
+    await settle(300);
+    must(sectionOf(root) === "alerts" && named() === "configuration/alerts/", "It opens their section: " + named());
+    await go("back");
+    must(sectionOf(root) === "discovery" && named() === "configuration/discovery/" && active() === link, "Back must go back to Discovery, on the command used: " + [named(), active()?.outerHTML.slice(0, 120)]);
+    must(!scroller || scroller.scrollTop === place, "and at the same place: " + [scroller?.scrollTop, place]);
+    await go("forward");
+    must(sectionOf(root) === "alerts", "Forward opens the notifications again");
+    await go("back");
+    await go("back");
+    must(sectionOf(root) === "supervision", "then the section Configuration opened on: " + named());
+    await go("back");
+    must(sectionOf(root) === "equipment" && candidates(root) === all && named() === canonical, "Back from another tab gives the devices to sort back: " + named());
+
+    // With a window open, Back closes the window, after its question when something waits in it.
+    devicesPanel().querySelector('[data-item="station"]').click();
+    await settle(300);
+    const record = root.querySelector("dialog.inventory-record"), words = panel.messages.record;
+    await go("back");
+    must(!record.open && named() === canonical, "Back must close the window in view and stay there: " + [record.open, named()]);
+    devicesPanel().querySelector('[data-item="station"]').click();
+    await settle(300);
+    record.querySelector("details.nc-fold").open = true;
+    record.querySelector(".inventory-identity").open = true;
+    await settle(250);
+    const maker = record.querySelector(".inventory-identity form input");
+    maker.focus();
+    maker.value = "Typed";
+    maker.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
+    await go("back");
+    const answers = () => [...record.querySelectorAll(".nc-dialog-banner:not([hidden]) button")];
+    must(record.open && answers().length === 2 && named() === canonical, "Back must ask about what is not saved: " + [record.open, answers().length, named()]);
+    answers()[0].click();
+    await settle(100);
+    must(maker.isConnected && maker.value === "Typed", "and going on keeps it");
+    await go("back");
+    answers().at(-1).click();
+    await settle(250);
+    must(!record.open && named() === canonical, "Given up, the window closes on the list it was opened from");
+
+    // The same link, whatever its form, and for any number of devices; the last one gone, the list says so.
+    const rows = inventory.rows.slice(), waits = row => row.policy === "review" && !row.node;
+    for (const count of ["all", "one", "none"]) {
+      const kept = rows.filter(waits).find(row => row.key === "station");
+      const lines = count === "all" ? rows : rows.filter(row => !waits(row) && !(row.reports ?? []).some(report => !report.report_review) || count === "one" && row === kept);
+      inventory.rows.splice(0, inventory.rows.length, ...lines);
+      const forms = [{view: "inventory", category: "new_devices"}, {view: "administration", category: "new_devices"}, {view: "administration", section: "equipment", category: "new_devices"}];
+      const results = [];
+      for (const form of forms) results.push(await opened(form));
+      const expected = count === "all" ? all : count === "one" ? "station" : "";
+      for (const result of results) must(result.named === canonical && result.section === "equipment" && result.state === "sort" && result.candidates === expected,
+        "Every form of the link must show the same devices, " + count + ": " + JSON.stringify(results));
+      must(count !== "none" || results.every(result => result.empty === panel.messages.panel_tasks.none_pending), "With nothing left the list must say so: " + JSON.stringify(results));
+    }
+    inventory.rows.splice(0, inventory.rows.length, ...rows);
+    // A link without a state opens the configured devices, one that names nothing known the section the panel opens on.
+    const general = await opened({view: "administration", section: "equipment"}), unknown = await opened({view: "administration", section: "nowhere", category: "nothing"});
+    must(general.section === "equipment" && general.state === "known" && unknown.section === "todo" && unknown.named === "administration/todo/", "Other links: " + JSON.stringify([general, unknown]));
+    const settings = await opened({view: "configuration", section: "alerts"});
+    must(settings.section === "alerts" && settings.named === "configuration/alerts/", "A section of Configuration has its link: " + JSON.stringify(settings));
+  }
   if (params.get("check") === "noexit") {
     // A click inside a tab never leaves it: tabs change through the tab bar only. Every
     // command of the tab is clicked, with the commands of the windows it opens, in each place

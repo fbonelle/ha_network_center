@@ -2,6 +2,9 @@
 
 interface LanTopologyView {
   syncPanelAddress: typeof lanTopologySyncPanelAddress;
+  settlePlace: typeof lanTopologySettlePlace;
+  followPlace: typeof lanTopologyFollowPlace;
+  closeWindowForBack: typeof lanTopologyCloseWindowForBack;
   openNativeOptions: typeof lanTopologyOpenNativeOptions;
   openQuality: typeof lanTopologyOpenQuality;
   openJournal: typeof lanTopologyOpenJournal;
@@ -32,6 +35,9 @@ interface LanTopologyView {
 }
 
 LanTopologyView.prototype.syncPanelAddress = lanTopologySyncPanelAddress;
+LanTopologyView.prototype.settlePlace = lanTopologySettlePlace;
+LanTopologyView.prototype.followPlace = lanTopologyFollowPlace;
+LanTopologyView.prototype.closeWindowForBack = lanTopologyCloseWindowForBack;
 LanTopologyView.prototype.openNativeOptions = lanTopologyOpenNativeOptions;
 LanTopologyView.prototype.openQuality = lanTopologyOpenQuality;
 LanTopologyView.prototype.openJournal = lanTopologyOpenJournal;
@@ -60,10 +66,59 @@ LanTopologyView.prototype.agentsNeedAttention = lanTopologyAgentsNeedAttention;
 LanTopologyView.prototype.missingAccessPoints = lanTopologyMissingAccessPoints;
 LanTopologyView.prototype.settingsSummary = lanTopologySettingsSummary;
 
-// Writes the open view into the panel address (see ViewNavigation.writeAddress): each change
-// of view becomes a browser history step, so Back and Forward move between views.
-function lanTopologySyncPanelAddress(this: LanTopologyView) {
-  if (this.manage && this.isConnected) this.navigation.writeAddress();
+// Writes the place in view into the panel address (see ViewNavigation.writeAddress): the view,
+// the section of Administration or Configuration and the state of the list of devices. It runs
+// before the page changes, so that a step keeps how the page stood when it was left.
+function lanTopologySyncPanelAddress(this: LanTopologyView, options: {step?: boolean; keep?: boolean} = {}) {
+  if (!this.manage || !this.isConnected) return;
+  const section = this.view === "administration" ? this.adminWorkshop.current : this.view === "configuration" ? this.settingsLayout.current : undefined;
+  const left = this.navigation.step;
+  if (!this.navigation.writeAddress({section, category: section === "equipment" ? categoryOf(this.networkInventory.listed) : undefined}, options)) return;
+  this.places.keep(left, this.shadowRoot!);
+  this.places.begin(this.navigation.step);
+}
+
+/** Chooses the section, and the state of the list of devices, an address names; `whole` shows every device of that state. An address without a section opens the one in view last. */
+function lanTopologySettlePlace(this: LanTopologyView, place: PanelPlace, whole: boolean) {
+  if (!place.section) return;
+  if (place.view === "configuration") this.settingsLayout.settle(place.section);
+  if (place.view !== "administration") return;
+  this.adminWorkshop.settle(place.section);
+  if (place.section === "equipment") this.networkInventory.settle(listOf(place.category), whole);
+}
+
+/** Opens the place the address names now: its view, the section and the list, then the page as it was left there. */
+function lanTopologyFollowPlace(this: LanTopologyView, place: PanelPlace, whole: boolean) {
+  const page = this.shadowRoot!, {view} = place;
+  this.places.keep(this.navigation.step, page);
+  if (this.navigation.follow()) this.places.begin(this.navigation.step);
+  this.settlePlace(place, whole);
+  if (view === "administration") this.openAdministration();
+  else if (view === "quality") this.openQuality();
+  else if (view === "journal") this.openJournal();
+  else if (view === "configuration") {
+    this.openConfiguration();
+    this.settingsLayout.show(this.settingsLayout.current);
+  } else this.openPanelView?.(view);
+  this.syncPanelAddress();
+  this.places.restore(this.navigation.step, page);
+  console.debug("[ha_network_center] Followed the panel address: view=%s", view);
+}
+
+/**
+ * Back, or Forward, while a window is open closes that window, as Escape does, after its question
+ * when something waits in it, and the page behind stays where it is. Returns whether a window was there.
+ */
+function lanTopologyCloseWindowForBack(this: LanTopologyView): boolean {
+  const windows = shownElements(this.shadowRoot!).filter((element): element is HTMLDialogElement => element instanceof HTMLDialogElement && element.open);
+  if (!windows.length || !this.navigation.stay()) return false;
+  // Of several windows, the one in front holds the focus.
+  let front = windows[windows.length - 1], at: Node | null = focusedElement();
+  while (at && !windows.includes(at as HTMLDialogElement)) at = at.parentNode ?? (at as Partial<ShadowRoot>).host ?? null;
+  if (at) front = at as HTMLDialogElement;
+  if (front.dispatchEvent(new Event("cancel", {cancelable: true}))) front.close();
+  console.debug("[ha_network_center] Back closes the window in view");
+  return true;
 }
 
 function lanTopologyOpenNativeOptions(this: LanTopologyView, target: string, title: string) {

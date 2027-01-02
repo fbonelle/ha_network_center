@@ -1553,7 +1553,7 @@ const topologyMessagesNb = {
     "off": "Slått av",
     "no_results": "Ingen treff",
     "clear": "Tøm søket",
-    "none_pending": "Ingen ventende tilknytninger",
+    "none_pending": "Ingenting skal sorteres: hver enhet som er funnet, har fått sitt svar. De neste venter her.",
     "device_gone": "Denne enheten er ikke lenger i oversikten.",
     "unavailable_sources": "Kildene kunne ikke lastes",
     "retry": "Prøv igjen",
