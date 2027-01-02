@@ -6,3 +6,5 @@ cd3262be04e3fda9bdabda31701b7fc0c3dedb5f:agent/tests/test_agent.py:generic-api-k
 fe22a54c18b73bf20af092b001a4abe82a5af303:frontend/tests/doc-screenshots.html:generic-api-key:618
 # Two fields emptied in one statement of the bundle, in a commit of the 2026.12.4.10 branch: no key, and written apart since.
 bb3934af9ab26e8bbac3cb8541c941dc5e274b53:custom_components/ha_network_center/frontend/ha_network_center.js:generic-api-key:484
+# The digits 0 to f as the token of an invented network, in a commit of the branch of tickets 177 to 196: no key, and written otherwise since.
+dc65649d2d4656236cd7a894cdb0f3795ee9fa3d:tests/panel/test_boundaries.py:generic-api-key:61
