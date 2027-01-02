@@ -387,14 +387,16 @@ function lanTopologyWireEmbeddedView(this: LanTopologyView, card: LanTopologyVie
       return row && {entities: row.publish.length, reports: (row.reports ?? []).length};
     },
   };
-  // What decides the alert of an equipment opens over this view: its own form when it has its own
-  // delay, a new rule for it alone, else the alert settings.
-  card.alertWindow = (nodeId, reason) => {
-    const name = this.snapshot?.nodes.find(node => node.node_id === nodeId)?.name ?? "";
-    if (reason === "own" && this.current) void this.panelOptions.open(this.current, nodeId, name, this.messages);
-    else if (reason === "rule" && this.current) void this.panelOptions.open(this.current, "alert_rules",
-      this.messages.alert_rules.add + " · " + name, this.messages, {scope: "device:" + nodeId}, () => void this.alertRules.load());
-    else this.showAlertsWindow();
+  // The alert of an equipment opens over this view: its own delay, in its form, the rule that
+  // decides for it, or the settings it shares. Each window says whom it concerns.
+  card.alertWindow = (nodeId, what) => {
+    const node = this.snapshot?.nodes.find(item => item.node_id === nodeId), rule = node?.alert?.rule, a = this.messages.alerts;
+    if (!node || !this.current) return;
+    if (what === "own") void this.panelOptions.open(this.current, nodeId, node.name, this.messages, undefined, undefined, {},
+      {subtitle: a.window_own, field: "absence_alert_minutes"});
+    else if (what === "rule" && rule) void this.panelOptions.open(this.current, "alert_rules", ruleText(this.messages, rule), this.messages,
+      {scope: rule.scope}, () => void this.alertRules.load());
+    else this.showAlertsWindow(fillText(a.window_common, {name: node.name}));
   };
   card.waitingLines = () => this.waitingWork.lines();
   card.setAttribute("data-embedded","");
@@ -518,9 +520,9 @@ function lanTopologyShowAgentNetwork(this: LanTopologyView, agent: AgentRow, net
   }).open(this.shadowRoot!);
 }
 
-/** The alert settings over the view in use: who is told, when, and what is told without a rule. */
-function lanTopologyShowAlertsWindow(this: LanTopologyView) {
-  showSectionWindow(this, this.alertSettings.element, this.messages.settings.sections.alerts, this.alertSettings.summary(), "mdi:bell-outline");
+/** The alert settings over the view in use: who is told, when, and what is told without a rule. `whom` says whom they concern, when one equipment led there. */
+function lanTopologyShowAlertsWindow(this: LanTopologyView, whom?: string) {
+  showSectionWindow(this, this.alertSettings.element, this.messages.settings.sections.alerts, whom ?? this.alertSettings.summary(), "mdi:bell-outline");
   this.alertSettings.update();
   console.debug("[ha_network_center] Alert settings shown as a window");
 }

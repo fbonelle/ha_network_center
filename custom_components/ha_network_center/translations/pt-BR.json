@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Crítica: sua falha abre um incidente crítico e avisa você, mesmo para um simples dispositivo.",
-              "absence_alert_minutes": "Prazo em minutos (0 = desativado). Exemplo: NAS 5, cortador de grama 1440.",
+              "absence_alert_minutes": "Vazio, hoje: {inherited}. 0: nunca um alerta para este dispositivo. 1440: um dia.",
               "absence_notify_target": "Deixe vazio para usar os destinatários comuns (Configuração › Notificações)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alerta de ausência",
           "target": "Destinatário da notificação de ausência",
           "recovery": "Notificar quando voltar a ficar online"
-        }
+        },
+        "data_description": {
+          "minutes": "Quanto tempo sem resposta antes de avisar. 0: nenhum alerta de ausência, nem para um dispositivo importante. 1440: um dia.",
+          "target": "Deixe vazio para usar os destinatários comuns (Configuração › Notificações)."
+        },
+        "description": "Para: {scope}. Dispositivos cujo alerta ela decide hoje: {covered}. Depois de salva, vale imediatamente para todos."
       },
       "equipment": {
         "title": "Dispositivos",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Ouvintes Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Dispositivo",
+        "label": "Etiqueta",
+        "area": "Área",
+        "network": "Rede",
+        "important": "o alerta dos dispositivos importantes",
+        "rule": "a regra",
+        "none": "nenhum alerta",
+        "new": "a regra que o cobre, senão o alerta dos dispositivos importantes"
       }
     }
   },

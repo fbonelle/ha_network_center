@@ -233,7 +233,7 @@ interface TopologyNode {
    * it. Absent when nothing alerts for it; zero minutes for an important equipment its own delay
    * or a rule silences.
    */
-  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"};
+  alert?: {minutes: number; targets: string[]; reason: "own" | "important" | "rule" | "sleeps"; /** The rule that decides: what it is about, as its stored key and its name. */ rule?: {scope: string; name: string}};
   setup?: {
     tracking: "supervise" | "observe" | "ignore";
     presence: string;

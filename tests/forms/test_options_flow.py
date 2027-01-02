@@ -1,11 +1,14 @@
 """Options flow steps driven one by one on a synthetic configuration entry."""
 
 import asyncio
+import json
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
+import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 
@@ -13,6 +16,7 @@ from custom_components.ha_network_center.forms import backup_steps, discovery_st
 from custom_components.ha_network_center import config_flow
 from custom_components.ha_network_center.inventory import equipment_removal as removal
 from custom_components.ha_network_center.inventory import lifecycle
+from custom_components.ha_network_center.model.alert_rules import DEFAULT_SCOPE
 from custom_components.ha_network_center.model.document import export_yaml
 from custom_components.ha_network_center.config_flow import ConfigFlow, TopologyOptions
 from custom_components.ha_network_center.const import (
@@ -22,6 +26,7 @@ from custom_components.ha_network_center.const import (
 from custom_components.ha_network_center.sources.provider_settings import DISABLED_SOURCES
 from custom_components.ha_network_center.inventory.source_repairs import READER_LANGUAGE, REPAIR_TARGET
 
+COMPONENT = Path(config_flow.__file__).parent
 ROUTER, CLIENT, PRINTER = (str(UUID(int=value)) for value in (1, 2, 3))
 
 
@@ -70,6 +75,71 @@ def setUpModule():
 
 def tearDownModule():
     _TRANSLATIONS.stop()
+
+
+def words_of(language):
+    """The words of a form as a catalog gives them, for the tests that read a sentence."""
+    catalog = json.loads((COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8"))["selector"]
+    return AsyncMock(return_value={f"component.ha_network_center.selector.{name}.options.{key}": text
+                                   for name, chosen in catalog.items() for key, text in chosen["options"].items()})
+
+
+class RuleFormTests(unittest.TestCase):
+    """A rule says what it is about, starts with a delay that alerts, and is removed only once it exists."""
+
+    def setUp(self):
+        self.enterContext(patch.object(flow_base, "async_get_translations", words_of("en")))
+        registry = MagicMock()
+        registry.async_list_areas.return_value = [SimpleNamespace(id="office", name="Synthetic Office")]
+        registry.async_list_labels.return_value = [SimpleNamespace(label_id="spare", name="Synthetic Spare")]
+        self.enterContext(patch("homeassistant.helpers.area_registry.async_get", return_value=registry))
+        self.enterContext(patch("homeassistant.helpers.label_registry.async_get", return_value=registry))
+
+    def form(self, scope, **options):
+        flow, entry = options_flow(options=options)
+        entry.runtime_data = SimpleNamespace(ruled_by=lambda key: {"area:office": 4}.get(key, 1))
+        choices = run(flow.async_step_alert_rules())["data_schema"].schema["scope"].config["options"]
+        shown = run(flow.async_step_alert_rules({"scope": scope}))
+        fields = {str(field): field for field in shown["data_schema"].schema}
+        return flow, entry, {choice["value"]: choice["label"] for choice in choices}, shown, fields
+
+    def test_a_rule_to_create_names_its_scope_and_offers_no_removal(self):
+        flow, entry, choices, shown, fields = self.form("area:office", outage_alert_minutes=8)
+        self.assertEqual(choices, {f"device:{ROUTER}": "Equipment · Synthetic Router", f"network:{ROUTER}": "Network · Synthetic Router",
+                                   f"device:{CLIENT}": "Equipment · Synthetic Client", f"device:{PRINTER}": "Equipment · Synthetic Printer",
+                                   "area:office": "Area · Synthetic Office", "label:spare": "Label · Synthetic Spare"})
+        self.assertEqual(shown["description_placeholders"], {"scope": "Area · Synthetic Office", "covered": "4"})
+        self.assertNotIn("remove", fields)
+        self.assertEqual(fields["minutes"].description, {"suggested_value": 8}, "a new rule alerts like the common setting, never after zero minute by itself")
+        self.assertEqual(shown["data_schema"].schema["minutes"].config["unit_of_measurement"], "min")
+        self.assertNotIn("alert_rules", entry.options, "opening a rule writes nothing")
+        with self.assertRaises(vol.Invalid, msg="an emptied delay is asked again, not read as zero"):
+            shown["data_schema"]({"recovery": False})
+        answers = shown["data_schema"]({"minutes": 1440})
+        self.assertEqual(run(flow.async_step_edit_alert_rule(answers))["data"]["alert_rules"]["area:office"]["minutes"], 1440)
+
+    def test_a_stored_rule_is_read_back_and_can_be_removed(self):
+        rules = {"area:office": {"minutes": 1440, "recovery": True, "connected": False, "digest": False}, "area:gone": {"minutes": 0}}
+        flow, _, choices, shown, fields = self.form("area:office", alert_rules=rules)
+        self.assertEqual((choices["area:office"], choices["area:gone"]), ("✓ Area · Synthetic Office", "✓ area:gone"))
+        self.assertEqual((fields["minutes"].description, fields["recovery"].description), ({"suggested_value": 1440}, {"suggested_value": True}))
+        self.assertEqual(list(run(flow.async_step_edit_alert_rule({"minutes": 1440, "remove": True}))["data"]["alert_rules"]), ["area:gone"])
+
+    def test_the_delay_of_an_equipment_says_what_it_follows_while_empty(self):
+        """The rule that covers it, the alert of the important equipment, none, and a new record nobody knows yet."""
+        cases = {"en": {(5, DEFAULT_SCOPE): "the alert of important equipment (5 min)", (30, "area:office"): "the rule Area · Synthetic Office (30 min)",
+                        (0, "area:office"): "the rule Area · Synthetic Office (no alert)", (0, None): "no alert"},
+                 "fr": {(5, DEFAULT_SCOPE): "l’alerte des équipements importants (5 min)", (0, None): "aucune alerte"}}
+        for language, texts in cases.items():
+            for inherited, text in texts.items():
+                with self.subTest(language=language, inherited=inherited), patch.object(flow_base, "async_get_translations", words_of(language)), \
+                        patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]):
+                    flow, entry = options_flow()
+                    entry.runtime_data = SimpleNamespace(snapshot={"nodes": []}, topology=SimpleNamespace(nodes={UUID(PRINTER): None}),
+                                                         inherited_alert=lambda node_id, found=inherited: found, scope_name=lambda scope: "Synthetic Office")
+                    form = run(flow.async_step_choose_node({"node_id": PRINTER}))
+                    self.assertEqual(form["description_placeholders"]["inherited"], text)
+                    self.assertTrue(run(flow.async_step_add_node())["description_placeholders"]["inherited"])
 
 
 class MenuTests(unittest.TestCase):
@@ -308,11 +378,11 @@ class MenuTests(unittest.TestCase):
                     flow, entry = options_flow(data={"nodes": [{**item, **record} if item["node_id"] == node else item for item in records()]})
                     flow.hass.config.language = "de"
                     flow.context = {READER_LANGUAGE: language}
-                    entry.runtime_data = SimpleNamespace(snapshot={"nodes": [{"node_id": node, **rows[row]}]})
+                    entry.runtime_data = SimpleNamespace(snapshot={"nodes": [{"node_id": node, **rows[row]}]}, topology=SimpleNamespace(nodes={}))
                     with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
                             patch.object(flow_base, "async_get_translations", translated):
                         form = run(flow.async_step_choose_node({"node_id": node}))
-                    self.assertEqual(form["description_placeholders"], {"detected": text})
+                    self.assertEqual(form["description_placeholders"]["detected"], text)
 
     def test_a_form_shown_again_keeps_the_fields_it_was_answered_in(self):
         """Another edit may take a section out of the form: refused for one answer, the form still shows the others, and saves them."""

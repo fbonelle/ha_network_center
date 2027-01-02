@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritikus: a hibája kritikus incidenst nyit és értesíti Önt, egyszerű eszköznél is.",
-              "absence_alert_minutes": "Késleltetés percben (0 = ki). Példa: NAS 5, fűnyíró 1440.",
+              "absence_alert_minutes": "Üresen, jelenleg: {inherited}. 0: soha nincs riasztás ehhez az eszközhöz. 1440: egy nap.",
               "absence_notify_target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Értesítések)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Hiányriasztás",
           "target": "A hiányértesítés címzettje",
           "recovery": "Értesítés, ha újra online"
-        }
+        },
+        "data_description": {
+          "minutes": "Mennyi válasz nélküli idő után szóljon. 0: nincs hiányriasztás, fontos eszköznél sem. 1440: egy nap.",
+          "target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Értesítések)."
+        },
+        "description": "Erre: {scope}. Eszközök, amelyek riasztásáról most dönt: {covered}. Mentés után azonnal mindegyikre érvényes."
       },
       "equipment": {
         "title": "Eszközök",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-figyelők"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Eszköz",
+        "label": "Címke",
+        "area": "Terület",
+        "network": "Hálózat",
+        "important": "a fontos eszközök riasztása",
+        "rule": "a szabály:",
+        "none": "nincs riasztás",
+        "new": "a rá vonatkozó szabály, egyébként a fontos eszközök riasztása"
       }
     }
   },

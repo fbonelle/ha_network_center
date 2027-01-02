@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Critique : sa panne ouvre un incident critique et vous prévient, même pour un simple appareil.",
-              "absence_alert_minutes": "Délai en minutes (0 = désactivé). Exemples : NAS 5, tondeuse 1440.",
+              "absence_alert_minutes": "Vide, aujourd’hui : {inherited}. 0 : jamais d’alerte pour cet équipement. 1440 : un jour.",
               "absence_notify_target": "Laissez vide pour utiliser les destinataires communs (Configuration › Notifications)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alerte d’absence",
           "target": "Destinataire de l’alerte d’absence",
           "recovery": "Prévenir au retour en ligne"
-        }
+        },
+        "data_description": {
+          "minutes": "Combien de temps sans réponse avant de prévenir. 0 : aucune alerte d’absence, même pour un équipement important. 1440 : un jour.",
+          "target": "Laissez vide pour utiliser les destinataires communs (Configuration › Notifications)."
+        },
+        "description": "Pour : {scope}. Équipements dont elle décide l’alerte aujourd’hui : {covered}. Une fois enregistrée, elle vaut aussitôt pour tous."
       },
       "equipment": {
         "title": "Équipements",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Écouteurs Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Équipement",
+        "label": "Étiquette",
+        "area": "Pièce",
+        "network": "Réseau",
+        "important": "l’alerte des équipements importants",
+        "rule": "la règle",
+        "none": "aucune alerte",
+        "new": "la règle qui le couvre, sinon l’alerte des équipements importants"
       }
     }
   },

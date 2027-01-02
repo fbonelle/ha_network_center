@@ -514,6 +514,9 @@ const panelStyleSheet = `
       .inspector-facts dt,.inspector-facts dd {padding:9px 0;border-top:1px solid var(--divider-color);line-height:1.35}
       .inspector-facts dt {padding-inline-end:12px}
       .fact-note {display:block;margin-top:2px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}
+      /* What decides an alert: what is shared, then what is this equipment's own, a line each. */
+      .nc-alert-commands {display:grid;justify-items:start}
+      .nc-alert-commands .nc-link {min-height:24px;font-size:var(--nc-font-s)}
       .inspector dt {font-size:var(--nc-font-s);color:var(--secondary-text-color);overflow-wrap:anywhere}
       .inspector dd {font-size:var(--nc-font-m)}
       .inspector-note {display:block;margin-top:2px;font-size:var(--nc-font-s);font-weight:400;color:var(--secondary-text-color)}

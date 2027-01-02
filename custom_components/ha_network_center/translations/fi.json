@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kriittinen: vika avaa kriittisen häiriön ja ilmoittaa sinulle, myös tavallisesta laitteesta.",
-              "absence_alert_minutes": "Viive minuutteina (0 = pois). Esimerkki: NAS 5, ruohonleikkuri 1440.",
+              "absence_alert_minutes": "Tyhjänä, nyt: {inherited}. 0: ei koskaan hälytystä tälle laitteelle. 1440: yksi päivä.",
               "absence_notify_target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Ilmoitukset)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Poissaolohälytys",
           "target": "Poissaoloilmoituksen vastaanottaja",
           "recovery": "Ilmoita, kun se on jälleen verkossa"
-        }
+        },
+        "data_description": {
+          "minutes": "Kuinka kauan ilman vastausta ennen ilmoitusta. 0: ei poissaolohälytystä, ei edes tärkeästä laitteesta. 1440: yksi päivä.",
+          "target": "Jätä tyhjäksi, niin käytetään yhteisiä vastaanottajia (Määritys › Ilmoitukset)."
+        },
+        "description": "Kohde: {scope}. Laitteet, joiden hälytyksestä se nyt päättää: {covered}. Tallennettuna se koskee heti niitä kaikkia."
       },
       "equipment": {
         "title": "Laitteet",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-kuuntelijat"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Laite",
+        "label": "Tunniste",
+        "area": "Alue",
+        "network": "Verkko",
+        "important": "tärkeiden laitteiden hälytys",
+        "rule": "sääntö",
+        "none": "ei hälytystä",
+        "new": "sitä koskeva sääntö, muuten tärkeiden laitteiden hälytys"
       }
     }
   },

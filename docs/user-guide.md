@@ -1020,7 +1020,13 @@ A **rule** covers an equipment, a Home Assistant label or area, or a whole netwo
 
 Open the record of an equipment and select **Edit**. **Absence alert** takes minutes, from 1 minute to 30 days: 5 for a NAS, 1,440 for a mower. It wins over every rule. **0** turns the absence alert of this equipment off, even if it is important. Left empty, the rules apply, then the alert of the important equipment. **Notify when back online** also tells the return. An empty recipient uses the common ones.
 
-The record says, under **State → Alert**, after how long, whom and why this equipment alerts, or why it does not, with **Change…** or **Add…**.
+The record says, under **State → Alert**, after how long, whom and why this equipment alerts, or why it does not, and offers, each under its own words:
+
+- **Change the delay of this device…**, **Give this device its own delay…** or **Add an alert for this device…**: the form of this equipment, opened on its delay. Nothing else changes. Under the field, the form says what an empty delay follows today.
+- **See the common setting…**: the notification settings, shared by every important device, where each change applies at once.
+- **See the rule…**: the rule that decides, named in the record (*rule Area · Office*). The form says what the rule is about and for how many equipment it decides. **Change its rule…** opens a rule written for this equipment alone.
+
+A new rule starts with the delay of the important equipment; **0** means no absence alert for what the rule covers.
 
 The delay starts with the first absence observed. A sleeping mower with a working Ping source can trigger an alert while staying neutral in the health of the network. An unknown reading, a return, a maintenance or a pause of supervision interrupts the count. Each continuous absence is told once. **Diagnostics** gives the start of the absence, the time the alert is due and its time. After a restart the time already observed is kept and the count resumes with the next valid reading; the time Home Assistant was stopped is left out. The Journal and the history of the equipment keep the alert and the return.
 

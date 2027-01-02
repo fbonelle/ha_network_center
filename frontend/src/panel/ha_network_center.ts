@@ -52,7 +52,7 @@ class LanTopologyView extends HTMLElement {
   // In the panel, the view that shows a record as a window, created when first asked.
   recordHost?: LanTopologyView;
   /** Opens what decides the alert of an equipment: its own form, the alert settings, or a new rule for it alone. */
-  alertWindow?: (nodeId: string, reason: "own" | "settings" | "rule") => void;
+  alertWindow?: (nodeId: string, what: "own" | "common" | "rule") => void;
   /**
    * Set by the panel on its embedded views: the tracking and the reports of a configured
    * equipment, a tab of its record. `facts` says what the inventory holds for it, once it was read.

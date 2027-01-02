@@ -11,7 +11,7 @@ import re
 from collections.abc import Collection, Mapping
 from ipaddress import IPv4Network
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import probatio as vol
 from homeassistant.data_entry_flow import section
@@ -22,6 +22,7 @@ from homeassistant.helpers import selector
 from ..connectors import CONNECTORS, connector
 from ..const import CATALOG_LANGUAGES, DOMAIN
 from ..model.address_plan import ASSIGNMENTS, without_ranges
+from ..model.alert_rules import DEFAULT_SCOPE
 from ..model.document import NODE
 from ..model.link_detection import INFRASTRUCTURE_ROLES, current_link
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
@@ -368,7 +369,7 @@ class EquipmentForm(FlowBase):
                 for name, names in NODE_SECTIONS.items() if name in grouped
             }),
             errors=errors,
-            description_placeholders={"detected": await self._detected_link_text()},
+            description_placeholders={"detected": await self._detected_link_text(), "inherited": await self._inherited_alert_text()},
         )
 
     def _offered_fields(self, answers: Mapping[str, Any]) -> dict[Any, Any]:
@@ -449,6 +450,18 @@ class EquipmentForm(FlowBase):
         if origin in ("router", "radio", "last_known"):
             text = f"{text}, {word('detected_' + origin)}"
         return text
+
+    async def _inherited_alert_text(self) -> str:
+        """What tells the absence of this equipment while its own delay is left empty, for the help of that field."""
+        word = await self._alert_words()
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        if runtime is None or not self.node_id or UUID(self.node_id) not in runtime.topology.nodes:
+            return word("new")
+        minutes, scope = runtime.inherited_alert(UUID(self.node_id))
+        if scope is None:
+            return word("none")
+        text = word("important") if scope == DEFAULT_SCOPE else f"{word('rule')} {word(scope.partition(':')[0])} · {runtime.scope_name(scope)}"
+        return f"{text} ({minutes} min)" if minutes else f"{text} ({word('none')})"
 
     def _journal_node(self, node_id: str, proposed: dict[str, Any], records: list[dict[str, Any]]) -> None:
         """Tell the Journal that a record was added, or moved under another parent."""

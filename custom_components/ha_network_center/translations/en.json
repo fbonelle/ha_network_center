@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Critical: its fault opens a critical incident and alerts you, even for a plain device.",
-              "absence_alert_minutes": "Delay in minutes (0 = off). Example: NAS 5, mower 1440.",
+              "absence_alert_minutes": "Empty, today: {inherited}. 0: never an alert for this equipment. 1440: one day.",
               "absence_notify_target": "Leave empty to use the common recipients (Configuration › Notifications)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Absence alert",
           "target": "Absence notification recipient",
           "recovery": "Notify when back online"
-        }
+        },
+        "data_description": {
+          "minutes": "How long without an answer before it is told. 0: no absence alert, not even for important equipment. 1440: one day.",
+          "target": "Leave empty to use the common recipients (Configuration › Notifications)."
+        },
+        "description": "For: {scope}. Equipment whose alert it decides today: {covered}. Once saved, it applies to all of it at once."
       },
       "equipment": {
         "title": "Equipment",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi listeners"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Equipment",
+        "label": "Label",
+        "area": "Area",
+        "network": "Network",
+        "important": "the alert of important equipment",
+        "rule": "the rule",
+        "none": "no alert",
+        "new": "the rule that covers it, else the alert of important equipment"
       }
     }
   },

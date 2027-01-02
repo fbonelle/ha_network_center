@@ -1021,7 +1021,13 @@ Une **règle** couvre un équipement, une étiquette ou une pièce de Home Assis
 
 Ouvrez la fiche d’un équipement et sélectionnez **Modifier**. **Alerte d’absence** se règle en minutes, d’une minute à 30 jours : 5 pour un NAS, 1 440 pour une tondeuse. Ce délai l’emporte sur toutes les règles. **0** éteint l’alerte d’absence de cet équipement, même s’il est important. Laissé vide, les règles s’appliquent, puis l’alerte des équipements importants. **Prévenir au retour en ligne** signale aussi le retour. Sans destinataire, ce sont les destinataires communs.
 
-La fiche dit, sous **État → Alerte**, après combien de temps, qui et pourquoi cet équipement prévient, ou pourquoi il ne prévient pas, avec **Modifier…** ou **Ajouter…**.
+La fiche dit, sous **État → Alerte**, après combien de temps, qui et pourquoi cet équipement prévient, ou pourquoi il ne prévient pas, et propose, chacun avec ses mots :
+
+- **Modifier le délai de cet équipement…**, **Donner son propre délai à cet équipement…** ou **Ajouter une alerte pour cet équipement…** : le formulaire de cet équipement, ouvert sur son délai. Rien d’autre ne change. Sous le champ, le formulaire dit ce que suit aujourd’hui un délai laissé vide.
+- **Voir le réglage commun…** : les réglages des notifications, communs à tous les équipements importants, où chaque changement s’applique aussitôt.
+- **Voir la règle…** : la règle qui décide, nommée dans la fiche (*règle Pièce · Bureau*). Le formulaire dit sur quoi porte la règle et pour combien d’équipements elle décide. **Modifier sa règle…** ouvre une règle écrite pour cet équipement seul.
+
+Une règle neuve part du délai des équipements importants ; **0** veut dire aucune alerte d’absence pour ce qu’elle couvre.
 
 Le délai débute à la première absence observée. Une tondeuse en veille suivie par Ping peut déclencher son alerte tout en restant neutre dans l’état du réseau. Une mesure inconnue, un retour, une maintenance ou une pause de la supervision interrompent le décompte. Chaque absence continue est signalée une fois. **Diagnostic** donne le début de l’absence, l’heure prévue de l’alerte et son déclenchement. Après un redémarrage, la durée déjà observée est conservée et le décompte reprend à la prochaine mesure valable ; le temps où Home Assistant était arrêté est exclu. Le Journal et l’historique de l’équipement gardent l’alerte et le retour.
 

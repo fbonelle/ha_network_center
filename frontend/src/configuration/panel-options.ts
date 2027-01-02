@@ -147,6 +147,21 @@ class PanelOptions {
   }
 
   /**
+   * What Home Assistant's form draws, once it is there: it loads the element of each kind of field
+   * the first time a form needs one, so a form just opened is not drawn whole at once. Given up
+   * after two seconds, or once the window closed.
+   */
+  private async drawn<T>(find: () => T | null | undefined): Promise<T | undefined> {
+    for (let attempt = 0; attempt < 40 && this.shell.open; attempt++) {
+      const found = find();
+      if (found) return found;
+      await new Promise(resolve => window.setTimeout(resolve, 50));
+    }
+    console.debug("[ha_network_center] Options form field not drawn");
+    return undefined;
+  }
+
+  /**
    * Unfolds the section of a field and gives the field the focus. Home Assistant's form keeps, on
    * each element it draws, the part of the schema it draws it for.
    */
@@ -154,33 +169,36 @@ class PanelOptions {
     type Drawn = HTMLElement & {schema?: OptionField; updateComplete?: Promise<unknown>; expanded?: boolean};
     const [name, ...inner] = path;
     await (form as Drawn).updateComplete;
-    const drawn = [...form.shadowRoot?.querySelectorAll<Drawn>("*") ?? []].find(element => element.schema?.name === name);
-    if (!drawn) { console.debug("[ha_network_center] Options form field not drawn: depth=%d", path.length); return; }
-    await drawn.updateComplete;
+    const field = await this.drawn(() => [...form.shadowRoot?.querySelectorAll<Drawn>("*") ?? []].find(element => element.schema?.name === name));
+    if (!field) return;
+    await field.updateComplete;
     if (!inner.length) {
-      drawn.scrollIntoView({block: "center"});
-      drawn.focus();
-      await drawn.updateComplete;
+      const control = await this.drawn(() => firstControl(field));
+      field.scrollIntoView({block: "center"});
+      field.focus();
+      await field.updateComplete;
       // A field that holds several values, or a switch, does not take the focus by itself.
-      if (!drawn.matches(":focus-within")) firstControl(drawn)?.focus({preventScroll: true});
+      if (!field.matches(":focus-within")) control?.focus({preventScroll: true});
       return;
     }
-    const panel = drawn.shadowRoot?.querySelector<Drawn>("ha-expansion-panel");
+    const nested = await this.drawn(() => field.shadowRoot?.querySelector<HTMLElement>("ha-form"));
+    const panel = field.shadowRoot?.querySelector<Drawn>("ha-expansion-panel");
     if (panel && !panel.expanded) { panel.expanded = true; await panel.updateComplete; }
-    const nested = drawn.shadowRoot?.querySelector<HTMLElement>("ha-form");
     if (nested) await this.reveal(inner, nested);
   }
 
   // `first` answers the flow's first step at once (the alert rule to edit, for instance);
-  // `saved` runs once the flow has stored its entry; `known` fills in the fields of that name.
+  // `saved` runs once the flow has stored its entry; `known` fills in the fields of that name;
+  // `shown` says under the title whom the form concerns, and which of its fields it opens on.
   async open(hass: TopologyHass, target: string, title: string, m:TopologyMessages,
-    first?: Record<string,unknown>, saved?: () => void, known: Record<string,unknown> = {}) {
+    first?: Record<string,unknown>, saved?: () => void, known: Record<string,unknown> = {}, shown: {subtitle?: string; field?: string} = {}) {
     if (this.shell.open) return;
     const session: NonNullable<PanelOptions["session"]> = {hass,data:{},start:{},answered:first ? [first] : []};
     this.session = session;
     const icon = ({wan:"mdi:web",observer:"mdi:eye-outline",alert_rules:"mdi:bell-outline"} as Record<string,string>)[target] ?? "mdi:pencil-outline";
     this.shell.dialog.querySelector(".nc-dialog-close")?.setAttribute("aria-label", m.record.close);
-    this.shell.setHeader({icon,title});
+    this.shell.setHeader({icon,title,subtitle:shown.subtitle});
+    this.shell.setSaveMode("staged", "");
     this.shell.clearBanner();
     this.shell.draft = {changed: () => this.session?.opened !== undefined && typedValues(this.session.data) !== this.session.opened, words: () => m.record};
     this.effect.clear();
@@ -239,9 +257,9 @@ class PanelOptions {
       };
       const save: ShellAction = {label:m.supervision_save,kind:"primary",onClick:()=>void submit()};
       // The value of a field as its form shows it.
-      const shown = (field:OptionField, value:unknown):string => {
+      const read = (field:OptionField, value:unknown):string => {
         if (value === undefined || value === null || value === "" || Array.isArray(value) && !value.length) return m.record.value_empty;
-        if (Array.isArray(value)) return value.map(item => shown(field, item)).join(", ");
+        if (Array.isArray(value)) return value.map(item => read(field, item)).join(", ");
         if (typeof value === "boolean") return hass.localize?.(value ? "ui.common.yes" : "ui.common.no") || String(value);
         if (typeof value === "object") return durationText(hass.language, typedDurationSeconds(value as Record<string,unknown>), {exact: true});
         const option = field.selector?.select?.options.find(item => typeof item === "object" && item.value === value);
@@ -265,6 +283,7 @@ class PanelOptions {
       // `answers` are those of a form read anew: what was typed in the former one.
       const renderForm = (answers: {item: PlacedField; value: unknown; was: unknown}[] = []) => {
         save.label = flow.step_id === "alert_rules" ? m.next_step : m.supervision_save;
+        this.shell.setSaveMode("staged", save.label === m.supervision_save ? m.settings.save_staged : "");
         const translate = (fields:OptionField[]):OptionField[] => fields.map(field=>{
           if (field.schema) return {...field, schema:translate(field.schema)};
           const select = field.selector?.select;
@@ -313,10 +332,10 @@ class PanelOptions {
         const fields = placedFields(schema), told: {label: string; path: string[]}[] = [];
         for (const {item, value, was} of answers) {
           const now = fields.find(other => other.field.name === item.field.name);
-          if (!now) { told.push({path: [], label: fillText(m.record.answer_left_out, {field: placed(item), value: shown(item.field, value)})}); continue; }
+          if (!now) { told.push({path: [], label: fillText(m.record.answer_left_out, {field: placed(item), value: read(item.field, value)})}); continue; }
           const holds = valueAt(session.data, now.path);
           if (typedValues(holds) !== typedValues(was) && typedValues(holds) !== typedValues(value)) {
-            told.push({path: now.path, label: fillText(m.record.value_in_force, {field: placed(now), value: shown(now.field, holds)})});
+            told.push({path: now.path, label: fillText(m.record.value_in_force, {field: placed(now), value: read(now.field, holds)})});
           }
           const put = (data:Record<string,unknown>, [name, ...inner]:string[]):Record<string,unknown> =>
             ({...data, [name]: inner.length ? put(data[name] as Record<string,unknown> ?? {}, inner) : value});
@@ -415,6 +434,8 @@ class PanelOptions {
       };
       renderForm();
       this.shell.body.replaceChildren(description, this.form);
+      const field = placedFields(schema).find(item => item.field.name === shown.field);
+      if (field) await this.reveal(field.path);
     } catch (error) {
       if (this.session === session) {
         console.warn("[ha_network_center] Options form could not open: code=%s", requestErrorCode(error));

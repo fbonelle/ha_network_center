@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritická: jeho výpadek otevře kritický incident a upozorní vás, i u obyčejného zařízení.",
-              "absence_alert_minutes": "Prodleva v minutách (0 = vypnuto). Příklad: NAS 5, sekačka 1440.",
+              "absence_alert_minutes": "Prázdné, nyní: {inherited}. 0: nikdy upozornění pro toto zařízení. 1440: jeden den.",
               "absence_notify_target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Oznámení)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Upozornění na nepřítomnost",
           "target": "Příjemce oznámení o nepřítomnosti",
           "recovery": "Oznámit návrat online"
-        }
+        },
+        "data_description": {
+          "minutes": "Jak dlouho bez odpovědi, než přijde upozornění. 0: žádné upozornění na nepřítomnost, ani u důležitého zařízení. 1440: jeden den.",
+          "target": "Pro použití společných příjemců nechte prázdné (Konfigurace › Oznámení)."
+        },
+        "description": "Pro: {scope}. Zařízení, o jejichž upozornění nyní rozhoduje: {covered}. Po uložení platí ihned pro všechna."
       },
       "equipment": {
         "title": "Zařízení",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Naslouchače Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Zařízení",
+        "label": "Štítek",
+        "area": "Oblast",
+        "network": "Síť",
+        "important": "upozornění důležitých zařízení",
+        "rule": "pravidlo",
+        "none": "žádné upozornění",
+        "new": "pravidlo, které ho zahrnuje, jinak upozornění důležitých zařízení"
       }
     }
   },

@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritisk: feilen åpner en kritisk hendelse og varsler deg, også for en vanlig enhet.",
-              "absence_alert_minutes": "Forsinkelse i minutter (0 = av). Eksempel: NAS 5, gressklipper 1440.",
+              "absence_alert_minutes": "Tomt, i dag: {inherited}. 0: aldri et varsel for denne enheten. 1440: én dag.",
               "absence_notify_target": "La feltet stå tomt for å bruke de felles mottakerne (Konfigurasjon › Varsler)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Fraværsvarsel",
           "target": "Mottaker av fraværsvarsel",
           "recovery": "Varsle når den er tilkoblet igjen"
-        }
+        },
+        "data_description": {
+          "minutes": "Hvor lenge uten svar før det varsles. 0: ikke noe fraværsvarsel, heller ikke for en viktig enhet. 1440: én dag.",
+          "target": "La feltet stå tomt for å bruke de felles mottakerne (Konfigurasjon › Varsler)."
+        },
+        "description": "For: {scope}. Enheter der den avgjør varselet i dag: {covered}. Når den er lagret, gjelder den straks for alle."
       },
       "equipment": {
         "title": "Enheter",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-lyttere"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Enhet",
+        "label": "Etikett",
+        "area": "Område",
+        "network": "Nettverk",
+        "important": "varselet for viktige enheter",
+        "rule": "regelen",
+        "none": "ikke noe varsel",
+        "new": "regelen som dekker den, ellers varselet for viktige enheter"
       }
     }
   },

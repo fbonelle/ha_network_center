@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritiek: zijn storing opent een kritiek incident en waarschuwt u, zelfs voor een gewoon apparaat.",
-              "absence_alert_minutes": "Wachttijd in minuten (0 = uit). Voorbeeld: NAS 5, grasmaaier 1440.",
+              "absence_alert_minutes": "Leeg, nu: {inherited}. 0: nooit een waarschuwing voor dit apparaat. 1440: één dag.",
               "absence_notify_target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Meldingen)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Afwezigheidsmelding",
           "target": "Ontvanger van de afwezigheidsmelding",
           "recovery": "Melden bij terugkeer online"
-        }
+        },
+        "data_description": {
+          "minutes": "Hoe lang zonder antwoord voordat er wordt gewaarschuwd. 0: geen afwezigheidswaarschuwing, ook niet voor een belangrijk apparaat. 1440: één dag.",
+          "target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Meldingen)."
+        },
+        "description": "Voor: {scope}. Apparaten waarvan ze nu de waarschuwing bepaalt: {covered}. Eenmaal opgeslagen geldt ze meteen voor allemaal."
       },
       "equipment": {
         "title": "Apparaten",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wifi-luisteraars"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Apparaat",
+        "label": "Label",
+        "area": "Ruimte",
+        "network": "Netwerk",
+        "important": "de waarschuwing van belangrijke apparaten",
+        "rule": "de regel",
+        "none": "geen waarschuwing",
+        "new": "de regel waaronder het valt, anders de waarschuwing van belangrijke apparaten"
       }
     }
   },

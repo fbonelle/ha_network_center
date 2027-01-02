@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Critică: defecțiunea sa deschide un incident critic și vă anunță, chiar și pentru un simplu dispozitiv.",
-              "absence_alert_minutes": "Întârziere în minute (0 = dezactivat). Exemplu: NAS 5, mașină de tuns iarba 1440.",
+              "absence_alert_minutes": "Gol, astăzi: {inherited}. 0: niciodată o alertă pentru acest dispozitiv. 1440: o zi.",
               "absence_notify_target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Notificări)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alertă de absență",
           "target": "Destinatarul notificării de absență",
           "recovery": "Notificare când revine online"
-        }
+        },
+        "data_description": {
+          "minutes": "Cât timp fără răspuns înainte de a anunța. 0: nicio alertă de absență, nici pentru un dispozitiv important. 1440: o zi.",
+          "target": "Lăsați gol pentru a folosi destinatarii comuni (Configurație › Notificări)."
+        },
+        "description": "Pentru: {scope}. Dispozitive a căror alertă o decide astăzi: {covered}. Odată salvată, este valabilă imediat pentru toate."
       },
       "equipment": {
         "title": "Dispozitive",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Ascultători Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Dispozitiv",
+        "label": "Etichetă",
+        "area": "Zonă",
+        "network": "Rețea",
+        "important": "alerta dispozitivelor importante",
+        "rule": "regula",
+        "none": "nicio alertă",
+        "new": "regula care îl acoperă, altfel alerta dispozitivelor importante"
       }
     }
   },

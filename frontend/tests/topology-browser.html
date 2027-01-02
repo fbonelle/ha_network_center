@@ -139,7 +139,8 @@
           ? {type:"form",step_id:"node",description_placeholders:{detected:"Filaire, détectée par le routeur"},data_schema:[{name:"identity",type:"expandable",expanded:true,
               schema:[{name:"name",description:{suggested_value:window.nameInForce ?? "Demo"}}]},
             {name:"presence",type:"expandable",schema:[{name:"state_entity",description:{suggested_value:"binary_sensor.old"}},
-              {name:"sleepy",default:false},{name:"connectivity_max_age",description:{suggested_value:window.ageInForce}}]}]}
+              {name:"sleepy",default:false},{name:"connectivity_max_age",description:{suggested_value:window.ageInForce}}]},
+            ...(window.ownDelay === undefined ? [] : [{name:"alerts",type:"expandable",schema:[{name:"importance"},{name:"absence_alert_minutes",description:{suggested_value:window.ownDelay}}]}])]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
         window.flowData = data;
@@ -2533,6 +2534,86 @@
         await answer({identity:{name:"Demo"},presence:{sleepy:false,state_entity:"binary_sensor.old",connectivity_max_age:""}});
         await closeEditor("footer button");
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        }
+        // The alert of an equipment: what it shares and what is its own are two commands, each window says whom it
+        // concerns, opening one writes nothing, and closing it gives the tab and the focus back.
+        {
+          const noteOf = () => [...listView.querySelectorAll("dt")].find(item => item.textContent==="Alerte")?.nextElementSibling;
+          const commands = () => [...noteOf().querySelectorAll("button")], named = () => commands().map(button => button.textContent).join("|");
+          const deep = () => { let at = document.activeElement; const all = [at]; while ((at = at?.shadowRoot?.activeElement)) all.push(at); return all; };
+          const opened = () => [...panelRoot.querySelectorAll("dialog[open]"), ...listView.querySelectorAll("dialog[open]")];
+          let revision = 79;
+          const show = async (alert, important = false) => {
+            publishAll({...snapshot, revision: revision += .01, alert_settings: {...snapshot.alert_settings, important: important ? ["1", "2"] : ["1"]},
+              nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"supervise"}, alert} : node)});
+            await settle();
+          };
+          const room = {scope:"area:demo", name:"Salon"}, writes = () => JSON.stringify([window.alertWrites?.length ?? 0, window.flowMethod==="POST" && !window.firstRuleAnswer]);
+          const cases = [
+            [{minutes:5, targets:["notify.demo"], reason:"important"}, true, "équipement important", "Voir le réglage commun…|Donner son propre délai à cet équipement…"],
+            [undefined, true, "important, mais cette alerte est éteinte pour tous", "Voir le réglage commun…|Donner son propre délai à cet équipement…"],
+            [{minutes:1440, targets:[], reason:"own"}, false, "délai propre à l’équipement", "Modifier le délai de cet équipement…"],
+            [{minutes:0, targets:[], reason:"own"}, true, "important, mais éteinte dans ses propres réglages", "Modifier le délai de cet équipement…"],
+            [{minutes:30, targets:[], reason:"rule", rule:room}, false, "règle Pièce · Salon", "Voir la règle…|Donner son propre délai à cet équipement…"],
+            [{minutes:0, targets:[], reason:"rule", rule:room}, true, "la règle Pièce · Salon ne demande pas d’alerte d’absence", "Voir la règle…|Donner son propre délai à cet équipement…"],
+            [{minutes:30, targets:[], reason:"rule", rule:{scope:"device:2", name:devices[2]}}, false, "règle propre à l’équipement", "Modifier sa règle…"],
+            [{minutes:0, targets:[], reason:"sleeps"}, false, "son silence est normal", "Donner son propre délai à cet équipement…"],
+            [undefined, false, "ni important, ni couvert par une règle d’absence", "Ajouter une alerte pour cet équipement…"],
+          ];
+          for (const [alert, important, reason, expected] of cases) {
+            await show(alert, important);
+            assert(noteOf().textContent.includes(reason) && named()===expected, "The record must say what decides its alert and offer each way apart: "+noteOf().textContent);
+            assert(commands().every(button => button.getBoundingClientRect().height>=24), "Each command of the alert line must keep a target of 24 px");
+          }
+          // What is shared: its window says whom it concerns; a revision meanwhile draws the record again behind it.
+          const close = async (dialog, expected) => {
+            dialog.querySelector(".nc-dialog-close").click();
+            await settle();
+            assert(!opened().length && deep().at(-1).textContent===expected && listView.querySelector('.record-tabs [aria-selected="true"]')?.textContent==="Aperçu",
+              "Closing must give the focus back to "+expected+", on the same tab: "+deep().at(-1).textContent);
+          };
+          await show(cases[0][0], true);
+          const before = writes();
+          commands()[0].focus();
+          commands()[0].click();
+          await settle();
+          const shared = opened().at(-1);
+          assert(opened().length===1 && shared.matches(".settings-window") && shared.querySelector(".nc-alerts") &&
+            shared.querySelector(".nc-dialog-subtitle").textContent==="Réglages communs à tous les équipements importants\u00a0: un changement vaut aussi pour "+devices[2]+"."
+            && shared.querySelector(".nc-save-mode")?.dataset.mode==="now", "The shared settings must say whom they concern and how they are saved: "+shared.textContent.slice(0,300));
+          await show({...cases[0][0], targets:[]}, true);
+          await close(shared, "Voir le réglage commun…");
+          // Its own delay: its form, opened on the delay, with its unit told by Home Assistant's form.
+          for (const [alert, delay, label] of [[cases[0][0], null, "Donner son propre délai à cet équipement…"], [cases[2][0], 1440, "Modifier le délai de cet équipement…"]]) {
+            window.ownDelay = delay;
+            await show(alert, true);
+            const command = commands().at(-1);
+            command.focus();
+            command.click();
+            await new Promise(resolve => setTimeout(resolve, 80));
+            const own = opened().at(-1), fields = own.querySelector("ha-form");
+            assert(opened().length===1 && own.matches(".panel-options") && window.optionsTarget==="2" && own.querySelector(".nc-dialog-title").textContent===devices[2]
+              && own.querySelector(".nc-dialog-subtitle").textContent==="Alerte de cet équipement seulement"
+              && own.querySelector(".nc-dialog-save-mode").textContent.includes("Avec le bouton Enregistrer"), "An alert of its own must be told as such: "+own.textContent);
+            assert(deep().some(item => item.schema?.name==="absence_alert_minutes") && (fields.data.alerts?.absence_alert_minutes ?? null)===delay,
+              "The form must open on the delay, as it is kept: "+JSON.stringify(fields.data));
+            await close(own, label);
+          }
+          window.ownDelay = undefined;
+          assert(writes()===before, "Opening what decides an alert must write nothing");
+          // The rule that decides: its own form, named, without anything else in the way.
+          for (const [alert, scope, title, label] of [[cases[4][0], "area:demo", "Pièce · Salon", "Voir la règle…"], [cases[6][0], "device:2", "Équipement · "+devices[2], "Modifier sa règle…"]]) {
+            await show(alert);
+            commands()[0].focus();
+            commands()[0].click();
+            await new Promise(resolve => setTimeout(resolve, 60));
+            const rule = opened().at(-1);
+            assert(opened().length===1 && window.optionsTarget==="alert_rules" && window.firstRuleAnswer===scope && rule.querySelector(".nc-dialog-title").textContent===title,
+              "The rule that decides must open: "+window.firstRuleAnswer+" "+rule.textContent);
+            await close(rule, label);
+          }
+          window.firstRuleAnswer = undefined;
+          await show(undefined);
         }
         // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
         const recordMaintenance = [...listView.querySelectorAll(".inspector-actions > button")].find(b=>b.textContent==="Maintenance…");

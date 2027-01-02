@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 from uuid import UUID
 
@@ -91,6 +91,11 @@ class FlowBase(config_entries.OptionsFlow):
         """
         language = str(cast("dict[str, Any]", self.context or {}).get(READER_LANGUAGE) or self.hass.config.language)
         return language, await async_get_translations(self.hass, language, "selector", [DOMAIN])
+
+    async def _alert_words(self) -> Callable[[str], str]:
+        """The words by which a form names what decides an alert, in the language it is read in."""
+        _, words = await self._selector_words()
+        return lambda key: words.get(f"component.{DOMAIN}.selector.alert_rule.options.{key}", key)
 
     def _node_choices(self, exclude: str | None = None) -> list[dict[str, str]]:
         return [

@@ -13,6 +13,7 @@ import asyncio
 import logging
 from asyncio import Lock, Task
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID, uuid4
 
@@ -140,16 +141,32 @@ class AlertQueue:
         important = important_nodes(self.topology) if default else frozenset()
         effective = {}
         for key, node in self.topology.nodes.items():
-            organization_data = organization(self.hass, node, self.entry_id)
-            network = (networks or self.topology.network_routers).get(key)
-            if not network:
-                network = node.assigned_router_id or next((parent for parent in self.topology.path(key, self.topology.roots[key])
-                    if self.topology.nodes[parent].node_type in {"gateway", "router"}), None)
-            effective[key], scope = effective_rule(node, self.alert_rules, organization_data, network, default if key in important else None)
+            effective[key], scope = self._ruled(node, self.alert_rules, networks, default if key in important else None)
             if scope:
                 self.rule_scopes[key] = scope
         self._cover(effective)
         return effective
+
+    def _ruled(self, node: Node, rules: Mapping[str, Any], networks: Mapping[UUID, str] | None, default: int | None) -> tuple[Node, str | None]:
+        """An equipment with the delay that applies to it, and where that delay comes from."""
+        network = (networks or self.topology.network_routers).get(node.node_id) or node.assigned_router_id or next(
+            (parent for parent in self.topology.path(node.node_id, self.topology.roots[node.node_id])
+             if self.topology.nodes[parent].node_type in {"gateway", "router"}), None)
+        return effective_rule(node, rules, organization(self.hass, node, self.entry_id), network, default)
+
+    def inherited_alert(self, node_id: UUID) -> tuple[int, str | None]:
+        """What tells the absence of an equipment that sets no delay of its own: the delay, zero for none, and the rule or the default it comes from."""
+        node = replace(self.topology.nodes[node_id], individual_delay=False, absence_alert_minutes=0)
+        default = self.alerts.outage_minutes if self.alerts.outage and node_id in important_nodes(self.topology) else None
+        ruled, scope = self._ruled(node, self.alert_rules, None, default)
+        return ruled.absence_alert_minutes, scope
+
+    def ruled_by(self, scope: str) -> int:
+        """How many supervised equipment a rule decides for, or would once it exists: those with a delay of their own follow none."""
+        rules = {**self.alert_rules, scope: self.alert_rules.get(scope) or {"minutes": 0}}
+        return sum(1 for node in self.topology.nodes.values()
+                   if node.importance != "ignored" and not node.individual_delay and not node.absence_alert_minutes
+                   and self._ruled(node, rules, None, None)[1] == scope)
 
     def _cover(self, effective: Mapping[UUID, Node]) -> None:
         self.covered = {key: (node.absence_alert_minutes, self._origin(key)) for key, node in effective.items()
@@ -175,12 +192,18 @@ class AlertQueue:
                 return {"alert": {"minutes": 0, "targets": [], "reason": "sleeps"}}
             # An important equipment nothing tells about says what silences it: its own delay of zero, or a rule without one.
             self.read_alert_settings()
-            silenced = self.alerts.outage and node.node_id in self._important
-            return {"alert": {"minutes": 0, "targets": [], "reason": "own" if node.individual_delay else "rule"}} if silenced else {}
+            if not (self.alerts.outage and node.node_id in self._important):
+                return {}
+            return {"alert": {"minutes": 0, "targets": [], **({"reason": "own"} if node.individual_delay else self._rule_reason(node.node_id))}}
         minutes, origin = found
         targets = [target for target in self.recipients(origin, node) if target != LOCAL]
-        reason = "own" if origin is None else "important" if origin == DEFAULT_SCOPE else "rule"
-        return {"alert": {"minutes": minutes, "targets": targets, "reason": reason}}
+        reason = {"reason": "own"} if origin is None else {"reason": "important"} if origin == DEFAULT_SCOPE else self._rule_reason(node.node_id)
+        return {"alert": {"minutes": minutes, "targets": targets, **reason}}
+
+    def _rule_reason(self, node_id: UUID) -> dict[str, Any]:
+        """A rule decides, and which one: what it is about, under its present name."""
+        scope = self.rule_scopes.get(node_id)
+        return {"reason": "rule", **({"rule": {"scope": scope, "name": self.scope_name(scope)}} if scope else {})}
 
     def recipients(self, origin: str | None, node: Node | None = None) -> tuple[str, ...]:
         """Who is told, as set now: the recipient of the rule or of the record, else the common ones, else Home Assistant."""

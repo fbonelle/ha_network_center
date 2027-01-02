@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Crítica: su fallo abre un incidente crítico y le avisa, incluso para un simple dispositivo.",
-              "absence_alert_minutes": "Demora en minutos (0 = desactivada). Ejemplo: NAS 5, cortacésped 1440.",
+              "absence_alert_minutes": "Vacío, hoy: {inherited}. 0: nunca una alerta para este equipo. 1440: un día.",
               "absence_notify_target": "Deja vacío para usar los destinatarios comunes (Configuración › Notificaciones)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alerta de ausencia",
           "target": "Destinatario de la alerta de ausencia",
           "recovery": "Avisar cuando vuelva a estar en línea"
-        }
+        },
+        "data_description": {
+          "minutes": "Cuánto tiempo sin respuesta antes de avisar. 0: ninguna alerta de ausencia, ni siquiera para un equipo importante. 1440: un día.",
+          "target": "Deja vacío para usar los destinatarios comunes (Configuración › Notificaciones)."
+        },
+        "description": "Para: {scope}. Equipos cuya alerta decide hoy: {covered}. Una vez guardada, vale de inmediato para todos."
       },
       "equipment": {
         "title": "Equipos",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Escuchas Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Equipo",
+        "label": "Etiqueta",
+        "area": "Área",
+        "network": "Red",
+        "important": "la alerta de los equipos importantes",
+        "rule": "la regla",
+        "none": "ninguna alerta",
+        "new": "la regla que lo cubre, si no la alerta de los equipos importantes"
       }
     }
   },

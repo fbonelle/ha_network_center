@@ -137,7 +137,8 @@ Object.assign(nodes.find(node => node.node_id === "printer"), {identity: {manufa
 Object.assign(nodes.find(node => node.node_id === "router").setup, {critical: true});
 // The backbone is told of without a rule; the NAS by its own.
 for (const node of nodes) if (ids.includes(node.node_id)) node.alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "important"};
-nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule"};
+nodes.find(node => node.node_id === "nas").alert = {minutes: 5, targets: ["notify.mobile_demo"], reason: "rule",
+  rule: {scope: "area:office", name: fr ? "Bureau" : "Office"}};
 Object.assign(nodes.find(node => node.node_id === "nas").setup, {presence: "uptime_kuma", services: 2, absence_alert_minutes: 30});
 Object.assign(nodes.find(node => node.node_id === "sensor").setup, {tracking: "observe", intermittent: true});
 // Declared radios: the router and the two access points say what they broadcast. The hall

@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritisch: Sein Ausfall öffnet einen kritischen Vorfall und benachrichtigt Sie, selbst bei einem einfachen Gerät.",
-              "absence_alert_minutes": "Wartezeit in Minuten (0 = aus). Beispiel: NAS 5, Mäher 1440.",
+              "absence_alert_minutes": "Leer, derzeit: {inherited}. 0: nie eine Warnung für dieses Gerät. 1440: ein Tag.",
               "absence_notify_target": "Leer lassen, um die gemeinsamen Empfänger zu verwenden (Konfiguration › Benachrichtigungen)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Abwesenheitsalarm",
           "target": "Empfänger des Abwesenheitsalarms",
           "recovery": "Bei erneuter Erreichbarkeit benachrichtigen"
-        }
+        },
+        "data_description": {
+          "minutes": "Wie lange ohne Antwort, bevor gewarnt wird. 0: keine Abwesenheitswarnung, auch nicht für ein wichtiges Gerät. 1440: ein Tag.",
+          "target": "Leer lassen, um die gemeinsamen Empfänger zu verwenden (Konfiguration › Benachrichtigungen)."
+        },
+        "description": "Für: {scope}. Geräte, deren Warnung sie derzeit bestimmt: {covered}. Nach dem Speichern gilt sie sofort für alle."
       },
       "equipment": {
         "title": "Geräte",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "WLAN-Mithörer"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Gerät",
+        "label": "Label",
+        "area": "Bereich",
+        "network": "Netzwerk",
+        "important": "die Warnung der wichtigen Geräte",
+        "rule": "die Regel",
+        "none": "keine Warnung",
+        "new": "die Regel, die es erfasst, sonst die Warnung der wichtigen Geräte"
       }
     }
   },

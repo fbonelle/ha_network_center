@@ -234,6 +234,10 @@ async def verify_placements(ws, entry, device_id):
         if selected == "alert_rules":
             form = await runtime.hass.config_entries.options.async_configure(flow_id, {"scope": "device:" + target})
             assert form["step_id"] == "edit_alert_rule"
+            # A rule to create says what it is about, proposes a delay that alerts and offers nothing to remove.
+            asked = {str(field): field for field in form["data_schema"].schema}
+            assert "remove" not in asked and asked["minutes"].description == {"suggested_value": 5}
+            assert form["description_placeholders"] == {"scope": "Equipment · " + runtime.topology.nodes[UUID(target)].name, "covered": "1"}, form["description_placeholders"]
             values = {"minutes": 12, "connected": True, "recovery": False, "digest": True}
             form = await runtime.hass.config_entries.options.async_configure(flow_id, {**values, "quiet_start": "22:00:00"})
             assert form["errors"]["base"] == "invalid_rule_hours"

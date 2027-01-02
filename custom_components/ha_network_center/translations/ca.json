@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Crítica: la seva fallada obre un incident crític i us avisa, fins i tot per a un simple dispositiu.",
-              "absence_alert_minutes": "Retard en minuts (0 = desactivada). Exemple: NAS 5, tallagespa 1440.",
+              "absence_alert_minutes": "Buit, avui: {inherited}. 0: mai cap alerta per a aquest equip. 1440: un dia.",
               "absence_notify_target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Notificacions)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alerta d’absència",
           "target": "Destinatari de l’alerta d’absència",
           "recovery": "Avisa quan torni a estar en línia"
-        }
+        },
+        "data_description": {
+          "minutes": "Quant de temps sense resposta abans d’avisar. 0: cap alerta d’absència, ni tan sols per a un equip important. 1440: un dia.",
+          "target": "Deixeu-ho buit per fer servir els destinataris comuns (Configuració › Notificacions)."
+        },
+        "description": "Per a: {scope}. Equips dels quals decideix avui l’alerta: {covered}. Un cop desada, val de seguida per a tots."
       },
       "equipment": {
         "title": "Equips",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Escoltes Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Equip",
+        "label": "Etiqueta",
+        "area": "Àrea",
+        "network": "Xarxa",
+        "important": "l’alerta dels equips importants",
+        "rule": "la regla",
+        "none": "cap alerta",
+        "new": "la regla que el cobreix, si no l’alerta dels equips importants"
       }
     }
   },

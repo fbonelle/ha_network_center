@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Critica: il suo guasto apre un incidente critico e ti avvisa, anche per un semplice dispositivo.",
-              "absence_alert_minutes": "Ritardo in minuti (0 = disattivato). Esempio: NAS 5, tosaerba 1440.",
+              "absence_alert_minutes": "Vuoto, oggi: {inherited}. 0: mai un avviso per questo dispositivo. 1440: un giorno.",
               "absence_notify_target": "Lascia vuoto per usare i destinatari comuni (Configurazione › Notifiche)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Avviso di assenza",
           "target": "Destinatario dell’avviso di assenza",
           "recovery": "Avvisa al ritorno online"
-        }
+        },
+        "data_description": {
+          "minutes": "Quanto tempo senza risposta prima di avvisare. 0: nessun avviso di assenza, nemmeno per un dispositivo importante. 1440: un giorno.",
+          "target": "Lascia vuoto per usare i destinatari comuni (Configurazione › Notifiche)."
+        },
+        "description": "Per: {scope}. Dispositivi di cui decide oggi l’avviso: {covered}. Una volta salvata, vale subito per tutti."
       },
       "equipment": {
         "title": "Dispositivi",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Ascolti Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Apparato",
+        "label": "Etichetta",
+        "area": "Area",
+        "network": "Rete",
+        "important": "l’avviso dei dispositivi importanti",
+        "rule": "la regola",
+        "none": "nessun avviso",
+        "new": "la regola che lo copre, altrimenti l’avviso dei dispositivi importanti"
       }
     }
   },

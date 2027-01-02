@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Krytyczna: jego awaria otwiera krytyczny incydent i powiadamia Cię, nawet dla zwykłego urządzenia.",
-              "absence_alert_minutes": "Opóźnienie w minutach (0 = wyłączone). Przykład: NAS 5, kosiarka 1440.",
+              "absence_alert_minutes": "Puste, obecnie: {inherited}. 0: nigdy alertu dla tego urządzenia. 1440: jeden dzień.",
               "absence_notify_target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Powiadomienia)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Alert o nieobecności",
           "target": "Odbiorca powiadomienia o nieobecności",
           "recovery": "Powiadom, gdy znów będzie online"
-        }
+        },
+        "data_description": {
+          "minutes": "Jak długo bez odpowiedzi przed powiadomieniem. 0: brak alertu o nieobecności, nawet dla ważnego urządzenia. 1440: jeden dzień.",
+          "target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Powiadomienia)."
+        },
+        "description": "Dla: {scope}. Urządzenia, o których alercie obecnie decyduje: {covered}. Po zapisaniu obowiązuje od razu dla wszystkich."
       },
       "equipment": {
         "title": "Urządzenia",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Nasłuchy Wi-Fi"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Urządzenie",
+        "label": "Etykieta",
+        "area": "Pomieszczenie",
+        "network": "Sieć",
+        "important": "alert ważnych urządzeń",
+        "rule": "reguła",
+        "none": "brak alertu",
+        "new": "reguła, która je obejmuje, w przeciwnym razie alert ważnych urządzeń"
       }
     }
   },

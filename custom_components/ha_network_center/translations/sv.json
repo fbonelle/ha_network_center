@@ -690,7 +690,7 @@
             },
             "data_description": {
               "importance": "Kritisk: dess fel öppnar en kritisk incident och meddelar dig, även för en enkel enhet.",
-              "absence_alert_minutes": "Fördröjning i minuter (0 = av). Exempel: NAS 5, gräsklippare 1440.",
+              "absence_alert_minutes": "Tomt, just nu: {inherited}. 0: aldrig larm för den här enheten. 1440: en dag.",
               "absence_notify_target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Aviseringar)."
             }
           },
@@ -868,7 +868,12 @@
           "minutes": "Frånvarolarm",
           "target": "Mottagare av frånvaroavisering",
           "recovery": "Avisera när den är online igen"
-        }
+        },
+        "data_description": {
+          "minutes": "Hur länge utan svar innan det meddelas. 0: inget frånvarolarm, inte ens för en viktig enhet. 1440: en dag.",
+          "target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Aviseringar)."
+        },
+        "description": "För: {scope}. Enheter vars larm den avgör just nu: {covered}. När den har sparats gäller den direkt för alla."
       },
       "equipment": {
         "title": "Enheter",
@@ -948,6 +953,18 @@
     "source": {
       "options": {
         "wifi_listener": "Wi-Fi-lyssnare"
+      }
+    },
+    "alert_rule": {
+      "options": {
+        "device": "Enhet",
+        "label": "Etikett",
+        "area": "Område",
+        "network": "Nätverk",
+        "important": "larmet för viktiga enheter",
+        "rule": "regeln",
+        "none": "inget larm",
+        "new": "regeln som omfattar den, annars larmet för viktiga enheter"
       }
     }
   },
