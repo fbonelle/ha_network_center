@@ -181,7 +181,22 @@ def _beyond_places(found: Arrangement, before: Sequence[Meeting], after: Sequenc
     return told
 
 
-def _plan(found: Arrangement, loaded: float, radios: Sequence[HeardRadio]) -> Advice | None:
+def _named_places(found: Arrangement, uses: NetworkUses) -> list[dict[str, Any]]:
+    """The places of an arrangement, each with every network its radios broadcast and what it is for: a radio changes channel with all of them."""
+    places = found.places()
+    for place, unit in zip(places, found.units, strict=True):
+        networks: dict[str, dict[str, Any]] = {}
+        for radio in unit.radios:
+            said = {item.name: item for item in uses.on(radio.node_id, radio.names)}
+            for name in sorted(radio.names):
+                use = said[name].use if name in said else None
+                networks.setdefault(name, {"ssid": name, **({"purpose": use[0]} if use else {}), **({"label": use[1]} if use and use[1] else {})})
+        if networks:
+            place["networks"] = list(networks.values())
+    return places
+
+
+def _plan(found: Arrangement, loaded: float, radios: Sequence[HeardRadio], uses: NetworkUses) -> Advice | None:
     """The one piece of advice about the channels of a band: every network, where it stands and where it would stand best.
 
     ``why`` says what makes it worth it, for the ``mode`` of the band. An arrangement that changes nothing is no advice.
@@ -195,7 +210,7 @@ def _plan(found: Arrangement, loaded: float, radios: Sequence[HeardRadio]) -> Ad
     load = _load(meeting or moving or everyone)
     act = _to_do(why, why == "wide" and _in_the_way(found, radios), load.get("utilization", (0, 0))[1], loaded if found.band != 2.4 else BUSY_WITHOUT_CLIENT)
     return Advice("plan", "act" if act else "info", moving or everyone,
-                  facts={**load, "band_ghz": found.band, "mode": found.mode, "why": why, "places": found.places(), **_beyond_places(found, before, after)},
+                  facts={**load, "band_ghz": found.band, "mode": found.mode, "why": why, "places": _named_places(found, uses), **_beyond_places(found, before, after)},
                   about=_situation(found))
 
 
@@ -322,8 +337,52 @@ def _main_unsaid(found: Arrangement, uses: NetworkUses) -> list[dict[str, Any]]:
     return [item.reference() for item in found.units[found.main].radios] if weighs and not declared else []
 
 
+def _sharing_groups(found: Arrangement) -> list[dict[str, Any]]:
+    """The networks that go on sharing some frequencies once a band is arranged, those that meet together: their radios, network by network, and the channels they take."""
+    meets = [{index, *(other for other, stand in enumerate(found.then) if other != index and found.then[index].touches(stand))} for index in range(len(found.units))]
+    groups: list[set[int]] = []
+    for index, near in enumerate(meets):
+        if len(near) > 1 and not any(index in group for group in groups):
+            group, waiting = set[int](), [index]
+            while waiting:
+                if (one := waiting.pop()) not in group:
+                    group.add(one)
+                    waiting += meets[one]
+            groups.append(group)
+    rows = []
+    for group in groups:
+        stands = [found.then[index].told(found.band) for index in sorted(group)]
+        channels = sorted({channel for stand in stands for channel in stand.get("block", (stand["channel"],))})
+        rows.append({"networks": [[radio.reference() for radio in found.units[index].radios] for index in sorted(group)], "channels": [channels[0], channels[-1]],
+                     # On two channels of 2.4 GHz that overlap, they do not hear when to wait.
+                     **({"astride": True} if found.band == 2.4 and len(channels) > 1 else {})})
+    return rows
+
+
+def _unheard(network: ImpactMap, radios: Iterable[HeardRadio], listened: frozenset[float] | None) -> list[dict[str, Any]]:
+    """The declared radios no listener hears: their channel is not known, and no advice counts them.
+
+    ``width`` is the declared one. ``reason`` is told when something declared explains it:
+    ``bssid`` for a radio without any, which cannot be recognised, ``band`` when no listener
+    that listens now hears that band (``listened``, None when that is not known).
+    """
+    heard, rows = {(item.node_id, item.band, item.index) for item in radios}, []
+    for key, row in network.rows.items():
+        bands = [radio.get("band_ghz") for radio in row.get("wifi_radios") or ()]
+        for place, radio in enumerate(row.get("wifi_radios") or ()):
+            if (band := bands[place]) is None:
+                continue
+            index = bands[:place].count(band) + 1 if bands.count(band) > 1 else None
+            if (key, band, index) in heard:
+                continue
+            reason = "bssid" if not any(item.get("bssid") for item in radio.get("networks") or ()) else "band" if listened is not None and band not in listened else None
+            rows.append({"node_id": key, **({"index": index} if index else {}), "band_ghz": band,
+                         **({"width": radio["channel_width_mhz"]} if radio.get("channel_width_mhz") else {}), **({"reason": reason} if reason else {})})
+    return rows
+
+
 def _band_rows(arranged: Iterable[Arrangement], uses: NetworkUses) -> list[dict[str, Any]]:
-    """What each band is for, and what is left there once it is arranged: networks that go on sharing a place, and what stays under the Wi-Fi.
+    """What each band is for, and what is left there once it is arranged: networks that go on sharing a place (``shared``, with who meets whom), and what stays under the Wi-Fi.
 
     ``wide`` says that a network of 2.4 GHz stays at 40 MHz, and ``reach`` how many networks of
     others were heard on the channels it reaches, once these were analysed: the standard has it go
@@ -339,7 +398,7 @@ def _band_rows(arranged: Iterable[Arrangement], uses: NetworkUses) -> list[dict[
         under = [{**network.reference(), **item.no_channel(network)} for network in item.home if network not in item.home_to and item.covers(network)]
         reach = item.in_reach()
         found.append({"band_ghz": item.band, "mode": item.mode,
-                      **({"shared": {"radios": [radio.reference() for radio in sharing], **_load(sharing)}} if sharing else {}),
+                      **({"shared": {"radios": [radio.reference() for radio in sharing], "groups": _sharing_groups(item), **_load(sharing)}} if sharing else {}),
                       **({"under": under} if under else {}),
                       **({"main_unsaid": taken} if (taken := _main_unsaid(item, uses)) else {}),
                       **({"radar": True} if item.mode == COMPATIBILITY and item.main_on_radar() else {}),
@@ -398,7 +457,8 @@ def _fine(network: ImpactMap, radios: Sequence[HeardRadio], beside: Sequence[Hom
 
 def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thresholds: Mapping[str, float], aside: Iterable[str] = (),
                 findings: Iterable[Mapping[str, Any]] = (), home: Iterable[HomeNetwork] = (), usage: Channels | None = None,
-                loads: Mapping[str, int] | None = None, modes: Mapping[str, str] | None = None, sharing: bool = False) -> dict[str, Any]:
+                loads: Mapping[str, int] | None = None, modes: Mapping[str, str] | None = None, sharing: bool = False,
+                listened: frozenset[float] | None = None) -> dict[str, Any]:
     """What to change in the Wi-Fi, the radios it was read from, and what is fine as it is.
 
     ``networks`` are the Wi-Fi networks of the home with what each is for, as the snapshot gives
@@ -409,6 +469,7 @@ def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thre
     ``loads`` is how busy the channel of each radio was on average over the last minutes.
     ``modes`` is what each band is for, by its name (``wifi_modes``). ``sharing`` adds a piece of
     advice for the networks that share a place, beside what the band says of them (``told_without_modes``).
+    ``listened`` are the bands the listeners that listen now can hear.
     """
     usage = usage or {}
     network = ImpactMap.of(rows, None)
@@ -417,7 +478,7 @@ def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thre
     loaded = thresholds[RADIO_LOADED_PERCENT]
     beside = sorted(home, key=lambda item: (item.name.casefold(), item.channel))
     arranged = _arrangements(radios, modes or DEFAULT_MODES, beside, usage)
-    plans = [plan for found in arranged if (plan := _plan(found, loaded, radios)) is not None]
+    plans = [plan for found in arranged if (plan := _plan(found, loaded, radios, uses)) is not None]
     changing = _radios_of(unit for found in arranged for unit in found.changes)
     fast = next((found for found in arranged if found.band == 6 and found.mode == COMPATIBILITY), None)
     shared = [item for found in arranged if (item := _sharing(found)) is not None] if sharing else []
@@ -431,5 +492,7 @@ def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thre
         "radios": _radio_rows(radios),
         **(_channel_rows(usage, arranged) if usage else {}),
         "bands": _band_rows(arranged, uses),
+        # Without any radio heard, nothing is known of any of them: the panel says it once.
+        "unheard": _unheard(network, radios, listened) if radios else [],
         "fine": _fine(network, radios, beside, findings),
     }

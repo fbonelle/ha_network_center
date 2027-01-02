@@ -216,9 +216,19 @@ class Unit:
         return frozenset().union(*(item.goals for item in self.radios))
 
     @property
-    def steady(self) -> bool:
-        """Whether one of its networks is meant to stay up, or to take every device: a wider channel, or one a radar can stop, does not serve it."""
-        return bool(self.goals & {"stability", "compatibility"})
+    def for_objects(self) -> bool:
+        """Whether it serves connected devices alone, and was not said to be meant for speed: most of them use 20 MHz and nothing else on 2.4 GHz."""
+        return self.purposes == {"iot"} and "throughput" not in self.goals
+
+    @property
+    def every_device(self) -> bool:
+        """Whether it has to be seen by devices of every kind: said so, or for connected devices, many of which only see the channels sold everywhere."""
+        return "compatibility" in self.goals or self.for_objects
+
+    @property
+    def modest(self) -> bool:
+        """Whether a wider channel does not serve it: one of its networks is meant to stay up or to take every device, or it only has connected devices."""
+        return bool(self.goals & {"stability", "compatibility"}) or self.for_objects
 
     @property
     def rank(self) -> tuple[int, int]:

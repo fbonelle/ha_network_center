@@ -389,29 +389,31 @@ const demoLife = (id, days) => {
 const plainBands = {
   2.4: {
     compatibility: {told: {band_ghz: 2.4, mode: "compatibility"},
-      plan: {token: "00000000000000a2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
+      plan: {token: "00000000000000a2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
         home: [{name: "Thread", channel: 15, covered: true, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}}]}},
-    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55]}, wide: true},
-      plan: {token: "00000000000000b2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, gains: {apart: [{place: 0}, {place: 2}], home: [{name: "Thread", channel: 15}]}, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, gains: {apart: [{place: 0}, {place: 1}]}, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}},
+    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "cellar-ap"}]], channels: [11, 11]}], utilization: [31, 55]}, wide: true},
+      plan: {token: "00000000000000b2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
         home: [{name: "Thread", channel: 15, covered: true, to: 20}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}}]}}},
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, left: {same: [2]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, left: {same: [0]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}}},
   5: {
     compatibility: {told: {band_ghz: 5, mode: "compatibility"},
-      plan: {token: "00000000000000a5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}, to: {channel: 52, width: 80}, radar: true},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}, to: {channel: 100, width: 80}}]}},
-    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27]}}}}
+      plan: {token: "00000000000000a5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 52, width: 80, block: [52, 64]}, gains: {apart: [{place: 2}]}, radar: true, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 100, width: 80, block: [100, 112]}, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}},
+    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "router", index: 2}]], channels: [100, 128]}], utilization: [18, 27]}}}}
 };
 const demoModes = {2.4: "compatibility", 5: "performance", 6: "performance"}, setAside = new Set();
 const demoAdvice = {bands: plainBands, more: {},
   weak: {kind: "weak", level: "act", network: "Demo-2G", router_id: "router",
     clients: [{node_id: "client9", signal_dbm: -84, band_ghz: 5, token: "00000000000000c9"}, {node_id: "client7", signal_dbm: -81, band_ghz: 5, token: "00000000000000c7"}]},
+  // Two radios of 6 GHz are declared, and the listener does not hear that band: nothing is advised about them.
+  unheard: [{node_id: "router", band_ghz: 6, width: 320, reason: "band"}, {node_id: "ap", band_ghz: 6, width: 320, reason: "band"}],
   home: [{name: "Thread", channel: 15, low: 2424, high: 2426}, {name: "Zigbee ZHA", channel: 25, low: 2474, high: 2476}],
   radios: [
     {node_id: "gateway", band_ghz: 2.4, channel: 6, width: 20, low: 2427, high: 2447, network: 0, utilization: 31, stations: 1},
@@ -441,28 +443,28 @@ const analysedChannels = {2.4: [[1, 38, 24, 0, 46], [2, 29, 20, 0, 34], [3, 23, 
 const analysedBands = {
   2.4: {
     compatibility: {told: {band_ghz: 2.4, mode: "compatibility"},
-      plan: {token: "00000000000000a2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
+      plan: {token: "00000000000000a2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "router"}, {node_id: "ap"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "compatibility", why: "wide", width: 20, each: true, apart: true,
         home: [{name: "Thread", channel: 15, covered: true, state: "freed"}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, neighbours: 0},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2}]}},
-    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55]}, wide: true, reach: 0},
-      plan: {token: "00000000000000b2", aside: false, kind: "plan", level: "act", band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, to: {channel: 1, width: 20}, gains: {apart: [{place: 0}, {place: 2}], home: [{name: "Thread", channel: 15}]}, neighbours: 0, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, gains: {apart: [{place: 0}, {place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}},
+    performance: {told: {band_ghz: 2.4, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "cellar-ap"}]], channels: [11, 11]}], utilization: [31, 55]}, wide: true, reach: 0},
+      plan: {token: "00000000000000b2", kind: "plan", level: "act", aside: false, band_ghz: 2.4, radios: [{node_id: "gateway"}, {node_id: "cellar-ap"}], utilization: [31, 55], mode: "performance", why: "keep",
         home: [{name: "Thread", channel: 15, covered: true, to: 20}, {name: "Zigbee ZHA", channel: 25, state: "clear"}],
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2},
-          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true},
-          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, to: {channel: 11, width: 20}, neighbours: 2}]}}},
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 6, width: 20}, left: {same: [2]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router"}, {node_id: "ap"}], from: {channel: 1, width: 40}, main: true, networks: [{ssid: "Demo-2G", purpose: "main"}]},
+          {radios: [{node_id: "cellar-ap"}], from: {channel: 6, width: 20}, left: {same: [0]}, to: {channel: 11, width: 20}, gains: {apart: [{place: 1}]}, neighbours: 2, networks: [{ssid: "Demo-IoT", purpose: "iot"}]}]}}},
   5: {
     compatibility: {told: {band_ghz: 5, mode: "compatibility"},
-      plan: {token: "00000000000000a5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}, to: {channel: 116, width: 80}, neighbours: 0, radar: true},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}, to: {channel: 100, width: 80}, neighbours: 1}]}},
-    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27]}},
-      plan: {token: "00000000000000b5", aside: false, kind: "plan", level: "info", band_ghz: 5, radios: [{node_id: "router", index: 1}, {node_id: "ap"}], utilization: [18, 27], mode: "performance", why: "room", wider: 160,
-        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160}},
-          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80}, main: true, to: {channel: 48, width: 160}, neighbours: 2, radar: true},
-          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160}}]}}}
+      plan: {token: "00000000000000a5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], utilization: [18, 27], mode: "compatibility", why: "narrow", width: 80, each: true, apart: true, no_radar: true,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 116, width: 80, block: [116, 128]}, gains: {apart: [{place: 2, both: true}]}, neighbours: 0, radar: true, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, to: {channel: 100, width: 80, block: [100, 112]}, gains: {apart: [{place: 0, both: true}]}, neighbours: 1, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}},
+    performance: {told: {band_ghz: 5, mode: "performance", shared: {radios: [{node_id: "gateway"}, {node_id: "router", index: 2}], groups: [{networks: [[{node_id: "gateway"}], [{node_id: "router", index: 2}]], channels: [100, 128]}], utilization: [18, 27]}},
+      plan: {token: "00000000000000b5", kind: "plan", level: "info", aside: false, band_ghz: 5, radios: [{node_id: "router", index: 1}, {node_id: "ap"}], utilization: [18, 27], mode: "performance", why: "room", wider: 160,
+        places: [{radios: [{node_id: "gateway"}], from: {channel: 100, width: 160, block: [100, 128]}, left: {same: [2]}, networks: [{ssid: "Demo-Box", purpose: "guest"}]},
+          {radios: [{node_id: "router", index: 1}, {node_id: "ap"}], from: {channel: 48, width: 80, block: [36, 48]}, main: true, to: {channel: 48, width: 160, block: [36, 64]}, neighbours: 2, radar: true, networks: [{ssid: "Demo-Home", purpose: "main"}]},
+          {radios: [{node_id: "router", index: 2}], from: {channel: 100, width: 160, block: [100, 128]}, left: {same: [0]}, networks: [{ssid: "Demo-MLO", purpose: "secondary"}]}]}}}
 };
 if ([view, params.get("check")].includes("channels")) {
   demoAdvice.bands = analysedBands;
@@ -2542,19 +2544,30 @@ if (cardViews[view]) {
     const words = panel.messages.wifi_advice, host = deep(".wifi-advice").getRootNode(), view = () => host;
     const at = element => element.getBoundingClientRect();
     const mode = name => deep('[data-wifi-mode="' + name + '"]'), kinds = () => [...view().querySelectorAll(".advice-cards > .advice-card")].map(card => card.dataset.advice ?? card.dataset.channels).join(), tools = () => host.querySelector(".wifi-bar");
-    if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,settled,weak") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
+    if (!mode("advice").textContent.includes("(2)") || kinds() !== "plan,settled,unheard,weak") throw new Error("The advice reads " + mode("advice").textContent + ": " + kinds());
     if (tools().querySelector('input[type="search"],.view-settings')) throw new Error("The search of the clients stays over the advice");
     const bars = [...view().querySelectorAll('[data-band="2.4"] .channel-track i:not([data-home])')].map(bar => bar.getBoundingClientRect());
     const home = [...view().querySelectorAll('[data-band="2.4"] .channel-track i[data-home]')];
     if (home.length !== 2 || home.map(bar => bar.hasAttribute("data-told")).join() !== "true,false" || home[0].closest("li").querySelector("button")
       || home[0].getBoundingClientRect().right > bars[0].right) throw new Error("Zigbee and Thread are not drawn where they stand");
     const read = text => text.replace(/[\u00a0\u202f]/g, " "), section = band => view().querySelector('[data-advice-band="' + band + '"]');
-    const table = band => [...section(band).querySelectorAll(".advice-plan tr")].map(row => read(row.textContent));
+    const table = band => [...section(band).querySelectorAll(".advice-plan tr:not(.advice-reasons)")].map(row => read(row.textContent));
+    const reasons = band => [...section(band).querySelectorAll(".advice-reasons")].map(row => read(row.textContent)), fill = (text, values) => read(text.replace(/\{(\w+)\}/g, (_, key) => values[key]));
+    const called = id => panel.snapshot.nodes.find(node => node.node_id === id).name;
     const now = table(2.4);
     if (now.length !== 5 || !/1 · 40 MHz → .*1 · 20 MHz$/.test(now[0]) || !now[2].endsWith(panel.messages.channels.unchanged)
       || !now[3].endsWith(words.home_freed) || !now[4].endsWith(words.home_clear)) throw new Error("The arrangement of a band reads " + JSON.stringify(now));
+    // Under each change, what it brings by itself; on its line, every network the radio carries with what it is for.
+    const [first, second, ...none] = reasons(2.4), uses = panel.messages.radios.purposes;
+    if (none.length || !first.includes("Thread") || first.includes("Zigbee") || !first.includes(called("gateway")) || !second.includes(called("gateway")) || second.includes("Thread")
+      || !now[0].includes("Demo-2G (" + uses.main + ")") || !now[1].includes("Demo-IoT (" + uses.iot + ")")) throw new Error("What each change brings reads " + JSON.stringify([now, reasons(2.4)]));
+    // 6 GHz, which no listener hears, is said to be unknown: no mode, no drawing, no arrangement.
+    if (!section(6).textContent.includes(words.unheard_title) || !read(section(6).textContent).includes("320 MHz") || section(6).querySelector(".nc-segmented,.channel-chart,.advice-plan")) throw new Error("6 GHz reads " + section(6).textContent);
+    // The share of the time an analysis found and the load a radio announces are two figures: each says what it covers.
+    if ([...section(2.4).querySelectorAll(".channel-chart .advice-notes")].at(-1)?.textContent !== words.load_period) throw new Error("The load does not say what it covers");
     // A band with nothing to change says so, and that two networks go on sharing a place.
-    if (table(5).length || !section(5).querySelector('[data-channels="settled"]').textContent.includes(words.nothing) || !read(section(5).textContent).includes("27")) throw new Error("A settled band reads " + section(5).textContent);
+    if (table(5).length || !section(5).querySelector('[data-channels="settled"]').textContent.includes(words.nothing) || !read(section(5).textContent).includes("27")
+      || !read(section(5).textContent).includes(fill(words.block, {first: 100, last: 128}).replace(/^\S+ /, ""))) throw new Error("A settled band reads " + section(5).textContent);
     if (bars.length !== 3 || Math.abs(bars[0].width / bars[1].width - 2) > .05 || bars[0].right <= bars[1].left) throw new Error("The bands are not drawn to scale");
     if (window.adviceAsked.length !== 1) throw new Error("The advice was asked " + window.adviceAsked.length + " times");
     publishDelta({}, {client1: {effective_status: "offline"}});
@@ -2587,19 +2600,19 @@ if (cardViews[view]) {
     if (modeOf(2.4) !== "compatibility" || view().activeElement !== choice(2.4, "compatibility") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The arrows do not choose the mode");
     choice(5, "compatibility").click();
     await settle(300);
-    if (kinds() !== "plan,plan,weak" || table(5).length !== 3 || !/52 · 80 MHz$/.test(table(5)[0]) || mode("advice").textContent.includes("(3)")) throw new Error("5 GHz for every device reads " + JSON.stringify(table(5)));
+    if (kinds() !== "plan,plan,unheard,weak" || table(5).length !== 3 || !/52 · 80 MHz/.test(table(5)[0]) || mode("advice").textContent.includes("(3)")) throw new Error("5 GHz for every device reads " + JSON.stringify(table(5)));
     choice(5, "performance").click();
     await settle(300);
     const readings = window.adviceAsked.length;
     window.refuseAdvice = true;
     view().querySelector('[data-advice-token="00000000000000a2"]').click();
     await settle(200);
-    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,settled,weak") throw new Error("A refusal is not told");
+    if (!view().querySelector('.wifi-advice [role="alert"]') || kinds() !== "plan,settled,unheard,weak") throw new Error("A refusal is not told");
     if (window.adviceAsked.length !== readings + 1) throw new Error("What was refused is not asked again: " + window.adviceAsked.length);
     window.refuseAdvice = false;
     view().querySelector('[data-advice-token="00000000000000a2"]').click();
     await settle(200);
-    if (kinds() !== "settled,weak" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
+    if (kinds() !== "settled,unheard,weak" || !mode("advice").textContent.includes("(1)") || view().querySelector('.wifi-advice [role="alert"]')) throw new Error("The advice was not set aside: " + kinds());
     if (!view().activeElement?.closest(".wifi-advice")) throw new Error("The focus left the advice");
     if (!section(2.4).querySelector(".advice-aside")) throw new Error("What is set aside does not wait in its band");
     view().querySelector(".advice-aside summary").click();
@@ -2608,7 +2621,7 @@ if (cardViews[view]) {
     if (back?.textContent !== words.take_back) throw new Error("The advice set aside is not listed");
     back.click();
     await settle(200);
-    if (kinds() !== "plan,settled,weak" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
+    if (kinds() !== "plan,settled,unheard,weak" || view().querySelector(".advice-aside")) throw new Error("The advice was not taken back");
     // One device of a card is set aside without the other, which stays told; the card then stands for the one that is left, and each comes back as it left.
     const weak = () => [...view().querySelectorAll('.advice-card[data-advice="weak"]')].filter(card => !card.closest(".advice-aside")), devicesOf = card => [...card.querySelectorAll("[data-advice-device]")].map(item => item.dataset.adviceDevice).join();
     const out = () => view().querySelector('.advice-columns .advice-aside');
@@ -2629,7 +2642,7 @@ if (cardViews[view]) {
     if (devicesOf(weak()[0]) !== "client9" || devicesOf(out()) !== "client7") throw new Error("One device did not come back alone");
     out().querySelector(".advice-foot button").click();
     await settle(200);
-    if (kinds() !== "plan,settled,weak" || out() || devicesOf(weak()[0]) !== "client9,client7") throw new Error("The devices did not come back together");
+    if (kinds() !== "plan,settled,unheard,weak" || out() || devicesOf(weak()[0]) !== "client9,client7") throw new Error("The devices did not come back together");
     // Set aside while a reading is still on its way: what that reading held comes too late to undo it.
     let release;
     const asked = window.adviceAsked.length;
@@ -2642,7 +2655,7 @@ if (cardViews[view]) {
     window.holdAdvice = undefined;
     release();
     await settle(300);
-    if (kinds() !== "settled,weak" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
+    if (kinds() !== "settled,unheard,weak" || window.adviceAsked.length !== asked + 2) throw new Error("A late reading undid the advice set aside: " + kinds() + ", asked " + window.adviceAsked.length);
     view().querySelector(".advice-aside").open = true;
     view().querySelector('.advice-aside [data-advice-token="00000000000000a2"]').click();
     await settle(200);
@@ -2662,7 +2675,7 @@ if (cardViews[view]) {
     if (host.querySelector(".wifi-tile") || !mode("advice")) throw new Error("A list without a client loses the way to the advice");
     mode("advice").click();
     await settle(300);
-    if (kinds() !== "plan,settled,weak") throw new Error("The advice does not open from an empty list");
+    if (kinds() !== "plan,settled,unheard,weak") throw new Error("The advice does not open from an empty list");
     // The line of tools stays where it is whatever the tab shows, and so does a client whose record opens, then closes.
     const modes = () => { const box = at(mode("clients")); return [box.left, box.top, box.width].map(Math.round).join(); }, stood = modes();
     mode("clients").click();

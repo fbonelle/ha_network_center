@@ -763,7 +763,20 @@ Au départ, le 2,4 GHz est en **Compatibilité**, le 5 et le 6 GHz en **Performa
 - **du trafic des autres**, une fois les canaux [analysés](#analyse-des-canaux). Le vôtre suit vos réseaux où qu’ils aillent : il ne compte jamais contre un canal ;
 - **de Zigbee et Thread sous votre Wi-Fi.** Ils utilisent aussi le 2,4 GHz et émettent bien moins fort : recouverts par un canal Wi-Fi, leurs appareils peuvent répondre tard. Chacun a sa ligne : **déjà dégagé**, **sera dégagé**, **sous votre Wi-Fi**, ou le canal à prendre. Changer celui-là peut obliger à associer de nouveau certains appareils. Ce canal est toujours dégagé de votre Wi-Fi **et** de vos autres réseaux Zigbee et Thread ; quand il n’en reste aucun, la carte le dit et conseille de garder le canal actuel. Le canal 26 n’est jamais proposé : beaucoup d’appareils ne le connaissent pas. Deux réseaux qu’une même radio fait fonctionner changent ensemble, et la carte les nomme.
 
-Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : des réseaux qui continuent de se partager une place, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
+Sous chaque ligne, le plan dit ce que **ce** changement apporte et ce qui reste partagé :
+
+- les noms que la borne y diffuse, avec l’usage de chacun : une radio change de canal avec tous ses réseaux ;
+- avec une coche, les réseaux qu’elle ne croise plus, et les réseaux Zigbee et Thread qu’elle ne recouvre plus ;
+- avec un point, ce qu’elle continue de partager : un réseau sur le même canal parle à son tour, un réseau à cheval gêne ;
+- en 5 et 6 GHz, les canaux que prend un canal large : *canal 48 · 160 MHz (canaux 36 à 64)* contient aussi le canal 36.
+
+Tout cela vient des canaux et des largeurs. Le gain de débit n’est pas mesuré, et la carte le dit.
+
+**Objets connectés.** Un réseau indiqué pour les **Objets connectés** est le premier à céder le 40 MHz : la plupart n’utilisent que 20 MHz, et la place revient à Zigbee et Thread. Donnez-lui l’objectif **Débit** s’il sert des caméras, par exemple.
+
+**Canaux inconnus** nomme les radios que vous avez déclarées et qu’aucun écouteur n’entend, comme le 6 GHz avec un écouteur qui ne connaît pas cette bande. Aucun conseil n’est donné pour elles.
+
+Un changement n’est proposé que s’il en vaut la peine. Quand il n’y en a pas, la bande dit **Canaux : rien à changer**, avec ce qui est bon à savoir : quels réseaux continuent de se partager quels canaux, ou ce dont dépend le 40 MHz. L’occupation d’un canal est jugée sur dix minutes : un conseil n’apparaît pas et ne disparaît pas au gré d’une pointe.
 
 Deux autres cartes peuvent l’accompagner : **un canal très occupé** alors que vos réseaux sont bien répartis, avec l’origine de ce trafic une fois les canaux analysés (la limite se règle dans **Configuration → Seuils**, **Radio chargée à partir d’un canal occupé à**), et **des appareils qui captent mal**. Un essai sur un réseau 2,4 GHz, qui porte plus loin, n’est proposé à un appareil que si ce réseau a **le même usage** que le sien (voir [Réseaux](#à-quoi-servent-vos-réseaux-wi-fi)), sur la borne qui le sert. Un téléphone n’est jamais envoyé sur un réseau d’objets ou d’invités, et rien n’est proposé tant qu’un usage n’est pas dit, ni pour un réseau dont l’objectif est le **déplacement dans la maison** : le conseil est alors de rapprocher l’appareil et une borne. Sélectionnez **×** à côté d’un appareil pour le mettre de côté sans les autres ; il revient si son signal faiblit au point de couper.
 
@@ -773,7 +786,7 @@ Un écouteur ne suit que vos propres bornes : tant que vous n’avez pas [analys
 
 Les cartes **À faire** ont un bord orange ; les autres sont pour information. **Pas maintenant** met une carte de côté tant que sa situation ne change pas ; elle attend dans sa bande, sous **Mis de côté**. Ce que vous mettez de côté pour un choix revient pour l’autre.
 
-Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée.
+Chaque bande est dessinée à l’échelle : une ligne dit qui parle, sur quel canal, sur quelle largeur, et quelle part du temps le canal est occupé : la moyenne annoncée par les bornes sur les dix dernières minutes, alors que les colonnes de l’[analyse](#analyse-des-canaux) portent sur 24 heures. Une ligne hachurée est concernée par un conseil, et les marques courtes du 2,4 GHz sont Zigbee et Thread. Un chevauchement est certain ; la gêne qu’il cause n’est pas mesurée.
 
 Sans écouteur, seuls restent les conseils sur les signaux.
 

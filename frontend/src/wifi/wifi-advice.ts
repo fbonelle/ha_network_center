@@ -14,6 +14,8 @@ type WifiMode = "compatibility" | "performance";
 interface ChannelStand {
   channel: number;
   width: number;
+  /** The first and last channels of the block a wide one of 5 or 6 GHz takes, whichever of them names it. */
+  block?: [number, number];
 }
 /** A network in the arrangement of a band: where it stands, and where it should when that is elsewhere. */
 interface AdvicePlace {
@@ -26,6 +28,22 @@ interface AdvicePlace {
   radar?: boolean;
   /** The main network of its band. */
   main?: boolean;
+  /** Every name these radios broadcast, with what it is for: all of them change channel together. */
+  networks?: {ssid: string; purpose?: WifiNetworkUse["purpose"]; label?: string}[];
+  /** What its own change brings: the networks it no longer meets (`both` when theirs is needed too), by their place in
+   * the arrangement, the Zigbee and Thread ones it no longer covers, what the analyses measured before and there, and
+   * a channel every device sees at last. */
+  gains?: {apart?: {place: number; both?: boolean}[]; home?: HomeRadioNetwork[]; quieter?: [number, number]; seen?: boolean};
+  /** What it goes on sharing once every change is made: the networks on its channel, in its block, or astride it, and what it covers. */
+  left?: {same?: number[]; block?: number[]; astride?: number[]; home?: HomeRadioNetwork[]};
+}
+/** A declared radio no listener hears: its channel is not known. */
+interface UnheardRadio extends AdviceRadio {
+  band_ghz: number;
+  /** The declared width. */
+  width?: number;
+  /** What explains it: no listener hears its band, or it has no BSSID to be recognised by. */
+  reason?: "band" | "bssid";
 }
 /** A Zigbee or Thread network of the home, on its own channel of 2.4 GHz. */
 interface HomeRadioNetwork {
@@ -99,7 +117,9 @@ interface AdviceBand {
   band_ghz: number;
   mode: WifiMode;
   /** The networks that go on sharing a place. */
-  shared?: {radios: AdviceRadio[]; utilization?: [number, number]};
+  shared?: {radios: AdviceRadio[]; utilization?: [number, number];
+    /** Who meets whom: the radios of each network, and the first and last channels they take together. */
+    groups?: {networks: AdviceRadio[][]; channels: [number, number]; astride?: boolean}[]};
   /** The radios of the network taken for the main one while nobody said which one it is. */
   main_unsaid?: AdviceRadio[];
   /** The Zigbee and Thread networks that stay under the Wi-Fi. */
@@ -120,6 +140,8 @@ interface WifiAdvice {
   /** What the analyses of the channels found, once a listener made one. */
   channels?: ChannelUsage[];
   rooms?: QuietRoom[];
+  /** The declared radios no listener hears, which no advice counts. */
+  unheard?: UnheardRadio[];
   fine: {good: number; fair: number; protected: boolean; clear: HomeRadioNetwork[]; together: string[][]};
 }
 
@@ -153,6 +175,11 @@ interface PlanLine {
   /** What the Wi-Fi leaves a Zigbee or Thread network; `good` when it is out of its way. */
   state: string;
   good: boolean;
+  /** The names its radios broadcast, with what they are for. */
+  networks?: string;
+  /** What its change brings, then what it goes on sharing. */
+  gains?: string[];
+  left?: string[];
 }
 interface AdviceWords {
   title: string;
@@ -171,13 +198,31 @@ function homeText(m: TopologyMessages, language: string, home: HomeRadioNetwork[
     + " (" + formatTopologyMessage(m.radios.heard_channel, language, {channel}) + ")"));
 }
 
+/** Radios in words: an equipment is named once, and with the place of its radio when it has several of that band. */
+function radioNames(language: string, radios: AdviceRadio[] | undefined, band: number | undefined, name: (id: string) => string): string {
+  return listText(language, [...new Set((radios ?? []).map(radio => name(radio.node_id) + (radio.index && band ? " (" + radioBandName(language, band, radio.index) + ")" : "")))]);
+}
+
+/** What the change of one network brings, then what it goes on sharing: worked out from the channels, except what is said to be measured. */
+function placeReasons(m: TopologyMessages, language: string, item: AdviceItem, place: AdvicePlace, named: (radios: AdviceRadio[] | undefined) => string): {gains: string[]; left: string[]} {
+  const w = m.wifi_advice, say = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
+  const places = item.places ?? [], gains = place.gains ?? {}, left = place.left ?? {};
+  const others = (found: number[] | undefined) => named((found ?? []).flatMap(index => places[index]?.radios ?? []));
+  const apart = (both: boolean) => (gains.apart ?? []).filter(other => !!other.both === both).map(other => other.place);
+  const told = (text: string, found: number[] | undefined) => found?.length ? say(text, {names: others(found)}) : "";
+  const brings = [told(w.gain_apart, apart(false)), told(w.gain_apart_both, apart(true)), gains.home?.length ? say(w.gain_home, {home: homeText(m, language, gains.home)}) : "",
+    gains.quieter ? say(w.gain_quieter, {from: percentText(language, gains.quieter[0]), to: percentText(language, gains.quieter[1])}) : "", gains.seen ? w.gain_seen : ""].filter(Boolean);
+  // A width given up for the devices alone: nothing of the home was in its way.
+  if (!brings.length && item.mode === "compatibility" && place.to && place.to.width < place.from.width) brings.push(say(w.gain_width, {width: place.to.width}));
+  return {gains: brings, left: [told(w.left_same, left.same), told(w.left_block, left.block), told(w.left_astride, left.astride),
+    left.home?.length ? say(w.left_home, {home: homeText(m, language, left.home)}) : ""].filter(Boolean)};
+}
+
 /** The sentences of one piece of advice, from the names the reader gave to the equipment. */
 function adviceWords(m: TopologyMessages, language: string, item: AdviceItem, name: (id: string) => string, limits: Snapshot["thresholds"]): AdviceWords {
   const w = m.wifi_advice;
   const say = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
-  // An equipment is named once, and with the place of its radio when it has several of that band.
-  const named = (radios: AdviceRadio[] | undefined) => listText(language, [...new Set((radios ?? []).map(radio =>
-    name(radio.node_id) + (radio.index && item.band_ghz ? " (" + radioBandName(language, item.band_ghz, radio.index) + ")" : "")))]);
+  const named = (radios: AdviceRadio[] | undefined) => radioNames(language, radios, item.band_ghz, name);
   const band = item.band_ghz ? bandText(language, item.band_ghz) : "", radios = named(item.radios);
   const [low, high] = item.utilization ?? [0, 0];
   const load = low === high ? percentText(language, low) : percentText(language, low) + " – " + percentText(language, high);
@@ -208,9 +253,10 @@ function sentenceStart(text: string, language: string): string {
   return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
 }
 
-/** A channel and its width: "channel 6 · 20 MHz". */
+/** A channel and its width, with the block a wide one of 5 or 6 GHz takes: "channel 6 · 20 MHz", "channel 48 · 160 MHz (channels 36 to 64)". */
 function standText(m: TopologyMessages, language: string, stand: ChannelStand): string {
-  return formatTopologyMessage(m.radios.heard_channel, language, {channel: stand.channel}) + " · " + stand.width.toLocaleString(language) + " MHz";
+  return formatTopologyMessage(m.radios.heard_channel, language, {channel: stand.channel}) + " · " + stand.width.toLocaleString(language) + " MHz"
+    + (stand.block ? " (" + formatTopologyMessage(m.wifi_advice.block, language, {first: stand.block[0], last: stand.block[1]}) + ")" : "");
 }
 
 /** What is said of the Zigbee and Thread networks no channel was found for. */
@@ -256,10 +302,13 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
   const slows = item.level === "info" && ["overlap", "crowded", "near", "load", "shared"].includes(item.why ?? "");
   return {title, text: [why, share, slows ? w.only_slow : ""].filter(Boolean).join(" "), lead: "", todo: "",
     plan: [...moving, ...places.filter(place => !place.to)].map((place): PlanLine => ({name: named(place.radios), from: standText(m, language, place.from),
-      to: place.to ? standText(m, language, place.to) : "", state: "", good: false}))
+      to: place.to ? standText(m, language, place.to) : "", state: "", good: false,
+      networks: listText(language, (place.networks ?? []).map(network => network.ssid + (network.purpose ? " (" + networkUseText(m, network) + ")" : ""))),
+      ...placeReasons(m, language, item, place, named)}))
       .concat(home.map((network): PlanLine => ({name: network.name, from: channel(network.channel), to: network.to ? channel(network.to) : "",
         state: network.state ? states[network.state] : "", good: network.state === "clear" || network.state === "freed"}))),
     notes: [...[...heard].map(([place, count]) => say(m.channels.neighbours, {channel: place, count})),
+      places.some(place => place.gains?.apart || place.gains?.home) ? w.modeled : "",
       // Without an analysis, whether a neighbour is there is not known.
       moving.some(place => place.neighbours == null) ? w.no_analysis : "",
       item.why === "keep" ? w.note_40 : "", item.wider ? say(w.note_wider, {width: Math.max(...wider.map(place => place.from.width))}) : "",
@@ -268,13 +317,17 @@ function planWords(m: TopologyMessages, language: string, item: AdviceItem, name
       sameRadio.length ? say(w.home_same_radio, {home: homeText(m, language, sameRadio)}) : "", ...homeNotes(m, language, home)].filter(Boolean).join(" ")};
 }
 
-/** What is said of a band beside its advice: networks that share a place, what stays under the Wi-Fi, and what 40 MHz depends on. */
-function bandNotes(m: TopologyMessages, language: string, band: AdviceBand, name: (id: string) => string): string[] {
+/** What is said of a band beside its advice: who shares a place with whom (an arrangement says it line by line: `planned`), what stays under the Wi-Fi, and what 40 MHz depends on. */
+function bandNotes(m: TopologyMessages, language: string, band: AdviceBand, name: (id: string) => string, planned = false): string[] {
   const w = m.wifi_advice, say = (text: string, values: Record<string, string | number>) => formatTopologyMessage(text, language, values);
   const busy = band.shared?.utilization?.[1];
   return [
-    // Half of a wide channel is half of its speed: sharing a channel busy less than that loses less. At 20 MHz there is nothing to halve.
-    !band.shared ? "" : band.mode === "performance" && band.band_ghz !== 2.4 && busy != null && busy < 50 ? say(w.share_better, {load: percentText(language, busy)}) : w.why_shared + " " + w.stuck,
+    ...planned ? [] : (band.shared?.groups ?? []).map(({networks, channels: [first, last], astride}) => {
+      const names = radioNames(language, networks.flat(), band.band_ghz, name);
+      return astride ? say(w.group_astride, {names}) : first === last ? say(w.group_channel, {names, channel: first}) : say(w.group_block, {names, first, last});
+    }),
+    // Half of a wide channel is half of its top speed, and nothing measures what sharing costs: a low load proves no gain either way. At 20 MHz there is nothing to halve.
+    !band.shared ? "" : band.mode === "performance" && band.band_ghz !== 2.4 && busy != null && busy < 50 ? say(w.share_better, {load: percentText(language, busy)}) : w.stuck,
     band.under?.length ? say(w.under_stays, {home: homeText(m, language, band.under)}) : "",
     band.under?.length && band.mode === "compatibility" ? w.under_hint : "",
     ...homeNotes(m, language, band.under ?? []),
@@ -283,6 +336,18 @@ function bandNotes(m: TopologyMessages, language: string, band: AdviceBand, name
     // Heard or not, a neighbour within its reach may take 40 MHz away: an analysis that heard none leaves nothing to say.
     band.reach ? say(w.reach, {count: band.reach}) : band.wide && band.reach == null ? w.reach_unknown : "",
   ].filter(Boolean);
+}
+
+/** The declared radios of a band nobody hears, with why when something declared explains it: their channel is not known, and nothing is advised about them. */
+function unheardNotes(m: TopologyMessages, language: string, unheard: UnheardRadio[], name: (id: string) => string): string[] {
+  const w = m.wifi_advice;
+  return ([["band", w.unheard_band], [undefined, w.unheard], ["bssid", w.unheard_bssid]] as const).flatMap(([reason, text]) => {
+    const radios = unheard.filter(radio => radio.reason === reason);
+    if (!radios.length) return [];
+    const names = radios.map(radio => radioNames(language, [radio], radio.band_ghz, name)
+      + (radio.width ? " (" + formatTopologyMessage(w.declared_width, language, {width: radio.width}) + ")" : ""));
+    return [formatTopologyMessage(text, language, {names: listText(language, names), band: bandText(language, radios[0].band_ghz)})];
+  });
 }
 
 /** One line of the drawing of a band: the radios of one network on one channel, or a Zigbee or Thread network. */
@@ -458,19 +523,22 @@ function drawWifiAdvice(reading: {answer?: WifiAdvice; failed?: boolean}, snapsh
     }
     return box;
   };
-  const bands = [2.4, 5, 6].filter(band => [...answer.radios, ...answer.channels ?? []].some(item => item.band_ghz === band));
+  const bands = [2.4, 5, 6].filter(band => [...answer.radios, ...answer.channels ?? [], ...answer.unheard ?? []].some(item => item.band_ghz === band));
   for (const band of bands) {
     const told = answer.bands.find(item => item.band_ghz === band), items = answer.advice.filter(item => item.band_ghz === band);
     const section = document.createElement("section"), left = cards(items, String(band));
     section.className = "advice-band";
     section.dataset.adviceBand = String(band);
-    section.append(bandHead(m, language, band, told?.mode, handlers), left, channelChart(m, language, answer, band, name, handlers));
+    const unheard = unheardNotes(m, language, (answer.unheard ?? []).filter(radio => radio.band_ghz === band), name);
+    section.append(bandHead(m, language, band, told?.mode, handlers), left,
+      ...[...answer.radios, ...answer.channels ?? []].some(item => item.band_ghz === band) ? [channelChart(m, language, answer, band, name, handlers)] : []);
     if (told) {
-      const notes = bandNotes(m, language, told, name);
+      const planned = items.some(item => item.kind === "plan" && !item.aside), notes = bandNotes(m, language, told, name, planned);
       // Without an arrangement to propose, the band is said to be well arranged for what it is for.
       if (!items.some(item => item.kind === "plan")) left.prepend(channelCard("settled", "fine", w.nothing, "", notes.length ? notes : [w.well_placed]));
       else if (notes.length) left.querySelector('[data-advice="plan"] .advice-foot')?.before(noteLine(notes));
     }
+    if (unheard.length) left.append(channelCard("unheard", "info", w.unheard_title, "", unheard));
     for (const room of answer.rooms ?? []) if (room.band_ghz === band) left.append(roomCard(m, language, room));
     page.append(section);
   }
@@ -530,10 +598,15 @@ function bandHead(m: TopologyMessages, language: string, band: number, mode: Wif
 function planTable(m: TopologyMessages, lines: PlanLine[]): HTMLTableElement {
   const table = document.createElement("table"), body = document.createElement("tbody");
   table.className = "advice-plan";
-  for (const {name, from, to, state, good} of lines) {
+  for (const {name, from, to, state, good, networks, gains, left} of lines) {
     const row = document.createElement("tr"), head = document.createElement("th"), place = document.createElement("td");
     head.scope = "row";
     head.textContent = name;
+    if (networks) {
+      const carried = document.createElement("small");
+      carried.textContent = networks;
+      head.append(carried);
+    }
     const now = document.createElement("span");
     now.textContent = to ? from : from + " · " + m.channels.unchanged + (state ? ", " : "");
     place.append(now);
@@ -549,6 +622,21 @@ function planTable(m: TopologyMessages, lines: PlanLine[]): HTMLTableElement {
     }
     row.append(head, place);
     body.append(row);
+    if (gains?.length || left?.length) {
+      // Under the line it is about: the first ones are brought by the change, the others hold once all is changed.
+      const more = document.createElement("tr"), cell = document.createElement("td"), list = document.createElement("ul");
+      more.className = "advice-reasons";
+      cell.colSpan = 2;
+      for (const [kind, texts] of [["gain", gains ?? []], ["left", left ?? []]] as const) for (const text of texts) {
+        const line = document.createElement("li");
+        line.dataset.reason = kind;
+        line.textContent = text;
+        list.append(line);
+      }
+      cell.append(list);
+      more.append(cell);
+      body.append(more);
+    }
   }
   table.append(body);
   return table;
@@ -596,5 +684,11 @@ function channelChart(m: TopologyMessages, language: string, answer: WifiAdvice,
     axis.append(tick);
   }
   box.append(list, axis);
+  if (bars.some(bar => bar.utilization != null)) {
+    const period = document.createElement("p");
+    period.className = "advice-notes";
+    period.textContent = m.wifi_advice.load_period;
+    box.append(period);
+  }
   return box;
 }

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_issue_tracker
 
 from ..const import (
@@ -35,6 +36,7 @@ from ..sources.listeners import (
     heard_clients,
     heard_radios,
     last_heard,
+    listened_bands,
     listening_now,
 )
 from ..sources.measurements import measurement
@@ -183,6 +185,12 @@ class SourceReading:
         self._remember_radios(readings, now)
         self._detect_links(readings, now)
         return readings
+
+    def listened_bands(self) -> frozenset[float]:
+        """The Wi-Fi bands the listeners that listen now can hear; none while their source is off."""
+        if LISTENER_SOURCE in self.source_states.disabled:
+            return frozenset()
+        return listened_bands(self.listener_cache.get(er.async_get(self.hass)), self.source_states)
 
     def _place_node(self, node: Node, readings: RefreshReadings, entities: Any, now: float) -> None:
         """Attach one equipment to its observed network and radio, within the declared trees."""

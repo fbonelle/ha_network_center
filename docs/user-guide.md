@@ -762,7 +762,20 @@ At first, 2.4 GHz is on **Compatibility**, 5 and 6 GHz on **Performance**. Both 
 - **the others’ traffic**, once the channels were [analysed](#channel-analysis). Yours follows your networks wherever they go: it never counts against a channel;
 - **Zigbee and Thread under your Wi-Fi.** They use 2.4 GHz too, and transmit much more weakly: covered by a Wi-Fi channel, their devices may answer late. Each has its line: **already clear**, **will be clear**, **under your Wi-Fi**, or the channel it should take. Changing that one may mean pairing some devices again. The channel is always clear of your Wi-Fi **and** of your other Zigbee and Thread networks; when none is left, the card says so and advises to keep the current one. Channel 26 is never proposed: many devices do not know it. Two networks that one radio runs change together, and the card names them.
 
-A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: networks that go on sharing a place, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
+Under each line, the plan says what **that** change brings and what stays shared:
+
+- the names the access point broadcasts there, with what each is for: a radio changes channel with all of them;
+- with a tick, the networks it no longer meets, and the Zigbee and Thread networks it no longer covers;
+- with a dot, what it goes on sharing: a network on the same channel takes its turn, and one astride gets in the way;
+- on 5 and 6 GHz, the channels a wide one takes: *channel 48 · 160 MHz (channels 36 to 64)* also holds channel 36.
+
+All of this comes from the channels and the widths. The gain in speed is not measured, and the card says so.
+
+**Connected devices.** A network said to be for **Connected devices** is the first to give up 40 MHz: most of them use 20 MHz only, and Zigbee and Thread get the room. Give it the goal **Speed** if it serves cameras, for instance.
+
+**Channels unknown** names the radios you declared and no listener hears, such as 6 GHz with a listener that does not know that band. Nothing is advised about them.
+
+A change is only told when it is worth the trouble. When there is none, the band says **Channels: nothing to change**, with what is worth knowing: which networks go on sharing which channels, or what 40 MHz depends on. How busy a channel is is judged over ten minutes, so advice does not come and go with a peak.
 
 Two other cards may come with it: **a very busy channel** although your networks are well spread, with whose traffic it is once the channels were analysed (the limit is set in **Configuration → Thresholds**, **Radio loaded from a channel busy**), and **devices with a weak signal**. A device is offered a trial on a 2.4 GHz network, which reaches further, only when that network has **the same use** as its own (see [Networks](#what-your-wi-fi-networks-are-for)), on the access point that serves it. A phone is never sent to a network for objects or for guests, and nothing is proposed while a use is not said, nor to a network whose goal is **moving about the home**: the advice is then to bring the device and an access point closer. Select **×** beside a device to set it aside without the others; it comes back if its signal becomes weak enough to drop.
 
@@ -772,7 +785,7 @@ A listener follows your own access points only: until you [analyse the channels]
 
 **To do** cards have an orange edge; the others are for information. **Not now** sets a card aside until its situation changes; it waits in its band, under **Set aside**. What you set aside for one choice comes back for the other.
 
-Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured.
+Each band is drawn to scale: a line says who talks, on which channel, how wide, and what share of the time the channel is busy: the average the access points announced over the last ten minutes, while the columns of the [analysis](#channel-analysis) cover 24 hours. A hatched line is one some advice is about, and the short marks on 2.4 GHz are Zigbee and Thread. An overlap is certain; how much it slows your network is not measured.
 
 Without a listener, only the advice about the signals remains.
 

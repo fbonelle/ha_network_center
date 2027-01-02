@@ -87,6 +87,10 @@ class CrossingTests(unittest.TestCase):
                 for radio in row["wifi_radios"]:
                     radio["networks"][0]["purpose"] = purpose
             rows.append(row)
+        # Some of them settled by the administrator, with a goal: it only changes what is offered to them.
+        rows[0]["wifi_networks"] = [{"ssid": name, "purpose": chance.choice(("main", "secondary", "iot", "guest")), **({"goal": goal} if goal else {})}
+                                    for name in ("Mesh", *(f"S{index}" for index in range(size))) if chance.random() < .4
+                                    for goal in [chance.choice((None, "stability", "mobility", "throughput", "compatibility"))]]
         return rows
 
     def usage(self, chance, bands):

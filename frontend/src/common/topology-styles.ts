@@ -1514,6 +1514,13 @@ const designStyles = `
   .advice-plan {width:100%;border-collapse:collapse;font-size:var(--nc-font-m)}
   .advice-plan :is(th,td) {padding:7px 0;border-top:1px solid var(--divider-color);font-weight:400;vertical-align:baseline;overflow-wrap:break-word}
   .advice-plan th {text-align:start}
+  .advice-plan th small {display:block;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
+  /* What a change brings, then what stays shared, under the line it is about. */
+  .advice-plan .advice-reasons td {padding:0 0 8px;border:0;text-align:start}
+  .advice-plan .advice-reasons ul {display:grid;gap:3px}
+  .advice-plan .advice-reasons li {position:relative;padding-inline-start:18px;font-size:var(--nc-font-s);line-height:1.4}
+  .advice-plan .advice-reasons li::before {position:absolute;inset-inline-start:2px;content:"•" / ""}
+  .advice-plan .advice-reasons li[data-reason="gain"]::before {content:"✓" / "";color:var(--success-color,#34815b)}
   .advice-plan td {padding-inline-start:12px;text-align:end;color:var(--secondary-text-color)}
   .advice-plan strong {font-weight:500;color:var(--primary-text-color)}
   .advice-plan [data-tone="good"] {color:color-mix(in srgb,var(--success-color,#34815b) 70%,var(--primary-text-color,#212121))}
@@ -1522,6 +1529,8 @@ const designStyles = `
     .advice-plan tr {display:block;padding:6px 0 7px;border-top:1px solid var(--divider-color)}
     .advice-plan :is(th,td) {display:block;padding:0;border:0;text-align:start}
     .advice-plan td {font-size:var(--nc-font-s)}
+    .advice-plan .advice-reasons {padding:0 0 8px;border:0}
+    .advice-plan tr:has(+ .advice-reasons) {padding-block-end:3px}
   }
   .advice-card ul {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;list-style:none}
   .advice-card li {min-width:0;max-width:100%;margin:0;padding:0;border:0;background:none}

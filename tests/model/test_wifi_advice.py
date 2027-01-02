@@ -63,10 +63,10 @@ def settled(rows):
     return list(found.values())
 
 
-def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, modes=None, **limits):
+def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, modes=None, listened=None, **limits):
     """The advice about these rows. It is read twice, with the uses on the radios then on the networks: both say the same, whatever the test."""
     def advice(told):
-        return wifi_advice(told, published(told), {**LIMITS, **limits}, aside, findings, [HomeNetwork(*item) for item in home], usage, loads, modes)
+        return wifi_advice(told, published(told), {**LIMITS, **limits}, aside, findings, [HomeNetwork(*item) for item in home], usage, loads, modes, listened=listened)
     answer = advice(rows)
     if any("purpose" in item for row in rows for radio in row.get("wifi_radios") or () for item in radio["networks"]) and len(rows) < 30:
         assert advice(settled(rows)) == answer, "the advice follows the use, wherever it is written"
@@ -411,7 +411,7 @@ class AnswerTests(unittest.TestCase):
                                  "network": 0, "utilization": 12, "stations": 0})
 
     def test_nothing_heard_and_nothing_read(self):
-        self.assertEqual(read(), {"advice": [], "home": [], "radios": [], "bands": [],
+        self.assertEqual(read(), {"advice": [], "home": [], "radios": [], "bands": [], "unheard": [],
                                   "fine": {"good": 0, "fair": 0, "protected": False, "clear": [], "together": []}})
 
 
@@ -419,7 +419,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         rows = [gateway((2.4, 1, 40, "Demo")), access_point("hall", (2.4, 6, 20, "One"))]
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, options={}, runtime_data=SimpleNamespace(
-            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=RadioLoads(), get_snapshot=lambda: {"nodes": rows, "wifi_networks": published(rows), "thresholds": LIMITS, "wifi_security": []}))
+            home_networks=None, home_networks_lock=asyncio.Lock(), listened_bands=lambda: frozenset({2.4, 5}), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=RadioLoads(), get_snapshot=lambda: {"nodes": rows, "wifi_networks": published(rows), "thresholds": LIMITS, "wifi_security": []}))
 
         def update(entry, options):
             entry.options = options
