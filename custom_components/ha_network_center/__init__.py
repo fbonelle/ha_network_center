@@ -291,7 +291,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
               ("absence", runtime.absence_store, runtime.absence_payload()),
               ("maintenance", runtime.maintenance_store, runtime.maintenance_payload()),
               *([("channel_analysis", runtime.channel_watch.store, runtime.channel_watch.payload())] if runtime.channel_watch.waiting else [])]
-    if runtime.journal.active or runtime.journal.resolved:
+    # A journal emptied a moment ago is written too: what it held would come back at the next start.
+    # One that could not be loaded holds nothing and waits for nothing: the store keeps what it has.
+    if runtime.journal.active or runtime.journal.resolved or runtime.journal.pending:
         writes.append(("incidents", runtime.journal.store, runtime.journal.payload()))
     if runtime.run_log.pending:
         # Written now rather than a minute later by a runtime that no longer exists: a reload
