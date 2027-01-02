@@ -864,7 +864,11 @@
       "router_has_clients": "Other equipment is on the network of this router: its role cannot change. Attach that equipment to another router first, in Administration › Equipment.",
       "retention_removes": "Saving these values removes {removed} resolved incidents from the history for good. Submit again to confirm.",
       "tracker_presence_lost": "This equipment’s presence comes from a router tracker that belongs to the previous device. Choose that tracker under Presence to keep it, or submit again to continue without it.",
-      "invalid_mac": "Type MAC addresses as six pairs of hexadecimal digits, for example 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Type MAC addresses as six pairs of hexadecimal digits, for example 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "This value is not valid.",
+      "root_has_parent": "A device at the top of the network has no parent: take one of the two out.",
+      "role_declares_network": "This device declares Wi-Fi radios or a network it serves: take them out before you change its type.",
+      "invalid_subnet": "Type IPv4 networks such as 192.168.1.0/24, separated by spaces."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nothing detected yet",
         "detected_router": "detected by the router",
         "detected_radio": "detected by the radio",
-        "detected_last_known": "the last one known"
+        "detected_last_known": "the last one known",
+        "detected_never": "none, that of network equipment is declared"
       }
     },
     "source": {

@@ -864,7 +864,11 @@
       "router_has_clients": "Outros dispositivos estão na rede deste roteador: seu papel não pode mudar. Conecte-os antes a outro roteador, em Administração › Dispositivos.",
       "retention_removes": "Salvar estes valores remove {removed} incidentes resolvidos do histórico para sempre. Envie de novo para confirmar.",
       "tracker_presence_lost": "A presença deste dispositivo vem de um rastreador do roteador que pertence ao dispositivo anterior. Escolha esse rastreador em Presença para mantê-la, ou envie de novo para continuar sem ele.",
-      "invalid_mac": "Digite os endereços MAC como seis pares de dígitos hexadecimais, por exemplo 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Digite os endereços MAC como seis pares de dígitos hexadecimais, por exemplo 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Este valor não é válido.",
+      "root_has_parent": "Um dispositivo no topo da rede não tem pai: retire um dos dois.",
+      "role_declares_network": "Este dispositivo declara rádios Wi-Fi ou uma rede que atende: retire-os antes de mudar o tipo.",
+      "invalid_subnet": "Digite redes IPv4 como 192.168.1.0/24, separadas por espaços."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nada detectado ainda",
         "detected_router": "detectada pelo roteador",
         "detected_radio": "detectada pelo rádio",
-        "detected_last_known": "a última conhecida"
+        "detected_last_known": "a última conhecida",
+        "detected_never": "nenhuma, a de um equipamento de rede é declarada"
       }
     },
     "source": {

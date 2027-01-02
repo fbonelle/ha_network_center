@@ -864,7 +864,11 @@
       "router_has_clients": "Más eszközök vannak ennek a routernek a hálózatán: a szerepe nem módosítható. Előbb csatolja őket másik routerhez itt: Adminisztráció › Eszközök.",
       "retention_removes": "Ezeknek az értékeknek a mentése {removed} lezárt incidenst végleg eltávolít az előzményekből. Küldje be újra a megerősítéshez.",
       "tracker_presence_lost": "Ennek az eszköznek a jelenléte egy router-követőből származik, amely az előző eszközhöz tartozik. A megtartásához válassza ki azt a követőt a Jelenlét alatt, vagy küldje be újra a nélküle való folytatáshoz.",
-      "invalid_mac": "A MAC-címeket hat pár hexadecimális számjegyként írja be, például 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "A MAC-címeket hat pár hexadecimális számjegyként írja be, például 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Ez az érték nem érvényes.",
+      "root_has_parent": "A hálózat csúcsán álló eszköznek nincs szülője: vegye ki a kettő egyikét.",
+      "role_declares_network": "Ez az eszköz Wi-Fi-rádiókat vagy kiszolgált hálózatot deklarál: vegye ki ezeket, mielőtt megváltoztatja a típusát.",
+      "invalid_subnet": "Írjon be IPv4-hálózatokat, például 192.168.1.0/24, szóközzel elválasztva."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "még semmi sem észlelhető",
         "detected_router": "a router észlelte",
         "detected_radio": "a rádió által észlelve",
-        "detected_last_known": "az utolsó ismert"
+        "detected_last_known": "az utolsó ismert",
+        "detected_never": "semmi, a hálózati eszközét meg kell adni"
       }
     },
     "source": {

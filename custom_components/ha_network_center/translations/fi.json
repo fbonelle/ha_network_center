@@ -864,7 +864,11 @@
       "router_has_clients": "Tämän reitittimen verkossa on muita laitteita: sen roolia ei voi vaihtaa. Liitä ne ensin toiseen reitittimeen kohdassa Hallinta › Laitteet.",
       "retention_removes": "Näiden arvojen tallentaminen poistaa historiasta lopullisesti {removed} ratkaistua häiriötä. Vahvista lähettämällä uudelleen.",
       "tracker_presence_lost": "Tämän laitteen läsnäolo tulee reitittimen seuraimesta, joka kuuluu edelliselle laitteelle. Säilytä se valitsemalla seurain kohdassa Läsnäolo tai jatka ilman sitä lähettämällä uudelleen.",
-      "invalid_mac": "Kirjoita MAC-osoitteet kuutena heksadesimaalinumeroparina, esimerkiksi 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Kirjoita MAC-osoitteet kuutena heksadesimaalinumeroparina, esimerkiksi 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Tämä arvo ei kelpaa.",
+      "root_has_parent": "Verkon ylimmällä laitteella ei ole ylempää laitetta: poista jompikumpi.",
+      "role_declares_network": "Tämä laite ilmoittaa Wi-Fi-radioita tai palvelemansa verkon: poista ne ennen kuin vaihdat sen tyypin.",
+      "invalid_subnet": "Kirjoita IPv4-verkkoja, kuten 192.168.1.0/24, välilyönneillä erotettuina."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "ei vielä tunnistettu",
         "detected_router": "reitittimen havaitsema",
         "detected_radio": "radion tunnistama",
-        "detected_last_known": "viimeksi tunnettu"
+        "detected_last_known": "viimeksi tunnettu",
+        "detected_never": "ei mitään, verkkolaitteen yhteys ilmoitetaan"
       }
     },
     "source": {

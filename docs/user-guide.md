@@ -82,6 +82,8 @@ In **Network Center → Administration → Devices**, under **To sort**, review 
 
 Use the parent to represent a confirmed physical link. Leave the parent unset for an unplaced node. A Wi-Fi device without a declared parent can still have a status and appear under Unknown access point.
 
+When an answer cannot be saved, the window names each setting concerned with its section, and says why under the setting; press a line to go there. When the same settings were changed elsewhere while you were typing, nothing is saved and your answers stay in view: **Reload and keep my answers** puts them back in the form and shows the value in force of what changed on both sides, **Reload without them** starts again from what is saved.
+
 ### Optional Home Assistant integrations
 
 Network Center can reuse existing compatible entities. Choose these integrations only if you need their sensors.

@@ -2886,7 +2886,14 @@ nodes:
             result = await manager.async_configure(duplicate_form["flow_id"], {
                 "name": "Synthetic duplicate registry association", "device_id": candidate.id,
             })
-            assert result["errors"]["base"] == "duplicate_device", result
+            assert result["errors"] == {"device_id": "duplicate_device", "identity": "duplicate_device"}, result
+            # What the Core refuses before the form reads it names the place of the value: the panel finds the field by it.
+            try:
+                await manager.async_configure(duplicate_form["flow_id"], {"name": "Synthetic delay", "connectivity_max_age": 604801, "absence_alert_minutes": 43201})
+            except InvalidData as refused:
+                sentences = refused.schema_errors["base"]
+            assert len(sentences) == 2 and all(any(f"'{place}'" in said for said in sentences)
+                                               for place in ("presence.connectivity_max_age", "alerts.absence_alert_minutes")), sentences
 
             ping_device = registry.async_get_or_create(
                 config_entry_id=entry.entry_id, name="Synthetic connectivity-only device",

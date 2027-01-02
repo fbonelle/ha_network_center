@@ -864,7 +864,11 @@
       "router_has_clients": "Altri dispositivi sono sulla rete di questo router: il suo ruolo non può cambiare. Collega prima quei dispositivi a un altro router, in Amministrazione › Dispositivi.",
       "retention_removes": "Salvare questi valori rimuove definitivamente {removed} incidenti risolti dalla cronologia. Invia di nuovo per confermare.",
       "tracker_presence_lost": "La presenza di questo dispositivo proviene da un tracker del router che appartiene al dispositivo precedente. Scegli quel tracker in Presenza per conservarla, oppure invia di nuovo per continuare senza.",
-      "invalid_mac": "Inserisci gli indirizzi MAC come sei coppie di cifre esadecimali, ad esempio 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Inserisci gli indirizzi MAC come sei coppie di cifre esadecimali, ad esempio 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Questo valore non è valido.",
+      "root_has_parent": "Un dispositivo in cima alla rete non ha un dispositivo a monte: togli uno dei due.",
+      "role_declares_network": "Questo dispositivo dichiara radio Wi-Fi o una rete servita: toglile prima di cambiarne il tipo.",
+      "invalid_subnet": "Inserisci reti IPv4 come 192.168.1.0/24, separate da spazi."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "niente rilevato per ora",
         "detected_router": "rilevato dal router",
         "detected_radio": "rilevato dalla radio",
-        "detected_last_known": "l’ultimo noto"
+        "detected_last_known": "l’ultimo noto",
+        "detected_never": "nessuno, quello di un apparecchio di rete si dichiara"
       }
     },
     "source": {

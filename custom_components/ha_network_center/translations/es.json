@@ -864,7 +864,11 @@
       "router_has_clients": "Otros equipos están en la red de este router: su función no puede cambiar. Vincule primero esos equipos a otro router, en Administración › Equipos.",
       "retention_removes": "Guardar estos valores elimina definitivamente {removed} incidentes resueltos del historial. Envíe de nuevo para confirmar.",
       "tracker_presence_lost": "La presencia de este equipo procede de un rastreador del router que pertenece al dispositivo anterior. Elija ese rastreador en Presencia para conservarla, o envíe de nuevo para continuar sin ella.",
-      "invalid_mac": "Escriba las direcciones MAC como seis pares de dígitos hexadecimales, por ejemplo 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Escriba las direcciones MAC como seis pares de dígitos hexadecimales, por ejemplo 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Este valor no es válido.",
+      "root_has_parent": "Un equipo en la cima de la red no tiene dispositivo superior: quite uno de los dos.",
+      "role_declares_network": "Este equipo declara radios Wi-Fi o una red que sirve: quítelas antes de cambiar su tipo.",
+      "invalid_subnet": "Escriba redes IPv4 como 192.168.1.0/24, separadas por espacios."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nada detectado por ahora",
         "detected_router": "detectado por el router",
         "detected_radio": "detectado por la radio",
-        "detected_last_known": "el último conocido"
+        "detected_last_known": "el último conocido",
+        "detected_never": "ninguno, el de un equipo de red se declara"
       }
     },
     "source": {

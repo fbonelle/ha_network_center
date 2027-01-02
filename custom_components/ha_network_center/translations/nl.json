@@ -864,7 +864,11 @@
       "router_has_clients": "Andere apparaten zitten op het netwerk van deze router: zijn rol kan niet veranderen. Koppel die apparaten eerst aan een andere router, onder Beheer › Apparaten.",
       "retention_removes": "Het opslaan van deze waarden verwijdert {removed} opgeloste incidenten definitief uit de geschiedenis. Verzend opnieuw om te bevestigen.",
       "tracker_presence_lost": "De aanwezigheid van deze apparatuur komt van een routertracker die bij het vorige apparaat hoort. Kies die tracker onder Aanwezigheid om ze te behouden, of verzend opnieuw om zonder verder te gaan.",
-      "invalid_mac": "Typ MAC-adressen als zes paren hexadecimale cijfers, bijvoorbeeld 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Typ MAC-adressen als zes paren hexadecimale cijfers, bijvoorbeeld 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Deze waarde is niet geldig.",
+      "root_has_parent": "Een apparaat bovenaan het netwerk heeft geen bovenliggend apparaat: haal een van de twee weg.",
+      "role_declares_network": "Dit apparaat declareert wifi-radio’s of een netwerk dat het bedient: haal die weg voordat u het type wijzigt.",
+      "invalid_subnet": "Typ IPv4-netwerken zoals 192.168.1.0/24, gescheiden door spaties."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nog niets gedetecteerd",
         "detected_router": "gedetecteerd door de router",
         "detected_radio": "gedetecteerd via de radio",
-        "detected_last_known": "de laatst bekende"
+        "detected_last_known": "de laatst bekende",
+        "detected_never": "geen, die van een netwerkapparaat wordt opgegeven"
       }
     },
     "source": {

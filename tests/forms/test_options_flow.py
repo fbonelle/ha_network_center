@@ -20,7 +20,7 @@ from custom_components.ha_network_center.const import (
     SHOW_SIDEBAR_PANEL, STATUS_ANIMATIONS, SUPERVISION_DEFAULTS, VIRTUAL_NEIGHBORS,
 )
 from custom_components.ha_network_center.sources.provider_settings import DISABLED_SOURCES
-from custom_components.ha_network_center.inventory.source_repairs import REPAIR_TARGET
+from custom_components.ha_network_center.inventory.source_repairs import READER_LANGUAGE, REPAIR_TARGET
 
 ROUTER, CLIENT, PRINTER = (str(UUID(int=value)) for value in (1, 2, 3))
 
@@ -61,7 +61,7 @@ def run(coroutine):
 
 # The equipment form reads its own translations for the help of the link field: the synthetic
 # Home Assistant holds none, so each word reads as its key.
-_TRANSLATIONS = patch("custom_components.ha_network_center.forms.equipment_form.async_get_translations", AsyncMock(return_value={}))
+_TRANSLATIONS = patch("custom_components.ha_network_center.forms.flow_base.async_get_translations", AsyncMock(return_value={}))
 
 
 def setUpModule():
@@ -190,7 +190,7 @@ class MenuTests(unittest.TestCase):
         for meanwhile in ({**before, "ip": "192.0.2.44"}, {**before, "radio_bssids": "02:00:00:00:00:01@5 02:00:00:00:00:02@2.4"}):
             with self.subTest(meanwhile=meanwhile):
                 result, stored, _ = self.edited(before, meanwhile, form)
-                self.assertIn(result.get("errors", result.get("reason")), ({"base": "invalid_topology"}, "configuration_changed"))
+                self.assertIn(result.get("errors", result.get("reason")), ({"radio_bssids": "invalid_value", "radios": "invalid_value"}, "configuration_changed"))
                 self.assertEqual(stored["radio_bssids"], meanwhile["radio_bssids"])
         fields = [name for names in equipment_form.NODE_SECTIONS.values() for name in names]
         kept = {"radio_bssids": "02:00:00:00:00:01@5", "mac_addresses": ["02:00:00:00:00:01"], "speed_mbps": 1000, "label_ids": ["iot"]}
@@ -207,6 +207,83 @@ class MenuTests(unittest.TestCase):
                     # The same field changed: both are never written over each other.
                     self.assertIn(equipment_form.rebased({field: was}, {}, {field: typed}, fields), (None, {}, {field: typed}))
 
+    def test_each_refusal_is_told_by_its_field_and_by_its_section(self):
+        """Answers refused in several folded sections are all told at once, each where it was typed."""
+        base = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
+        cases = (
+            ({"presence": {"mac_addresses": ["nothing"], "router_tracker": "device_tracker.synthetic"}, "measurements": {"power_sensor": "sensor.synthetic_humidity"}},
+             {"mac_addresses": "invalid_mac", "tracker_router_id": "router_required", "power_sensor": "incompatible_source"}),
+            ({"position": {"parent_id": CLIENT, "link": "wifi", "speed_mbps": "1000"}, "presence": {"ip": "192.0.2"}},
+             {"speed_mbps": "invalid_speed", "ip": "invalid_value"}),
+            ({"position": {"parent_id": CLIENT, "is_root": True}}, {"is_root": "root_has_parent"}),
+            ({"identity": {"name": "  ", "node_type": "device"}, "alerts": {"absence_alert_minutes": 1.5}}, {"name": "invalid_value", "absence_alert_minutes": "invalid_value"}),
+            ({"wifi": {"usual_ssid": "é" * 17}}, {"usual_ssid": "invalid_value"}),
+        )
+        for answer, expected in cases:
+            with self.subTest(expected=expected), patch.object(TopologyOptions, "_valid_source", return_value=False):
+                errors = self.edited({}, {}, {**base, **answer})[0]["errors"]
+                self.assertEqual({field: error for field, error in errors.items() if field not in equipment_form.NODE_SECTIONS}, expected)
+                sections = {name for name, names in equipment_form.NODE_SECTIONS.items() if expected.keys() & set(names)}
+                self.assertEqual(errors.keys() & equipment_form.NODE_SECTIONS.keys(), sections, "Home Assistant's own pages show the refusals of a section")
+
+    def test_a_network_a_record_declares_is_told_by_its_field_or_by_its_role(self):
+        serving = {"node_type": "router", "lan_subnets": "192.0.2.0/24", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "router"}, "position": {"parent_id": CLIENT}}
+        self.assertEqual(self.edited(serving, serving, {**form, "radios": {"lan_subnets": "192.0.2.5/24"}})[0]["errors"]["lan_subnets"], "invalid_subnet")
+        self.assertEqual(self.edited(serving, serving, {**form, "radios": {"lan_subnets": "192.0.2.0/24 198.51.100.0/24"}})[0]["type"], FlowResultType.CREATE_ENTRY)
+        for former in (serving, {"node_type": "router", "lan_subnets": "192.0.2.0/24"}, {"node_type": "access_point", "broadcast_ssids": "Synthetic"}):
+            with self.subTest(former=sorted(former)):
+                answer = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT},
+                          "radios": {key: value for key, value in former.items() if key in ("lan_subnets", "broadcast_ssids")}}
+                result, stored, _ = self.edited(former, former, answer)
+                self.assertEqual((result["errors"]["node_type"], stored["node_type"]), ("role_declares_network", former["node_type"]))
+
+    def test_a_record_cannot_hang_from_its_own_branch(self):
+        flow, _ = options_flow()
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]):
+            form = run(flow.async_step_choose_node({"node_id": CLIENT}))
+        position = form["data_schema"].schema["position"].schema.schema
+        self.assertEqual([option["value"] for option in position["parent_id"].config["options"]], [ROUTER], "neither itself nor what hangs from it")
+
+    def test_the_help_of_the_link_says_what_is_detected_in_the_reader_s_language(self):
+        """A cable, a radio with its band, nothing yet, and nothing ever for what network equipment declares."""
+        prefix = "component.ha_network_center.selector.node.options."
+        words = {"fr": {"wired": "Filaire", "wifi": "Wi-Fi", "detected_router": "détectée par le routeur", "detected_radio": "détectée par la radio",
+                        "detected_none": "rien pour l’instant", "detected_never": "aucune", "detected_last_known": "la dernière connue"},
+                 "en": {"wired": "Wired", "wifi": "Wi-Fi", "detected_router": "detected by the router", "detected_radio": "detected by the radio",
+                        "detected_none": "nothing yet", "detected_never": "none"}}
+
+        async def translated(_hass, language, category, _integrations):
+            self.assertEqual(category, "selector")
+            return {prefix + key: text for key, text in words.get(language, words["en"]).items()}
+
+        rows = {"wired": {"detected_link": "wired", "detected_link_source": "router"},
+                "wifi": {"detected_link": "wifi", "detected_link_source": "radio", "detected_band_ghz": 2.4}, "nothing": {},
+                "away": {"detected_link": "wifi", "detected_link_source": "last_known"},
+                "reported": {"reported_medium": "wired"}, "heard": {"reported_medium": "wired", "observed_ssid": "Synthetic", "wifi_band_ghz": 5.0}}
+        cases = ((PRINTER, {}, "wired", {"fr": "Filaire, détectée par le routeur", "en": "Wired, detected by the router", "ja": "Wired, detected by the router"}),
+                 (PRINTER, {}, "wifi", {"fr": "Wi-Fi · 2,4 GHz, détectée par la radio", "en": "Wi-Fi · 2.4 GHz, detected by the radio",
+                                        "ja": "Wi-Fi · 2.4 GHz, detected by the radio"}),
+                 (PRINTER, {}, "nothing", {"fr": "rien pour l’instant", "ja": "nothing yet"}),
+                 (PRINTER, {}, "away", {"fr": "Wi-Fi, la dernière connue"}),
+                 (CLIENT, {}, "nothing", {"fr": "aucune"}),
+                 (PRINTER, {"is_root": True, "parent_id": None}, "nothing", {"fr": "aucune"}),
+                 (PRINTER, {"node_type": "switch"}, "nothing", {"fr": "aucune", "en": "none"}),
+                 # A declared link stops the detection, not what the router and the radios show.
+                 (PRINTER, {"link": "wired"}, "reported", {"fr": "Filaire, détectée par le routeur"}),
+                 (PRINTER, {"link": "wifi"}, "heard", {"fr": "Wi-Fi · 5 GHz, détectée par la radio"}))
+        for node, record, row, expected in cases:
+            for language, text in expected.items():
+                with self.subTest(node=node, row=row, language=language):
+                    flow, entry = options_flow(data={"nodes": [{**item, **record} if item["node_id"] == node else item for item in records()]})
+                    flow.hass.config.language = "de"
+                    flow.context = {READER_LANGUAGE: language}
+                    entry.runtime_data = SimpleNamespace(snapshot={"nodes": [{"node_id": node, **rows[row]}]})
+                    with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
+                            patch.object(flow_base, "async_get_translations", translated):
+                        form = run(flow.async_step_choose_node({"node_id": node}))
+                    self.assertEqual(form["description_placeholders"], {"detected": text})
+
     def test_a_form_shown_again_keeps_the_fields_it_was_answered_in(self):
         """Another edit may take a section out of the form: refused for one answer, the form still shows the others, and saves them."""
         base = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
@@ -220,7 +297,7 @@ class MenuTests(unittest.TestCase):
                     shown = []
                     self.edited(before, meanwhile, {**base, section: {field: typed}, "presence": {"mac_addresses": ["no address"]}}, shown=shown)
                     flow, form = shown[0]
-                    self.assertEqual(form["errors"], {"mac_addresses": "invalid_mac"})
+                    self.assertEqual(form["errors"]["mac_addresses"], "invalid_mac")
                     offered = {str(marker): marker for part in form["data_schema"].schema.values() for marker in part.schema.schema}
                     self.assertEqual(offered[field].description, {"suggested_value": typed})
                     self.assertNotIn("importance", offered if "importance" in meanwhile else ())
@@ -264,7 +341,7 @@ class MenuTests(unittest.TestCase):
         # Refused for one answer, the form comes back with the others and with the fields the record has now.
         shown = []
         result, stored, _ = self.edited({}, {"link": "wired", "ip": "192.0.2.44"}, {**form, "presence": {"mac_addresses": ["nothing"]}}, shown=shown)
-        self.assertEqual(result["errors"], {"mac_addresses": "invalid_mac"})
+        self.assertEqual(result["errors"]["mac_addresses"], "invalid_mac")
         sections = {str(marker): section.schema.schema for marker, section in result["data_schema"].schema.items()}
         self.assertNotIn("wifi", sections, "a record cabled meanwhile is offered no Wi-Fi client field")
         suggested = {str(marker): marker.description["suggested_value"] for fields in sections.values() for marker in fields if (marker.description or {}).get("suggested_value") is not None}
@@ -282,10 +359,10 @@ class MenuTests(unittest.TestCase):
         with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]), \
                 patch.object(equipment_form, "record_change"), patch.object(flow_base.er, "async_get", return_value=registry), \
                 patch.object(TopologyOptions, "_device_error", return_value=None), \
-                patch.object(TopologyOptions, "_binding_error", return_value=None):
+                patch.object(TopologyOptions, "_binding_errors", return_value={}):
             run(flow.async_step_choose_node({"node_id": PRINTER}))
             warned = run(flow.async_step_node(answer))
-            self.assertEqual(warned["errors"], {"base": "tracker_presence_lost"})
+            self.assertEqual(warned["errors"], {"device_id": "tracker_presence_lost", "identity": "tracker_presence_lost"})
             self.assertEqual(next(r for r in entry.data["nodes"] if r["node_id"] == PRINTER)["device_id"], "first-device")
             saved = run(flow.async_step_node(answer))
         self.assertEqual(saved["type"], FlowResultType.CREATE_ENTRY, "the same answer sent again is applied")
@@ -307,10 +384,8 @@ class MenuTests(unittest.TestCase):
             self.assertFalse(flow._loses_tracker_presence(
                 {"device_id": "second-device", "state_entity": "binary_sensor.synthetic_printer"}))
         with patch.object(equipment_form, "missing_organization", return_value=False):
-            self.assertEqual(flow._binding_error({"router_tracker": "device_tracker.synthetic_printer"}, {}, False),
-                             "router_required")
-            self.assertIsNone(flow._binding_error(
-                {"router_tracker": "device_tracker.synthetic_printer", "tracker_router_id": ROUTER}, {}, False))
+            self.assertEqual(flow._binding_errors({"router_tracker": "device_tracker.synthetic_printer"}, {}), {"tracker_router_id": "router_required"})
+            self.assertEqual(flow._binding_errors({"router_tracker": "device_tracker.synthetic_printer", "tracker_router_id": ROUTER}, {}), {})
 
     def test_a_detected_tracker_needs_a_router_of_the_tree(self):
         entry = SimpleNamespace(entity_id="device_tracker.synthetic", config_entry_id="synthetic")
@@ -391,7 +466,7 @@ class SettingsTests(unittest.TestCase):
         words = {"component.ha_network_center.selector.source.options.wifi_listener": "Écouteurs Wi-Fi"}
         catalog = [{"key": "arp", "name": "ARP"}, {"key": "wifi_listener", "name": "Wi-Fi listeners"}]
         with patch.object(config_flow, "source_catalog", return_value=catalog), \
-                patch.object(config_flow, "async_get_translations", new=AsyncMock(return_value=words)):
+                patch.object(flow_base, "async_get_translations", new=AsyncMock(return_value=words)):
             form = run(flow.async_step_inventory_settings())
         self.assertEqual(form["step_id"], "inventory_settings")
         # A source of this integration is named in the language of Home Assistant; the others keep their name.

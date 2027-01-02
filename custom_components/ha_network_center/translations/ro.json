@@ -864,7 +864,11 @@
       "router_has_clients": "Alte dispozitive sunt în rețeaua acestui router: rolul său nu se poate schimba. Conectați-le mai întâi la alt router, în Administrare › Dispozitive.",
       "retention_removes": "Salvarea acestor valori elimină definitiv {removed} incidente rezolvate din istoric. Trimiteți din nou pentru a confirma.",
       "tracker_presence_lost": "Prezența acestui dispozitiv provine de la un tracker al routerului care aparține dispozitivului anterior. Alegeți acel tracker la Prezență pentru a o păstra sau trimiteți din nou pentru a continua fără el.",
-      "invalid_mac": "Introduceți adresele MAC ca șase perechi de cifre hexazecimale, de exemplu 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Introduceți adresele MAC ca șase perechi de cifre hexazecimale, de exemplu 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Această valoare nu este validă.",
+      "root_has_parent": "Un dispozitiv din vârful rețelei nu are părinte: scoateți unul dintre cele două.",
+      "role_declares_network": "Acest dispozitiv declară radiouri Wi-Fi sau o rețea deservită: scoateți-le înainte de a-i schimba tipul.",
+      "invalid_subnet": "Introduceți rețele IPv4, de exemplu 192.168.1.0/24, separate prin spații."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nimic detectat încă",
         "detected_router": "detectată de router",
         "detected_radio": "detectată de radio",
-        "detected_last_known": "ultima cunoscută"
+        "detected_last_known": "ultima cunoscută",
+        "detected_never": "niciuna, cea a unui echipament de rețea se declară"
       }
     },
     "source": {

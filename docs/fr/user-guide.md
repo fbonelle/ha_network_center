@@ -82,6 +82,8 @@ Dans **Centre réseau → Administration → Appareils**, sous **À trier**, exa
 
 Déclarez un parent uniquement si le rattachement physique est connu. Un équipement Wi-Fi sans parent reste visible dans le groupe des bornes inconnues.
 
+Quand une réponse ne peut pas être enregistrée, la fenêtre nomme chaque réglage en cause avec sa section, et dit pourquoi sous le réglage ; touchez une ligne pour y aller. Si les mêmes réglages ont changé ailleurs pendant votre saisie, rien n’est enregistré et vos réponses restent affichées : **Recharger en gardant mes réponses** les remet dans le formulaire et vous montre la valeur en vigueur de ce qui a changé des deux côtés, **Recharger sans les garder** repart de ce qui est enregistré.
+
 ### Intégrations Home Assistant facultatives
 
 Centre réseau peut réutiliser les entités compatibles déjà présentes. Ajoutez ces intégrations selon les mesures qui vous manquent.

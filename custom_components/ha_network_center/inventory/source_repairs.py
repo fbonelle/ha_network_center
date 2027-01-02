@@ -29,6 +29,8 @@ _LOGGER = logging.getLogger(__name__)
 SOURCE_GRACE_SECONDS = 30
 ASSOCIATION_CHECK_SECONDS = 30
 REPAIR_TARGET = "ha_network_center_repair_target"
+# The language of the reader who opened the flow from the panel, kept in the context of the flow.
+READER_LANGUAGE = "ha_network_center_reader_language"
 _SAFE_REFERENCE = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 
 

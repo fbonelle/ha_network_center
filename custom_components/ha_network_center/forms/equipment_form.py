@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Collection, Mapping
+from ipaddress import IPv4Network
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -17,12 +18,12 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
-from homeassistant.helpers.translation import async_get_translations
 
 from ..connectors import CONNECTORS, connector
-from ..const import DOMAIN
+from ..const import CATALOG_LANGUAGES, DOMAIN
 from ..model.address_plan import ASSIGNMENTS, without_ranges
 from ..model.document import NODE
+from ..model.link_detection import INFRASTRUCTURE_ROLES, current_link
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
 from ..model.tree_yaml import RADIO_FIELDS, meaning
@@ -142,6 +143,17 @@ class EquipmentForm(FlowBase):
             for key in ("broadcast_ssids", "radio_bssids"):
                 fields.pop(vol.Optional(key), None)
 
+    def _parent_choices(self) -> list[dict[str, str]]:
+        """The records this one can hang from: neither itself nor one of its own branch, which would make a loop."""
+        branch = {self.node_id} if self.node_id else set()
+        below: dict[str | None, list[str]] = {}
+        for record in self.config_entry.data.get("nodes", []):
+            below.setdefault(record.get("parent_id"), []).append(record["node_id"])
+        reached = list(branch)
+        for node_id in reached:
+            reached.extend(below.get(node_id, ()))
+        return [choice for choice in self._node_choices() if choice["value"] not in reached]
+
     def _device_error(self, proposed: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]], node_id: str) -> str | None:
         """Refuse an unknown Home Assistant device, or one another record already holds by id or MAC."""
         device_id = proposed.get("device_id")
@@ -175,29 +187,22 @@ class EquipmentForm(FlowBase):
         entry = er.async_get(self.hass).async_get(tracker)
         return entry is not None and entry.device_id == before
 
-    def _binding_error(self, proposed: Mapping[str, Any], user_input: Mapping[str, Any], refused: bool) -> str | None:
-        """Refuse bound entities that cannot play their role, or organisation references that are gone.
-
-        ``refused`` says an earlier check already failed: the entity checks then wait for it to
-        be corrected, while a missing area or label and a non-service monitor are still named.
-        """
-        error = None
+    def _binding_errors(self, proposed: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict[str, str]:
+        """The bound entities that cannot play their role, and the organisation references that are gone, each by its field."""
+        errors: dict[str, str] = {}
         if proposed.get("router_tracker") and not proposed.get("tracker_router_id"):
-            error = "router_required"
-        if not refused and (state_entity := user_input.get("state_entity")) and not self._valid_node_connectivity(
-            state_entity, proposed.get("state_source"),
-        ):
-            error = "incompatible_source"
-        if missing_organization(self.hass, proposed):
-            error = "missing_references"
-        if any(not is_monitor_status(er.async_get(self.hass).async_get(entity))
-               for entity in proposed.get("service_entities", [])):
-            error = "incompatible_source"
-        if not (refused or error) and any(not self._valid_source(user_input[key], role) for key, role in (
-            ("power_sensor", "power"), ("power_switch", "switch"), ("traffic_sensor", "traffic"),
-        ) if user_input.get(key)):
-            error = "incompatible_source"
-        return error
+            errors["tracker_router_id"] = "router_required"
+        if (state_entity := user_input.get("state_entity")) and not self._valid_node_connectivity(state_entity, proposed.get("state_source")):
+            errors["state_entity"] = "incompatible_source"
+        for field in ("area_id", "label_ids"):
+            if missing_organization(self.hass, {field: proposed[field]} if field in proposed else {}):
+                errors[field] = "missing_references"
+        if any(not is_monitor_status(er.async_get(self.hass).async_get(entity)) for entity in proposed.get("service_entities", [])):
+            errors["service_entities"] = "incompatible_source"
+        for field, role in (("power_sensor", "power"), ("power_switch", "switch"), ("traffic_sensor", "traffic")):
+            if user_input.get(field) and not self._valid_source(user_input[field], role):
+                errors[field] = "incompatible_source"
+        return errors
 
     def _node_fields(self, parents: list[dict[str, str]], router_ids: set[str]) -> dict[Any, Any]:
         """Every field the equipment form knows, before those that do not apply to this record are dropped."""
@@ -304,24 +309,25 @@ class EquipmentForm(FlowBase):
         return proposed
 
     def _answer_errors(self, proposed: dict[str, Any], user_input: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
-                       node_id: str) -> dict[str, str]:
-        """What the answers are refused for, by field; the numbers and the MAC addresses typed are written as records hold them."""
-        errors: dict[str, str] = {}
-        errors.update(_whole_numbers(proposed))
-        errors.update(_normalized_macs(proposed))
+                       node_id: str, offered: Collection[str]) -> dict[str, str]:
+        """What the answers are refused for, each by its field; the numbers and the MAC addresses typed are written as records hold them.
+
+        What is wrong with a field the form does not show is said of the whole form: the tree refuses the record.
+        """
+        errors = {**_whole_numbers(proposed), **_normalized_macs(proposed)}
         proposed["node_id"] = node_id
         if error := self._device_error(proposed, records, node_id):
-            errors["base"] = error
-        if error := self._binding_error(proposed, user_input, bool(errors)):
-            errors["base"] = error
+            errors["device_id"] = error
+        errors = {**_declaration_errors(proposed), **errors, **self._binding_errors(proposed, user_input)}
         if not errors and strands_clients(self.original, proposed, records):
-            errors["base"] = "router_has_clients"
+            errors["node_type"] = "router_has_clients"
         # Said once: the same answer sent again goes on without that presence.
         linked = proposed.get("device_id") or ""
         if not errors and self._loses_tracker_presence(proposed) and getattr(self, "presence_warning", None) != linked:
             self.presence_warning = linked
-            errors["base"] = "tracker_presence_lost"
-        return errors
+            errors["device_id"] = "tracker_presence_lost"
+        return {field if field in offered else "base": error if field in offered or error != "invalid_value" else "invalid_topology"
+                for field, error in errors.items()}
 
     def _save_node(self, node_id: str, proposed: dict[str, Any], records: dict[str, Any], data: Mapping[str, Any]) -> bool:
         """Write the record among the others and tell the Journal; False when the tree refuses it, nothing being written."""
@@ -349,6 +355,11 @@ class EquipmentForm(FlowBase):
         for marker, validator in fields.items():
             name = next(key for key, names in NODE_SECTIONS.items() if marker.schema in names)
             grouped.setdefault(name, {})[marker] = validator
+        # Home Assistant's own pages show what is wrong with a section, never what is wrong with a
+        # field inside one: a refused field is told on its section too. The panel reads the field.
+        for field, error in tuple(errors.items()):
+            if held_by := next((key for key, names in NODE_SECTIONS.items() if field in names), None):
+                errors = {**errors, held_by: errors.get(held_by, error)}
         schema = vol.Schema({
             vol.Required(name): section(vol.Schema(grouped[name]), {"collapsed": name not in OPEN_SECTIONS})
             for name in NODE_SECTIONS if name in grouped
@@ -365,7 +376,7 @@ class EquipmentForm(FlowBase):
 
     def _offered_fields(self, answers: Mapping[str, Any]) -> dict[Any, Any]:
         """The fields the form shows for the record it edits, as that record is, with those answered in it."""
-        parents = self._node_choices(self.node_id)
+        parents = self._parent_choices()
         router_ids = {r["node_id"] for r in self.config_entry.data.get("nodes", [])
                       if r.get("node_type") in ("router", "gateway") and r["node_id"] != self.node_id}
         fields = self._node_fields(parents, router_ids)
@@ -399,7 +410,7 @@ class EquipmentForm(FlowBase):
                 self.original, user_input = dict(current), followed
             node_id = self.node_id or str(uuid4())
             proposed = self._proposed(user_input, offered)
-            errors = self._answer_errors(proposed, user_input, records, node_id)
+            errors = self._answer_errors(proposed, user_input, records, node_id, offered)
             if not errors:
                 if self._save_node(node_id, proposed, records, data):
                     return self.async_create_entry(title="", data=dict(self.config_entry.options))
@@ -412,10 +423,10 @@ class EquipmentForm(FlowBase):
         """The link the sources detect for this equipment, in the reader's language, for the help of the link field.
 
         "Following the observations" is the link left undeclared: the help names what it
-        follows today (the medium, and the band of a Wi-Fi link), or that nothing is detected yet.
+        follows today (the medium, and the band of a Wi-Fi link), that nothing is detected yet, or
+        that nothing ever is: the link of network equipment, and of what others hang from, is declared.
         """
-        language = self.hass.config.language
-        words = await async_get_translations(self.hass, language, "selector", [DOMAIN])
+        language, words = await self._selector_words()
 
         def word(key: str) -> str:
             return words.get(f"component.{DOMAIN}.selector.node.options.{key}", key)
@@ -423,17 +434,21 @@ class EquipmentForm(FlowBase):
         runtime = getattr(self.config_entry, "runtime_data", None)
         rows = getattr(runtime, "snapshot", None) or {}
         row: dict[str, Any] = next((item for item in rows.get("nodes", ()) if item.get("node_id") == self.node_id), {}) if self.node_id else {}
-        link = row.get("detected_link")
+        # A declared link stops the detection, not the readings: what they show now is said beside it.
+        link, origin = row.get("detected_link"), row.get("detected_link_source")
+        if link is None and (found := current_link(row, row.get("wifi_band_ghz"), row.get("observed_wifi_parent_id"))):
+            link, origin = found
         if link not in ("wired", "wifi"):
-            return word("detected_none")
+            carries = any(record.get("parent_id") == self.node_id for record in self.config_entry.data.get("nodes", ())) if self.node_id else False
+            return word("detected_never" if carries or self.original.get("is_root") or self.original.get("node_type") in INFRASTRUCTURE_ROLES
+                        else "detected_none")
         text = word(link)
-        band = row.get("detected_band_ghz")
+        band = row.get("detected_band_ghz") or row.get("wifi_band_ghz")
         if link == "wifi" and isinstance(band, (int, float)):
-            # Every supported language but English writes the decimal comma.
-            figure = f"{band:g}" if language.split("-")[0] == "en" else f"{band:g}".replace(".", ",")
+            # Every catalogue but the English one, which also serves the other languages, writes the decimal comma.
+            figure = f"{band:g}".replace(".", ",") if language in CATALOG_LANGUAGES or language.split("-")[0] in CATALOG_LANGUAGES else f"{band:g}"
             text = f"{text} · {figure} GHz"
         # Where the detection comes from: the router, a radio reading, or the last link known.
-        origin = row.get("detected_link_source")
         if origin in ("router", "radio", "last_known"):
             text = f"{text}, {word('detected_' + origin)}"
         return text
@@ -515,7 +530,7 @@ def _whole_numbers(proposed: dict[str, Any]) -> dict[str, str]:
     if "absence_alert_minutes" in proposed:
         delay = proposed["absence_alert_minutes"]
         if int(delay) != delay:
-            errors["base"] = "invalid_topology"
+            errors["absence_alert_minutes"] = "invalid_value"
         else:
             proposed["absence_alert_minutes"] = int(delay)
     if "speed_mbps" in proposed:
@@ -525,6 +540,42 @@ def _whole_numbers(proposed: dict[str, Any]) -> dict[str, str]:
         else:
             proposed["speed_mbps"] = int(speed)
     return errors
+
+
+def _declaration_errors(proposed: Mapping[str, Any]) -> dict[str, str]:
+    """What a record cannot hold, by the field that says it: the tree itself only knows that it refuses the record."""
+    errors: dict[str, str] = {}
+    try:
+        NODE(dict(proposed))
+    except vol.MultipleInvalid as refused:
+        errors.update({str(error.path[0]): "invalid_value" for error in refused.errors if error.path})
+    except vol.Invalid as refused:
+        errors.update({str(refused.path[0]): "invalid_value"} if refused.path else {})
+    if not str(proposed.get("name") or "").strip():
+        errors["name"] = "invalid_value"
+    if proposed.get("is_root") and proposed.get("parent_id"):
+        errors["is_root"] = "root_has_parent"
+    if len(str(proposed.get("usual_ssid") or "").encode()) > 32:
+        errors["usual_ssid"] = "invalid_value"
+    role = proposed.get("node_type", "device")
+    for field, roles in (("lan_subnets", ("gateway", "router")), ("wifi_subnets", RADIO_TYPES)):
+        if not proposed.get(field):
+            continue
+        if role not in roles:
+            errors["node_type"] = "role_declares_network"
+        elif not _networks(proposed[field]):
+            errors[field] = "invalid_subnet"
+    if role not in RADIO_TYPES and any(proposed.get(field) for field in ("wifi_radios", "broadcast_ssids", "mesh_role", "backhaul")):
+        errors["node_type"] = "role_declares_network"
+    return errors
+
+
+def _networks(written: str) -> bool:
+    """Whether every word is an IPv4 network."""
+    try:
+        return all(IPv4Network(value) for value in written.split())
+    except ValueError:
+        return False
 
 
 def _monitor_filters() -> list[selector.EntityWithDeviceFilterSelectorConfig]:

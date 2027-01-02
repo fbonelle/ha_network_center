@@ -864,7 +864,11 @@
       "router_has_clients": "Andre enheter er på nettverket til denne ruteren: rollen kan ikke endres. Koble dem først til en annen ruter under Administrasjon › Enheter.",
       "retention_removes": "Lagres disse verdiene, fjernes {removed} løste hendelser fra historikken for godt. Send inn på nytt for å bekrefte.",
       "tracker_presence_lost": "Enhetens tilstedeværelse kommer fra en rutersporer som hører til den forrige enheten. Velg den sporeren under Tilstedeværelse for å beholde den, eller send inn på nytt for å fortsette uten den.",
-      "invalid_mac": "Skriv MAC-adresser som seks par heksadesimale sifre, for eksempel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Skriv MAC-adresser som seks par heksadesimale sifre, for eksempel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Denne verdien er ikke gyldig.",
+      "root_has_parent": "En enhet øverst i nettverket har ingen overordnet: fjern det ene av de to.",
+      "role_declares_network": "Denne enheten erklærer wifi-radioer eller et nettverk den betjener: fjern dem før du endrer typen.",
+      "invalid_subnet": "Skriv IPv4-nettverk som 192.168.1.0/24, atskilt med mellomrom."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "ingenting funnet ennå",
         "detected_router": "oppdaget av ruteren",
         "detected_radio": "funnet av radioen",
-        "detected_last_known": "den sist kjente"
+        "detected_last_known": "den sist kjente",
+        "detected_never": "ingen, den for nettverksutstyr angis"
       }
     },
     "source": {

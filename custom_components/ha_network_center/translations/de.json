@@ -864,7 +864,11 @@
       "router_has_clients": "Andere Geräte sind im Netz dieses Routers: seine Rolle kann nicht geändert werden. Ordnen Sie diese Geräte zuerst einem anderen Router zu, unter Verwaltung › Geräte.",
       "retention_removes": "Das Speichern dieser Werte entfernt {removed} behobene Störungen endgültig aus dem Verlauf. Zum Bestätigen erneut absenden.",
       "tracker_presence_lost": "Die Anwesenheit dieses Geräts stammt von einem Router-Tracker, der zum vorherigen Gerät gehört. Wähle diesen Tracker unter Anwesenheit, um sie zu behalten, oder sende erneut, um ohne sie fortzufahren.",
-      "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Geben Sie MAC-Adressen als sechs Paare hexadezimaler Ziffern ein, zum Beispiel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Dieser Wert ist ungültig.",
+      "root_has_parent": "Ein Gerät an der Spitze des Netzes hat kein übergeordnetes Gerät: Entfernen Sie eines von beiden.",
+      "role_declares_network": "Dieses Gerät deklariert WLAN-Funkmodule oder ein versorgtes Netz: Entfernen Sie diese, bevor Sie seinen Typ ändern.",
+      "invalid_subnet": "Geben Sie IPv4-Netzwerke wie 192.168.1.0/24 ein, durch Leerzeichen getrennt."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "noch nichts erkannt",
         "detected_router": "vom Router erkannt",
         "detected_radio": "per Funk erkannt",
-        "detected_last_known": "die zuletzt bekannte"
+        "detected_last_known": "die zuletzt bekannte",
+        "detected_never": "keine, die eines Netzwerkgeräts wird deklariert"
       }
     },
     "source": {

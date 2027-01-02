@@ -864,7 +864,11 @@
       "router_has_clients": "V síti tohoto routeru jsou jiná zařízení: jeho roli nelze změnit. Nejprve je připojte k jinému routeru v Správa › Zařízení.",
       "retention_removes": "Uložením těchto hodnot se z historie natrvalo odeberou vyřešené incidenty ({removed}). Potvrďte dalším odesláním.",
       "tracker_presence_lost": "Přítomnost tohoto zařízení pochází ze sledovače routeru, který patří předchozímu zařízení. Chcete-li ho ponechat, vyberte ho v části Přítomnost, nebo odešlete znovu a pokračujte bez něj.",
-      "invalid_mac": "MAC adresy zadávejte jako šest dvojic šestnáctkových číslic, například 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "MAC adresy zadávejte jako šest dvojic šestnáctkových číslic, například 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Tato hodnota není platná.",
+      "root_has_parent": "Zařízení na vrcholu sítě nemá nadřazené zařízení: jedno z obou odeberte.",
+      "role_declares_network": "Toto zařízení deklaruje rádia Wi-Fi nebo obsluhovanou síť: odeberte je, než změníte jeho typ.",
+      "invalid_subnet": "Zadejte sítě IPv4, například 192.168.1.0/24, oddělené mezerami."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "zatím nic nezjištěno",
         "detected_router": "zjištěné routerem",
         "detected_radio": "zjištěno rádiem",
-        "detected_last_known": "poslední známé"
+        "detected_last_known": "poslední známé",
+        "detected_never": "žádné, spojení síťového prvku se deklaruje"
       }
     },
     "source": {

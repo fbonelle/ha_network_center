@@ -864,7 +864,11 @@
       "router_has_clients": "Altres equips són a la xarxa d’aquest encaminador: el seu rol no pot canviar. Vinculeu primer aquests equips a un altre encaminador, a Administració › Equips.",
       "retention_removes": "Desar aquests valors elimina definitivament {removed} incidents resolts de l’historial. Envieu de nou per confirmar.",
       "tracker_presence_lost": "La presència d’aquest equip prové d’un rastrejador de l’encaminador que pertany al dispositiu anterior. Trieu aquest rastrejador a Presència per conservar-la, o envieu de nou per continuar sense.",
-      "invalid_mac": "Escriviu les adreces MAC com sis parells de dígits hexadecimals, per exemple 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Escriviu les adreces MAC com sis parells de dígits hexadecimals, per exemple 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Aquest valor no és vàlid.",
+      "root_has_parent": "Un equip al cim de la xarxa no té dispositiu superior: traieu-ne un dels dos.",
+      "role_declares_network": "Aquest equip declara ràdios Wi-Fi o una xarxa que serveix: traieu-les abans de canviar-ne el tipus.",
+      "invalid_subnet": "Escriviu xarxes IPv4 com ara 192.168.1.0/24, separades per espais."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "res detectat de moment",
         "detected_router": "detectat per l’encaminador",
         "detected_radio": "detectat per la ràdio",
-        "detected_last_known": "l’últim conegut"
+        "detected_last_known": "l’últim conegut",
+        "detected_never": "cap, el d’un equip de xarxa es declara"
       }
     },
     "source": {

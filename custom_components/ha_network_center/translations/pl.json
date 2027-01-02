@@ -864,7 +864,11 @@
       "router_has_clients": "Inne urządzenia są w sieci tego routera: jego roli nie można zmienić. Najpierw przyłącz je do innego routera w Administracja › Urządzenia.",
       "retention_removes": "Zapisanie tych wartości trwale usuwa zamknięte incydenty z historii ({removed}). Prześlij ponownie, aby potwierdzić.",
       "tracker_presence_lost": "Obecność tego urządzenia pochodzi z trackera routera należącego do poprzedniego urządzenia. Aby ją zachować, wybierz ten tracker w części Obecność, albo prześlij ponownie, aby kontynuować bez niego.",
-      "invalid_mac": "Wpisuj adresy MAC jako sześć par cyfr szesnastkowych, na przykład 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Wpisuj adresy MAC jako sześć par cyfr szesnastkowych, na przykład 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Ta wartość jest nieprawidłowa.",
+      "root_has_parent": "Urządzenie na szczycie sieci nie ma elementu nadrzędnego: usuń jedno z dwóch.",
+      "role_declares_network": "To urządzenie deklaruje radia Wi-Fi lub obsługiwaną sieć: usuń je, zanim zmienisz jego typ.",
+      "invalid_subnet": "Wpisz sieci IPv4, na przykład 192.168.1.0/24, oddzielone spacjami."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "nic jeszcze nie wykryto",
         "detected_router": "wykryte przez router",
         "detected_radio": "wykryte przez radio",
-        "detected_last_known": "ostatnie znane"
+        "detected_last_known": "ostatnie znane",
+        "detected_never": "żadne, połączenie urządzenia sieciowego się deklaruje"
       }
     },
     "source": {

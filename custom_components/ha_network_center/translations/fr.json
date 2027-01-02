@@ -864,7 +864,11 @@
       "router_has_clients": "D’autres équipements sont sur le réseau de ce routeur : son rôle ne peut pas changer. Rattachez d’abord ces équipements à un autre routeur, dans Administration › Équipements.",
       "retention_removes": "Enregistrer ces valeurs retire définitivement {removed} incidents résolus de l’historique. Validez de nouveau pour confirmer.",
       "tracker_presence_lost": "La présence de cet équipement vient d’un traceur du routeur qui appartient à l’appareil précédent. Choisissez ce traceur dans Présence pour la garder, ou validez de nouveau pour continuer sans elle.",
-      "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Saisissez les adresses MAC sous forme de six paires de chiffres hexadécimaux, par exemple 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Cette valeur n’est pas valide.",
+      "root_has_parent": "Un équipement au sommet du réseau n’a pas de parent : retirez l’un des deux.",
+      "role_declares_network": "Cet équipement déclare des radios Wi-Fi ou un réseau desservi : retirez-les avant de changer son type.",
+      "invalid_subnet": "Saisissez des réseaux IPv4 comme 192.168.1.0/24, séparés par des espaces."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "rien de détecté pour l’instant",
         "detected_router": "détectée par le routeur",
         "detected_radio": "détectée par la radio",
-        "detected_last_known": "la dernière connue"
+        "detected_last_known": "la dernière connue",
+        "detected_never": "aucune, celle d’un équipement réseau se déclare"
       }
     },
     "source": {

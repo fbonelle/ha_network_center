@@ -864,7 +864,11 @@
       "router_has_clients": "Andra enheter finns i den här routerns nätverk: dess roll kan inte ändras. Anslut dem först till en annan router, under Administration › Enheter.",
       "retention_removes": "Sparas värdena tas {removed} lösta incidenter bort från historiken för gott. Skicka in igen för att bekräfta.",
       "tracker_presence_lost": "Enhetens närvaro kommer från en routerspårare som hör till den tidigare enheten. Välj den spåraren under Närvaro för att behålla den, eller skicka in igen för att fortsätta utan den.",
-      "invalid_mac": "Skriv MAC-adresser som sex par hexadecimala siffror, till exempel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Skriv MAC-adresser som sex par hexadecimala siffror, till exempel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Det här värdet är inte giltigt.",
+      "root_has_parent": "En enhet högst upp i nätverket har ingen överordnad: ta bort det ena av de två.",
+      "role_declares_network": "Den här enheten deklarerar wifi-radior eller ett nätverk den betjänar: ta bort dem innan du ändrar dess typ.",
+      "invalid_subnet": "Skriv IPv4-nätverk som 192.168.1.0/24, åtskilda med mellanslag."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "inget hittat än",
         "detected_router": "upptäckt av routern",
         "detected_radio": "hittad av radion",
-        "detected_last_known": "den senast kända"
+        "detected_last_known": "den senast kända",
+        "detected_never": "ingen, den för nätverksutrustning anges"
       }
     },
     "source": {

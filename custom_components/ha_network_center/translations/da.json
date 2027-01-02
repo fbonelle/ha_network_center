@@ -864,7 +864,11 @@
       "router_has_clients": "Andre enheder er på denne routers netværk: dens rolle kan ikke ændres. Tilslut dem først til en anden router under Administration › Enheder.",
       "retention_removes": "Gemmes disse værdier, fjernes {removed} løste hændelser fra historikken for altid. Indsend igen for at bekræfte.",
       "tracker_presence_lost": "Enhedens tilstedeværelse kommer fra en routersporer, der hører til den tidligere enhed. Vælg den sporer under Tilstedeværelse for at beholde den, eller indsend igen for at fortsætte uden den.",
-      "invalid_mac": "Skriv MAC-adresser som seks par hexadecimale cifre, for eksempel 3c:52:a1:0b:7e:f4."
+      "invalid_mac": "Skriv MAC-adresser som seks par hexadecimale cifre, for eksempel 3c:52:a1:0b:7e:f4.",
+      "invalid_value": "Denne værdi er ikke gyldig.",
+      "root_has_parent": "En enhed øverst i netværket har ingen overordnet: fjern det ene af de to.",
+      "role_declares_network": "Denne enhed erklærer wi-fi-radioer eller et netværk, den betjener: fjern dem, før du ændrer dens type.",
+      "invalid_subnet": "Skriv IPv4-netværk som 192.168.1.0/24, adskilt af mellemrum."
     }
   },
   "selector": {
@@ -898,7 +902,8 @@
         "detected_none": "intet fundet endnu",
         "detected_router": "fundet af routeren",
         "detected_radio": "fundet af radioen",
-        "detected_last_known": "den senest kendte"
+        "detected_last_known": "den senest kendte",
+        "detected_never": "ingen, den for netværksudstyr angives"
       }
     },
     "source": {

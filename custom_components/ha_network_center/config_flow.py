@@ -9,7 +9,6 @@ import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -243,9 +242,9 @@ class TopologyOptions(EquipmentForm, DiscoverySteps, BackupSteps):
             _LOGGER.info("Updated inventory settings: include virtual ARP neighbors=%s", user_input[VIRTUAL_NEIGHBORS])
             values = {DISCOVERY_NOTIFY_TARGETS: [], DISABLED_SOURCES: [], **user_input}
             return self.async_create_entry(title="", data=network_options(options, values, dt_util.utcnow().timestamp()))
-        # The sources of this integration are named in the language of Home Assistant; the
-        # integrations keep the name their catalogue row carries.
-        words = await async_get_translations(self.hass, self.hass.config.language, "selector", [DOMAIN])
+        # The sources of this integration are named in the reader's language; the integrations
+        # keep the name their catalogue row carries.
+        _, words = await self._selector_words()
         return self.async_show_form(step_id="inventory_settings", data_schema=vol.Schema({
             vol.Optional(DISABLED_SOURCES, default=options.get(DISABLED_SOURCES, [])): selector.SelectSelector(
                 selector.SelectSelectorConfig(multiple=True, options=[

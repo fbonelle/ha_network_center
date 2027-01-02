@@ -128,7 +128,7 @@ class ShellSurface {
   get questioned() { return this.asking; }
 
   /** Gives the focus to the answer that loses nothing. */
-  focusQuestion() { if (this.asking) this.banner.querySelector<HTMLElement>("button")?.focus({preventScroll: true}); }
+  focusQuestion() { if (this.asking) this.focusBanner(); }
 
   private withdraw() {
     if (!this.asking) return;
@@ -239,6 +239,9 @@ class ShellSurface {
   }
 
   clearBanner() { this.asking = false; this.former = undefined; this.banner.hidden = true; this.banner.replaceChildren(); }
+
+  /** Gives the focus to the first answer the banner offers. */
+  focusBanner() { this.banner.querySelector<HTMLElement>("button")?.focus({preventScroll: true}); }
 
   /** What saving will do, just above the actions; no block, nothing shown. */
   setEffect(blocks: HTMLElement[]) {
@@ -614,7 +617,7 @@ const dialogShellStyles = `
   .nc-dialog-banner[data-tone=info] {background:color-mix(in srgb,var(--topology-accent) 12%,var(--card-background-color,Canvas))}
   .nc-dialog-banner strong {font-size:var(--nc-font-m);font-weight:500}
   .nc-dialog-banner span {font-size:var(--nc-font-m);line-height:20px}
-  .nc-dialog-banner button {align-self:flex-start}
+  .nc-dialog-banner button {align-self:flex-start;text-align:start}
   .nc-dialog-body {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 24px 24px;display:flex;flex-direction:column;gap:24px}
   .nc-dialog-body > :is(h3,legend) {margin:0}
   .nc-section-title {margin:0;font-size:var(--nc-font-l);font-weight:500;line-height:24px}
