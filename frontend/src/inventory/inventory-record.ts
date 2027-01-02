@@ -35,7 +35,7 @@ interface InventoryRecordHost {
   carried(nodeId: string): number;
   /** The published row of a configured equipment, when the topology holds it. */
   node(nodeId: string): TopologyNode | undefined;
-  identity(key: string): HTMLElement | undefined;
+  identity(key: string): IdentityBlock | undefined;
   /** Tells the outcome of an answer whose record left with it, over the list the window gave way to. */
   told(text: string, follow?: {label: string; onClick: () => void}): void;
   /** The row's own line in the list, to focus once the dialog closes. */
@@ -109,9 +109,8 @@ class InventoryRecordDialog extends TrackingView {
     this.asked = asked;
     this.key = key;
     this.separating = "";
-    this.warnedClose = false;
     this.refused = undefined;
-    this.forgetDetails();
+    this.forgetDetails(true);
     const shell = this.ensureShell(m);
     this.render();
     shell.show(this.parent());
@@ -121,14 +120,9 @@ class InventoryRecordDialog extends TrackingView {
 
   close() { if (this.shell?.open) this.shell.dialog.close(); }
 
-  /**
-   * Closes for another record an address names, as its own close button does: unsaved changes
-   * keep the window and warn once. Whether the way is free.
-   */
-  leave() {
-    if (!this.shell?.open) return true;
-    this.shell.requestClose();
-    return !this.isOpen;
+  /** Closes for another record an address names, as its own close button does, then goes on. */
+  leave(onward: () => void) {
+    if (this.shell?.open) this.shell.requestClose(onward); else onward();
   }
 
   private ensureShell(m: TopologyMessages) {
@@ -138,19 +132,37 @@ class InventoryRecordDialog extends TrackingView {
       this.shell.onClosed = () => {
         const key = this.key;
         this.staged.clear();
+        this.forgetDetails(true);
         this.shell?.clearBanner();
         this.host.closed(key);
       };
-      // Closing with unsaved changes asks once; a second close abandons them.
-      this.shell.beforeClose = () => {
-        const messages = this.host.messages();
-        if (!messages || !this.dirty() || this.warnedClose) return true;
-        this.warnedClose = true;
-        this.shell!.showBanner("warning", messages.record.unsaved_title, messages.record.unsaved_text);
-        return false;
-      };
+      // What waits may be on another record of the queue than the one in view: that one is shown before asking.
+      this.shell.draft = {changed: () => this.waiting().length > 0, words: () => this.host.messages()!.record, reveal: () => {
+        const waiting = this.waiting();
+        if (!waiting.includes(this.key)) this.show(waiting[0]);
+      }};
     }
     return this.shell;
+  }
+
+  /** The records of the queue that hold something not saved: a tracking, or an identity. */
+  private waiting() {
+    return this.host.rows().filter(row => this.dirty(row.key) || this.typing(row.key)).map(row => row.key);
+  }
+
+  /**
+   * An answer about a device to sort may take its record away, and an identity typed for it and not
+   * saved with it: the reader says first what becomes of it. A tracking is the answer itself.
+   */
+  protected send(decision: Record<string, unknown> | (() => Promise<string | undefined>), success: () => void) {
+    const row = this.row(), shell = this.shell;
+    if (!row || !shell || this.tracks(row) || !this.typing(row.key)) return super.send(decision, success);
+    shell.ask(this.host.messages()!.record, () => {
+      this.forget(row.key);
+      this.render();
+      void super.send(decision, success);
+    });
+    return Promise.resolve();
   }
 
   private kind(row: InventoryRow): RecordKind {
@@ -173,7 +185,6 @@ class InventoryRecordDialog extends TrackingView {
     const target = live[live.indexOf(this.key) + offset];
     if (!target) return;
     this.key = target;
-    this.warnedClose = false;
     this.refused = undefined;
     this.shell?.clearBanner();
     this.render();
@@ -247,7 +258,7 @@ class InventoryRecordDialog extends TrackingView {
     if (!next && !this.live().includes(key)) {
       // The queue is over and the record left the inventory with its answer: there is nothing left to
       // show here, and the outcome is told over the list.
-      this.shell?.dialog.close();
+      this.shell?.requestClose();
       this.host.told(said, undo);
       return;
     }
@@ -283,10 +294,11 @@ class InventoryRecordDialog extends TrackingView {
   gone(key: string) {
     if (!this.shell?.open || key !== this.key) return;
     this.staged.delete(key);
+    this.forget(key);
     const next = this.following(key);
     // The window of the removal has told the outcome already.
     if (next) this.show(next);
-    else this.shell.dialog.close();
+    else this.shell.requestClose();
   }
 
   /**
@@ -344,8 +356,10 @@ class InventoryRecordDialog extends TrackingView {
 
   /** The banner of a new device: why its last answer was refused, else what the inventory proposes, whose command stays at hand. */
   private banner(proposal?: ShellBanner) {
+    // A question about what is not saved stays until it gets its answer; this banner comes back with the editing.
+    if (this.shell!.questioned) return;
     const said = this.refused ?? proposal;
-    if (said) this.shell!.showBanner(said.tone, said.title, said.text, said.action ?? proposal?.action);
+    if (said) this.shell!.showBanner(said.tone, said.title, said.text, ...[said.action ?? proposal?.action].filter(action => !!action));
     else this.shell!.clearBanner();
   }
 

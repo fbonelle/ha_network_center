@@ -44,6 +44,17 @@ function saveModeLabel(mode: "now" | "staged" | "rule", text: string) {
   return label;
 }
 
+/** What a surface holds that nothing saved yet. */
+interface ShellDraft {
+  /** Whether what is typed or chosen differs from what is saved: original values put back are no change. */
+  changed: () => boolean;
+  /** Gives it up. */
+  discard?: () => void;
+  /** Brings it into view before asking, when something else stands in its place. */
+  reveal?: () => void;
+  words: () => TopologyMessages["record"];
+}
+
 /**
  * Where settings are shown and saved: a body, a banner above it, and under it a short result,
  * what saving will do and the actions. A window is one, with a header and a way to close; a tab
@@ -58,6 +69,13 @@ class ShellSurface {
   protected readonly note = document.createElement("span");
   protected readonly actions = document.createElement("div");
   private resultTimer?: number;
+  /** Given by what is edited here, so that leaving never loses it without an answer. */
+  draft?: ShellDraft;
+  // The question about unsaved changes is in the banner; where the reader was in the body before it.
+  private asking = false;
+  private place?: HTMLElement;
+  // What the banner said before the question, which an answer brings back.
+  private former?: {said: Node[]; tone?: string; role: string | null};
 
   /** `frame` holds the parts and says, while a save is under way, that the surface is busy. */
   constructor(readonly frame: HTMLElement) {
@@ -74,6 +92,53 @@ class ShellSurface {
     this.actions.className = "nc-dialog-actions";
     this.footer.className = "nc-dialog-footer";
     this.footer.append(this.note, this.actions);
+    this.body.addEventListener("focusin", event => { if (event.target instanceof HTMLElement) this.place = event.target; });
+    // The reader went on editing: an answer is always about what is there now, never about an earlier state.
+    for (const type of ["input", "change", "click", "value-changed"]) this.body.addEventListener(type, () => this.withdraw());
+  }
+
+  /**
+   * Goes on when nothing waits to be saved; else asks, each time, what becomes of it. Returns
+   * whether it went on at once.
+   */
+  leave(onward: () => void) {
+    if (this.frame.hasAttribute("aria-busy")) return false;
+    if (!this.draft?.changed()) { onward(); return true; }
+    this.draft.reveal?.();
+    this.ask(this.draft.words(), () => { this.draft?.discard?.(); onward(); });
+    return false;
+  }
+
+  /** Asks whether unsaved changes are given up; `onward` runs once they are. */
+  ask(words: TopologyMessages["record"], onward: () => void) {
+    const former = this.asking ? this.former : this.banner.hidden ? undefined
+      : {said: [...this.banner.childNodes], tone: this.banner.dataset.tone, role: this.banner.getAttribute("role")};
+    this.showBanner("warning", words.unsaved_title, words.unsaved_text,
+      {label: words.keep_editing, onClick: () => {
+        this.withdraw();
+        (this.place?.isConnected ? this.place : this.body.querySelector<HTMLElement>(focusableControls))?.focus({preventScroll: true});
+      }},
+      {label: words.discard_changes, onClick: () => { this.withdraw(); onward(); }});
+    this.asking = true;
+    this.former = former;
+    this.focusQuestion();
+  }
+
+  /** Whether the question stands in the banner: a page drawn again meanwhile leaves it there. */
+  get questioned() { return this.asking; }
+
+  /** Gives the focus to the answer that loses nothing. */
+  focusQuestion() { if (this.asking) this.banner.querySelector<HTMLElement>("button")?.focus({preventScroll: true}); }
+
+  private withdraw() {
+    if (!this.asking) return;
+    const former = this.former;
+    this.clearBanner();
+    if (!former) return;
+    this.banner.replaceChildren(...former.said);
+    this.banner.dataset.tone = former.tone;
+    this.banner.setAttribute("role", former.role ?? "status");
+    this.banner.hidden = false;
   }
 
   /** The parts in the order they are read: the banner, the body, the result, the effect, the actions. */
@@ -135,13 +200,14 @@ class ShellSurface {
   }
 
   /** A banner at the top of the body: nothing applied, a refused write, a failure. */
-  showBanner(tone: ShellTone, title: string, text: string, action?: {label: string; onClick: () => void}) {
+  showBanner(tone: ShellTone, title: string, text: string, ...commands: {label: string; onClick: () => void}[]) {
+    this.asking = false;
     const heading = document.createElement("strong");
     heading.textContent = title;
     const detail = document.createElement("span");
     detail.textContent = text;
     this.banner.replaceChildren(heading, ...(text ? [detail] : []));
-    if (action) {
+    for (const action of commands) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "nc-button";
@@ -155,7 +221,7 @@ class ShellSurface {
     this.banner.hidden = false;
   }
 
-  clearBanner() { this.banner.hidden = true; this.banner.replaceChildren(); }
+  clearBanner() { this.asking = false; this.former = undefined; this.banner.hidden = true; this.banner.replaceChildren(); }
 
   /** What saving will do, just above the actions; no block, nothing shown. */
   setEffect(blocks: HTMLElement[]) {
@@ -164,6 +230,7 @@ class ShellSurface {
   }
 
   setBusy(busy: boolean) {
+    if (busy) this.withdraw();
     this.frame.toggleAttribute("aria-busy", busy);
     this.body.inert = busy;
     for (const button of this.actions.querySelectorAll("button")) {
@@ -202,8 +269,6 @@ class DialogShell extends ShellSurface {
   private opener?: {root: Document | ShadowRoot; element: Element; key: string; place: number; position: number};
   /** Runs once the dialog has closed, by its button, Escape or the code. */
   onClosed?: () => void;
-  /** Asked before closing; return false to keep the dialog open. */
-  beforeClose?: () => boolean;
 
   constructor(className: string, closeLabel: string) {
     super(document.createElement("dialog"));
@@ -333,9 +398,9 @@ class DialogShell extends ShellSurface {
 
   focusTitle() { this.title.focus({preventScroll: true}); }
 
-  requestClose() {
-    if (this.beforeClose && !this.beforeClose()) return;
-    this.dialog.close();
+  /** Closes as its own button does, then goes on: not while a save is under way, nor before unsaved changes got an answer. */
+  requestClose(onward?: () => void) {
+    this.leave(() => { this.dialog.close(); onward?.(); });
   }
 }
 

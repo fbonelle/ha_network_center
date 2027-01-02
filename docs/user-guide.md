@@ -299,7 +299,7 @@ Each device has one record, whatever opens it. It reads in tabs: **Overview**, *
 - **who sees it**, with the reports attached to it and the way to [take one apart](network-inventory.md#resolve-duplicate-equipment);
 - **Merge with another record…**, which compares it with another device of yours.
 
-A change waits for **Save**, which then stands at the foot of the record with what it will do. You may look at another tab meanwhile; closing the record before saving warns once, and closing again leaves without saving.
+A change waits for **Save**, which then stands at the foot of the record with what it will do. You may look at another tab meanwhile; closing the record before saving asks whether you want to **Continue editing** or **Discard the changes**. Every window where you type or choose something does the same, the edit form included.
 
 ### Wi-Fi tab
 

@@ -230,8 +230,8 @@ class NetworkInventory {
     if (open) void this.load();
     else this.closeDialog();
   }
-  /** Whether another record can take the place of the one in view, whose unsaved changes warn once. */
-  leaveRecord() { return this.record.leave(); }
+  /** Goes on once the record in view left, its unsaved changes having got their answer. */
+  leaveRecord(onward: () => void) { this.record.leave(onward); }
   /**
    * Opens the record a key names; false when the inventory holds it no more, undefined when it
    * cannot be read. A device known by its MAC address changes key once it is added: the row

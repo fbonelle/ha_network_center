@@ -5,14 +5,14 @@ interface LanTopologyView {
   syncRecordFooter: typeof lanTopologySyncRecordFooter;
   openRecordMenu: typeof lanTopologyOpenRecordMenu;
   renderRecordTabs: typeof lanTopologyRenderRecordTabs;
-  mayCloseRecord: typeof lanTopologyMayCloseRecord;
+  leaveRecord: typeof lanTopologyLeaveRecord;
 }
 
 LanTopologyView.prototype.recordCommands = lanTopologyRecordCommands;
 LanTopologyView.prototype.syncRecordFooter = lanTopologySyncRecordFooter;
 LanTopologyView.prototype.openRecordMenu = lanTopologyOpenRecordMenu;
 LanTopologyView.prototype.renderRecordTabs = lanTopologyRenderRecordTabs;
-LanTopologyView.prototype.mayCloseRecord = lanTopologyMayCloseRecord;
+LanTopologyView.prototype.leaveRecord = lanTopologyLeaveRecord;
 
 // The commands the record keeps behind More, in the order the menu lists them: those of the
 // hidden holder that are offered, then what the state of the equipment allows.
@@ -114,17 +114,16 @@ function lanTopologyOpenRecordMenu(this: LanTopologyView) {
   menu.show(this.shadowRoot!);
 }
 
-/**
- * Whether the record in view may close: changes of its tracking that wait behind Save keep it
- * once, on the tab that holds them.
- */
-function lanTopologyMayCloseRecord(this: LanTopologyView) {
-  if (!this.tracking || this.tracking.tab.mayClose()) return true;
+/** Goes on once the record in view may leave: what waits to be saved in it is asked about first, on the tab that holds it. */
+function lanTopologyLeaveRecord(this: LanTopologyView, onward: () => void) {
+  const tab = this.tracking?.tab;
+  if (!tab) { onward(); return; }
+  if (tab.leaveRecord(onward)) return;
   if (this.record.tab !== "tracking") {
     this.record.tab = "tracking";
     this.render();
   }
-  return false;
+  tab.focusQuestion();
 }
 
 // The record reads in tabs: its overview, its tracking and its reports (in the panel), what stops with it,

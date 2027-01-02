@@ -933,7 +933,14 @@ const hass = {language, locale: {time_zone: "server", time_format: params.get("h
         {line: 1, node: "phone1", evidence: "IP", status: "matched"},
         {line: 2, node: "phone2", evidence: "IP", status: "matched"},
         {line: 3, node: null, evidence: "IP", status: "unknown"}]};
-      case "ha_network_center/inventory_identity": return {profile: {}, candidates: [], facts: []};
+      case "ha_network_center/inventory_identity": {
+        const saved = window.identities ??= {};
+        if (message.profile) {
+          if (window.refuseIdentity) throw {code: "unavailable"};
+          saved[message.key] = Object.fromEntries(Object.entries(message.profile).filter(([, value]) => value));
+        }
+        return {profile: saved[message.key] ?? {}, candidates: [], facts: [], observations: {}, read_at: new Date(now * 1000).toISOString(), router: null, ap: null, band: null, link: null};
+      }
       case "frontend/get_translations": return {resources: {}};
       case "manifest/list": return [];
       case "history/history_during_period": return {};
@@ -1600,8 +1607,8 @@ if (cardViews[view]) {
     const actions = () => [...part.querySelectorAll(".nc-dialog-actions button")].map(button => button.textContent).join();
     if (actions()) throw new Error("Nothing waits to be saved yet: " + actions());
     part.querySelector('.nc-segmented [data-value="observe"]').click();
-    if (actions() !== (fr ? "Abandonner,Enregistrer" : "Discard,Save")) throw new Error("A change must bring Discard and Save: " + actions());
-    // Closing the record keeps it once, on this tab, with a word about the change.
+    if (actions() !== (fr ? "Abandonner,Enregistrer le suivi" : "Discard,Save the tracking")) throw new Error("A change must bring Discard and Save: " + actions());
+    // Closing the record keeps it, on this tab, with a word about the change.
     record.querySelector('.record-tabs [data-tab="overview"]').click();
     await settle();
     const close = record.querySelector(".inspector-close");
@@ -1609,7 +1616,7 @@ if (cardViews[view]) {
     await settle();
     const banner = record.querySelector(".record-tracking .nc-dialog-banner");
     if (card.selection !== "nas" || record.querySelector('.record-tabs [aria-selected="true"]').dataset.tab !== "tracking" || banner.hidden)
-      throw new Error("A record with unsaved changes must stay once, and say so");
+      throw new Error("A record with unsaved changes must stay, and ask");
     part.querySelector(".nc-dialog-actions button").click();
     await settle();
     if (actions() || !banner.hidden) throw new Error("Giving a change up must take the actions and the warning away");
@@ -1617,6 +1624,175 @@ if (cardViews[view]) {
     await settle();
     if (!/1 (signalement rattaché|report attached)/.test(record.querySelector(".inspector-facts").textContent))
       throw new Error("The record does not name what the inventory holds");
+  }
+  if (params.get("check") === "drafts") {
+    // What is typed or chosen is never left without an answer, in each editor and by each way out; going on keeps the exact values.
+    const words = panel.messages.record, must = (truth, text) => { if (!truth) throw new Error(text); };
+    const answers = host => [...host.querySelectorAll(".nc-dialog-banner:not([hidden]) button")], active = () => { let found = document.activeElement; while (found?.shadowRoot?.activeElement) found = found.shadowRoot.activeElement; return found; };
+    const asked = host => answers(host).map(button => button.textContent).join() === [words.keep_editing, words.discard_changes].join();
+    const write = (input, value) => { input.focus(); input.value = value; input.dispatchEvent(new Event("input", {bubbles: true, composed: true})); input.dispatchEvent(new Event("change", {bubbles: true})); };
+    if (view === "explorer") {
+      const card = root.querySelector("network-center-explorer-card"), record = card.shadowRoot;
+      await card.selectNode("nas");
+      await settle(300);
+      const part = () => record.querySelector(".record-tracking"), shown = () => record.querySelector('.record-tabs [aria-selected="true"]')?.dataset.tab;
+      const go = async tab => { record.querySelector('.record-tabs [data-tab="' + tab + '"]').click(); await settle(250); };
+      // On a phone the record is a window of its own: Escape asks the same question as its close button.
+      const leave = async way => {
+        if (way === "Escape" && record.querySelector("dialog.detail-dialog[open]")) record.querySelector("dialog.detail-dialog").dispatchEvent(new Event("cancel", {cancelable: true}));
+        else record.querySelector(".inspector-close").click();
+        await settle(250);
+      };
+      const identity = async () => {
+        part().querySelector("details.nc-fold").open = true;
+        part().querySelector(".inventory-identity").open = true;
+        await settle(250);
+        return part().querySelectorAll(".inventory-identity form input");
+      };
+      const choice = value => part().querySelector('.nc-segmented [data-value="' + value + '"]'), chosen = () => part().querySelector('.nc-segmented [aria-checked="true"]').dataset.value;
+      const saveTracking = () => [...part().querySelectorAll(".nc-dialog-actions button")].find(button => button.textContent === words.save_tracking);
+      await trackingOf(card);
+      const first = chosen(), other = first === "observe" ? "supervise" : "observe";
+      // The identity alone: nothing waits behind the Save of the tracking, and the record asks all the same.
+      let [maker, model] = await identity();
+      write(maker, "  Demo maker ");
+      for (const way of ["close", "Escape"]) {
+        await go("overview");
+        await leave(way);
+        must(card.selection === "nas" && shown() === "tracking" && asked(part()) && active() === answers(part())[0], "An identity typed must be asked about, on its tab: " + way + " " + shown() + " " + part()?.textContent.slice(0, 200));
+        answers(part())[0].click();
+        await settle(100);
+        must(!answers(part()).length && maker.isConnected && maker.value === "  Demo maker " && active() === maker, "Going on must keep what was typed and give the focus back: " + maker.value + " " + active()?.outerHTML?.slice(0, 120));
+      }
+      // Asked about the identity, the reader changes the tracking: that is another question.
+      await leave("close");
+      choice(other).click();
+      await settle(100);
+      must(!answers(part()).length, "An edit must withdraw the question");
+      await leave("close");
+      must(card.selection === "nas" && asked(part()), "An edit made after a question must be asked about in turn");
+      // Another equipment, then back: each keeps its own.
+      answers(part())[0].click();
+      const held = inventory.rows.find(row => row.node === "nas");
+      inventory.rows.push({...held, key: "printer", node: "printer", name: "Printer", macs: ["02:00:5e:10:03:01"], gathered: [], reports: []});
+      await panel.networkInventory.load();
+      await card.selectNode("printer");
+      await settle(300);
+      await trackingOf(card);
+      must(!saveTracking() && !part().querySelector(".inventory-identity[open]"), "Another equipment must not take over what was typed for the first");
+      await leave("close");
+      must(card.selection !== "printer", "Nothing waits for the other equipment");
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      [maker, model] = part().querySelectorAll(".inventory-identity form input");
+      must(maker?.value === "  Demo maker " && chosen() === other && saveTracking(), "What was typed for an equipment must be there when it is back: " + maker?.value + " " + chosen());
+      // A refused save keeps what was typed; once saved, the tracking still waits.
+      const submit = part().querySelector(".inventory-identity form button[type=submit]");
+      must(submit.textContent === words.save_identity, "Each Save must say what it saves: " + submit.textContent);
+      window.refuseIdentity = true;
+      submit.click();
+      await settle(150);
+      must(maker.value === "  Demo maker ", "A refused identity must keep what was typed");
+      window.refuseIdentity = false;
+      submit.click();
+      await settle(200);
+      must(window.identities.nas?.manufacturer === "Demo maker" && chosen() === other && saveTracking(), "Saving the identity must leave the tracking as it waits: " + JSON.stringify(window.identities));
+      await leave("close");
+      must(asked(part()), "The tracking still waits");
+      // The other way round: a tracking saved leaves the identity typed meanwhile.
+      answers(part())[0].click();
+      write(model, "Demo model");
+      saveTracking().click();
+      await settle(300);
+      must(!saveTracking() && model.isConnected && model.value === "Demo model", "Saving the tracking must leave the identity as it is typed");
+      await leave("close");
+      must(card.selection === "nas" && asked(part()), "The identity still waits");
+      // The value it had, put back: nothing waits any more.
+      write(model, "");
+      must(!answers(part()).length, "An edit must withdraw the question");
+      await leave("close");
+      must(card.selection !== "nas", "Original values put back are no change");
+      // Given up, it is forgotten.
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      [maker, model] = await identity();
+      write(model, "Given up");
+      await leave("close");
+      answers(part())[1].click();
+      await settle(250);
+      must(card.selection !== "nas", "Giving up must close the record");
+      await card.selectNode("nas");
+      await settle(300);
+      await trackingOf(card);
+      must((await identity())[1].value === "", "What was given up must be forgotten");
+    } else if (view === "sorting") {
+      // A device to sort: an answer that would take its record away asks about the identity typed for it, and so does closing from another record.
+      window.answersApply = true;
+      window.sent = [];
+      devicesPanel().querySelector('[data-item="station"]').click();
+      await settle(300);
+      const dialog = root.querySelector("dialog.inventory-record[open]"), press = async label => { [...dialog.querySelectorAll(".nc-dialog-footer button")].find(button => button.textContent === label || button.getAttribute("aria-label") === label).click(); await settle(250); };
+      const identity = async () => {
+        dialog.querySelector("details.nc-fold").open = true;
+        dialog.querySelector(".inventory-identity").open = true;
+        await settle(250);
+        return dialog.querySelector(".inventory-identity form input");
+      };
+      const title = dialog.querySelector(".nc-dialog-title").textContent, maker = await identity(), primary = () => dialog.querySelector('.nc-dialog-actions [data-kind="primary"]');
+      write(maker, "Demo maker");
+      primary().click();
+      await settle(200);
+      must(!window.sent.length && asked(dialog), "An answer must not drop what was typed: " + JSON.stringify(window.sent));
+      answers(dialog)[0].click();
+      must(maker.value === "Demo maker", "Going on must keep what was typed");
+      const step = [...dialog.querySelectorAll(".nc-dialog-nav button")].find(button => !button.disabled);
+      if (step) {
+        step.click();
+        await settle(250);
+        must(dialog.querySelector(".nc-dialog-title").textContent !== title && !answers(dialog).length, "Another record of the queue opens without a question");
+        dialog.querySelector(".nc-dialog-close").click();
+        await settle(200);
+        must(dialog.open && asked(dialog) && dialog.querySelector(".nc-dialog-title").textContent === title && dialog.querySelector(".inventory-identity form input").value === "Demo maker",
+          "Closing must show the record that holds what was typed, and ask");
+        answers(dialog)[0].click();
+      }
+      primary().click();
+      await settle(200);
+      answers(dialog)[1].click();
+      await settle(300);
+      must(window.sent.length === 1 && window.sent[0].decision.key === "station", "Given up, the answer must be sent once: " + JSON.stringify(window.sent));
+    } else {
+      // The windows that declare something, on their ports or on their radios.
+      const dialog = [...root.querySelectorAll("dialog[open]")].at(-1), close = () => dialog.querySelector(".nc-dialog-close"), number = dialog.querySelectorAll("input[type=number],input[inputmode]");
+      const escape = () => dialog.dispatchEvent(new Event("cancel", {cancelable: true})), text = dialog.querySelectorAll("input:not([type=checkbox]):not([type=radio])");
+      const [one, two] = number.length > 1 ? number : text, before = [one.value, two.value];
+      const typed = String(Number(before[0] || 10) + 1);
+      write(one, typed);
+      for (const way of [() => close().click(), escape, () => [...dialog.querySelectorAll(".nc-dialog-actions button")].find(button => button.textContent === panel.messages.placement.close).click()]) {
+        way();
+        await settle(100);
+        must(dialog.open && asked(dialog), "What is typed must be asked about: " + dialog.querySelector(".nc-dialog-banner").textContent);
+        answers(dialog)[0].click();
+        await settle(50);
+        must(dialog.open && one.value === typed && !answers(dialog).length, "Going on must keep what was typed");
+      }
+      close().click();
+      await settle(100);
+      const live = index => [...(number.length > 1 ? dialog.querySelectorAll("input[type=number],input[inputmode]") : dialog.querySelectorAll("input:not([type=checkbox]):not([type=radio])"))][index];
+      write(live(1), "7");
+      must(!answers(dialog).length, "An edit must withdraw the question");
+      close().click();
+      await settle(100);
+      must(dialog.open && asked(dialog), "An edit made after a question must be asked about in turn");
+      // Original values put back, then a last change given up.
+      write(live(0), before[0]);
+      write(live(1), before[1]);
+      close().click();
+      await settle(150);
+      must(!dialog.open, "Original values put back are no change: " + dialog.querySelector(".nc-dialog-banner").textContent);
+    }
   }
   if (view === "administration" && params.get("check") === "alerting") {
     // Alerts nobody receives are the first things to do; what decides them opens over the tab.

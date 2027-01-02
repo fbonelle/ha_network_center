@@ -300,7 +300,7 @@ Chaque équipement a une seule fiche, d’où qu’on l’ouvre. Elle se lit en 
 - **qui le voit**, avec les signalements qui lui sont rattachés et de quoi en [dissocier un](inventaire-reseau.md#identifier-un-doublon) ;
 - **Fusionner avec une autre fiche…**, qui le compare avec un autre de vos équipements.
 
-Un changement attend **Enregistrer**, qui se place alors au pied de la fiche avec ce qu’il va faire. Vous pouvez consulter un autre onglet entre-temps ; fermer la fiche avant d’enregistrer avertit une fois, et la refermer quitte sans enregistrer.
+Un changement attend **Enregistrer**, qui se place alors au pied de la fiche avec ce qu’il va faire. Vous pouvez consulter un autre onglet entre-temps ; fermer la fiche avant d’enregistrer vous demande si vous voulez **Reprendre la saisie** ou **Abandonner les modifications**. Toutes les fenêtres où vous saisissez ou choisissez quelque chose font de même, le formulaire de modification compris.
 
 ### Onglet Wi-Fi
 

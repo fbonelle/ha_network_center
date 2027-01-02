@@ -32,14 +32,32 @@ interface PanelFlow {
   description_placeholders?: Record<string,string>;
 }
 
+/**
+ * The values of a form as text, for comparison: a field emptied is a field never filled, and a
+ * duration is its seconds, whatever the parts Home Assistant's field writes it with.
+ */
+function typedValues(data: unknown): string {
+  const plain = (value: unknown): unknown => {
+    if (value === null || value === "" || (Array.isArray(value) && !value.length)) return undefined;
+    if (Array.isArray(value)) return value.map(plain);
+    if (typeof value !== "object" || value === undefined) return value;
+    const entries = Object.entries(value).filter(([, inner]) => plain(inner) !== undefined).sort(([a], [b]) => a < b ? -1 : 1);
+    if (entries.length && entries.every(([key]) => ["days","hours","minutes","seconds","milliseconds"].includes(key))) {
+      return typedDurationSeconds(value as Record<string, unknown>);
+    }
+    return entries.length ? Object.fromEntries(entries.map(([key, inner]) => [key, plain(inner)])) : undefined;
+  };
+  return JSON.stringify(plain(data)) ?? "";
+}
+
 // The same native options flow serves Repairs, HA settings and this dialog. The panel
 // renders the flow's own schema with Home Assistant's form in the shared dialog shell;
 // closing an unfinished form cancels its flow.
 class PanelOptions {
   private shell = new DialogShell("panel-options", "");
   private form = document.createElement("ha-form");
-  private session?: {hass: TopologyHass; path?: string; data: Record<string,unknown>; changed?: () => void};
-  private busy = false;
+  // `opened` is the step as it was first shown, to know whether something was typed since.
+  private session?: {hass: TopologyHass; path?: string; data: Record<string,unknown>; opened?: string; changed?: () => void};
   private effect = new SettingEffect(this.shell);
 
   constructor() {
@@ -48,7 +66,6 @@ class PanelOptions {
       this.session.data = (event as CustomEvent).detail.value;
       this.session.changed?.();
     });
-    this.shell.beforeClose = () => !this.busy;
     this.shell.onClosed = () => this.finish();
   }
 
@@ -71,7 +88,6 @@ class PanelOptions {
   }
 
   private setBusy(busy: boolean) {
-    this.busy = busy;
     this.form.inert = busy;
     this.shell.setBusy(busy);
   }
@@ -87,6 +103,7 @@ class PanelOptions {
     this.shell.dialog.querySelector(".nc-dialog-close")?.setAttribute("aria-label", m.record.close);
     this.shell.setHeader({icon,title});
     this.shell.clearBanner();
+    this.shell.draft = {changed: () => this.session?.opened !== undefined && typedValues(this.session.data) !== this.session.opened, words: () => m.record};
     this.effect.clear();
     this.form.hidden = true;
     this.shell.body.replaceChildren(document.createTextNode(m.loading), this.form);
@@ -153,6 +170,7 @@ class PanelOptions {
           return data;
         };
         session.data = initial(schema);
+        session.opened = typedValues(session.data);
         // The form of an existing equipment says, before it is saved, what a changed way of
         // reading its presence will do: asked with the fields the form shows, emptied ones included.
         const presence = (data:Record<string,unknown>) => {

@@ -679,17 +679,24 @@ class LanTopologyView extends HTMLElement {
   // Home Assistant went to an address of the panel while the panel is open (the link of a
   // notification): the view it names, then the record it names. An address of another page
   // says nothing here. Before the first revision, that revision reads the address. A
-  // record with unsaved changes stays and warns: the link opened again goes on.
+  // record with unsaved changes asks what becomes of them first, then the address goes on.
   panelPath = "";
   readonly followPanelNavigation = () => {
     if (location.pathname !== this.panelPath) return;
     const names = this.navigation.fromAddress() ?? new URLSearchParams(location.search).get("equipment");
-    if (!names || !this.networkInventory.leaveRecord()) return;
-    // The record in view gives way to the one the address names, and stays when it warns.
-    if (this.recordHost?.selection) this.recordHost.detailClose.click();
-    if (this.recordHost?.selection) return;
-    this.followPanelAddress();
-    if (this.snapshot) this.openAddressedEquipment(this.snapshot);
+    if (!names) return;
+    const address = location.href;
+    this.networkInventory.leaveRecord(() => {
+      const follow = () => {
+        // Answered later, an address the reader has left meanwhile is followed no more.
+        if (location.href !== address) return;
+        this.followPanelAddress();
+        if (this.snapshot) this.openAddressedEquipment(this.snapshot);
+      };
+      // The record in view gives way to the one the address names.
+      const record = this.recordHost?.selection ? this.recordHost : undefined;
+      if (record) record.leaveRecord(() => { record.closeRecord(); follow(); }); else follow();
+    });
   };
 
   readonly followSharedSelection = (event: Event) => {

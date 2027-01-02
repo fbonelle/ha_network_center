@@ -110,6 +110,8 @@
               {name:"sleepy",default:false},{name:"connectivity_max_age"}]}]}
           : {type:"form",step_id:"wan",data_schema:[{name:"name",description:{suggested_value:"Demo"}}]};
         window.flowMethod = method;
+        window.flowData = data;
+        if (data?.identity?.name === "Refused") return {type:"form",step_id:"node",errors:{name:"invalid_name"}};
         if (data?.yaml === "unfit") return {...restoring, errors:{base:"incompatible_source"}, description_placeholders:{missing:"binary_sensor.demo_motion"}};
         if (data?.yaml === "elsewhere") return {type:"form",step_id:"confirm_partial_restore",data_schema:[],description_placeholders:{entities:"sensor.demo_elsewhere"}};
         if (data?.scope) {
@@ -1642,6 +1644,8 @@
         // The link of a notification reaches the panel while it is already open: Home Assistant
         // changes the address and announces it. The view and the record it names open, from
         // another tab, then again from the same one; an address of another page opens nothing.
+        // The second answer about unsaved changes gives them up.
+        const giveUp = surface => [...surface.querySelectorAll(".nc-dialog-banner button")].at(-1).click();
         const followed = async address => {
           history.pushState(null, "", address);
           window.dispatchEvent(new CustomEvent("location-changed", {detail: {replace: false}}));
@@ -1855,8 +1859,7 @@
         await followed(linked("", "new_devices"));
         assert(deviceList("sort").getAttribute("aria-pressed") === "true" && devicesShown(), "The link of several devices must open the devices to sort");
         window.wiredRecord = false;
-        // Unsaved changes keep their window and warn once, as its close button does; the link
-        // opened again goes on.
+        // Unsaved changes keep their window and ask, as its close button does; the address goes on once they are given up.
         const inventoryView = panelRoot.host.networkInventory;
         inventoryView.record.open(["sample"], "sample", "known");
         await settle();
@@ -1866,8 +1869,11 @@
         await followed(notice.href);
         assert(editedDialog.open && !editedDialog.textContent.includes("Uplink interface") &&
           editedDialog.querySelector('[role="alert"]')?.textContent.includes("Modifications non enregistrées"), "A link must not drop unsaved changes without a warning");
-        const goneOn = await followed(notice.href);
-        assert(goneOn?.open && goneOn.textContent.includes("Uplink interface"), "The link opened again must go on");
+        giveUp(editedDialog);
+        await settle();
+        await settle();
+        const goneOn = panelRoot.querySelector("dialog.inventory-record[open]");
+        assert(goneOn?.textContent.includes("Uplink interface"), "The address must go on once the changes are given up: "+goneOn?.textContent.slice(0,80));
         goneOn.close();
         await settle();
         // A page opened from a file cannot change its path: the panel is told it stands at another one.
@@ -2041,7 +2047,7 @@
           "Ignore must be unavailable, with its reason, exactly when records are declared under the equipment");
         // Tracking and entities are staged until Save, which sends the equipment's inventory decision. While
         // nothing waits the record keeps its own commands; once a change waits, its Save takes their place.
-        const saveButton = () => partAction(/^Enregistrer$/), commands = () => overInventory.shadowRoot.querySelector(".inspector-actions").getClientRects().length > 0;
+        const saveButton = () => partAction(/^Enregistrer le suivi$/), commands = () => overInventory.shadowRoot.querySelector(".inspector-actions").getClientRects().length > 0;
         assert(!saveButton() && commands(), "Nothing is staged when the record opens");
         // A tracking that waits behind Save says what it will do to the incident and the state.
         const trackingEffect = part().querySelector(".nc-dialog-effect");
@@ -2080,15 +2086,15 @@
         const heldControl = overInventory.shadowRoot.activeElement;
         assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-result").hidden && part().contains(heldControl) && heldControl.dataset.value==="supervise",
           "A change of the configuration must leave the record on its tab, with the outcome of the save and the focus: "+recordShown()+" "+heldControl?.outerHTML);
-        // A choice left unsaved warns once when the record closes, by its button as by a link of a
-        // notification; closing again gives it up.
+        // A choice left unsaved is asked about when the record closes, by its button as by a link of a notification.
         part().querySelector('.nc-segmented [data-value="observe"]').click();
         overInventory.shadowRoot.querySelector('.record-tabs [data-tab="overview"]').click();
         overInventory.shadowRoot.querySelector(".inspector-close").click();
         await settle();
-        assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden, "Closing with a staged choice must warn once, on the tab that holds it");
-        await closeRecord();
-        assert(!recordShown() && panelRoot.activeElement===wiredRow().querySelector(".nc-seen-by"), "Closing again must close the record");
+        assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden, "Closing with a staged choice must ask, on the tab that holds it");
+        giveUp(part());
+        await settle();
+        assert(!recordShown() && panelRoot.activeElement===wiredRow().querySelector(".nc-seen-by"), "Giving the choice up must close the record");
         wiredRow().querySelector(".nc-seen-by").click();
         await settle();
         await settle();
@@ -2117,7 +2123,12 @@
           await settle();
           await settle();
           assert(typing()?.value==="Modèle tapé", "Another tab must leave what is typed");
+          showing("overview");
           await closeRecord();
+          assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden && typing()?.value==="Modèle tapé",
+            "An identity not saved must be asked about, on the tab that holds it: "+recordShown());
+          giveUp(part());
+          await settle();
           wiredRow().querySelector(".nc-seen-by").click();
           await settle();
           await settle();
@@ -2131,15 +2142,18 @@
         await settle();
         await settle();
         assert(!saveButton() && part().querySelector('.nc-segmented [data-value="observe"]').getAttribute("aria-checked")==="true", "A tracking set elsewhere must be followed, not read as a change to save");
-        // The address of a notification warns once too, on the tab that holds the change; opened again, it goes on.
+        // The address of a notification asks too, on the tab that holds the change; given up, it goes on.
         part().querySelector('.nc-segmented [data-value="supervise"]').click();
         window.testMultiple = true;
         await followed(notice.href);
         assert(recordShown()==="tracking" && !part().querySelector(".nc-dialog-banner").hidden && !panelRoot.querySelector("dialog.inventory-record[open]"),
           "An address must not drop the changes of a record without a warning");
         window.wiredPolicy = undefined;
-        const gone = await followed(notice.href);
-        assert(gone?.open && !recordShown(), "The address opened again must go on, in the place of the record");
+        giveUp(part());
+        await settle();
+        await settle();
+        const gone = panelRoot.querySelector("dialog.inventory-record[open]");
+        assert(gone && !recordShown(), "The address must go on, in the place of the record");
         window.testMultiple = false;
         gone.close();
         history.replaceState(null, "", inventoryAddress);
@@ -2382,9 +2396,44 @@
         assert(effect.querySelectorAll(".nc-effect").length===1 && effect.querySelector(".nc-effect").dataset.tone==="warning" &&
           effect.querySelector("p").textContent==="Renamed passera de En ligne à Sans nouvelles : aucune lecture ne permet de trancher.",
           "A state without news must be announced as a warning: "+effect.textContent);
-        equipmentEditor.querySelector("footer button").click();
+        // What was typed is never left without an answer, by Close as by Escape, each time: going on keeps the exact
+        // values, and an edit made since is another question. Original values put back are no change.
+        {
+        const typed = {identity:{name:"Renamed"},presence:{state_entity:"binary_sensor.old",sleepy:false}};
+        const editorBanner = equipmentEditor.querySelector(".nc-dialog-banner");
+        const closeEditor = async way => {
+          if (way === "Escape") equipmentEditor.dispatchEvent(new Event("cancel",{cancelable:true}));
+          else equipmentEditor.querySelector(way).click();
+          await settle();
+        };
+        for (const way of ["footer button", ".nc-dialog-close", "Escape", "Escape"]) {
+          await answer(typed);
+          assert(editorBanner.hidden, "An edit must withdraw the question asked before it");
+          window.flowMethod = undefined;
+          await closeEditor(way);
+          const [keep, give] = [...editorBanner.querySelectorAll("button")];
+          assert(equipmentEditor.open && !editorBanner.hidden && keep.textContent==="Reprendre la saisie" && give.textContent==="Abandonner les modifications"
+            && equipmentEditor.getRootNode().activeElement===keep && window.flowMethod===undefined, "A name typed must be asked about: "+way+" "+editorBanner.textContent);
+          keep.click();
+          await settle();
+          assert(equipmentEditor.open && editorBanner.hidden && form.data===typed, "Going on must leave the form as it was");
+        }
+        // A refused save keeps what was typed, and its reason once the question about leaving is answered.
+        await answer({...typed,identity:{name:"Refused"}});
+        [...equipmentEditor.querySelectorAll("footer button")].at(-1).click();
         await settle();
+        const refusal = editorBanner.textContent;
+        assert(JSON.stringify(window.flowData)===JSON.stringify({...typed,identity:{name:"Refused"}}), "What was typed must be sent as it is: "+JSON.stringify(window.flowData));
+        assert(equipmentEditor.open && !editorBanner.hidden && !refusal.includes("Reprendre"), "A refusal must be told in the form: "+refusal);
+        await closeEditor("footer button");
+        assert(equipmentEditor.open && editorBanner.textContent.includes("Reprendre la saisie"), "A refused form still holds what was typed");
+        editorBanner.querySelector("button").click();
+        assert(editorBanner.textContent===refusal, "The refusal must come back with the editing: "+editorBanner.textContent);
+        // The values the form opened with, whatever the form writes for a field left empty: nothing waits any more.
+        await answer({identity:{name:"Demo"},presence:{sleepy:false,state_entity:"binary_sensor.old",connectivity_max_age:""}});
+        await closeEditor("footer button");
         assert(!equipmentEditor.open && window.flowMethod==="DELETE","Cancelled edit left a pending flow");
+        }
         // Observed equipment that carries nothing supervised has nothing to pause: no maintenance.
         const recordMaintenance = [...listView.querySelectorAll(".inspector-actions > button")].find(b=>b.textContent==="Maintenance…");
         publishAll({...snapshot, revision: 80, nodes: nodes.map(node => node.node_id==="2" ? {...node, setup:{tracking:"observe"}} : node)});
@@ -3733,9 +3782,9 @@
         await settle();
         assert(rangeAgain.open && rangeAgain.textContent.includes("Les plages ont changé entre-temps. Rouvrez la fenêtre."), "Ranges that changed meanwhile must be refused inside the window");
         window.rangeRefusal = "";
-        // #55: a declaration waits behind Save. Closing it with a change warns once and keeps the
-        // draft; closing again leaves it, and gives the focus back to the command that opened
-        // the window, the view where it was.
+        // #55: a declaration waits behind Save. Closing it with a change asks and keeps the draft,
+        // as often as it is closed; given up, the window gives the focus back to the command that
+        // opened it, the view where it was.
         const rangeTrigger = planCard().querySelector(".plan-head .nc-button");
         const scrollers = [...infraView.querySelectorAll("*")].filter(element => element.scrollTop > 0).map(element => [element, element.scrollTop]);
         rangeAgain.querySelector(".nc-dialog-close").click();
@@ -3745,7 +3794,10 @@
           "Closing a window with a change must warn and keep what was typed");
         rangeAgain.querySelector(".nc-dialog-close").click();
         await settle();
-        assert(!rangeAgain.open, "Closing twice must leave unsaved ranges");
+        assert(rangeAgain.open, "Closing twice is no answer: the ranges are still not saved");
+        giveUp(rangeAgain);
+        await settle();
+        assert(!rangeAgain.open, "Giving the ranges up must close their window");
         // Where the plan stands behind an open sheet (phone width, in this run) its command cannot
         // take the focus, as for a reader: the focus is then checked at desktop width alone.
         assert((!window.rangeFocusTaken || rangeTrigger.getRootNode().activeElement === rangeTrigger) && scrollers.every(([element, top]) => element.scrollTop === top),
@@ -3802,7 +3854,7 @@
         assert(largeSweep()==="Ces plages font 968 adresses, plus qu’un balayage ne peut en interroger : le réseau ne sera pas balayé.",
           "Ranges beyond the limit must say that the network is not swept: "+largeSweep());
         largeDialog.querySelector(".nc-dialog-close").click();
-        largeDialog.querySelector(".nc-dialog-close").click();
+        giveUp(largeDialog);
         await settle();
         // Before the first address reading nothing is known of the networks: the plan says so and stays offered.
         publishAll({...planSnapshot, revision: 9291, address_plans:null});
