@@ -9,7 +9,8 @@ from uuid import UUID
 
 from .declared_radios import DeclaredRadios
 from .models import Node, Source
-from .radios import legacy_strings, radio_objects, radios_of
+from .radios import legacy_strings, radio_objects, radio_payload, radios_of
+from .wifi_networks import published_radios, wifi_networks
 
 _LOGGER = logging.getLogger(__name__)
 _ACCESS_POINTS = {"router", "gateway", "access_point"}
@@ -31,7 +32,7 @@ class Topology:
                 raise ValueError("Invalid absence alert delay")
             if node.grace_period is not None and node.grace_period < 0:
                 raise ValueError("Negative grace period")
-            if (node.broadcast_ssids or node.wifi_radios or node.mesh_role or node.backhaul) and node.node_type not in _ACCESS_POINTS:
+            if (node.broadcast_ssids or node.wifi_radios or node.wifi_networks or node.mesh_role or node.backhaul) and node.node_type not in _ACCESS_POINTS:
                 raise ValueError("Broadcast SSIDs and radios require a router or access point")
             if any(len(name.encode("utf-8")) > 32 for name in [node.usual_ssid, *node.broadcast_ssids.splitlines()]):
                 raise ValueError("SSID exceeds 32 octets")
@@ -71,6 +72,13 @@ class Topology:
             roots[node_id] = roots[parent] if parent is not None else node_id
         self.roots: Mapping[UUID, UUID] = MappingProxyType(roots)
         self.declared_radios = DeclaredRadios(self)
+        # The Wi-Fi networks of the home with what each is for, and the radios of each access point told with it.
+        radios = {str(node.node_id): radio_payload(node.wifi_radios) for node in by_id.values() if node.node_type in _ACCESS_POINTS}
+        networks = wifi_networks({"node_id": str(node.node_id), "node_type": node.node_type, "parent_id": node.parent_id and str(node.parent_id),
+                                  "tracker_router_id": node.tracker_router_id and str(node.tracker_router_id), "wifi_networks": node.wifi_networks,
+                                  "wifi_radios": radios.get(str(node.node_id), [])} for node in by_id.values())
+        self.wifi_networks = [network.payload() for network in networks]
+        self.published_radios: Mapping[str, list[dict[str, Any]]] = published_radios(networks, radios)
 
     def _estimate_wifi_parents(self, field: str, allowed_types: set[str]) -> dict[UUID, UUID]:
         """Project unambiguous subnet matches without changing the physical graph."""
@@ -144,6 +152,7 @@ def parse_nodes(records: Iterable[Mapping[str, Any]]) -> Topology:
             # The flat lists the Wi-Fi evidence reads are derived from the declared radios.
             data["radio_bssids"], data["broadcast_ssids"] = legacy_strings(radios)
         data["wifi_radios"] = radio_objects(radios)
+        data["wifi_networks"] = tuple(data.get("wifi_networks", ()))
         if not data.get("inventory_hidden"):
             nodes.append(Node(**data))
     return Topology(nodes)

@@ -25,6 +25,7 @@ from ..model.ports import applied as applied_ports
 from ..model.ports import declared as declared_ports
 from ..model.radios import BACKHAULS, MAX_NETWORKS, MAX_RADIOS, MESH_ROLES, network_name, radios_of, validated_radios
 from ..model.topology import parse_nodes
+from ..model.wifi_networks import declared_by, head_of, published_radios, settled_for, wifi_networks
 from ..runtime.radio_changes import MAX_SEEN, seen_tokens_in_order
 from .equipment_commands import _uuid
 from .websocket_api import _entry
@@ -54,7 +55,8 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
     """Declare the radios of an access point, router or gateway, with the networks each broadcasts.
 
     The record then holds `wifi_radios`; the two older lists are dropped, since the radios
-    say the same and more. A radio or a BSSID the graph refuses (a BSSID another equipment
+    say the same and more. What a network is for is not declared here any more, but a page of an
+    earlier version still may (``declared_by``). A radio or a BSSID the graph refuses (a BSSID another equipment
     declares, a standard that does not exist on a band) answers `invalid_radios`; radios
     that changed since the window was opened answer `settings_changed`.
     """
@@ -76,10 +78,17 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
         _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")
         connection.send_error(request["id"], "invalid_radios", "The radios are invalid")
         return
-    if previous != validated_radios(radios_of(record)):
+    # Each network is shown with the use in force, which the record of its router may hold.
+    visible = [item for item in records.values() if not item.get("inventory_hidden")]
+    networks = wifi_networks(visible)
+    stored = validated_radios(radios_of(record))
+    shown = published_radios(networks, {request["node_id"]: stored})[request["node_id"]]
+    if previous != shown:
         _LOGGER.debug("Radio declaration rejected: the radios changed since the window was opened")
         connection.send_error(request["id"], "settings_changed", "The radios changed meanwhile")
         return
+    holders = settled_for(networks, head_of({item["node_id"]: item for item in visible}, request["node_id"]), request["node_id"])
+    radios, uses = declared_by(radios, shown, stored, holders)
     proposed = {key: value for key, value in record.items() if key not in ("radio_bssids", "broadcast_ssids", "wifi_radios")}
     if radios:
         proposed["wifi_radios"] = radios
@@ -89,8 +98,16 @@ def set_wifi_radios(hass: HomeAssistant, connection: ActiveConnection, msg: dict
                 proposed.pop(field, None)
             else:
                 proposed[field] = request[field]
+    records[request["node_id"]] = proposed
+    for name, purpose in uses.items():
+        # A page of an earlier version changed what a settled network is for: it is said on its router, for every access point.
+        holder = records[holders[name].router_id]
+        records[holder["node_id"]] = {**holder, "wifi_networks": [
+            {"ssid": name, **({"purpose": purpose} if purpose else {}), **({"goal": item["goal"]} if "goal" in item else {})} if item["ssid"] == name else item
+            for item in holder["wifi_networks"]]}
     try:
-        records[request["node_id"]] = NODE(proposed)
+        for key in {request["node_id"], *(holders[name].router_id for name in uses)}:
+            records[key] = NODE(records[key])
         topology = parse_nodes(records.values())
     except (ValueError, vol.Invalid):
         _LOGGER.warning("Radio declaration rejected: reason=invalid_radios")

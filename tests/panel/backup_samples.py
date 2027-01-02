@@ -30,6 +30,8 @@ RECORDS: list[dict[str, Any]] = [
          {"band_ghz": 6, "standard": "wifi7", "max_rate_mbps": 11520, "channel_width_mhz": 320, "networks": [
              {"ssid": "Synthetic guests ", "purpose": "guest"}, {"bssid": "02:00:00:00:b0:60"}]},
          {"networks": [{"ssid": "12:30:45"}]}],
+     "wifi_networks": [{"ssid": "12:30:45", "purpose": "custom", "label": AWKWARD, "goal": "stability"}, {"ssid": "Synthetic", "purpose": "secondary", "goal": "mobility"},
+                       {"ssid": "no longer broadcast "}],
      "traffic_sensor": "sensor.synthetic_backup_traffic", "importance": "critical", "absence_alert_minutes": 7,
      "absence_notify_recovery": True, "absence_notify_target": "notify.synthetic_phone", "grace_period": 45},
     {"node_id": SWITCH, "name": "Synthetic switch", "yaml_key": "synthetic-switch", "node_type": "switch", "parent_id": GATEWAY,
@@ -38,7 +40,8 @@ RECORDS: list[dict[str, Any]] = [
      "power_sensor": "sensor.synthetic_backup_power"},
     {"node_id": ACCESS_POINT, "name": "Synthetic access point", "yaml_key": "synthetic-access-point", "node_type": "access_point",
      "parent_id": SWITCH, "link": "wired", "parent_port": 3, "mesh_role": "agent", "backhaul": "wireless",
-     "reported_ap_name": "Hall\nHall 2", "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Synthetic"}]}]},
+     "reported_ap_name": "Hall\nHall 2", "wifi_radios": [{"band_ghz": 5, "networks": [{"ssid": "Synthetic"}]}],
+     "wifi_networks": [{"ssid": "Synthetic"}]},
     # The older form of the radios, kept as it was stored when a described radio cannot hold it.
     {"node_id": OLDER, "name": "Synthetic older access point", "yaml_key": "synthetic-older-access-point", "node_type": "access_point",
      "parent_id": GATEWAY, "link": "mesh", "broadcast_ssids": "Synthetic\nSynthetic guests",

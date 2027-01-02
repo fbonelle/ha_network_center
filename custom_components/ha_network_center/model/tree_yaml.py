@@ -27,7 +27,7 @@ PATHS = {
     "lan_subnets": "network.subnets", "wifi_subnets": "wifi.subnets",
     "usual_ssid": "wifi.usual_ssid", "broadcast_ssids": "wifi.broadcast_ssids",
     "radio_bssids": "wifi.radios", "reported_ap_name": "wifi.reported_ap_name",
-    "mesh_role": "wifi.mesh_role", "backhaul": "wifi.backhaul",
+    "wifi_networks": "wifi.networks", "mesh_role": "wifi.mesh_role", "backhaul": "wifi.backhaul",
     "access_point_unknown": "wifi.access_point_unknown",
     "inventory_tracker": "sources.inventory_tracker",
     "inventory_hidden": "home_assistant.inventory_hidden", "inventory_entities": "home_assistant.inventory_entities",

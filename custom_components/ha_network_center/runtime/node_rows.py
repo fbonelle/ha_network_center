@@ -20,7 +20,6 @@ from ..model.declared_radios import RADIO_NODES, reported_names
 from ..model.health import ANSWERS_THROUGH_CHILDREN
 from ..model.link_detection import detected_payload
 from ..model.models import Node
-from ..model.radios import radio_payload
 from ..model.refresh_readings import compact
 from ..model.thresholds import LINK_UNKNOWN_DAYS, RADIO_LOADED_PERCENT
 from ..model.topology import Topology
@@ -139,7 +138,7 @@ class NodeRows:
     def _radio_payload(self, node: Node, estimated_wifi: Mapping[Any, str]) -> dict[str, Any]:
         """The declared radios of a radio equipment, or what its access point's radios say of a client."""
         if node.node_type in RADIO_NODES:
-            return compact({"wifi_radios": radio_payload(node.wifi_radios) or None, "mesh_role": node.mesh_role,
+            return compact({"wifi_radios": self.topology.published_radios[str(node.node_id)] or None, "mesh_role": node.mesh_role,
                             "reported_ap_names": reported_names(node.reported_ap_name),
                             "backhaul": node.backhaul, "heard_radios": self._radios_heard(node) or None})
         link = (self._wifi_links and self._wifi_links.get(node.node_id)) or {}

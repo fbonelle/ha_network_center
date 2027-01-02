@@ -13,10 +13,12 @@ from custom_components.ha_network_center.const import WIFI_ADVICE_ASIDE
 from custom_components.ha_network_center.model.channel_plan import HomeNetwork, heard_radios, possible_spans
 from custom_components.ha_network_center.model.channel_usage import Usage
 from custom_components.ha_network_center.model.impact import ImpactMap
+from custom_components.ha_network_center.model.network_uses import NetworkUses
 from custom_components.ha_network_center.runtime.radio_loads import RadioLoads
 from custom_components.ha_network_center.model.thresholds import DEFAULTS
 from custom_components.ha_network_center.model.wifi_advice import MAX_ASIDE, set_aside, wifi_advice
 from custom_components.ha_network_center.model.wifi_modes import COMPATIBILITY, DEFAULT_MODES, PERFORMANCE, WIFI_MODES, modes_in_force, with_mode
+from custom_components.ha_network_center.model.wifi_networks import wifi_networks
 from custom_components.ha_network_center.panel import insight_commands
 
 LIMITS = dict(DEFAULTS)
@@ -44,8 +46,31 @@ def client(key, parent, dbm, level="weak", band=5, **fields):
             "effective_status": "online", "link_quality": {"signal_dbm": dbm, "signal_level": level}, **fields}
 
 
+def published(rows):
+    """The networks of these rows, as the snapshot gives them."""
+    return [network.payload() for network in wifi_networks(rows)]
+
+
+def settled(rows):
+    """The same home once its administrator said what each network is for in one place: nothing is left on the radios."""
+    found = {row["node_id"]: {**row, "wifi_networks": list(row.get("wifi_networks", ()))} for row in rows}
+    for network in wifi_networks(rows):
+        if network.state in ("agreed", "partial"):
+            found[network.router_id]["wifi_networks"].append({"ssid": network.ssid, **network.use()})
+            for key in network.points:
+                found[key]["wifi_radios"] = [{**radio, "networks": [{name: value for name, value in item.items() if name != "purpose" or item.get("ssid") != network.ssid}
+                                                                    for item in radio["networks"]]} for radio in found[key]["wifi_radios"]]
+    return list(found.values())
+
+
 def read(*rows, aside=(), findings=(), home=(), usage=None, loads=None, modes=None, **limits):
-    return wifi_advice(rows, {**LIMITS, **limits}, aside, findings, [HomeNetwork(*item) for item in home], usage, loads, modes)
+    """The advice about these rows. It is read twice, with the uses on the radios then on the networks: both say the same, whatever the test."""
+    def advice(told):
+        return wifi_advice(told, published(told), {**LIMITS, **limits}, aside, findings, [HomeNetwork(*item) for item in home], usage, loads, modes)
+    answer = advice(rows)
+    if any("purpose" in item for row in rows for radio in row.get("wifi_radios") or () for item in radio["networks"]) and len(rows) < 30:
+        assert advice(settled(rows)) == answer, "the advice follows the use, wherever it is written"
+    return answer
 
 
 def told(answer, kind):
@@ -89,17 +114,17 @@ class RadioTests(unittest.TestCase):
         row["wifi_radios"][0]["networks"].append({"ssid": "Demo-IoT", "bssid": "02:00:5e:00:01:01"})
         row["heard_radios"].append({"bssid": "02:00:5e:00:01:01", "band_ghz": 5, "channel": 36, "utilization": 25, "stations": 3})
         row["wifi_radios"].append({"networks": [{"ssid": "Demo-3"}]})
-        [radio] = heard_radios(ImpactMap.of([gateway(), row], None))
+        [radio] = heard_radios(ImpactMap.of([gateway(), row], None), NetworkUses())
         self.assertEqual((radio.width, radio.utilization, radio.stations, radio.index), (80, 25, 5, 1))
-        self.assertEqual(radio.group, ("router", ("Demo", "Demo-IoT")))
+        self.assertEqual(radio.group, ("router", (("Demo", None), ("Demo-IoT", None))))
 
     def test_a_bssid_declared_without_a_name_belongs_to_its_equipment(self):
         row = gateway((2.4, 6, 20, "Demo"))
         del row["wifi_radios"][0]["networks"][0]["ssid"]
-        self.assertEqual(heard_radios(ImpactMap.of([row], None))[0].group, ("router", ("router",)))
+        self.assertEqual(heard_radios(ImpactMap.of([row], None), NetworkUses())[0].group, ("router", (("router", "router"),)))
 
     def test_a_radio_without_an_announced_width_takes_20_mhz(self):
-        [radio] = heard_radios(ImpactMap.of([gateway((2.4, 6, None, "Demo"))], None))
+        [radio] = heard_radios(ImpactMap.of([gateway((2.4, 6, None, "Demo"))], None), NetworkUses())
         self.assertEqual((radio.width, radio.certain, radio.index), (20, (2427, 2447), None))
 
 
@@ -217,6 +242,23 @@ class WeakTests(unittest.TestCase):
         self.assertEqual(self.proposed([(5, "Demo", None), (2.4, "Demo-Reach", None)], hall), "Demo-Reach")
         # What its own access point does not broadcast is out of its reach, and the network of another router is another one.
         self.assertIsNone(self.proposed([(5, "Demo", "main"), (2.4, "Demo-Reach", "main")], broadcasting("attic", (5, "Demo", "main")), parent="attic"))
+
+    def network_of(self, **uses):
+        """The network proposed when the home settled what its networks are for: 5 GHz ``Demo``, then the 2.4 GHz ones."""
+        rows = home(*((5 if name == "Demo" else 2.4, name, None) for name in uses))
+        return told(read({**rows, "wifi_networks": [{"ssid": name, **use} for name, use in uses.items()]}, client("phone", "router", -75, observed_ssid="Demo")), "weak")[0].get("network")
+
+    def test_secondary_and_custom_networks_are_only_offered_to_their_own(self):
+        secondary, main = {"purpose": "secondary"}, {"purpose": "main"}
+        cameras, garden, silent = ({"purpose": "custom", "label": "Cameras"}, {"purpose": "custom", "label": "Garden"}, {"purpose": "custom"})
+        for mine, other, expected in ((secondary, secondary, "Reach"), (main, secondary, None), (secondary, main, None), (cameras, cameras, "Reach"), (cameras, garden, None),
+                                      (cameras, silent, None), (silent, silent, None), ({}, {}, None), (cameras, secondary, None)):
+            self.assertEqual(self.network_of(Demo=mine, Reach=other), expected, (mine, other))
+        self.assertEqual(self.network_of(Demo=main, Objects={"purpose": "iot"}, Lab=secondary, Reach=main), "Reach")
+
+    def test_a_device_that_moves_about_is_not_sent_under_another_name(self):
+        for goal, expected in ((None, "Reach"), ("stability", "Reach"), ("mobility", None)):
+            self.assertEqual(self.network_of(Demo={"purpose": "main", **({"goal": goal} if goal else {})}, Reach={"purpose": "main"}), expected, goal)
 
     def test_one_name_under_two_routers_makes_two_networks_and_two_answers(self):
         other = broadcasting("annex", (5, "Demo", "main"), (2.4, "Demo-Reach", "main"), parent=None, kind="router")
@@ -377,7 +419,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         rows = [gateway((2.4, 1, 40, "Demo")), access_point("hall", (2.4, 6, 20, "One"))]
         self.entry = SimpleNamespace(state=ConfigEntryState.LOADED, options={}, runtime_data=SimpleNamespace(
-            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=RadioLoads(), get_snapshot=lambda: {"nodes": rows, "thresholds": LIMITS, "wifi_security": []}))
+            home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=RadioLoads(), get_snapshot=lambda: {"nodes": rows, "wifi_networks": published(rows), "thresholds": LIMITS, "wifi_security": []}))
 
         def update(entry, options):
             entry.options = options
@@ -476,7 +518,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_load_of_the_last_minutes_is_what_the_advice_rests_on(self):
         row = gateway((2.4, 1, 20, "Demo", {"utilization": 95, "stations": 4}))
-        self.entry.runtime_data.get_snapshot = lambda: {"nodes": [row], "thresholds": LIMITS}
+        self.entry.runtime_data.get_snapshot = lambda: {"nodes": [row], "wifi_networks": published([row]), "thresholds": LIMITS}
         self.entry.runtime_data.radio_loads = SimpleNamespace(averages=lambda now: {row["heard_radios"][0]["bssid"]: 30})
         self.assertEqual((await self.ask("wifi_advice")).send_result.call_args.args[1]["advice"], [])
 

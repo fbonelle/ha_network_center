@@ -568,7 +568,7 @@ def _declaration_errors(proposed: Mapping[str, Any]) -> dict[str, str]:
             errors["node_type"] = "role_declares_network"
         elif not _networks(proposed[field]):
             errors[field] = "invalid_subnet"
-    if role not in RADIO_TYPES and any(proposed.get(field) for field in ("wifi_radios", "broadcast_ssids", "mesh_role", "backhaul")):
+    if role not in RADIO_TYPES and any(proposed.get(field) for field in ("wifi_radios", "broadcast_ssids", "wifi_networks", "mesh_role", "backhaul")):
         errors["node_type"] = "role_declares_network"
     return errors
 

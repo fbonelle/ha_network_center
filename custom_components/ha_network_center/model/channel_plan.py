@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .impact import ImpactMap, names_of_radio
+from .network_uses import NetworkUses
 
 # The three channels of 2.4 GHz that do not touch each other at 20 MHz.
 CLEAR_24 = (1, 6, 11)
@@ -83,11 +84,17 @@ class HeardRadio:
     index: int | None
     utilization: int | None
     stations: int | None
-    # The router and the names it belongs to: the radios of a mesh share them, and a channel, on purpose.
-    group: tuple[str | None, tuple[str, ...]]
-    # What its networks are for, as declared (``main``, ``iot`` or ``guest``), and the Wi-Fi generation it announces.
-    purposes: frozenset[str] = frozenset()
+    # The router and the networks it belongs to: the radios of a mesh share them, and a channel, on purpose.
+    group: tuple[str | None, tuple[tuple[str, str | None], ...]]
+    # What its networks are for, None for one nobody says it of, the goals they were given, and the Wi-Fi generation it announces.
+    purposes: frozenset[str | None] = frozenset()
+    goals: frozenset[str] = frozenset()
     standard: str | None = None
+
+    @property
+    def names(self) -> set[str]:
+        """The names it broadcasts."""
+        return {name for name, _ in self.group[1]}
 
     @property
     def certain(self) -> Span:
@@ -102,7 +109,7 @@ class HeardRadio:
         return {"node_id": self.node_id, **({"index": self.index} if self.index else {})}
 
 
-def heard_radios(network: ImpactMap, loads: Mapping[str, int] | None = None) -> list[HeardRadio]:
+def heard_radios(network: ImpactMap, uses: NetworkUses, loads: Mapping[str, int] | None = None) -> list[HeardRadio]:
     """The declared radios with a channel heard now, in the order of the rows then of their declaration.
 
     ``loads`` gives, by BSSID, how busy its channel was on average lately, in the place of the last reading.
@@ -127,13 +134,16 @@ def heard_radios(network: ImpactMap, loads: Mapping[str, int] | None = None) -> 
             width = told.get("channel_width_mhz") or 20
             if not (spans := possible_spans(band, told["channel"], width)):
                 continue
-            names = tuple(sorted(set(names_of_radio(radio))))
+            names = sorted(set(names_of_radio(radio)))
+            mine = uses.on(key, names)
+            # One name that is another network on this access point is not shared with the others.
+            apart = {item.name for item in mine if item.own}
             busy = [(loads or {}).get(item["bssid"], item["utilization"]) for item in heard if item.get("utilization") is not None]
             counts = [item["stations"] for item in heard if item.get("stations") is not None]
             found.append(HeardRadio(key, band, told["channel"], width, spans, places[band] if several else None,
                                     max(busy) if busy else None, sum(counts) if counts else None,
-                                    (network.owner(key), names or (key,)),
-                                    frozenset(item.get("purpose") or "" for item in radio.get("networks") or ()),
+                                    (network.owner(key), tuple((name, key if name in apart else None) for name in names) or ((key, key),)),
+                                    frozenset(item.use and item.use[0] for item in mine), frozenset(item.goal for item in mine if item.goal),
                                     next((item["standard"] for item in heard if item.get("standard")), None)))
     return found
 
@@ -177,7 +187,7 @@ class Unit:
     channel: int
 
     @property
-    def group(self) -> tuple[str | None, tuple[str, ...]]:
+    def group(self) -> tuple[str | None, tuple[tuple[str, str | None], ...]]:
         return self.radios[0].group
 
     @property
@@ -196,10 +206,30 @@ class Unit:
         return len(self.radios), sum(item.stations or 0 for item in self.radios)
 
     @property
-    def rank(self) -> tuple[bool, bool, int, int]:
-        """What makes a network the main one of its band: declared so, else not only for objects or guests, then the most radios and clients."""
-        purposes = frozenset().union(*(item.purposes for item in self.radios))
-        return "main" in purposes, not purposes or bool(purposes - {"iot", "guest"}), *self.weight
+    def purposes(self) -> frozenset[str | None]:
+        """What its networks are for, None for one nobody says it of."""
+        return frozenset().union(*(item.purposes for item in self.radios))
+
+    @property
+    def goals(self) -> frozenset[str]:
+        """The goals its networks were given."""
+        return frozenset().union(*(item.goals for item in self.radios))
+
+    @property
+    def steady(self) -> bool:
+        """Whether one of its networks is meant to stay up, or to take every device: a wider channel, or one a radar can stop, does not serve it."""
+        return bool(self.goals & {"stability", "compatibility"})
+
+    @property
+    def rank(self) -> tuple[int, int]:
+        """What makes a network the main one of its band: declared so, else one nobody says the use of, a secondary or custom one, then those for objects or guests; then the most radios.
+
+        Never the clients of the moment, which would make another network the main one from one
+        minute to the next, nor a name: between two equal networks the first one of the tree is taken.
+        """
+        purposes = self.purposes or {None}
+        place = 3 if "main" in purposes else 2 if None in purposes else 1 if purposes & {"secondary", "custom"} else 0
+        return place, len(self.radios)
 
 
 def units_of(radios: Iterable[HeardRadio], band: float) -> list[Unit]:

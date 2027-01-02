@@ -92,7 +92,7 @@ async def _advice(hass: HomeAssistant, entry: ConfigEntry, msg: Mapping[str, Any
     snapshot, now = runtime.get_snapshot(), time()
     # The rows published are never changed again: the arrangement of a large network is worked out beside the event loop.
     found = await hass.async_add_executor_job(partial(
-        read_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
+        read_advice, snapshot["nodes"], snapshot["wifi_networks"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
         modes_in_force(entry.options.get(WIFI_MODES)), sharing=not msg.get("modes", True)))
     if msg.get("modes", True):

@@ -200,7 +200,7 @@ async def read_week(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     home = await read_home_networks(hass, entry)
     snapshot, now = runtime.get_snapshot(), dt_util.utcnow().timestamp()
     advice = (await hass.async_add_executor_job(partial(
-        wifi_advice, snapshot["nodes"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
+        wifi_advice, snapshot["nodes"], snapshot["wifi_networks"], snapshot["thresholds"], seen_tokens_in_order(entry.options.get(WIFI_ADVICE_ASIDE)),
         snapshot.get("wifi_security") or (), home, runtime.channel_watch.usage(now), runtime.radio_loads.averages(now),
         modes_in_force(entry.options.get(WIFI_MODES)))))["advice"]
     found = summarize_week(days, report, snapshot, waiting, advice)

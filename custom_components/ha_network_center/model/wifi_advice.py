@@ -24,7 +24,7 @@ from .channel_arrangement import Arrangement, arrange, free_rooms, neighbours_in
 from .channel_plan import HeardRadio, HomeNetwork, Unit, heard_radios, overlap, room_24, units_of
 from .channel_usage import Channels
 from .impact import ImpactMap, Row, names_of_radio
-from .network_uses import NetworkUses, faster_network, network_uses, slower_network
+from .network_uses import NetworkUses, faster_network, slower_network
 from .thresholds import RADIO_LOADED_PERCENT, SIGNAL_FAIR_DBM
 from .wifi_modes import COMPATIBILITY, DEFAULT_MODES, band_key
 
@@ -221,10 +221,10 @@ def _unseen(network: ImpactMap, radios: Iterable[HeardRadio]) -> list[Advice]:
         for radio in row.get("wifi_radios") or ():
             names.setdefault((network.owner(key), radio.get("band_ghz") == 6), set()).update(names_of_radio(radio))
     alone = {owner: found - names.get((owner, False), set()) for (owner, fast), found in names.items() if fast}
-    only = [item for item in radios if item.band == 6 and alone.get(item.group[0], set()) & set(item.group[1])]
+    only = [item for item in radios if item.band == 6 and alone.get(item.group[0], set()) & item.names]
     if not only:
         return []
-    return [Advice("unseen", "info", only, facts={"networks": sorted({name for item in only for name in alone[item.group[0]] & set(item.group[1])})})]
+    return [Advice("unseen", "info", only, facts={"networks": sorted({name for item in only for name in alone[item.group[0]] & item.names})})]
 
 
 def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadio], usage: Channels, uses: NetworkUses) -> list[Advice]:
@@ -243,7 +243,7 @@ def _loads(radios: list[HeardRadio], loaded: float, changing: Sequence[HeardRadi
             busy = [item for item in staying if item.utilization is not None and item.utilization >= loaded]
             if busy:
                 measured = usage.get((band, unit.channel))
-                faster_here = band == 2.4 and faster_network(uses, unit.group[0] or unit.radios[0].node_id, unit.group[1])
+                faster_here = band == 2.4 and faster_network(uses, [network for item in unit.radios for network in uses.on(item.node_id, item.names)])
                 found.append(Advice("loaded", "act" if faster_here else "info", busy, facts={
                     **_load(busy), "channel": unit.channel, **({"faster": True} if faster_here else {}),
                     **({"unknown": True} if measured is None else {"own": True} if measured.own * 2 >= measured.busy else {})}))
@@ -387,12 +387,13 @@ def _fine(network: ImpactMap, radios: Sequence[HeardRadio], beside: Sequence[Hom
             "together": [sorted(nodes, key=lambda key: str(network.rows[key].get("name", "")).casefold()) for nodes in _meshes(radios)]}
 
 
-def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Iterable[str] = (),
+def wifi_advice(rows: Iterable[Row], networks: Iterable[Mapping[str, Any]], thresholds: Mapping[str, float], aside: Iterable[str] = (),
                 findings: Iterable[Mapping[str, Any]] = (), home: Iterable[HomeNetwork] = (), usage: Channels | None = None,
                 loads: Mapping[str, int] | None = None, modes: Mapping[str, str] | None = None, sharing: bool = False) -> dict[str, Any]:
     """What to change in the Wi-Fi, the radios it was read from, and what is fine as it is.
 
-    ``findings`` are those about the protection of the networks, told elsewhere: with one of
+    ``networks`` are the Wi-Fi networks of the home with what each is for, as the snapshot gives
+    them. ``findings`` are those about the protection of the networks, told elsewhere: with one of
     them, or without any protection heard, nothing is said of the protection here. ``home`` are
     the Zigbee and Thread networks of the home, which share 2.4 GHz with the Wi-Fi. ``usage`` is
     how busy each channel was found by the analyses of the last day, neighbours included.
@@ -402,7 +403,8 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     """
     usage = usage or {}
     network = ImpactMap.of(rows, None)
-    radios = heard_radios(network, loads)
+    uses = NetworkUses.of(networks)
+    radios = heard_radios(network, uses, loads)
     loaded = thresholds[RADIO_LOADED_PERCENT]
     beside = sorted(home, key=lambda item: (item.name.casefold(), item.channel))
     arranged = _arrangements(radios, modes or DEFAULT_MODES, beside, usage)
@@ -410,7 +412,7 @@ def wifi_advice(rows: Iterable[Row], thresholds: Mapping[str, float], aside: Ite
     changing = _radios_of(unit for found in arranged for unit in found.changes)
     fast = next((found for found in arranged if found.band == 6 and found.mode == COMPATIBILITY), None)
     shared = [item for found in arranged if (item := _sharing(found)) is not None] if sharing else []
-    uses, marked = network_uses(network), frozenset(aside)
+    marked = frozenset(aside)
     advice = [*plans, *shared, *(_unseen(network, radios) if fast else []), *_weak(network, uses, thresholds[SIGNAL_FAIR_DBM], marked),
               *_loads(radios, loaded, changing, usage, uses)]
     advice.sort(key=lambda item: item.level != "act")

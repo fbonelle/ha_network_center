@@ -48,6 +48,27 @@ class SetWifiRadios(TypedDict):
     backhaul: NotRequired[str | None]
 
 
+class WifiNetworkAnswer(TypedDict):
+    """What one Wi-Fi network is for, and the access points where its name is another network."""
+
+    router_id: str
+    ssid: str
+    token: str
+    purpose: str | None
+    label: NotRequired[str | None]
+    goal: NotRequired[str | None]
+    apart: NotRequired[list[str]]
+    join: NotRequired[bool]
+    forget: NotRequired[bool]
+
+
+class SetWifiNetworks(TypedDict):
+    """``ha_network_center/set_wifi_networks``: what one or several networks are for."""
+
+    id: int
+    networks: list[WifiNetworkAnswer]
+
+
 class PortsPrevious(TypedDict):
     """The port declaration a window was opened with."""
 

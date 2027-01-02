@@ -395,6 +395,8 @@ def _place_cost(band: float, mode: str, units: Sequence[Unit], now: Sequence[Sta
     def width_cost(index: int, stand: Stand) -> float:
         if mode == COMPATIBILITY:
             return _NARROWER * len(_halvings(stand.width, start[index].width))
+        if units[index].steady:
+            return 0
         if band == 2.4:
             return _HALF_24 * len(_halvings(stand.width, widest[index]))
         # Every device knows 80 MHz; what is wider, and is not there yet, serves some of them only.
@@ -403,6 +405,10 @@ def _place_cost(band: float, mode: str, units: Sequence[Unit], now: Sequence[Sta
     def seen_cost(index: int, stand: Stand) -> float:
         if mode == COMPATIBILITY:
             return _LESS_SEEN + (_MAIN_LESS_SEEN if index == main else 0) if _less_seen(band, stand) else 0
+        # A goal keeps a network off some places it would be sent to: it never asks for a change by itself.
+        if stand.channel != now[index].channel and ("compatibility" in units[index].goals and _less_seen(band, stand)
+                                                    or "stability" in units[index].goals and _on_radar(band, stand)):
+            return _LESS_SEEN + _MAIN_LESS_SEEN
         return _RADAR_WAIT if _on_radar(band, stand) and not _on_radar(band, now[index]) else 0
 
     def cost(index: int, stand: Stand) -> float:
@@ -461,14 +467,17 @@ def _wide_places(band: float, unit: Unit, stand: Stand, wider: int) -> list[Stan
 def _offered_width(band: float, unit: Unit, main: bool, usage: Channels) -> int:
     """The widest channel a network may be offered where it stands.
 
-    Up to 80 MHz any network may be; beyond, the main one alone, as far as every one of its radios
-    announces a Wi-Fi generation that has it. The channels it would add have to be quiet: a place no
+    Up to 80 MHz any network may be; beyond, the main one and one meant for speed, as far as every one
+    of its radios announces a Wi-Fi generation that has it. One meant to stay up, or to take every
+    device, never is. The channels it would add have to be quiet: a place no
     analysis listened to whole is not offered, who stands there is not known. Neither is a width
     that does not fit where the channel stands.
     """
+    if unit.steady:
+        return unit.width
     mine = set(_channels(band, _heard(unit)))
     known = [_WIDEST.get(int(band), {}).get(item.standard or "", _COMMON_WIDTH) for item in unit.radios]
-    width = min(known) if main else _COMMON_WIDTH
+    width = min(known) if main or "throughput" in unit.goals else _COMMON_WIDTH
     while width > unit.width:
         place = _at(band, unit.channel, width)
         added = [usage.get((band, step)) for step in _channels(band, place) if step not in mine]
@@ -502,7 +511,7 @@ def arrange(band: float, mode: str, units: list[Unit], usage: Channels, home: Se
             _move_home(arranged)
         return arranged
 
-    if band == 2.4 and start[main].width == 40:
+    if band == 2.4 and start[main].width == 40 and not units[main].steady:
         # Performance: the main network keeps its width where it stands, else at an end of the band, where its second half is quiet and nobody astride it.
         quiet = [stand for stand in choices[main] if stand.width == 40 and _on_second_half(usage, stand) < _QUIET_HALF]
         kept = next((item for stand in quiet if not (item := best([*choices[:main], [stand], *choices[main + 1:]])).main_astride()), None)

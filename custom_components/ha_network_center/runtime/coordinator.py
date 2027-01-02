@@ -330,6 +330,8 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
         self.access_points_left: frozenset[tuple[str, str]] = frozenset()
         self._unknown_aps: dict[UUID, str] = {}
         self.ap_answers: dict[str, dict[str, Any]] = {}
+        # What the last answers about the Wi-Fi networks wrote, for the same.
+        self.network_answers: dict[str, dict[str, Any]] = {}
         # What the last associations wrote, and their ends, so that each can be undone (``association_commands``).
         self.inventory_answers: dict[str, dict[str, Any]] = {}
         # What the last changes of a maintenance wrote, each with what it replaced (``undo_maintenance``).
@@ -927,7 +929,7 @@ class Runtime(AlertQueue, WifiRefresh, NodeRows, MaintenanceState, SettingPrevie
                 LISTENER_SOURCE not in self.source_states.disabled, self.topology, self.listener_radios, now, self.agent_watch.quiet_listeners()),
             agents=agents,
             listener_versions=to_update(self.listener_versions), channel_analysis=self.channel_watch.published(now), wifi_modes=self.wifi_modes, sources=self.sources,
-            radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
+            wifi_networks=self.topology.wifi_networks, radio_proposals=readings.radio_proposals, refused_proposals=self.refused_proposals,
             wifi_security=self.wifi_security(),
             lost_sources=lost_source_rows(self.lost_sources, self.topology),
             supervision=self.supervision, thresholds=self.thresholds, paused_since=self.paused_since,

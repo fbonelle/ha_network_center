@@ -317,7 +317,7 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         quality_read = AsyncMock(return_value={})
         entry = SimpleNamespace(options={"disabled_network_sources": ["arp"]}, runtime_data=SimpleNamespace(
             home_networks=None, home_networks_lock=asyncio.Lock(), channel_watch=SimpleNamespace(usage=lambda now: {}), radio_loads=SimpleNamespace(averages=lambda now: {}),
-            get_snapshot=lambda: {"nodes": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
+            get_snapshot=lambda: {"nodes": [], "wifi_networks": [], "thresholds": {"radio_loaded_percent": 70, "signal_fair_dbm": -70}}))
         rows = [{"key": "a", "policy": "review", "node": None}, {"key": "b", "policy": "ignore", "node": None}, {"key": "c", "policy": "review", "node": {}}]
         with patch.object(week_summary, "journal_view", view), patch.object(week_summary, "quality_report", quality_read), \
                 patch.object(week_summary, "inventory_preview", MagicMock()), patch.object(week_summary, "presentation", return_value={"rows": rows}), \

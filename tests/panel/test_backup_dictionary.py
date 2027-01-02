@@ -26,6 +26,7 @@ from custom_components.ha_network_center.const import LOST_SOURCES, PROFILE_FIEL
 from custom_components.ha_network_center.model.document import (
     MAX_NODES, NODE_FIELDS, configuration, export_yaml, parse_import_yaml, prepare_import)
 from custom_components.ha_network_center.model.radios import _NETWORK_KEYS, _RADIO_KEYS
+from custom_components.ha_network_center.model.wifi_networks import _PROFILE_KEYS
 from custom_components.ha_network_center.model.thresholds import DEFAULTS, SPEC
 from custom_components.ha_network_center.model.tree_yaml import EXPORT_DEFAULTS
 from custom_components.ha_network_center.panel.backup import (
@@ -260,6 +261,7 @@ class DictionaryTests(TestCase):
         radios = [radio for record in RECORDS for radio in record.get("wifi_radios", ())]
         self.assertEqual({key for radio in radios for key in radio}, _RADIO_KEYS)
         self.assertEqual({key for radio in radios for network in radio["networks"] for key in network}, _NETWORK_KEYS)
+        self.assertEqual({key for record in RECORDS for network in record.get("wifi_networks", ()) for key in network}, _PROFILE_KEYS)
 
     def test_nothing_else_is_stored_without_a_word(self):
         named, _ = used_keys(is_entry_data)
