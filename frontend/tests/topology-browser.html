@@ -2541,7 +2541,7 @@
           const noteOf = () => [...listView.querySelectorAll("dt")].find(item => item.textContent==="Alerte")?.nextElementSibling;
           const commands = () => [...noteOf().querySelectorAll("button")], named = () => commands().map(button => button.textContent).join("|");
           const deep = () => { let at = document.activeElement; const all = [at]; while ((at = at?.shadowRoot?.activeElement)) all.push(at); return all; };
-          const opened = () => [...panelRoot.querySelectorAll("dialog[open]"), ...listView.querySelectorAll("dialog[open]")];
+          const opened = () => [...panelRoot.querySelectorAll("dialog.nc-dialog[open]"), ...listView.querySelectorAll("dialog.nc-dialog[open]")];
           let revision = 79;
           const show = async (alert, important = false) => {
             publishAll({...snapshot, revision: revision += .01, alert_settings: {...snapshot.alert_settings, important: important ? ["1", "2"] : ["1"]},
