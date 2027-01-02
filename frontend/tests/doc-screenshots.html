@@ -2402,6 +2402,42 @@ if (cardViews[view]) {
     if (shown(week()) || !host.querySelector(".network-changes > ol > li") || mode("day").getAttribute("aria-pressed") !== "true" || host.activeElement !== mode("day")) throw new Error("The day did not come back");
     if (window.weekAsked.length !== 2) throw new Error("The week was asked " + window.weekAsked.length + " times");
   }
+  if (params.get("check") === "steady") {
+    // Choosing moves nothing: in every group where one choice is pressed (the views of a tab, its filters, the tabs
+    // of a record, a period), each button keeps its place and its width, and the band of a title its height.
+    // A phone draws its scrollbar over the page: it takes no room there.
+    if (innerWidth < 740) document.documentElement.style.scrollbarWidth = "none";
+    const all = (from, selector, found = []) => { for (const item of from.querySelectorAll("*")) { if (item.matches(selector)) found.push(item); if (item.shadowRoot) all(item.shadowRoot, selector, found); } return found; };
+    const states = ["aria-pressed", "aria-selected", "aria-checked"], kinds = "[role=group],[role=tablist],[role=radiogroup],nav,.view-switch", chosen = button => states.some(state => button.getAttribute(state) === "true");
+    const choices = group => [...group.querySelectorAll("button,[role=tab],[role=radio]")].filter(button => button.getClientRects().length && states.some(state => button.hasAttribute(state)));
+    const groups = () => all(document, kinds).filter(group => group.getClientRects().length && choices(group).length > 1 && choices(group).filter(chosen).length === 1
+      && choices(group).every(button => button.parentElement.closest(kinds) === group));
+    const name = group => (group.getAttribute("aria-label") ?? "") + " ." + group.className.replaceAll(" ", "."), word = button => button.dataset.view ?? button.dataset.tab ?? button.dataset.list ?? button.textContent.replace(/\(.*\)|\d+/g, "").trim();
+    const place = group => {
+      let down = 0, along = 0;
+      for (let item = group; item; item = item.parentElement ?? item.getRootNode().host) { down += item.scrollTop ?? 0; along += item.scrollLeft ?? 0; }
+      return {buttons: new Map(choices(group).map(button => { const box = button.getBoundingClientRect(); return [word(button), [box.left + along, box.top + down, box.width]]; })), band: group.closest(".overview-head")?.getBoundingClientRect().height};
+    };
+    const moved = [], found = [...new Set(groups().map(name))];
+    for (const which of found) {
+      const find = () => groups().find(group => name(group) === which), before = find();
+      if (!before) continue;
+      const first = place(before), start = word(choices(before).find(chosen));
+      for (const choice of [...first.buttons.keys()].filter(item => item !== start).concat(start)) {
+        const group = find();
+        // A filter of another criterion may be kept beside this one: the group then has two choices.
+        if (!group) break;
+        choices(group).find(button => word(button) === choice)?.click();
+        await settle(350);
+        const now = find() && place(find());
+        if (!now) break;
+        for (const [button, box] of now.buttons) if (first.buttons.get(button)?.some((value, index) => Math.abs(value - box[index]) > 1))
+          moved.push(which + ": " + choice + " moves " + button + " from " + first.buttons.get(button).map(Math.round) + " to " + box.map(Math.round));
+        if (first.band !== undefined && Math.abs(first.band - now.band) > 1) moved.push(which + ": " + choice + " makes the band " + Math.round(now.band) + " px high, not " + Math.round(first.band));
+      }
+    }
+    if (!found.length || moved.length) throw new Error(found.length ? moved.slice(0, 5).join("\n") : "No group of choices was found");
+  }
   if (params.get("check") === "networks") {
     // What each Wi-Fi network is for: told as its access points say it, gathered in one answer that leaves a
     // choice to the reader, edited alone, set apart, taken back, and read the same in every place that tells it.

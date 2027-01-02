@@ -128,9 +128,9 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   // Drawn again at each revision: the tile in use keeps the focus.
   const drawn: (Node | string)[] = [];
   const compare = this.alphabetical();
-  // The clients in view tell what the line of tools offers: those with a weak signal, and the order.
+  // The clients in view tell how many have a weak signal; all of them, whether there is a signal to order by.
   const words = this.messages.link;
-  this.arrangeWifi([...stations.values()].flatMap(group => group.members));
+  this.arrangeWifi([...stations.values()].flatMap(group => group.members), nodes);
   if (this.wifiWeakOnly) {
     for (const [key, group] of stations) {
       group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");

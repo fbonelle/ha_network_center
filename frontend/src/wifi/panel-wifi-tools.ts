@@ -89,8 +89,11 @@ function lanTopologyWifiSearchIsShort(this: LanTopologyView): boolean {
   return this.view === "wifi" && this.hasAttribute("data-embedded") && getComputedStyle(this.workspace).getPropertyValue("--wide-inspector").trim() !== "1";
 }
 
-/** Draws the line of tools for the clients in view, for the networks or for the advice, and puts the filters of the view where they belong. */
-function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
+/**
+ * Draws the line of tools for the clients in view, for the networks or for the advice, and puts the filters of the view where they belong.
+ * `all` are the clients a filter may bring back: the order stays offered for them, so that no filter moves the controls beside it.
+ */
+function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[], all: readonly TopologyNode[] = shown) {
   const bar = this.wifiBar, m = this.messages, words = m.link, language = this.locale.language;
   const panel = this.hasAttribute("data-embedded"), narrow = this.wifiSearchIsShort(), advice = panel && this.wifiMode === "advice";
   // Over the networks and over the advice, what goes with the clients leaves the line.
@@ -128,7 +131,7 @@ function lanTopologyArrangeWifi(this: LanTopologyView, shown: TopologyNode[]) {
   }
 
   const weak = shown.filter(node => node.link_quality?.signal_level === "weak").length;
-  const measured = shown.some(node => node.link_quality?.signal_dbm != null);
+  const measured = all.some(node => node.link_quality?.signal_dbm != null);
   if (!weak && list) this.wifiWeakOnly = false;
   bar.weak.words.textContent = this.format(pluralText(pluralForms(words, narrow ? "weak_short" : "weak"), language, weak), {count: weak});
   // The short words leave the signal out: they are read aloud whole.

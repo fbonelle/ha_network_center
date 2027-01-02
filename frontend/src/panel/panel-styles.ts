@@ -27,7 +27,7 @@ const panelStyleSheet = `
       nav {display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px}
       .device-controls:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
       .device-controls input {flex:1 1 12rem; min-width:0; margin:0}
-      .incident-controls:not([hidden]) {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+      .incident-controls:not([hidden]) {display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; margin-bottom:10px}
       .device-controls select, .incident-controls select {margin:0; padding:5px 7px; border-radius:6px;
         color:inherit; background:var(--topology-surface); border:1px solid var(--divider-color); max-width:100%}
       :is(.device-controls,.incident-controls) select.filter-source,.device-controls[data-search-only] .filter-chips {display:none}

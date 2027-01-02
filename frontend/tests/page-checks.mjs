@@ -70,6 +70,10 @@ export function pageChecks() {
   // keyboard, on a wide window; every screen is checked for it at phone width with its layout.
   for (const shot of ["overview","points-office","infrastructure","inventory","sorting","quality","incidents","wifitab","journal","providers","radios","alerts","explorer-card","tree-card"])
     pages.push({language:"en",width:1300,height:900,shot,check:"frames"});
+  // Choosing another view, filter, tab or period moves no button and changes the height of no band.
+  for (const [width,height] of [[1300,900],[390,900]])
+    for (const shot of ["overview","infrastructure","wifitab","journal","diagram","explorer","inventory","quality","incidents","administration","configuration","life","impact","card","wifi-card","tree-card"])
+      pages.push({language:"fr",width,height,shot,check:"steady"});
   // The access points of ten networks of every shape, under their routers.
   for (const [language,width] of [["en",1300],["fr",390],["uk",360],["en",2000],["fr",820]]) pages.push({language,width,height:900,shot:"overview",check:"points"});
   // The backend tells what changed alone: every screen then shows what it would show drawn whole.

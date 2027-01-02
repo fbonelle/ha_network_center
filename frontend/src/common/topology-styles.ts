@@ -946,7 +946,8 @@ const designStyles = `
   .network-changes ol > li > .status-pill {justify-self:start}
   .network-changes ol > li :is(span,small,p) {grid-column:2}
   /* The day at a glance: one tile per family with lines, each a filter of the list below. */
-  .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-block:12px}
+  /* Tiles of one width: a shorter day, without a scrollbar, moves none of them. */
+  .journal-summary {display:grid;grid-template-columns:repeat(auto-fill,120px);gap:8px;margin-block:12px}
   .journal-tile {display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:8px 12px;
     border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);color:var(--primary-text-color);
     text-align:start;cursor:pointer;font:inherit}
@@ -1385,8 +1386,9 @@ const designStyles = `
   /* What needs attention, in groups; the filter sits beside the title. */
   .overview-watch .overview-head {margin-bottom:4px}
   .overview-watch-chips {flex:0 1 auto}
-  /* With every group in it the filter takes a second line, never the title. */
-  @container (min-width:740px) {.overview-watch .overview-head h3 {flex:1 0 auto}}
+  /* With every group in it the filter takes a second line, never the title. It stands after the title, where
+     neither a shorter page nor its scrollbar moves it when one group is kept. */
+  @container (min-width:740px) {.overview-watch .overview-head h3 {flex:none;margin-inline-end:8px}}
   .overview-watch-lines {display:flex;flex-direction:column;gap:14px}
   .overview-watch-group {display:flex;flex-direction:column;gap:6px}
   .overview-watch-group h4 {margin:0;font-size:var(--nc-font-s);font-weight:500;color:var(--secondary-text-color)}
@@ -1417,7 +1419,7 @@ const designStyles = `
   .overview-watch-group[data-folds-at="always"] .overview-watch-name,.overview-watch-group[data-folds-at="always"][data-folds="closed"] .overview-watch-content {display:none}
   /* Infrastructure: one table, the name column indented under its parent. */
   .infrastructure .overview-head {position:sticky;top:0;z-index:1;margin:-16px -16px 8px;padding:16px 16px 8px;border-radius:var(--lt-radius) var(--lt-radius) 0 0;background:var(--lt-raised)}
-  .infrastructure-search {flex:0 1 260px}
+  .infrastructure .infrastructure-search {flex:1 1 160px;max-width:260px;margin:0}
   /* Link quality: three bars beside a signal, and the last day of a response time. */
   .signal-bars {flex:none;width:14px;height:12px;fill:currentColor;vertical-align:-1px}
   .signal-bars[data-level="good"] {color:var(--success-color,#2e8b57)}
@@ -1572,8 +1574,10 @@ const designStyles = `
     .advice-side {margin:0}
   }
   /* Address plan: the same page, one card per network. */
-  .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px}
+  /* The choices stand after the title, and the band is as high with the search as without it: neither moves when another view is chosen. */
+  .infrastructure .overview-head {flex-wrap:wrap;gap:8px 12px;min-height:68px;box-sizing:border-box}
   .infrastructure .overview-head h3 {margin:0}
+  .infrastructure .overview-head h3:has(+ .plan-switch) {flex:none}
   .plan-switch {margin:0 auto 0 0}
   .plan-intro,.plan-note {margin:0 0 12px;font-size:var(--nc-font-s);color:var(--secondary-text-color)}
   .plan-card {display:flex;flex-direction:column;gap:12px;margin-block-end:16px;padding:16px;border:1px solid var(--divider-color);
@@ -1726,6 +1730,11 @@ const designStyles = `
   }
   @container(max-width:479px) {
     .infrastructure .overview-head {margin:-12px -8px 8px;padding:12px 8px 8px}
+    /* The search goes beside the title and the choices take the next line, in every view. */
+    .infrastructure .overview-head h3:has(+ .plan-switch) {flex:1 1 auto;line-height:44px}
+    .infrastructure .infrastructure-search {order:1;flex:1 1 120px;max-width:none}
+    .infrastructure .plan-switch {order:2;margin:0;flex:0 1 auto}
+    .infrastructure .overview-head:has(.plan-switch)::after {content:"";order:1;flex-basis:100%;height:0;margin-block-end:-8px}
   }
   /* Schematic: links read from the wires, so the
      medium badge only shows when link speeds are asked for. */

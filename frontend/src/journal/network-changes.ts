@@ -95,7 +95,7 @@ class NetworkChanges {
     this.controls.className = "change-controls";
     this.controls.append(this.older,this.date,this.newer,this.today);
     this.header.className = "network-changes-head";
-    this.header.append(this.title,this.modes,this.refresh,this.controls);
+    this.header.append(this.modes,this.title,this.refresh,this.controls);
     this.status.setAttribute("role","status");
     this.pending.hidden = true;
     this.summary.className = "journal-summary";
