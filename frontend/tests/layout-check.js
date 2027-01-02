@@ -16,7 +16,7 @@
 //   keyboard (a frame, a tint) keeps clear of what the control holds, and nothing cuts it;
 // - whatever stands below the bottom edge of the window, or of a zone, can be scrolled to;
 // - an icon has its place before it is drawn: nothing changes height once it is.
-const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend, .agent-file';
+const SIDE_SCROLLERS = 'nav, [role="tablist"], .nc-workshop-nav, .nc-dialog-tabs, .breadcrumb, .tools-path, .view-path, .quality-strip, .echarts-host, .view-switch, .graph-legend, .agent-file';
 
 /**
  * What may scroll inside a zone that scrolls: a drawing, moved under its finger without any
