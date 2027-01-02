@@ -4184,7 +4184,7 @@
               wan:{...waitingSnapshot.wan, quality:{connectivity:"missing"}}, access_point_detail_missing:[{router_id:"0", cause:"option_off", domain:"tplink_router", integration:"TP-Link Router", option:{en:"Collect", fr:"Collecter"}}],
               // The same words twice: one agent on two new networks of as many devices, and two access points one router is wrong about.
               agents:[agent("02005e00aa02","Agent du garage","192.168.50",{networks:["50","60"].map(part => ({network:"192.168."+part+".0/24", address:"192.168."+part+".20", router:"192.168."+part+".1",
-                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"permission"}}})],
+                router_mac:"02:00:5e:10:00:"+part, elsewhere:true, unknown:true, devices:2})), functions:{ping:{on:true, state:"unavailable", reason:"no_rights"}}})],
               access_point_doubts:[...waitingSnapshot.access_point_doubts, {router_id:"0", access_point_id:"2", clients:3}]};
             publishAll(everyKind);
             await settle();
