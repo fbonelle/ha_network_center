@@ -9,11 +9,6 @@ function shiftJournalDay(day:string,offset:number) {
   return d.toISOString().slice(0,10);
 }
 
-/** Search text without case or accents, so "evenement" finds "Événement". */
-function journalSearchText(text:string) {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLocaleLowerCase();
-}
-
 /**
  * The Journal tab: one calendar day of the configured Home Assistant time zone, assembled by
  * the backend. The day opens with what was already open at midnight, summarizes its families
@@ -242,21 +237,21 @@ class NetworkChanges {
   private apply() {
     const m=this.messages, result=this.result;
     if (!m || !result) return;
-    const query=journalSearchText(this.search.value.trim());
+    const query=searchable(this.search.value.trim());
     // A device that reads by its present name is still found by the one it was recorded under.
-    const words=(li:HTMLElement)=>journalSearchText([li.textContent ?? "",...Array.from(li.querySelectorAll<HTMLElement>("a[title]"),link=>link.title)].join(" "));
+    const words=(li:HTMLElement)=>searchable([li.textContent ?? "",...Array.from(li.querySelectorAll<HTMLElement>("a[title]"),link=>link.title)].join(" "));
     let shown=0, routineCount=0;
     for (const li of Array.from(this.list.children) as HTMLElement[]) {
       const routine=li.dataset.routine==="true";
-      if (routine) routineCount++;
-      const visible=(!this.family || li.dataset.family===this.family) && (!routine || this.showRoutine || !!query)
-        && (!query || words(li).includes(query))
-        && (!this.equipment.value || li.dataset.node===this.equipment.value);
+      const kept=(!this.family || li.dataset.family===this.family) && (!this.equipment.value || li.dataset.node===this.equipment.value);
+      // The command offers the routine it can show: that of the family and of the equipment in use.
+      if (routine && kept) routineCount++;
+      const visible=kept && (!routine || this.showRoutine || !!query) && (!query || words(li).includes(query));
       li.hidden=!visible;
       if (visible) shown++;
       // Words found in the changes a line holds unfold them; the line folds again with the search.
       const more=li.querySelector<HTMLDetailsElement>("details.journal-more");
-      if (more && query!==this.searched) more.open=!!query && journalSearchText(more.querySelector("ul")?.textContent ?? "").includes(query);
+      if (more && query!==this.searched) more.open=!!query && searchable(more.querySelector("ul")?.textContent ?? "").includes(query);
     }
     this.searched=query;
     for (const tile of Array.from(this.summary.children) as HTMLButtonElement[])

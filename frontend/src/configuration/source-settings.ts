@@ -131,9 +131,8 @@ class SourceSettings {
     this.chips.setAttribute("aria-label", m.panel_tasks.filters);
     const groups = this.groups();
     for (const [key] of sourceGroupIcons) this.draw(key, groups.find(group => group.key === key)?.items ?? [], m, language, snapshot);
-    this.drawChips(groups);
     this.drawRhythms(m, language, snapshot);
-    this.filter(chosen);
+    this.filter(chosen, groups);
   }
 
   /** The groups of the first page without the agents and the listeners, which the Agents section holds; what fails first, then by name. */
@@ -191,9 +190,9 @@ class SourceSettings {
     if (source) block.element.querySelector<HTMLElement>(`[data-source="${CSS.escape(source)}"]`)?.focus({preventScroll: true});
   }
 
-  private drawChips(groups: SourceGroup[]) {
+  /** The three choices, each with how many of the sources the search finds it keeps. */
+  private drawChips(items: SourceItem[]) {
     const words = this.host.messages().source_list, language = this.host.language();
-    const items = [...new Map(groups.flatMap(group => group.items).map(item => [item.key, item])).values()];
     const count = {all: items.length, check: items.filter(item => this.host.needsLook(item)).length, off: items.filter(item => item.state === "off").length};
     if (!this.chips.children.length) this.chips.append(...sourceChoices.map(choice => {
       const chip = document.createElement("button");
@@ -265,38 +264,60 @@ class SourceSettings {
    * one of the two has just changed. Once both are cleared, the blocks go back to how the reader
    * had left them.
    */
-  private filter(chosen: boolean) {
-    const m = this.host.messages(), language = this.host.language(), term = this.search.value.trim().toLocaleLowerCase(language);
-    const items = new Map(this.groups().flatMap(group => group.items).map(item => [item.key, item]));
+  private filter(chosen: boolean, groups = this.groups()) {
+    const m = this.host.messages(), language = this.host.language(), term = searchable(this.search.value.trim());
+    const items = new Map(groups.flatMap(group => group.items).map(item => [item.key, item])), found = new Map<string, SourceItem>();
+    let left = 0;
     const filtering = !!term || this.choice !== "all";
     if (filtering) this.unfolded ??= new Set([...this.blocks].filter(([, block]) => block.element.open).map(([key]) => key));
-    const says = (element: Element) => !term || !!element.textContent?.toLocaleLowerCase(language).includes(term);
-    let found = false;
+    const says = (element: Element) => !term || !!searchable(element.textContent ?? "").includes(term);
+    const answers = new Set<string>();
+    let shown = false;
     for (const block of this.blocks.values()) {
       const named = !!term && says(block.title);
       for (const row of block.lists.flatMap(list => [...list.children] as HTMLElement[])) {
         const item = items.get(row.dataset.key ?? "");
         const chosen = this.choice === "all" || !!item && (this.choice === "off" ? item.state === "off" : this.host.needsLook(item));
-        row.hidden = !(chosen && (named || says(row)));
+        const answer = named || says(row);
+        row.hidden = !(chosen && answer);
+        if (answer && item) found.set(item.key, item);
+        if (answer && chosen && item) answers.add(item.key);
       }
-      for (const row of [...block.settings.children] as HTMLElement[]) row.hidden = this.choice !== "all" || !(named || says(row));
+      for (const row of [...block.settings.children] as HTMLElement[]) {
+        const answer = named || says(row);
+        row.hidden = this.choice !== "all" || !answer;
+        if (answer && row.hidden) left++;
+      }
       for (const [index, caption] of block.captions.entries()) caption.hidden = ![...block.lists[index].children].some(row => !(row as HTMLElement).hidden);
       const kept = [...block.lists.flatMap(list => [...list.children]), ...block.settings.children].some(row => !(row as HTMLElement).hidden);
       block.element.hidden = filtering ? !kept : block.element.dataset.empty === "true";
       if (filtering && kept && chosen) block.element.open = true;
-      found ||= !block.element.hidden;
+      shown ||= !block.element.hidden;
     }
     if (!filtering && this.unfolded) {
       for (const [key, block] of this.blocks) block.element.open = this.unfolded.has(key);
       this.unfolded = undefined;
     }
-    this.nothing.replaceChildren();
-    if (found) return;
-    this.nothing.append(m.panel_tasks.no_results + " ", inventoryButton(m.panel_tasks.clear, () => {
-      this.search.value = "";
-      this.choice = "all";
-      this.update(true);
-      this.search.focus();
-    }));
+    this.drawChips([...found.values()]);
+    // What the choice leaves out of the results is told, and shown on demand without typing the search again.
+    left = term && this.choice !== "all" ? left + found.size - answers.size : 0;
+    const said: Node[] = [];
+    if (left) {
+      said.push(document.createTextNode((shown ? "" : m.panel_tasks.no_results + " · ")
+        + formatTopologyMessage(pluralText(pluralForms(m.panel_tasks, "hidden"), language, left), language, {count: left}) + " "),
+      inventoryButton(m.journal.show_all, () => {
+        this.choice = "all";
+        this.update(true);
+        this.search.focus();
+      }));
+    } else if (!shown) {
+      said.push(document.createTextNode(m.panel_tasks.no_results + " "), inventoryButton(m.panel_tasks.clear, () => {
+        this.search.value = "";
+        this.choice = "all";
+        this.update(true);
+        this.search.focus();
+      }));
+    }
+    replaceShown(this.nothing, said);
   }
 }

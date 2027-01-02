@@ -3721,6 +3721,117 @@ if (cardViews[view]) {
     await settle(300);
     if (!configured || titles() !== configured) throw new Error("The states of the list should share their columns: " + configured + " / " + titles());
   }
+  if (params.get("check") === "search") {
+    // What a view counts and offers is what its search and its filters leave, one view at a time.
+    const must = (truth, text) => { if (!truth) throw new Error(text); };
+    const type = async (field, text) => { field.focus(); field.value = text; field.dispatchEvent(new Event("input", {bubbles: true})); await settle(120); };
+    const inView = element => element.getClientRects().length > 0, controls = host => [...host.querySelectorAll("button, input, select, textarea, summary")].filter(inView);
+    const words = panel.messages;
+    if (view === "controls") {
+      // Configuration: nothing matches, nothing of another section is left to change.
+      const page = root.querySelector(".nc-settings"), search = page.querySelector(".nc-settings-nav input[type=search]"), content = page.querySelector(".nc-settings-content");
+      const before = controls(content).length;
+      await type(search, "zzz");
+      must(before > 0 && !controls(content).length, "No setting of a section the search leaves out may stay in view: " + controls(content).slice(0, 4).map(control => control.outerHTML.slice(0, 80)));
+      panel.render();
+      await settle();
+      must(!controls(content).length, "nor come back with a revision of the network");
+      const clear = [...page.querySelectorAll(".nc-settings-nav button")].find(button => button.textContent === words.panel_tasks.clear);
+      must(clear && inView(clear) && page.querySelector(".nc-settings-nav").textContent.includes(words.settings.no_match), "It must say so and offer to clear the search");
+      clear.click();
+      await settle();
+      must(search.value === "" && controls(content).length === before && root.activeElement === search, "Cleared, the section is back, the focus in the field");
+      for (const text of ["wi-fi", "wifi", "WI FI", "ecouteur", "écouteur"].slice(0, fr ? 5 : 3)) {
+        await type(search, text);
+        must([...page.querySelectorAll(".nc-settings-list button")].some(button => inView(button) && button.dataset.section === "agents"), "Spelling must not matter: " + text);
+      }
+      await type(search, "");
+    } else if (view === "providers") {
+      // The sources: what the choice leaves out is told, and shown on demand with the search kept.
+      const page = root.querySelector(".source-settings"), search = page.querySelector(".source-search"), rows = () => [...page.querySelectorAll(".source-rows > *")].filter(row => !row.hidden).map(row => row.dataset.key);
+      const chip = choice => page.querySelector('[data-choice="' + choice + '"]'), number = choice => Number(/\d+/.exec(chip(choice).textContent)[0]);
+      const active = panel.snapshot.sources.find(source => source.state === "active" && !panel.sourceSettings.host.needsLook({...source})), name = words.provider_names?.[active.key] ?? active.name;
+      chip("off").click();
+      await type(search, name);
+      const note = page.querySelector(".source-settings > [role=status]:not(:empty)");
+      must(!rows().includes(active.key) && note && note.textContent.includes("1"), "A source the choice hides must be told: " + name + " / " + page.querySelector(".source-settings")?.textContent);
+      must(number("off") === rows().length && number("all") >= 1 && number("all") < panel.snapshot.sources.length, "Each choice counts what the search finds: " + [chip("all").textContent, chip("off").textContent, rows().length]);
+      [...note.querySelectorAll("button")].find(button => button.textContent === words.journal.show_all).click();
+      await settle();
+      must(rows().includes(active.key) && search.value === name && chip("all").getAttribute("aria-pressed") === "true", "Shown on demand, the search kept: " + rows());
+      await type(search, "zzz");
+      [...page.querySelectorAll("[role=status] button")].find(button => button.textContent === words.panel_tasks.clear).click();
+      await settle();
+      must(search.value === "" && number("all") === new Set(rows()).size, "Cleared, every source is back: " + [chip("all").textContent, new Set(rows()).size]);
+    } else if (view === "updates") {
+      // The updates follow the search of the list, counts included.
+      const page = devicesPanel(), search = page.querySelector(".inventory-top input[type=search]"), names = () => [...page.querySelectorAll(".update-name .nc-link, .update-device > span")].filter(inView).map(name => name.textContent);
+      const all = names(), [one] = [...page.querySelectorAll(".update-name .nc-link")].map(name => name.textContent), count = () => Number(/\d+/.exec(devicesList("updates").textContent)?.[0] ?? 0);
+      must(all.length > 3 && count() >= 1, "Several devices here: " + all);
+      await type(search, one);
+      must(names().length && names().every(name => name.includes(one)) && count() === page.querySelectorAll(".update-action").length - page.querySelectorAll(".update-action .nc-chip").length, "Only the updates of the devices searched: " + names() + " / " + devicesList("updates").textContent);
+      const counted = [...page.querySelectorAll('.update-group h4')].map(title => title.textContent);
+      must(!counted.some(title => title.includes(words.updates.unknown)), "and no group of other devices: " + counted);
+      await type(search, "zzz");
+      must(!names().length && count() === 0 && page.textContent.includes(words.panel_tasks.no_results), "Nothing found must be said: " + names());
+      [...page.querySelectorAll("button")].find(button => button.textContent === words.panel_tasks.clear).click();
+      await settle();
+      must(names().join() === all.join(), "Cleared, every device is back");
+    } else if (view === "infrastructure") {
+      // The backbone finds any device, and says which stand elsewhere in the network.
+      const page = root.querySelector("network-center-infrastructure-card").shadowRoot, search = page.querySelector(".infrastructure-search");
+      const rows = () => [...page.querySelectorAll(".infrastructure-table tbody tr")].map(row => row.matches(".infrastructure-elsewhere") ? "#" : row.querySelector(".nc-link, button")?.textContent ?? "");
+      const own = rows(), device = panel.snapshot.nodes.find(node => node.node_id === "sensor");
+      must(own.length > 2 && !own.includes("#"), "The backbone alone without a search: " + own);
+      await type(search, device.name);
+      must(rows()[0] === "#" && rows().length === 2 && page.querySelector(".infrastructure-elsewhere").textContent.includes("1"), "A device of elsewhere must be told apart: " + rows());
+      const shared = own[0].slice(0, 1).toLowerCase();
+      await type(search, shared);
+      const mixed = rows(), line = mixed.indexOf("#");
+      must(line > 0 && mixed.length - line - 1 === Number(/\d+/.exec(page.querySelector(".infrastructure-elsewhere").textContent)[0]), "The backbone first, then the others with their count: " + mixed);
+      await type(search, "");
+      must(rows().join() === own.join(), "and the backbone alone again");
+    } else if (view === "wifitab") {
+      // The Wi-Fi clients: the origins of a group add up to the clients in view.
+      const page = root.querySelector("network-center-wifi-card").shadowRoot;
+      const said = () => [...page.querySelectorAll(".wifi-station-heading")].map(title => {
+        let tiles = title; while (!tiles.matches(".wifi-tiles")) tiles = tiles.nextElementSibling;
+        const origins = [...title.nextElementSibling.textContent.matchAll(/\((\d+)\)/g)].map(found => Number(found[1]));
+        return {clients: tiles.children.length, origins: origins.reduce((sum, count) => sum + count, 0), several: origins.length};
+      });
+      const mixed = panel.snapshot.nodes.filter(node => page.querySelector('.wifi-tile[data-live-node="' + node.node_id + '"]') && node.parent_id === "cellar-ap");
+      must(said().some(group => group.several > 1 && group.origins === group.clients), "A group of several origins: " + JSON.stringify(said()));
+      // One weak client of each origin, among several.
+      const weak = [mixed.find(node => node.observed_wifi_parent_id), mixed.find(node => !node.observed_wifi_parent_id)];
+      publishDelta({}, Object.fromEntries(panel.snapshot.nodes.filter(node => node.node_type !== "access_point").map(node => [node.node_id, {link_quality: {signal_dbm: weak.includes(node) ? -84 : -50, signal_level: weak.includes(node) ? "weak" : "good", signal_source: "router"}}])));
+      await settle(200);
+      page.querySelector('[data-tool="weak"]').click();
+      await settle(200);
+      must(said().length === 1 && said()[0].clients === 2 && said()[0].origins === 2, "With the weak signals alone, the origins must count them alone: " + JSON.stringify(said()));
+    } else if (view === "journal") {
+      // The Journal offers the routine it can show, and no other.
+      const page = root.querySelector(".network-changes");
+      const routine = page.querySelector(".journal-routine"), tile = family => page.querySelector('.journal-tile[data-family="' + family + '"]');
+      const held = [...page.querySelectorAll('[data-routine="true"]')], family = held[0].dataset.family, offered = () => routine.hidden ? 0 : Number(/\d+/.exec(routine.textContent)?.[0] ?? 1);
+      must(held.length && offered() === held.length, "The day offers its routine: " + [held.length, routine.textContent]);
+      for (const each of [...page.querySelectorAll(".journal-tile[data-family]")].map(button => button.dataset.family).filter(Boolean)) {
+        tile(each).click();
+        await settle(80);
+        const revealed = held.filter(line => line.dataset.family === each).length;
+        must(offered() === revealed, "With one family, the routine of that family alone: " + [each, offered(), revealed]);
+        if (revealed) {
+          const before = held.filter(inView).length;
+          routine.click();
+          await settle(80);
+          must(before === 0 && held.filter(inView).length === revealed, "Each line offered must show: " + [each, before, held.filter(inView).length]);
+          routine.click();
+        }
+        tile(each).click();
+        await settle(80);
+      }
+      must(family && offered() === held.length, "and the whole routine again");
+    }
+  }
   if (params.get("check") === "address") {
     // The address names the section of a page and the devices to sort: opened by a link, by its copy or again, it shows the same thing,
     // and Back and Forward go through the sections a command opened, with the place and the command the reader left.

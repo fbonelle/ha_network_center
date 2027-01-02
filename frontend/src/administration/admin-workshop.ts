@@ -120,7 +120,10 @@ class AdminWorkshop {
       count: (term, part) => this.matching(term, part).shown.length + (part === "paused" && !term && host.snapshot()?.global_maintenance ? 1 : 0),
       // Before the first revision there is no equipment to list yet.
       table: (term, part) => this.host.snapshot() ? this.equipmentTable(term, part) : document.createElement("div"),
-      updates: () => ({waiting: this.updates.waiting, view: () => this.updates.draw()}),
+      updates: term => {
+        const named = new Set(this.matching(term).shown.map(({node}) => node.node_id));
+        return {waiting: this.updates.waiting(named), view: () => this.updates.draw(named)};
+      },
       add: () => this.host.openOptions("add_node", this.host.messages().workshop.add_blank),
       unseen: () => this.unseenIgnored(),
       changed: () => {
@@ -347,7 +350,7 @@ class AdminWorkshop {
     const ordered = part ? every.filter(({node}) => part === "paused" ? equipmentPause(node) : waiting?.has(node.node_id)).map(({node}) => ({node, depth: 0})) : every;
     // A search looks where the columns show: the name, the room, the addresses, the role, and who sees the equipment.
     const shown = term ? ordered.filter(({node}) => [node.name, node.organization?.area, node.ip, macText(node), nativeValue(language, node.node_type),
-      ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value?.toLocaleLowerCase(language).includes(term))) : ordered;
+      ...(devices.seenBy(node.node_id)?.names ?? [])].some(value => value && searchable(value).includes(term))) : ordered;
     return {ordered, shown};
   }
 

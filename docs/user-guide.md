@@ -260,7 +260,7 @@ An access point of a mesh whose cable is cut, or unplugged, goes on by Wi-Fi. No
 
 Three conditions: the access point is declared **wired**, its record has the tracker its router gives it (**Edit → Presence → Client tracker reported by the router**, or the tracker of its Home Assistant device), and that router has seen it on its cable at least once. TP-Link Router says it for the access points of an EasyMesh network. An access point its router always saw on Wi-Fi is a declaration to correct: **Administration → To do** lists it under **Consistency**. If the access point is now meant to work without a cable, declare its link as **Mesh** and the warning goes.
 
-**Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment, end devices included, by name, MAC or IP address. Select a row to read its record beside the table.
+**Infrastructure**, the second tab, is the backbone as one table: gateways, routers, switches and access points, indented under their parent, each with its **MAC address**, its **IP address**, its uplink and what it carries. The search finds any equipment by name, MAC or IP address: the backbone first, then, under **Elsewhere in the network**, the other devices. Select a row to read its record beside the table.
 
 ![Infrastructure in the sidebar panel](screenshots/panel-infrastructure-en.png)
 
@@ -381,7 +381,7 @@ In the last column, **who sees a device** opens the same record on its **Trackin
 
 ![The updates of the equipment: one to install, one being installed, what is up to date and what Home Assistant does not know](screenshots/equipment-updates-en.png)
 
-**Administration → Devices → Updates** gathers the updates of your equipment in one place:
+**Administration → Devices → Updates** gathers the updates of your equipment in one place, or of the devices your search names:
 
 - **what is to install**, with the version installed and the one available; **See in Home Assistant** opens the update, from which you start it;
 - **what is up to date**, a version you chose to skip in Home Assistant being named;
@@ -956,7 +956,7 @@ Each duration is typed as a number and a unit. Select **Save** to apply the chan
 
 Times read in 12 or 24 hours as your Home Assistant profile says (**Profile → Time format**): the panel, the cards, the Journal and the quality charts all follow it.
 
-The search of **Configuration** finds a setting or a source by its words and opens its section. A section, or a block of it, says beside its title how it is saved: **Applies at once** for Discovery, Network sources, Agents, the alerts and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
+The search of **Configuration** finds a setting or a source by its words and opens its section. No search of the panel minds accents, capital letters or the way you spell Wi-Fi. A section, or a block of it, says beside its title how it is saved: **Applies at once** for Discovery, Network sources, Agents, the alerts and the colours; **With the Save button** for the delays, the thresholds and the declaration windows; the alert rules are each saved in their own window.
 
 Select **Maintenance** in a device’s details, or **Maintenance…** on an incident, to choose a duration at once: 15 min, 1 h, 4 h, until the next 8:00 (in the time zone of your Home Assistant profile) or no time limit; the dialog says how many devices below it are covered, and **Undo** stays available for ten seconds: a maintenance the device already had comes back with its own end. In **Administration → Devices**, tick one or several devices and use **Maintenance…**; **Paused** lists what is paused and holds the maintenance of the whole network (see [Paused](#the-list-of-devices)). Maintenance survives a reload and is separate from device power control. The Home Assistant maintenance switches can also enable or disable supervision.
 
@@ -966,7 +966,7 @@ Under **YAML import and export**, download a private backup before making broad 
 
 **Configuration → Network sources** holds everything Network Center reads, in the six groups of the overview: **Who is connected**, **Addresses**, **Names and makers**, **Internet access**, **Traffic and power** and **Home Assistant devices**. A group is folded: it says how many of its sources are active and names them, and opens by itself when one no longer answers. Open, it gives one line per source: its state, what it brings now, or why it no longer answers or gives nothing, its switch, which applies at once, and for an integration the link that opens it in Home Assistant. The agents and the Wi-Fi listeners stand there too, without a switch: **Open the agents…** leads to their section.
 
-The search finds a source by its name or by what it says, and three choices keep every source, those **To check** or those that are **Off**. What belongs to a group stands at its foot:
+The search finds a source by its name or by what it says, and three choices keep every source, those **To check** or those that are **Off**, each with how many the search finds. When the choice hides results, the page says how many and shows them on demand. What belongs to a group stands at its foot:
 
 - **Addresses**: how often the addresses are read again, and the network swept when the sweep is on: every 5 minutes by default, from 1 minute to a day.
 - **Names and makers**: what the devices announce by themselves (Bonjour, UPnP, the maker from the MAC address), then what Network Center asks them, how often and from what hour, and **Ask now**.

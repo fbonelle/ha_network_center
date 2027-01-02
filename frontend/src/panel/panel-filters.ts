@@ -17,7 +17,7 @@ LanTopologyView.prototype.renderFilterChips = lanTopologyRenderFilterChips;
 LanTopologyView.prototype.renderSeverityChips = lanTopologyRenderSeverityChips;
 
 function lanTopologyNormalized(this: LanTopologyView, value: string) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(this.locale.language);
+  return searchable(value);
 }
 
 function lanTopologyAlphabetical(this: LanTopologyView) {

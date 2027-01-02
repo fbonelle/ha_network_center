@@ -63,8 +63,8 @@ interface ConfiguredDevices {
   count(term: string, part?: EquipmentPart): number;
   /** The table of the configured equipment the words name, or of a part of them, with its selection bar and what stands under it. */
   table(term: string, part?: EquipmentPart): HTMLElement;
-  /** How many updates wait to be installed, and the view that lists them. */
-  updates(): {waiting: number; view(): HTMLElement};
+  /** How many updates wait to be installed on the equipment the words name, and the view that lists them. */
+  updates(term: string): {waiting: number; view(): HTMLElement};
   /** Opens a blank record. */
   add(): void;
   /** The ignored records no source has seen for long: what to say of them, and the window that removes them. */
@@ -430,7 +430,7 @@ class NetworkInventory {
     const {configured, messages} = this;
     const button = (list: DeviceList) => this.body.querySelector<HTMLElement>('.inventory-states [data-list="' + list + '"]');
     if ((this.list === "sort" || this.list === "ignored") && button("known") && configured && messages) {
-      const language = this.hass()?.language, term = this.query.trim().toLocaleLowerCase(language);
+      const language = this.hass()?.language, term = searchable(this.query.trim());
       const label = (list: DeviceList, name: string, count: number | undefined) => {
         const element = button(list);
         if (element) element.textContent = countedState(name, count, language);
@@ -694,14 +694,14 @@ class NetworkInventory {
     // The devices of each state the words searched name: every device without words. One search
     // looks in every state, and each state says how many it found.
     const rows = this.data?.rows ?? [];
-    const term = this.query.trim().toLocaleLowerCase(language);
+    const term = searchable(this.query.trim());
     const found = (row: InventoryRow) => [row.name,...row.macs,...row.ips,...this.sourceNames(row),...(row.providers ?? [])]
-      .some(value=>value.toLocaleLowerCase(language).includes(term));
+      .some(value=>searchable(value).includes(term));
     // A question answers to the name of the equipment it concerns too, any other line to those of its reports.
     const named = (entry: InventoryEntry) => !term || found(entry.item) || (entry.item.reports ?? []).some(found);
     const sorting = this.sortingEntries(labels).filter(entry => entry.fresh ? named(entry) : !term || found(entry.shown) || found(entry.item));
     const ignored: InventoryEntry[] = rows.filter(item => item.policy === "ignore").map(item => ({item, shown: item})).filter(named);
-    const updates = configured?.updates();
+    const updates = configured?.updates(term);
     const number = (count:number) => count.toLocaleString(language);
     const line = document.createElement("div"), states = document.createElement("div");
     line.className = "inventory-states";
@@ -754,8 +754,14 @@ class NetworkInventory {
       // The devices to sort are one queue: a report to compare, then a new device, each with its own question.
       this.record.open(this.visible.slice(), entry.item.key, this.list === "ignored" ? "ignored" : "duplicates", reconsider, this.line);
     };
-    if (this.list !== "sort" && this.list !== "ignored") {
-      if (configured) list.append(this.list === "updates" ? configured.updates().view() : configured.table(term, this.list === "known" ? undefined : this.list));
+    const nothingFound = () => [labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
+      this.query = this.search.value = "";
+      this.draw();
+      this.search.focus();
+    })];
+    if (this.list === "updates" && term && !configured?.count(term)) list.append(...nothingFound());
+    else if (this.list !== "sort" && this.list !== "ignored") {
+      if (configured) list.append(this.list === "updates" ? updates!.view() : configured.table(term, this.list === "known" ? undefined : this.list));
     } else {
       const entries = this.list === "sort" ? sorting : ignored;
       this.visible = [...new Set(entries.map(entry=>entry.item.key))];
@@ -775,11 +781,7 @@ class NetworkInventory {
           }}} : {}),
         }));
       } else if (term) {
-        list.append(labels.panel_tasks.no_results+" · "+this.query+" ",inventoryButton(labels.panel_tasks.clear,()=>{
-          this.query = this.search.value = "";
-          this.draw();
-          this.search.focus();
-        }));
+        list.append(...nothingFound());
       } else if (this.data) {
         const empty = document.createElement("p");
         empty.className = "nc-workshop-empty";

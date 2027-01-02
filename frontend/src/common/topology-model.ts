@@ -550,6 +550,16 @@ function addressSourceLabel(messages: TopologyMessages, source: string | null | 
   return source ? names[source] ?? names.router : "";
 }
 
+/**
+ * A text as the searches compare it: without case nor accents, and with one spelling of Wi-Fi, so
+ * that "reseau" finds "Réseau" and "wifi" finds "Wi-Fi". Both the words typed and what they are
+ * looked for in go through it; an address reads the same but for its case. It serves the searches
+ * alone: what identifies something is compared as it is written.
+ */
+function searchable(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\bwi[-\u2010\u2011 ](?=f|$)/g, "wi");
+}
+
 const focusableControls = "button, a[href], input, select, textarea, summary, [tabindex]";
 
 /** What tells a control from the others of its page, from one drawing to the next: its own key, else its kind and its name. */

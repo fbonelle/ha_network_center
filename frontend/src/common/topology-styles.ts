@@ -1705,7 +1705,9 @@ const designStyles = `
   .infrastructure-table tbody tr {cursor:pointer;--lt-tone:var(--lt-tone-device)}
   .infrastructure-table tbody tr:is([data-kind="gateway"],[data-kind="router"],[data-kind="switch"],[data-kind="access_point"]) {--lt-tone:var(--lt-tone-network)}
   .infrastructure-table tbody tr:is([data-kind="server"],[data-kind="observer"]) {--lt-tone:var(--lt-tone-server)}
-  .infrastructure-table tbody tr:hover {background:var(--lt-raised-hover)}
+  .infrastructure-table tbody tr:not(.infrastructure-elsewhere):hover {background:var(--lt-raised-hover)}
+  .infrastructure-table tbody .infrastructure-elsewhere {cursor:default}
+  .infrastructure-table .infrastructure-elsewhere th {padding-block:14px 6px;border-bottom:1px solid var(--divider-color)}
   .infrastructure-table tr[aria-current="true"] {outline:2px solid var(--topology-accent);outline-offset:-2px}
   .infrastructure-first {display:flex;align-items:center;gap:8px;padding-inline-start:calc(min(var(--depth,0),6) * 18px)}
   .infrastructure-name {display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}

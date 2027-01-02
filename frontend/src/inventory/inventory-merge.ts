@@ -107,8 +107,8 @@ function compareInventoryEquipment(host:Node, hass:TopologyHass, m:TopologyMessa
     const list=document.createElement("div");
     list.className="nc-menu-list";
     const filter=()=>{
-      const term=input.value.toLocaleLowerCase(language);
-      const matches=rows().filter(row=>eligible(row) && row.name.toLocaleLowerCase(language).includes(term));
+      const term=searchable(input.value);
+      const matches=rows().filter(row=>eligible(row) && searchable(row.name).includes(term));
       list.replaceChildren(...matches.map(row=>{
         const button=document.createElement("button");
         button.type="button";

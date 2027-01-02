@@ -112,8 +112,12 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   // explanation names each origin. Clients only known on a router's network form their own group.
   const stations = new Map<string, {station:string; hint:string; hints:Map<string, number>; members:TopologyNode[]}>();
   const parents = new Map(snapshot.nodes.map(node => [node.node_id, node]));
-  for (const node of nodes) {
-    if (!matching?.has(node.node_id)) continue;
+  // The clients in view tell how many have a weak signal; all of them, whether there is a signal to
+  // order by. The groups hold what these two choices leave, and so does what they say of their origins.
+  const listed = nodes.filter(node => matching?.has(node.node_id));
+  this.arrangeWifi(listed, nodes);
+  for (const node of listed) {
+    if (this.wifiWeakOnly && node.link_quality?.signal_level !== "weak") continue;
     const station = node.parent_id && parents.has(node.parent_id) ? node.parent_id : "";
     const hint = node.mapAssociation === "network" ? this.messages.network_only
       : node.mapAssociation === "estimated" ? estimatedLabel(this.messages, node)
@@ -128,15 +132,7 @@ function lanTopologyRenderWifiList(this: LanTopologyView, snapshot: Snapshot, st
   // Drawn again at each revision: the tile in use keeps the focus.
   const drawn: (Node | string)[] = [];
   const compare = this.alphabetical();
-  // The clients in view tell how many have a weak signal; all of them, whether there is a signal to order by.
   const words = this.messages.link;
-  this.arrangeWifi([...stations.values()].flatMap(group => group.members), nodes);
-  if (this.wifiWeakOnly) {
-    for (const [key, group] of stations) {
-      group.members = group.members.filter(node => node.link_quality?.signal_level === "weak");
-      if (!group.members.length) stations.delete(key);
-    }
-  }
   // The weakest signal first; a client without a signal comes after those that have one.
   const bySignal = (a: TopologyNode, b: TopologyNode) =>
     (a.link_quality?.signal_dbm ?? Infinity) - (b.link_quality?.signal_dbm ?? Infinity);

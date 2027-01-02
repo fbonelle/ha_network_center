@@ -261,7 +261,7 @@ Une borne d’un réseau maillé dont le câble est coupé, ou débranché, cont
 
 Trois conditions : la borne est déclarée **filaire**, sa fiche a l’entité de suivi que lui donne son routeur (**Modifier → Présence → Entité de suivi du client sur le routeur**, ou celle de son appareil Home Assistant), et ce routeur l’a vue au moins une fois sur son câble. TP-Link Router le dit pour les bornes d’un réseau EasyMesh. Une borne que son routeur a toujours vue en Wi-Fi est une déclaration à corriger : **Administration → À faire** la signale dans **Cohérence**. Si la borne doit désormais fonctionner sans câble, déclarez sa liaison en **Maillage** et l’avertissement s’en va.
 
-**Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement, appareils terminaux compris, par nom, adresse MAC ou IP. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
+**Infrastructure**, le deuxième onglet, est l’ossature du réseau en un tableau : passerelles, routeurs, switchs et bornes, indentés sous leur parent, chacun avec son **adresse MAC**, son **adresse IP**, son lien montant et ce qu’il porte. La recherche trouve n’importe quel équipement par nom, adresse MAC ou IP : l’ossature d’abord, puis, sous **Ailleurs dans le réseau**, les autres appareils. Sélectionnez une ligne pour lire sa fiche à côté du tableau.
 
 ![Infrastructure dans le panneau latéral](../screenshots/panel-infrastructure-fr.png)
 
@@ -382,7 +382,7 @@ Dans la dernière colonne, **qui voit un appareil** ouvre la même fiche sur son
 
 ![Les mises à jour des équipements : une à installer, une en cours, ce qui est à jour et ce que Home Assistant ne sait pas](../screenshots/equipment-updates-fr.png)
 
-**Administration → Appareils → Mises à jour** rassemble les mises à jour de vos équipements :
+**Administration → Appareils → Mises à jour** rassemble les mises à jour de vos équipements, ou des appareils que votre recherche nomme :
 
 - **ce qui est à installer**, avec la version installée et la version disponible ; **Voir dans Home Assistant** ouvre la mise à jour, d’où vous la lancez ;
 - **ce qui est à jour**, en nommant une version que vous avez choisi d’ignorer dans Home Assistant ;
@@ -957,7 +957,7 @@ Chaque durée se saisit comme un nombre et une unité. Sélectionnez **Enregistr
 
 Les heures se lisent en 12 ou 24 heures comme le dit votre profil Home Assistant (**Profil → Format de l’heure**) : le panneau, les cartes, le Journal et les graphiques de qualité le suivent tous.
 
-La recherche de **Configuration** trouve un réglage ou une source par ses mots et ouvre sa section. Une section, ou un de ses blocs, dit à côté de son titre comment elle s’enregistre : **S’applique tout de suite** pour Découverte, Sources réseau, Agents, les alertes et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
+La recherche de **Configuration** trouve un réglage ou une source par ses mots et ouvre sa section. Aucune recherche du panneau ne tient compte des accents, des majuscules ni de la façon d’écrire Wi-Fi. Une section, ou un de ses blocs, dit à côté de son titre comment elle s’enregistre : **S’applique tout de suite** pour Découverte, Sources réseau, Agents, les alertes et les couleurs ; **Avec le bouton Enregistrer** pour les délais, les seuils et les fenêtres de déclaration ; les règles d’alerte s’enregistrent chacune dans sa fenêtre.
 
 Le bouton **Maintenance** de la fiche d’un équipement, ou **Maintenance…** sur un incident, propose aussitôt une durée : 15 min, 1 h, 4 h, jusqu’au prochain 8 h (dans le fuseau horaire de votre profil Home Assistant) ou sans limite ; la fenêtre indique combien d’équipements placés en dessous sont couverts, et **Annuler** reste proposé dix secondes : une maintenance que l’équipement avait déjà revient avec sa propre fin. Dans **Administration → Appareils**, cochez un ou plusieurs appareils et utilisez **Maintenance…** ; **En pause** liste ce qui est suspendu et porte la maintenance de tout le réseau (voir [En pause](#la-liste-des-appareils)). La maintenance persiste après un rechargement et porte uniquement sur la supervision. Les interrupteurs Home Assistant de l’intégration commandent aussi cette maintenance.
 
@@ -967,7 +967,7 @@ Dans **Import et export YAML**, téléchargez un export privé. Fermée, la rubr
 
 **Configuration → Sources réseau** contient tout ce que Centre réseau lit, dans les six groupes de la vue d’ensemble : **Qui est connecté**, **Adresses**, **Noms et fabricants**, **Accès Internet**, **Trafic et énergie** et **Appareils Home Assistant**. Un groupe est replié : il dit combien de ses sources sont actives et les nomme, et s’ouvre de lui-même quand l’une ne répond plus. Ouvert, il donne une ligne par source : son état, ce qu’elle apporte en ce moment, ou pourquoi elle ne répond plus ou n’apporte rien, son interrupteur, qui s’applique tout de suite, et pour une intégration le lien qui l’ouvre dans Home Assistant. Les agents et les écouteurs Wi-Fi y sont aussi, sans interrupteur : **Ouvrir les agents…** mène à leur section.
 
-La recherche trouve une source par son nom ou par ce qu’elle dit, et trois choix gardent toutes les sources, celles **À vérifier** ou celles qui sont **Coupées**. Ce qui concerne un groupe se trouve à son pied :
+La recherche trouve une source par son nom ou par ce qu’elle dit, et trois choix gardent toutes les sources, celles **À vérifier** ou celles qui sont **Coupées**, chacun avec le nombre que la recherche trouve. Quand le choix masque des résultats, la page dit combien et les montre à la demande. Ce qui concerne un groupe se trouve à son pied :
 
 - **Adresses** : la fréquence de relecture des adresses, et du balayage du réseau quand il est activé : toutes les 5 minutes par défaut, de 1 minute à un jour.
 - **Noms et fabricants** : ce que les appareils annoncent d’eux-mêmes (Bonjour, UPnP, le fabricant d’après la MAC), puis ce que Centre réseau leur demande, à quelle fréquence et à partir de quelle heure, et **Interroger maintenant**.
