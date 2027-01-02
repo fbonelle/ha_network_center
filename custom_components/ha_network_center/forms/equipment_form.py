@@ -26,7 +26,7 @@ from ..model.document import NODE
 from ..model.link_detection import INFRASTRUCTURE_ROLES, current_link
 from ..model.models import MAX_CONNECTIVITY_MAX_AGE, Source
 from ..model.ports import without_switch_ports
-from ..model.tree_yaml import RADIO_FIELDS, meaning
+from ..model.tree_yaml import meaning
 from ..sources.organization import missing_organization
 from ..sources.presence import is_monitor_status
 from ..sources.registry import device_macs
@@ -42,21 +42,22 @@ _LOGGER = logging.getLogger(__name__)
 # The fields typed as a duration and kept in seconds.
 DURATION_FIELDS = ("network_max_age", "connectivity_max_age", "expected_checkin_interval", "checkin_tolerance", "grace_period")
 
-# The equipment form in sections, in this order; the first two open. Each field belongs to
-# one section. Wi-Fi radios appear for access points, routers and gateways, for a new record,
-# and whenever the record already sets one of them. The Wi-Fi client section leaves a switch
-# and a wired record that set none of its fields, and the alerts leave an observed record.
+# The equipment form in sections, each field in one, in the order they are read; the first two open.
+# What does not concern a record is not asked, unless it already sets it: a radio of its own for
+# network equipment, whose radios are declared in the panel, or for what hangs from a cable; a
+# network served for what is no network equipment; an alert for what is only observed.
 NODE_SECTIONS: dict[str, tuple[str, ...]] = {
-    "identity": ("name", "node_type", "area_id", "label_ids", "icon", "family", "device_id", "is_root"),
-    "position": ("parent_id", "link", "speed_mbps", "link_confirmed"),
-    "presence": ("state_entity", "state_source", "connectivity_max_age", "mac_addresses", "ip", "ip_assignment", "unmanaged",
-                 "router_tracker", "tracker_router_id",
-                 "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance", "strict"),
+    "identity": ("name", "node_type", "area_id", "label_ids", "family", "icon", "device_id"),
+    "position": ("is_root", "parent_id", "link", "speed_mbps", "link_confirmed"),
+    "addresses": ("mac_addresses", "ip", "ip_assignment", "unmanaged"),
+    "presence": ("state_entity", "state_source", "strict", "connectivity_max_age",
+                 "router_tracker", "tracker_router_id", "network_max_age",
+                 "grace_period", "sleepy", "expected_checkin_interval", "checkin_tolerance"),
     "services": ("service_entities", "kuma_mode"),
     "measurements": ("power_switch", "power_sensor", "traffic_sensor"),
     "alerts": ("importance", "absence_alert_minutes", "absence_notify_recovery", "absence_notify_target"),
     "wifi": ("ssid_entity", "usual_ssid", "bssid_entity", "access_point_unknown"),
-    "radios": ("broadcast_ssids", "radio_bssids", "reported_ap_name", "network_max_age", "wifi_subnets", "lan_subnets"),
+    "served": ("reported_ap_name", "lan_subnets", "wifi_subnets"),
 }
 OPEN_SECTIONS = ("identity", "position")
 RADIO_TYPES = ("access_point", "router", "gateway")
@@ -123,25 +124,22 @@ class EquipmentForm(FlowBase):
         if self.original.get("importance") == "ignored":
             for key in set(NODE_SECTIONS["alerts"]) - (kept - {"importance"}):
                 fields.pop(vol.Optional(key), None)
-        # The sources of a Wi-Fi client are not offered to a switch nor to a record that
+        # The sources of a Wi-Fi client are not offered to network equipment nor to a record that
         # declares a wired link, unless the record already sets one.
+        role = self.original.get("node_type", "device")
         wifi = NODE_SECTIONS["wifi"]
-        if ((self.original.get("node_type") == "switch" or self.original.get("link") == "wired")
+        if ((role in INFRASTRUCTURE_ROLES or self.original.get("link") == "wired")
                 and not any(self.original.get(key) for key in wifi)):
             for key in set(wifi) - kept:
                 fields.pop(vol.Optional(key), None)
-        # Radio identities are offered to access points, routers and gateways, to a new record,
-        # or to a record that already sets one.
-        radios = NODE_SECTIONS["radios"]
-        if (self.original and self.original.get("node_type", "device") not in RADIO_TYPES
-                and not any(self.original.get(key) for key in radios)):
-            for key in set(radios) - kept:
+        # What a record serves is asked of access points, routers and gateways, of a new record,
+        # or of a record that already sets it; a local network, of routers and gateways only.
+        served = NODE_SECTIONS["served"]
+        if self.original and role not in RADIO_TYPES and not any(self.original.get(key) for key in served):
+            for key in set(served) - kept:
                 fields.pop(vol.Optional(key), None)
-        # Once the radios are described with their networks (the panel's window), the two
-        # older lists no longer say everything: they are not offered, and the radios are kept.
-        if "wifi_radios" in self.original:
-            for key in ("broadcast_ssids", "radio_bssids"):
-                fields.pop(vol.Optional(key), None)
+        if self.original and role == "access_point" and not self.original.get("lan_subnets") and "lan_subnets" not in kept:
+            fields.pop(vol.Optional("lan_subnets"), None)
 
     def _parent_choices(self) -> list[dict[str, str]]:
         """The records this one can hang from: neither itself nor one of its own branch, which would make a loop."""
@@ -231,10 +229,8 @@ class EquipmentForm(FlowBase):
             vol.Optional("tracker_router_id"): select_field([p for p in parents if p["value"] in router_ids]),
             vol.Optional("ssid_entity"): entity_field("sensor"),
             vol.Optional("usual_ssid"): selector.TextSelector(),
-            vol.Optional("broadcast_ssids"): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
             vol.Optional("bssid_entity"): entity_field("sensor"),
             vol.Optional("access_point_unknown", default=False): selector.BooleanSelector(),
-            vol.Optional("radio_bssids"): selector.TextSelector(),
             vol.Optional("reported_ap_name"): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
             vol.Optional("network_max_age"): seconds_field(1, MAX_CONNECTIVITY_MAX_AGE),
             vol.Optional("wifi_subnets"): selector.TextSelector(),
@@ -352,9 +348,10 @@ class EquipmentForm(FlowBase):
             **({"speed_mbps": str(self.original["speed_mbps"])} if "speed_mbps" in self.original else {}),
         }, DURATION_FIELDS)
         grouped: dict[str, dict[Any, Any]] = {}
-        for marker, validator in fields.items():
-            name = next(key for key, names in NODE_SECTIONS.items() if marker.schema in names)
-            grouped.setdefault(name, {})[marker] = validator
+        markers = {marker.schema: marker for marker in fields}
+        for name, names in NODE_SECTIONS.items():
+            if offered := {markers[field]: fields[markers[field]] for field in names if field in markers}:
+                grouped[name] = offered
         # Home Assistant's own pages show what is wrong with a section, never what is wrong with a
         # field inside one: a refused field is told on its section too. The panel reads the field.
         for field, error in tuple(errors.items()):
@@ -472,9 +469,6 @@ def _said(field: str, value: Any) -> dict[str, Any]:
     An answer is compared before it is checked: one nobody can read is only another value here,
     and the form then refuses it by its field.
     """
-    if field in RADIO_FIELDS:
-        # Compared as it is written: reading the radios of an answer is for its check to do.
-        return {field: value} if value else {}
     if field == "mac_addresses":
         typed = {field: list(value or ())}
         _normalized_macs(typed)
@@ -491,10 +485,6 @@ def rebased(original: Mapping[str, Any], current: Mapping[str, Any], answers: Ma
     as the form showed it, follows the record: neither what was typed nor what was read is lost.
     """
     result = dict(answers)
-    lists = RADIO_FIELDS & set(offered)
-    if "wifi_radios" in current and "wifi_radios" not in original and any(_said(field, answers.get(field)) != _said(field, original.get(field)) for field in lists):
-        # The radios were described in their window while their older lists were typed here: one declaration, changed on both sides.
-        return None
     for field in sorted((original.keys() | current.keys()) & set(offered)):
         was, now, answer = (_said(field, source.get(field)) for source in (original, current, answers))
         if now in (was, answer):

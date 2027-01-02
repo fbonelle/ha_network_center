@@ -587,22 +587,47 @@
               "node_type": "Enhedstype",
               "area_id": "Område",
               "label_ids": "Mærkater",
-              "icon": "Enhedens ikon",
               "family": "Familie",
-              "device_id": "Home Assistant-enhed",
-              "is_root": "Fysisk rod"
+              "icon": "Enhedens ikon",
+              "device_id": "Home Assistant-enhed"
+            },
+            "data_description": {
+              "node_type": "En router bærer et netværk, en switch forbinder kabler, et adgangspunkt udsender wi-fi; valget afgør, hvad enhedens post tilbyder.",
+              "area_id": "Tomt følger det området for den tilknyttede Home Assistant-enhed.",
+              "family": "Din egen gruppe, for eksempel Kameraer, til at filtrere visningerne og kortene.",
+              "device_id": "Giver denne enhed dens producent, model, område og trackere."
             }
           },
           "position": {
             "name": "Placering i netværket",
             "data": {
+              "is_root": "Netværkets top",
               "parent_id": "Fysisk overordnet",
               "link": "Forbindelse",
               "speed_mbps": "Angivet Ethernet-hastighed (Mbit/s)",
               "link_confirmed": "Fysisk forbindelse kontrolleret"
             },
             "data_description": {
-              "link": "“Efter observationerne” bruger den forbindelse, kilderne finder: i dag {detected}. Vælg kun en forbindelse for at rette det fundne."
+              "is_root": "Til enheden med internetforbindelsen, som intet står over: den har ingen overordnet.",
+              "parent_id": "Enheden, den er tilsluttet, eller dens wi-fi-adgangspunkt. Lad stå tomt, hvis du ikke ved det: observationerne placerer den.",
+              "link": "“Efter observationerne” bruger den forbindelse, kilderne finder: i dag {detected}. Vælg kun en forbindelse for at rette det fundne.",
+              "speed_mbps": "Kablets hastighed. En angivelse, aldrig en måling.",
+              "link_confirmed": "Du har set kablet: meld ikke længere, at routeren ser den på wi-fi."
+            }
+          },
+          "addresses": {
+            "name": "Adresser",
+            "data": {
+              "mac_addresses": "MAC-adresser",
+              "ip": "IPv4-adresse",
+              "ip_assignment": "Tildeling af IP-adresse",
+              "unmanaged": "Ingen netværksadresse (ikke-administreret switch)"
+            },
+            "data_description": {
+              "mac_addresses": "MAC-adressen identificerer enheden. Den udfyldes fra kilderne; skriv kun en for en enhed, som ingen kilde melder.",
+              "ip": "Følger den adresse, kilderne melder for MAC-adressen. En indtastet adresse erstattes, så snart en kilde melder en.",
+              "ip_assignment": "En oplysning, ikke en aflæsning. En reserveret adresse er altid den samme, uanset hvor den ligger i DHCP-området.",
+              "unmanaged": "Til en enhed uden egen MAC- eller IP-adresse: den vises aldrig som en, der mangler adresse."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Kilde til forbindelse",
               "state_source": "Kildetype",
+              "strict": "Streng kilde",
               "connectivity_max_age": "Højeste alder for forbindelsesaflæsning",
-              "mac_addresses": "MAC-adresser",
-              "ip": "IPv4-adresse",
-              "unmanaged": "Ingen netværksadresse (ikke-administreret switch)",
               "router_tracker": "Klientsporer meldt af routeren",
               "tracker_router_id": "Router, der melder denne sporer",
+              "network_max_age": "Højeste alder på det, dens trackere siger",
               "grace_period": "Frist",
               "sleepy": "Enhed, der går i dvale",
               "expected_checkin_interval": "Forventet meldeinterval",
-              "checkin_tolerance": "Ekstra tolerance",
-              "strict": "Streng kilde",
-              "ip_assignment": "Tildeling af IP-adresse"
+              "checkin_tolerance": "Ekstra tolerance"
             },
             "data_description": {
-              "state_entity": "En MQTT-entitet på enheden tæller som tilstedeværelse: en nylig besked betyder forbundet, en utilgængelig entitet (sidste vilje) betyder afbrudt.",
-              "mac_addresses": "MAC-adressen identificerer enheden. Den udfyldes fra kilderne; skriv kun en for en enhed, som ingen kilde melder.",
-              "ip": "Følger den adresse, kilderne melder for MAC-adressen. En indtastet adresse erstattes, så snart en kilde melder en.",
-              "unmanaged": "Til en enhed uden egen MAC- eller IP-adresse: den vises aldrig som en, der mangler adresse.",
-              "ip_assignment": "En oplysning, ikke en aflæsning. En reserveret adresse er altid den samme, uanset hvor den ligger i DHCP-området."
+              "state_entity": "Det, der siger, om den svarer. Tomt afgør dens trackere det. En MQTT-entitet på enheden tæller som tilstedeværelse: en nylig besked betyder forbundet, en utilgængelig entitet (sidste vilje) betyder afbrudt.",
+              "state_source": "Lad stå tomt: den valgte entitet siger det allerede.",
+              "strict": "Kun den valgte kilde afgør det. Ellers tæller ethvert andet bevis på, at den svarer, også.",
+              "connectivity_max_age": "Derefter tæller en måling, der læses med mellemrum, ikke længere. Tomt: fristen i Konfiguration › Overvågning.",
+              "router_tracker": "Den tracker, din router melder denne enhed med: den giver dens tilstedeværelse, netværk og adgangspunkt.",
+              "network_max_age": "Derefter tæller tilstedeværelsen, adgangspunktet og båndet, de giver, ikke længere.",
+              "grace_period": "Hvor længe en fejl skal vare, før den tæller. Tomt: fristen i Konfiguration › Overvågning.",
+              "sleepy": "Den svarer kun en gang imellem (batteri, strømbesparelse): dens tavshed er ingen fejl.",
+              "expected_checkin_interval": "Dens længste normale tavshed; derefter er det en fejl. Tomt: ingen tavshed er det.",
+              "checkin_tolerance": "Lægges til den tavshed, før der er tale om en fejl."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Overvågningstilstand for Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "En tjeneste, der fejler, meldes for sig: enheden er stadig online.",
               "kuma_mode": "Gælder kun Uptime Kuma. Officielle statussensorer overvåger som standard tjenesten. Ældre binære sensorer kontrollerer som standard, om værten kan nås."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Observeret strømafbryder",
               "power_sensor": "Effektsensor",
               "traffic_sensor": "Sensor for trafikhastighed på forbindelsen til den overordnede"
+            },
+            "data_description": {
+              "power_switch": "Slukket siger den, at enheden er afbrudt med vilje. Netværkscenter læser den og betjener den aldrig."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Modtager af fraværsnotifikation"
             },
             "data_description": {
+              "importance": "Kritisk: dens fejl åbner en kritisk hændelse og giver dig besked, også for en almindelig enhed.",
               "absence_alert_minutes": "Forsinkelse i minutter (0 = fra). Eksempel: NAS 5, plæneklipper 1440.",
               "absence_notify_target": "Lad feltet være tomt for at bruge de fælles modtagere (Konfiguration › Notifikationer)."
             }
           },
           "wifi": {
             "name": "Wi-Fi-klient",
+            "description": "Hvad denne enhed siger om sit eget wi-fi. Unødvendigt, når dens router eller en lytter allerede siger det.",
             "data": {
               "ssid_entity": "Sensor for klientens SSID",
               "usual_ssid": "Sædvanligt SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Adgangspunkt ikke meldt: spørg ikke mere"
             },
             "data_description": {
+              "ssid_entity": "En sensor på enheden, der giver dens wi-fi-netværk; Home Assistants mobilapp har en.",
+              "usual_ssid": "Dens sædvanlige netværk, brugt når ingen kilde siger det. Et andet vises blandt uoverensstemmelserne.",
+              "bssid_entity": "En sensor på enheden, der giver adressen på radioen, der betjener den: den udpeger dens adgangspunkt.",
               "access_point_unknown": "Til en klient, der kun kendes på sin routers netværk. Slå til, når ingen kilde angiver dens adgangspunkt; placeres den under et adgangspunkt, slås dette fra."
             }
           },
-          "radios": {
-            "name": "Wi-Fi-radioer",
+          "served": {
+            "name": "Betjent netværk",
+            "description": "Radioerne og netværksnavnene angives i enhedens post, med “Rediger radioer og netværk”.",
             "data": {
-              "broadcast_ssids": "Udsendte SSID’er (ét pr. linje)",
-              "radio_bssids": "Radioernes BSSID’er (adskilt af mellemrum)",
               "reported_ap_name": "Adgangspunktets navn, som routeren melder (ét pr. linje)",
-              "network_max_age": "Gyldighed af en netværksobservation",
-              "wifi_subnets": "Wi-Fi-klienternes undernet (IPv4 CIDR, adskilt af mellemrum)",
-              "lan_subnets": "LAN-undernet, som enheden router (IPv4 CIDR)"
+              "lan_subnets": "LAN-undernet, som enheden router (IPv4 CIDR)",
+              "wifi_subnets": "Wi-Fi-klienternes undernet (IPv4 CIDR, adskilt af mellemrum)"
+            },
+            "data_description": {
+              "reported_ap_name": "Hvad routeren kalder dette adgangspunkt: sådan knyttes dets klienter til det. Administration › At gøre spørger, når det mangler.",
+              "lan_subnets": "Denne routers netværk, for eksempel 192.168.1.0/24: det bruges til adresseplanen og tilknytter dens klienter.",
+              "wifi_subnets": "Kun hvis dette adgangspunkts wi-fi-klienter har deres eget netværk: deres adresse knytter dem til det."
             }
           }
         }

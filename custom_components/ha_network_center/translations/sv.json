@@ -587,22 +587,47 @@
               "node_type": "Enhetstyp",
               "area_id": "Område",
               "label_ids": "Etiketter",
-              "icon": "Enhetens ikon",
               "family": "Familj",
-              "device_id": "Home Assistant-enhet",
-              "is_root": "Fysisk rot"
+              "icon": "Enhetens ikon",
+              "device_id": "Home Assistant-enhet"
+            },
+            "data_description": {
+              "node_type": "En router bär ett nätverk, en switch förbinder kablar, en åtkomstpunkt sänder wifi; valet avgör vad enhetens post erbjuder.",
+              "area_id": "Tomt följer det området för den länkade Home Assistant-enheten.",
+              "family": "En egen grupp, till exempel Kameror, för att filtrera vyerna och korten.",
+              "device_id": "Ger den här enheten dess tillverkare, modell, område och spårare."
             }
           },
           "position": {
             "name": "Plats i nätverket",
             "data": {
+              "is_root": "Nätverkets topp",
               "parent_id": "Fysisk överordnad",
               "link": "Länk",
               "speed_mbps": "Angiven Ethernet-hastighet (Mbit/s)",
               "link_confirmed": "Fysisk anslutning kontrollerad"
             },
             "data_description": {
-              "link": "”Enligt observationerna” tar den länk som källorna hittar: i dag {detected}. Välj en länk bara för att rätta det som hittats."
+              "is_root": "För enheten som är ansluten till internet, med inget ovanför: den har ingen överordnad.",
+              "parent_id": "Enheten den är ansluten till, eller dess wifi-åtkomstpunkt. Lämna tomt om du inte vet: observationerna placerar den.",
+              "link": "”Enligt observationerna” tar den länk som källorna hittar: i dag {detected}. Välj en länk bara för att rätta det som hittats.",
+              "speed_mbps": "Kabelns hastighet. En uppgift, aldrig en mätning.",
+              "link_confirmed": "Du har sett kabeln: rapportera inte längre att routern ser den på wifi."
+            }
+          },
+          "addresses": {
+            "name": "Adresser",
+            "data": {
+              "mac_addresses": "MAC-adresser",
+              "ip": "IPv4-adress",
+              "ip_assignment": "Tilldelning av IP-adress",
+              "unmanaged": "Ingen nätverksadress (ohanterad switch)"
+            },
+            "data_description": {
+              "mac_addresses": "MAC-adressen identifierar enheten. Den fylls i från källorna; skriv in en endast för en enhet som ingen källa rapporterar.",
+              "ip": "Följer adressen som källorna rapporterar för MAC-adressen. En inskriven adress ersätts så snart en källa rapporterar en.",
+              "ip_assignment": "En uppgift, inte en avläsning. En reserverad adress är alltid densamma, var den än ligger i DHCP-intervallet.",
+              "unmanaged": "För en enhet utan egen MAC- eller IP-adress: den listas aldrig som att den saknar en."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Källa för anslutning",
               "state_source": "Källtyp",
+              "strict": "Strikt källa",
               "connectivity_max_age": "Högsta ålder för anslutningsavläsning",
-              "mac_addresses": "MAC-adresser",
-              "ip": "IPv4-adress",
-              "unmanaged": "Ingen nätverksadress (ohanterad switch)",
               "router_tracker": "Klientspårare som routern rapporterar",
               "tracker_router_id": "Router som rapporterar spåraren",
+              "network_max_age": "Högsta ålder på det dess spårare säger",
               "grace_period": "Respit",
               "sleepy": "Enhet som går i viloläge",
               "expected_checkin_interval": "Förväntat incheckningsintervall",
-              "checkin_tolerance": "Extra tolerans",
-              "strict": "Strikt källa",
-              "ip_assignment": "Tilldelning av IP-adress"
+              "checkin_tolerance": "Extra tolerans"
             },
             "data_description": {
-              "state_entity": "En MQTT-entitet på enheten räknas som närvaro: ett färskt meddelande betyder ansluten, en otillgänglig entitet (sista vilja) betyder frånkopplad.",
-              "mac_addresses": "MAC-adressen identifierar enheten. Den fylls i från källorna; skriv in en endast för en enhet som ingen källa rapporterar.",
-              "ip": "Följer adressen som källorna rapporterar för MAC-adressen. En inskriven adress ersätts så snart en källa rapporterar en.",
-              "unmanaged": "För en enhet utan egen MAC- eller IP-adress: den listas aldrig som att den saknar en.",
-              "ip_assignment": "En uppgift, inte en avläsning. En reserverad adress är alltid densamma, var den än ligger i DHCP-intervallet."
+              "state_entity": "Det som säger om den svarar. Tomt avgör dess spårare. En MQTT-entitet på enheten räknas som närvaro: ett färskt meddelande betyder ansluten, en otillgänglig entitet (sista vilja) betyder frånkopplad.",
+              "state_source": "Lämna tomt: den valda entiteten säger det redan.",
+              "strict": "Bara den valda källan avgör. Annars räknas även varje annat bevis på att den svarar.",
+              "connectivity_max_age": "Därefter räknas en mätning som läses med jämna mellanrum inte längre. Tomt: tiden i Konfiguration › Övervakning.",
+              "router_tracker": "Spåraren som routern rapporterar den här enheten med: den ger dess närvaro, nätverk och åtkomstpunkt.",
+              "network_max_age": "Därefter räknas närvaron, åtkomstpunkten och bandet de ger inte längre.",
+              "grace_period": "Hur länge ett fel måste vara innan det räknas. Tomt: tiden i Konfiguration › Övervakning.",
+              "sleepy": "Den svarar bara ibland (batteri, energisparläge): dess tystnad är inget fel.",
+              "expected_checkin_interval": "Dess längsta normala tystnad; därefter är det ett fel. Tomt: ingen tystnad är det.",
+              "checkin_tolerance": "Läggs till den tystnaden innan det blir ett fel."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Övervakningsläge för Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "En tjänst som fallerar rapporteras för sig: enheten är fortfarande online.",
               "kuma_mode": "Gäller endast Uptime Kuma. Officiella statussensorer övervakar tjänsten som standard. Äldre binära sensorer kontrollerar värdens nåbarhet som standard."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Observerad strömbrytare",
               "power_sensor": "Effektsensor",
               "traffic_sensor": "Sensor för trafikhastighet på länken till överordnad"
+            },
+            "data_description": {
+              "power_switch": "Avstängd säger den att enheten är bruten med avsikt. Nätverkscenter läser den och styr den aldrig."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Mottagare av frånvaroavisering"
             },
             "data_description": {
+              "importance": "Kritisk: dess fel öppnar en kritisk incident och meddelar dig, även för en enkel enhet.",
               "absence_alert_minutes": "Fördröjning i minuter (0 = av). Exempel: NAS 5, gräsklippare 1440.",
               "absence_notify_target": "Lämna tomt för att använda de gemensamma mottagarna (Konfiguration › Aviseringar)."
             }
           },
           "wifi": {
             "name": "Wi-Fi-klient",
+            "description": "Vad den här enheten säger om sitt eget wifi. Behövs inte när routern eller en lyssnare redan säger det.",
             "data": {
               "ssid_entity": "Sensor för klientens SSID",
               "usual_ssid": "Vanligt SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Åtkomstpunkt ej rapporterad: sluta fråga"
             },
             "data_description": {
+              "ssid_entity": "En sensor på enheten som ger dess wifi-nätverk; Home Assistants mobilapp har en.",
+              "usual_ssid": "Dess vanliga nätverk, använt när ingen källa säger det. Ett annat visas bland motsägelserna.",
+              "bssid_entity": "En sensor på enheten som ger adressen till radion som betjänar den: den pekar ut dess åtkomstpunkt.",
               "access_point_unknown": "För en klient som bara är känd i sin routers nätverk. Slå på när ingen källa anger dess åtkomstpunkt; placeras den under en åtkomstpunkt slås detta av."
             }
           },
-          "radios": {
-            "name": "Wi-Fi-radior",
+          "served": {
+            "name": "Betjänat nätverk",
+            "description": "Radiorna och nätverksnamnen anges i enhetens post, med ”Redigera radior och nätverk”.",
             "data": {
-              "broadcast_ssids": "Sända SSID (ett per rad)",
-              "radio_bssids": "Radiornas BSSID (åtskilda med blanksteg)",
               "reported_ap_name": "Åtkomstpunktens namn som routern rapporterar (ett per rad)",
-              "network_max_age": "Giltighet för en nätverksobservation",
-              "wifi_subnets": "Wi-Fi-klienternas delnät (IPv4 CIDR, åtskilda med blanksteg)",
-              "lan_subnets": "LAN-delnät som enheten routar (IPv4 CIDR)"
+              "lan_subnets": "LAN-delnät som enheten routar (IPv4 CIDR)",
+              "wifi_subnets": "Wi-Fi-klienternas delnät (IPv4 CIDR, åtskilda med blanksteg)"
+            },
+            "data_description": {
+              "reported_ap_name": "Vad routern kallar den här åtkomstpunkten: så kopplas dess klienter till den. Administration › Att göra frågar när det saknas.",
+              "lan_subnets": "Den här routerns nätverk, till exempel 192.168.1.0/24: det används i adressplanen och kopplar dess klienter.",
+              "wifi_subnets": "Bara om åtkomstpunktens wifi-klienter har ett eget nätverk: deras adress kopplar dem till den."
             }
           }
         }

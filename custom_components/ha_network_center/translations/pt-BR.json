@@ -587,22 +587,47 @@
               "node_type": "Tipo de dispositivo",
               "area_id": "Área",
               "label_ids": "Etiquetas",
-              "icon": "Ícone do dispositivo",
               "family": "Família",
-              "device_id": "Dispositivo do Home Assistant",
-              "is_root": "Raiz física"
+              "icon": "Ícone do dispositivo",
+              "device_id": "Dispositivo do Home Assistant"
+            },
+            "data_description": {
+              "node_type": "Um roteador carrega uma rede, um switch une cabos, um ponto de acesso transmite o Wi-Fi; esta escolha decide o que a ficha oferece.",
+              "area_id": "Vazio, segue o do dispositivo do Home Assistant associado.",
+              "family": "Um grupo à sua escolha, por exemplo Câmeras, para filtrar as visualizações e os cartões.",
+              "device_id": "Dá a este dispositivo o fabricante, o modelo, o cômodo e os rastreadores."
             }
           },
           "position": {
             "name": "Posição na rede",
             "data": {
+              "is_root": "Topo da rede",
               "parent_id": "Pai físico",
               "link": "Conexão",
               "speed_mbps": "Velocidade Ethernet declarada (Mbit/s)",
               "link_confirmed": "Conexão física verificada"
             },
             "data_description": {
-              "link": "“Conforme as observações” usa a conexão que as fontes detectam: hoje {detected}. Escolha uma conexão somente para corrigir o que é detectado."
+              "is_root": "Para o dispositivo ligado à Internet, com nada acima: ele não tem pai.",
+              "parent_id": "O dispositivo ao qual está ligado, ou seu ponto de acesso Wi-Fi. Deixe vazio se não souber: as observações o posicionam.",
+              "link": "“Conforme as observações” usa a conexão que as fontes detectam: hoje {detected}. Escolha uma conexão somente para corrigir o que é detectado.",
+              "speed_mbps": "A do cabo. Uma declaração, nunca uma medição.",
+              "link_confirmed": "Você viu o cabo: não avisar mais que o roteador o vê no Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Endereços",
+            "data": {
+              "mac_addresses": "Endereços MAC",
+              "ip": "Endereço IPv4",
+              "ip_assignment": "Atribuição do endereço IP",
+              "unmanaged": "Sem endereço de rede (switch não gerenciável)"
+            },
+            "data_description": {
+              "mac_addresses": "O endereço MAC identifica o dispositivo. Ele é preenchido pelas fontes; digite um somente para um dispositivo que nenhuma fonte informa.",
+              "ip": "Segue o endereço que as fontes informam para o endereço MAC. Um endereço digitado é substituído assim que uma fonte informa um.",
+              "ip_assignment": "Uma declaração, não uma leitura. Um endereço reservado é sempre o mesmo, onde quer que esteja na faixa DHCP.",
+              "unmanaged": "Para um dispositivo sem endereço MAC nem IP próprio: ele nunca é listado como sem endereço."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Fonte de conectividade",
               "state_source": "Tipo de fonte",
+              "strict": "Fonte estrita",
               "connectivity_max_age": "Idade máxima da leitura de conectividade",
-              "mac_addresses": "Endereços MAC",
-              "ip": "Endereço IPv4",
-              "unmanaged": "Sem endereço de rede (switch não gerenciável)",
               "router_tracker": "Rastreador do cliente informado pelo roteador",
               "tracker_router_id": "Roteador que informa este rastreador",
+              "network_max_age": "Idade máxima do que dizem seus rastreadores",
               "grace_period": "Período de tolerância",
               "sleepy": "Dispositivo que dorme",
               "expected_checkin_interval": "Intervalo esperado entre contatos",
-              "checkin_tolerance": "Tolerância adicional",
-              "strict": "Fonte estrita",
-              "ip_assignment": "Atribuição do endereço IP"
+              "checkin_tolerance": "Tolerância adicional"
             },
             "data_description": {
-              "state_entity": "Uma entidade MQTT do dispositivo vale como presença: uma mensagem recente significa conectado, uma entidade indisponível (última vontade) significa desconectado.",
-              "mac_addresses": "O endereço MAC identifica o dispositivo. Ele é preenchido pelas fontes; digite um somente para um dispositivo que nenhuma fonte informa.",
-              "ip": "Segue o endereço que as fontes informam para o endereço MAC. Um endereço digitado é substituído assim que uma fonte informa um.",
-              "unmanaged": "Para um dispositivo sem endereço MAC nem IP próprio: ele nunca é listado como sem endereço.",
-              "ip_assignment": "Uma declaração, não uma leitura. Um endereço reservado é sempre o mesmo, onde quer que esteja na faixa DHCP."
+              "state_entity": "O que diz se ele responde. Vazio, seus rastreadores decidem. Uma entidade MQTT do dispositivo vale como presença: uma mensagem recente significa conectado, uma entidade indisponível (última vontade) significa desconectado.",
+              "state_source": "Deixe vazio: a entidade escolhida já diz.",
+              "strict": "Só a fonte escolhida decide. Senão, qualquer outra prova de que ele responde também conta.",
+              "connectivity_max_age": "Depois disso, uma medição lida a intervalos não conta mais. Vazio: o prazo de Configuração › Supervisão.",
+              "router_tracker": "O rastreador pelo qual o roteador informa este dispositivo: dá a presença, a rede e o ponto de acesso.",
+              "network_max_age": "Depois disso, a presença, o ponto de acesso e a banda que eles dão não contam mais.",
+              "grace_period": "Quanto deve durar uma falha antes de contar. Vazio: o prazo de Configuração › Supervisão.",
+              "sleepy": "Ele só responde de vez em quando (bateria, economia de energia): seu silêncio não é uma falha.",
+              "expected_checkin_interval": "Seu silêncio normal mais longo; depois disso, é uma falha. Vazio: nenhum silêncio é.",
+              "checkin_tolerance": "Somada a esse silêncio antes de falar em falha."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Modo de monitoramento do Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Um serviço que falha é informado à parte: o dispositivo continua online.",
               "kuma_mode": "Vale somente para o Uptime Kuma. Os sensores de estado oficiais monitoram o serviço por padrão. Os sensores binários mais antigos verificam a acessibilidade do host por padrão."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Interruptor de energia observado",
               "power_sensor": "Sensor de potência",
               "traffic_sensor": "Sensor de taxa de tráfego da conexão pai"
+            },
+            "data_description": {
+              "power_switch": "Desligado, diz que o dispositivo foi cortado de propósito. A Central de rede o lê e nunca o aciona."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Destinatário da notificação de ausência"
             },
             "data_description": {
+              "importance": "Crítica: sua falha abre um incidente crítico e avisa você, mesmo para um simples dispositivo.",
               "absence_alert_minutes": "Prazo em minutos (0 = desativado). Exemplo: NAS 5, cortador de grama 1440.",
               "absence_notify_target": "Deixe vazio para usar os destinatários comuns (Configuração › Notificações)."
             }
           },
           "wifi": {
             "name": "Cliente Wi-Fi",
+            "description": "O que este dispositivo diz do próprio Wi-Fi. Desnecessário quando o roteador ou um ouvinte já diz.",
             "data": {
               "ssid_entity": "Sensor do SSID do cliente",
               "usual_ssid": "SSID habitual",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Ponto de acesso não informado: parar de perguntar"
             },
             "data_description": {
+              "ssid_entity": "Um sensor do dispositivo que dá sua rede Wi-Fi; o aplicativo móvel do Home Assistant fornece um.",
+              "usual_ssid": "Sua rede habitual, usada quando nenhuma fonte a informa. Outra é listada nas inconsistências.",
+              "bssid_entity": "Um sensor do dispositivo que dá o endereço do rádio que o atende: ele indica seu ponto de acesso.",
               "access_point_unknown": "Para um cliente conhecido somente na rede de seu roteador. Ative quando nenhuma fonte indicar seu ponto de acesso; posicioná-lo sob um ponto de acesso desativa esta opção."
             }
           },
-          "radios": {
-            "name": "Rádios Wi-Fi",
+          "served": {
+            "name": "Rede atendida",
+            "description": "Os rádios e os nomes de rede são declarados na ficha do dispositivo, com “Editar rádios e redes”.",
             "data": {
-              "broadcast_ssids": "SSIDs transmitidos (um por linha)",
-              "radio_bssids": "BSSIDs dos rádios (separados por espaços)",
               "reported_ap_name": "Nome do ponto de acesso informado pelo roteador (um por linha)",
-              "network_max_age": "Validade de uma observação de rede",
-              "wifi_subnets": "Sub-redes dos clientes Wi-Fi (IPv4 CIDR, separadas por espaços)",
-              "lan_subnets": "Sub-redes LAN roteadas por este dispositivo (IPv4 CIDR)"
+              "lan_subnets": "Sub-redes LAN roteadas por este dispositivo (IPv4 CIDR)",
+              "wifi_subnets": "Sub-redes dos clientes Wi-Fi (IPv4 CIDR, separadas por espaços)"
+            },
+            "data_description": {
+              "reported_ap_name": "Como o roteador chama este ponto de acesso: é assim que os clientes são vinculados a ele. Administração › A fazer pergunta quando falta.",
+              "lan_subnets": "A rede deste roteador, por exemplo 192.168.1.0/24: serve ao plano de endereços e vincula seus clientes.",
+              "wifi_subnets": "Somente se os clientes Wi-Fi deste ponto de acesso tiverem uma rede própria: o endereço os vincula a ele."
             }
           }
         }

@@ -587,22 +587,47 @@
               "node_type": "Eszköztípus",
               "area_id": "Terület",
               "label_ids": "Címkék",
-              "icon": "Eszköz ikonja",
               "family": "Család",
-              "device_id": "Home Assistant-eszköz",
-              "is_root": "Fizikai gyökér"
+              "icon": "Eszköz ikonja",
+              "device_id": "Home Assistant-eszköz"
+            },
+            "data_description": {
+              "node_type": "A router hálózatot hordoz, a switch kábeleket köt össze, a hozzáférési pont Wi-Fi-t sugároz; ez a választás dönti el, mit kínál az adatlapja.",
+              "area_id": "Üresen a társított Home Assistant-eszközét követi.",
+              "family": "Saját csoport, például Kamerák, a nézetek és kártyák szűréséhez.",
+              "device_id": "Megadja ennek az eszköznek a gyártóját, a típusát, a helyiségét és a követőit."
             }
           },
           "position": {
             "name": "Hely a hálózatban",
             "data": {
+              "is_root": "A hálózat csúcsa",
               "parent_id": "Fizikai szülő",
               "link": "Kapcsolat",
               "speed_mbps": "Megadott Ethernet-sebesség (Mbit/s)",
               "link_confirmed": "Fizikai kapcsolat ellenőrizve"
             },
             "data_description": {
-              "link": "„A megfigyelések szerint” a források által észlelt kapcsolatot használja: ma {detected}. Csak az észlelt érték javításához válasszon kapcsolatot."
+              "is_root": "Az internethez kapcsolódó eszközhöz, amely fölött nincs semmi: nincs szülője.",
+              "parent_id": "Az eszköz, amelyhez csatlakozik, vagy a Wi-Fi hozzáférési pontja. Hagyja üresen, ha nem tudja: a megfigyelések elhelyezik.",
+              "link": "„A megfigyelések szerint” a források által észlelt kapcsolatot használja: ma {detected}. Csak az észlelt érték javításához válasszon kapcsolatot.",
+              "speed_mbps": "A kábelé. Megadott adat, sosem mérés.",
+              "link_confirmed": "Látta a kábelt: ne jelezze többé, hogy a router Wi-Fi-n látja."
+            }
+          },
+          "addresses": {
+            "name": "Címek",
+            "data": {
+              "mac_addresses": "MAC-címek",
+              "ip": "IPv4-cím",
+              "ip_assignment": "IP-cím kiosztása",
+              "unmanaged": "Nincs hálózati címe (nem menedzselhető switch)"
+            },
+            "data_description": {
+              "mac_addresses": "A MAC-cím azonosítja az eszközt. A források töltik ki; csak olyan eszköznél írja be, amelyet egyetlen forrás sem jelent.",
+              "ip": "Azt a címet követi, amelyet a források a MAC-címhez jelentenek. A beírt cím lecserélődik, amint egy forrás címet jelent.",
+              "ip_assignment": "Bejelentés, nem olvasás. A foglalt cím mindig ugyanaz, bárhol is van a DHCP-tartományban.",
+              "unmanaged": "Olyan eszközhöz, amelynek nincs saját MAC- vagy IP-címe: sosem szerepel cím nélküliként."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Kapcsolódás forrása",
               "state_source": "Forrás típusa",
+              "strict": "Szigorú forrás",
               "connectivity_max_age": "A kapcsolódásolvasás legnagyobb kora",
-              "mac_addresses": "MAC-címek",
-              "ip": "IPv4-cím",
-              "unmanaged": "Nincs hálózati címe (nem menedzselhető switch)",
               "router_tracker": "A router által jelentett klienskövető",
               "tracker_router_id": "A követőt jelentő router",
+              "network_max_age": "A követői adatainak legnagyobb kora",
               "grace_period": "Türelmi idő",
               "sleepy": "Alvó eszköz",
               "expected_checkin_interval": "Várt bejelentkezési időköz",
-              "checkin_tolerance": "További tűrés",
-              "strict": "Szigorú forrás",
-              "ip_assignment": "IP-cím kiosztása"
+              "checkin_tolerance": "További tűrés"
             },
             "data_description": {
-              "state_entity": "Az eszköz MQTT-entitása jelenlétnek számít: friss üzenet = csatlakozva, nem elérhető entitás (végakarat) = lecsatlakozva.",
-              "mac_addresses": "A MAC-cím azonosítja az eszközt. A források töltik ki; csak olyan eszköznél írja be, amelyet egyetlen forrás sem jelent.",
-              "ip": "Azt a címet követi, amelyet a források a MAC-címhez jelentenek. A beírt cím lecserélődik, amint egy forrás címet jelent.",
-              "unmanaged": "Olyan eszközhöz, amelynek nincs saját MAC- vagy IP-címe: sosem szerepel cím nélküliként.",
-              "ip_assignment": "Bejelentés, nem olvasás. A foglalt cím mindig ugyanaz, bárhol is van a DHCP-tartományban."
+              "state_entity": "Ami megmondja, hogy válaszol-e. Üresen a követői döntenek. Az eszköz MQTT-entitása jelenlétnek számít: friss üzenet = csatlakozva, nem elérhető entitás (végakarat) = lecsatlakozva.",
+              "state_source": "Hagyja üresen: a kiválasztott entitás már megmondja.",
+              "strict": "Csak a kiválasztott forrás dönt. Különben minden más bizonyíték is számít arra, hogy válaszol.",
+              "connectivity_max_age": "Ezen túl az időközönként olvasott mérés már nem számít. Üresen: a Konfiguráció › Felügyelet szerinti idő.",
+              "router_tracker": "A követő, amellyel a router ezt az eszközt jelenti: megadja a jelenlétét, a hálózatát és a hozzáférési pontját.",
+              "network_max_age": "Ezen túl az általuk adott jelenlét, hozzáférési pont és sáv már nem számít.",
+              "grace_period": "Meddig kell tartania egy hibának, hogy számítson. Üresen: a Konfiguráció › Felügyelet szerinti idő.",
+              "sleepy": "Csak időnként válaszol (elem, energiatakarékosság): a hallgatása nem hiba.",
+              "expected_checkin_interval": "A leghosszabb szokásos hallgatása; azon túl hiba. Üresen: egyetlen hallgatás sem az.",
+              "checkin_tolerance": "Ehhez a hallgatáshoz adódik, mielőtt hibáról beszélnénk."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Uptime Kuma figyelési módja"
             },
             "data_description": {
+              "service_entities": "A hibás szolgáltatást külön jelzi: az eszköz online marad.",
               "kuma_mode": "Csak az Uptime Kumára vonatkozik. A hivatalos állapotérzékelők alapértelmezetten a szolgáltatást figyelik. A régebbi bináris érzékelők alapértelmezetten az állomás elérhetőségét."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Megfigyelt tápkapcsoló",
               "power_sensor": "Teljesítményérzékelő",
               "traffic_sensor": "A szülőkapcsolat forgalmi sebességének érzékelője"
+            },
+            "data_description": {
+              "power_switch": "Kikapcsolva azt mondja, hogy az eszközt szándékosan áramtalanították. A Hálózati központ olvassa, és sosem kapcsolja."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "A hiányértesítés címzettje"
             },
             "data_description": {
+              "importance": "Kritikus: a hibája kritikus incidenst nyit és értesíti Önt, egyszerű eszköznél is.",
               "absence_alert_minutes": "Késleltetés percben (0 = ki). Példa: NAS 5, fűnyíró 1440.",
               "absence_notify_target": "Hagyja üresen a közös címzettek használatához (Konfiguráció › Értesítések)."
             }
           },
           "wifi": {
             "name": "Wi-Fi-kliens",
+            "description": "Amit ez az eszköz a saját Wi-Fi-jéről mond. Felesleges, ha a routere vagy egy figyelő már megmondja.",
             "data": {
               "ssid_entity": "A kliens SSID-érzékelője",
               "usual_ssid": "Szokásos SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Nem jelentett hozzáférési pont: ne kérdezze többé"
             },
             "data_description": {
+              "ssid_entity": "Az eszköz érzékelője, amely megadja a Wi-Fi-hálózatát; a Home Assistant mobilalkalmazása ad ilyet.",
+              "usual_ssid": "A szokásos hálózata, ha egyetlen forrás sem mondja meg. Egy másik az ellentmondások között jelenik meg.",
+              "bssid_entity": "Az eszköz érzékelője, amely megadja az őt kiszolgáló rádió címét: ez jelöli ki a hozzáférési pontját.",
               "access_point_unknown": "Olyan klienshez, amely csak a routere hálózatán ismert. Kapcsolja be, ha egyetlen forrás sem nevezi meg a hozzáférési pontját; ha hozzáférési pont alá helyezi, ez kikapcsol."
             }
           },
-          "radios": {
-            "name": "Wi-Fi-rádiók",
+          "served": {
+            "name": "Kiszolgált hálózat",
+            "description": "A rádiók és a hálózatnevek az eszköz adatlapján adhatók meg, a „Rádiók és hálózatok szerkesztése” paranccsal.",
             "data": {
-              "broadcast_ssids": "Sugárzott SSID-k (soronként egy)",
-              "radio_bssids": "A rádiók BSSID-i (szóközzel elválasztva)",
               "reported_ap_name": "A router által jelentett hozzáférésipont-név (soronként egy)",
-              "network_max_age": "Egy hálózati megfigyelés érvényessége",
-              "wifi_subnets": "Wi-Fi-kliensek alhálózatai (IPv4 CIDR, szóközzel elválasztva)",
-              "lan_subnets": "Az eszköz által irányított LAN-alhálózatok (IPv4 CIDR)"
+              "lan_subnets": "Az eszköz által irányított LAN-alhálózatok (IPv4 CIDR)",
+              "wifi_subnets": "Wi-Fi-kliensek alhálózatai (IPv4 CIDR, szóközzel elválasztva)"
+            },
+            "data_description": {
+              "reported_ap_name": "Hogyan nevezi a router ezt a hozzáférési pontot: így kapcsolódnak hozzá a kliensei. Az Adminisztráció › Teendő kérdezi meg, ha hiányzik.",
+              "lan_subnets": "Ennek a routernek a hálózata, például 192.168.1.0/24: a címtervhez szolgál, és ide köti a klienseit.",
+              "wifi_subnets": "Csak ha e hozzáférési pont Wi-Fi-klienseinek saját hálózatuk van: a címük köti ide őket."
             }
           }
         }

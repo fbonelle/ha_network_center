@@ -70,7 +70,7 @@ In **Network Center → Administration → Devices**, under **To sort**, review 
 
 | Setting | What it controls |
 | --- | --- |
-| **Add a device** or **Edit a device** | Name, type, physical root or parent, wired/Wi-Fi/mesh/unknown link, family, optional IPv4 address and associated Home Assistant device. |
+| **Add a device** or **Edit a device** | Name, type, top of the network or parent, wired/Wi-Fi/mesh/unknown link, family, optional MAC and IPv4 addresses and associated Home Assistant device. |
 | Connectivity source | Select a connectivity binary sensor, the status sensor from the official Uptime Kuma integration or an entity of an MQTT device. Leave the source type unset for automatic registry detection. Set the maximum connectivity reading age for each device. The default is 300 seconds. |
 | Power | Select an optional observed switch and a power sensor. An off switch can qualify an intentional shutdown. The integration reads it without changing its state. |
 | Monitoring policy | Choose importance (normal or critical), sleeping behavior, strict source selection and the grace period before a fault qualifies. Observing a device without raising incidents is its tracking, set in the panel, in the **Tracking and reports** tab of the device's record or with **Tracking…** on a selection of the equipment table; an observed device has no maintenance switch. |
@@ -336,7 +336,7 @@ While incidents are open, the **Incidents** tab carries a count, orange while al
 
 Attaching devices has no section of its own: the devices that wait are the **Devices to place** card of **To do**, a selection of the configured devices is attached from its bar, and a pasted list of addresses is taken from that card (**From a list…**) or under the table of the configured devices, all in the same [placement window](#client-placement). **Import and backup** takes a YAML file or a pasted document, exports the network tree and downloads or restores the full settings backup. It also makes [the network file to print](#network-file).
 
-The equipment editor groups its fields in sections, identity and position first, and shows the Wi-Fi radios, the Wi-Fi client section and the alerts only where they apply: no Wi-Fi client section for a switch or a wired link, no alerts for observed equipment.
+The equipment editor groups its fields in sections, identity and position first, and says under each setting what it does and what happens when it is left empty. It shows a section only where it applies: no Wi-Fi client section for network equipment or a wired link, no alerts for observed equipment, and **Network served** for access points, routers and gateways only. What an equipment **broadcasts** (radios, network names, BSSIDs) is not in this form: it is described in **Edit radios and networks…**, in its record, and only there.
 
 ### The list of devices
 
@@ -457,7 +457,7 @@ Network Center reads the address, most direct source first, from:
 4. the host an **Uptime Kuma** ping monitor bound to the record pings;
 5. the address of the device's configuration page.
 
-An address you type in **Edit → Presence** is used until a source reports one, then replaced. An equipment that does not answer keeps its **last known** address, with the date it was last observed on the network (a router remembering it is not an observation). When the router hands that address to another device, the equipment gives it back and takes its next address when it returns; an address you typed stays.
+An address you type in **Edit → Addresses** is used until a source reports one, then replaced. An equipment that does not answer keeps its **last known** address, with the date it was last observed on the network (a router remembering it is not an observation). When the router hands that address to another device, the equipment gives it back and takes its next address when it returns; an address you typed stays.
 
 An equipment that **answers without a known MAC or IP address** says so in orange on its row and in its record, and **Administration → To do** lists it. Two ways to complete it: turn on the address sweep below, or type the address in the record. An **unmanaged switch** has no address of its own: tick **No network address (unmanaged switch)** in its form and it is never asked for one. A device on the network of a box or a router that Home Assistant is not connected to is not asked for its IP address either: nothing here can read it, and its record says so with the name of that network. You can still type it, and it fills in by itself once an integration of that box gives it.
 
@@ -530,7 +530,7 @@ The ranges do not narrow the [address sweep](#addresses-mac-ip-and-the-address-s
 
 **When the reservations are read on the router**, there is nothing to declare. A line under the ranges says how many the router keeps, which integration read them and how many match an equipment. An address the router keeps while nobody uses it has a lighter cell, **reserved, not in use**, and no longer counts as free. The list is read with the addresses, every five minutes by default. While the integration does not answer, the last list stands, and the line says when it was read. A reservation you add or free on the router is therefore followed by itself. One thing is left to say here: that an address is **set on the device**, which no router knows. The record says **reserved on the router (read by TP-Link Router)** under its IP address.
 
-**Otherwise, say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Presence → IP address assignment**). The record then says so under its IP address.
+**Otherwise, say how an equipment gets its address**: **Dynamic** (the default), **Reserved** (a reservation on the router’s DHCP server, so a fixed address handed out by DHCP) or **Set on the device**. Three places open the same **Address assignment** window: **More → Address assignment…** in a record, **Address…** for the equipment selected in **Administration → Devices**, and the plan’s own finding. The native form has the same field (**Edit → Addresses → IP address assignment**). The record then says so under its IP address.
 
 ![Address assignment window](screenshots/address-assignment-window-en.png)
 

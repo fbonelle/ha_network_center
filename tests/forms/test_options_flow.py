@@ -103,10 +103,10 @@ class MenuTests(unittest.TestCase):
             form = run(flow.async_step_add_node())
         sections = list(form["data_schema"].schema)
         self.assertEqual([str(marker) for marker in sections], list(equipment_form.NODE_SECTIONS),
-                         "a new record shows every section, radios included")
+                         "a new record shows every section, what it serves included")
         opened = [str(marker) for marker, value in form["data_schema"].schema.items() if not value.options["collapsed"]]
         self.assertEqual(opened, list(equipment_form.OPEN_SECTIONS))
-        self.assertEqual(equipment_form.flatten_sections({"identity": {"name": "A"}, "radios": {"wifi_subnets": "x"}}),
+        self.assertEqual(equipment_form.flatten_sections({"identity": {"name": "A"}, "served": {"wifi_subnets": "x"}}),
                          {"name": "A", "wifi_subnets": "x"})
 
     def test_observed_equipment_keeps_its_tracking_through_the_form(self):
@@ -144,6 +144,37 @@ class MenuTests(unittest.TestCase):
         sections, stored = self.sections_offered({"link": "wired", "usual_ssid": "Synthetic"})
         self.assertIn("wifi", sections, "a wired record that sets a Wi-Fi field keeps the section to clear it")
         self.assertNotIn("usual_ssid", stored, "the section shown and left empty clears its field")
+        # An access point broadcasts a Wi-Fi: it is no client of one, unless somebody said so.
+        for role in ("access_point", "router", "gateway"):
+            self.assertNotIn("wifi", self.sections_offered({"node_type": role})[0])
+            self.assertIn("wifi", self.sections_offered({"node_type": role, "ssid_entity": "sensor.synthetic_ssid"})[0])
+
+    def fields_offered(self, record):
+        """The fields of the form for one synthetic record, by section, in the order they are read."""
+        flow, _ = options_flow(data={"nodes": [{**node, **record} if node["node_id"] == PRINTER else node for node in records()]})
+        with patch.object(equipment_form, "_unrelated_monitor_sensors", return_value=[]):
+            form = run(flow.async_step_choose_node({"node_id": PRINTER}))
+        return {str(name): [str(field) for field in section.schema.schema] for name, section in form["data_schema"].schema.items()}
+
+    def test_radios_are_declared_in_their_window_alone(self):
+        """The form asks for nothing the radio window holds, and keeps it, in the older form as in the present one."""
+        for declared in ({"broadcast_ssids": "Synthetic", "radio_bssids": "02:00:00:00:00:01@5"}, {"wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}):
+            with self.subTest(declared=sorted(declared)):
+                offered = self.fields_offered({"node_type": "access_point", **declared})
+                self.assertFalse({field for fields in offered.values() for field in fields} & {"broadcast_ssids", "radio_bssids", "wifi_radios"})
+                stored = self.sections_offered({"node_type": "access_point", **declared})[1]
+                self.assertEqual({key: stored.get(key) for key in declared}, declared)
+
+    def test_each_field_stands_in_one_section_in_the_order_it_is_read(self):
+        names = [field for fields in equipment_form.NODE_SECTIONS.values() for field in fields]
+        self.assertEqual(len(names), len(set(names)))
+        for record in ({}, {"node_type": "router"}, {"node_type": "access_point"}, {"node_type": "switch"}):
+            for section, fields in self.fields_offered(record).items():
+                self.assertEqual(fields, [field for field in equipment_form.NODE_SECTIONS[section] if field in fields])
+        self.assertEqual(self.fields_offered({"node_type": "router"})["served"], ["reported_ap_name", "lan_subnets", "wifi_subnets"])
+        self.assertEqual(self.fields_offered({"node_type": "access_point"})["served"], ["reported_ap_name", "wifi_subnets"], "a local network is a router's")
+        self.assertNotIn("served", self.fields_offered({}))
+        self.assertIn("network_max_age", self.fields_offered({})["presence"], "the age of its trackers concerns any equipment")
 
     def test_alerts_leave_an_observed_record_and_keep_its_stored_delay(self):
         sections, stored = self.sections_offered({"importance": "ignored", "absence_alert_minutes": 30})
@@ -167,7 +198,7 @@ class MenuTests(unittest.TestCase):
         """An address reading writes the record while somebody types: what was typed and what was read are both kept."""
         identity, position = {"name": "Renamed Printer", "node_type": "device"}, {"parent_id": CLIENT}
         form = {"identity": identity, "position": {**position, "link": "wired", "speed_mbps": "1000"},
-                "presence": {"ip": "192.0.2.9", "mac_addresses": ["02-00-00-00-00-02", "02:00:00:00:00:01"], "strict": False}}
+                "addresses": {"ip": "192.0.2.9", "mac_addresses": ["02-00-00-00-00-02", "02:00:00:00:00:01"]}, "presence": {"strict": False}}
         before = {"ip": "192.0.2.9", "mac_addresses": ["02:00:00:00:00:02", "02:00:00:00:00:01"], "link": "wired", "speed_mbps": 1000}
         after = {"ip": "192.0.2.44", "mac_addresses": ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:03"], "link": "wired",
                  "speed_mbps": 2500, "hostname": "synthetic", "inventory_entities": ["presence"], "strict": True}
@@ -179,21 +210,20 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(result["type"], FlowResultType.CREATE_ENTRY)
         self.assertEqual((stored["name"], stored.keys() & {"ip", "mac_addresses", "link", "speed_mbps"}), ("Renamed Printer", set()))
         # The same change made on both sides is one change, whoever made it.
-        result, stored, _ = self.edited(before, {**before, "ip": "192.0.2.50"}, {**form, "presence": {**form["presence"], "ip": "192.0.2.50"}})
+        result, stored, _ = self.edited(before, {**before, "ip": "192.0.2.50"}, {**form, "addresses": {**form["addresses"], "ip": "192.0.2.50"}})
         self.assertEqual((result["type"], stored["ip"]), (FlowResultType.CREATE_ENTRY, "192.0.2.50"))
 
     def test_an_answer_nobody_can_read_is_refused_by_the_form_when_the_record_changed(self):
         """What is typed is compared before it is checked: nothing typed in any field ends the form with an error of its own."""
-        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT},
-                "radios": {"radio_bssids": "02:00:00:00:00:01@5GHz"}}
-        before = {"node_type": "access_point", "radio_bssids": "02:00:00:00:00:01@5", "ip": "192.0.2.9"}
-        for meanwhile in ({**before, "ip": "192.0.2.44"}, {**before, "radio_bssids": "02:00:00:00:00:01@5 02:00:00:00:00:02@2.4"}):
+        form = {"identity": {"name": "Synthetic Printer", "node_type": "router"}, "position": {"parent_id": CLIENT}, "served": {"lan_subnets": "192.0.2"}}
+        before = {"node_type": "router", "lan_subnets": "192.0.2.0/24", "ip": "192.0.2.9"}
+        for meanwhile in ({**before, "ip": "192.0.2.44"}, {**before, "lan_subnets": "198.51.100.0/24"}):
             with self.subTest(meanwhile=meanwhile):
                 result, stored, _ = self.edited(before, meanwhile, form)
-                self.assertIn(result.get("errors", result.get("reason")), ({"radio_bssids": "invalid_value", "radios": "invalid_value"}, "configuration_changed"))
-                self.assertEqual(stored["radio_bssids"], meanwhile["radio_bssids"])
+                self.assertIn(result.get("errors", result.get("reason")), ({"lan_subnets": "invalid_subnet", "served": "invalid_subnet"}, "configuration_changed"))
+                self.assertEqual(stored["lan_subnets"], meanwhile["lan_subnets"])
         fields = [name for names in equipment_form.NODE_SECTIONS.values() for name in names]
-        kept = {"radio_bssids": "02:00:00:00:00:01@5", "mac_addresses": ["02:00:00:00:00:01"], "speed_mbps": 1000, "label_ids": ["iot"]}
+        kept = {"mac_addresses": ["02:00:00:00:00:01"], "speed_mbps": 1000, "label_ids": ["iot"]}
         for field in fields:
             for typed in ("", " ", "?", "@", "02:00:00:00:00:01@x", "-1", 0, -1, 10**40, 1.5, True, False, [], [""], ["?"]):
                 if isinstance(typed, list) != (field in ("mac_addresses", "label_ids", "service_entities")):
@@ -211,9 +241,9 @@ class MenuTests(unittest.TestCase):
         """Answers refused in several folded sections are all told at once, each where it was typed."""
         base = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}}
         cases = (
-            ({"presence": {"mac_addresses": ["nothing"], "router_tracker": "device_tracker.synthetic"}, "measurements": {"power_sensor": "sensor.synthetic_humidity"}},
+            ({"addresses": {"mac_addresses": ["nothing"]}, "presence": {"router_tracker": "device_tracker.synthetic"}, "measurements": {"power_sensor": "sensor.synthetic_humidity"}},
              {"mac_addresses": "invalid_mac", "tracker_router_id": "router_required", "power_sensor": "incompatible_source"}),
-            ({"position": {"parent_id": CLIENT, "link": "wifi", "speed_mbps": "1000"}, "presence": {"ip": "192.0.2"}},
+            ({"position": {"parent_id": CLIENT, "link": "wifi", "speed_mbps": "1000"}, "addresses": {"ip": "192.0.2"}},
              {"speed_mbps": "invalid_speed", "ip": "invalid_value"}),
             ({"position": {"parent_id": CLIENT, "is_root": True}}, {"is_root": "root_has_parent"}),
             ({"identity": {"name": "  ", "node_type": "device"}, "alerts": {"absence_alert_minutes": 1.5}}, {"name": "invalid_value", "absence_alert_minutes": "invalid_value"}),
@@ -229,12 +259,12 @@ class MenuTests(unittest.TestCase):
     def test_a_network_a_record_declares_is_told_by_its_field_or_by_its_role(self):
         serving = {"node_type": "router", "lan_subnets": "192.0.2.0/24", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
         form = {"identity": {"name": "Synthetic Printer", "node_type": "router"}, "position": {"parent_id": CLIENT}}
-        self.assertEqual(self.edited(serving, serving, {**form, "radios": {"lan_subnets": "192.0.2.5/24"}})[0]["errors"]["lan_subnets"], "invalid_subnet")
-        self.assertEqual(self.edited(serving, serving, {**form, "radios": {"lan_subnets": "192.0.2.0/24 198.51.100.0/24"}})[0]["type"], FlowResultType.CREATE_ENTRY)
+        self.assertEqual(self.edited(serving, serving, {**form, "served": {"lan_subnets": "192.0.2.5/24"}})[0]["errors"]["lan_subnets"], "invalid_subnet")
+        self.assertEqual(self.edited(serving, serving, {**form, "served": {"lan_subnets": "192.0.2.0/24 198.51.100.0/24"}})[0]["type"], FlowResultType.CREATE_ENTRY)
         for former in (serving, {"node_type": "router", "lan_subnets": "192.0.2.0/24"}, {"node_type": "access_point", "broadcast_ssids": "Synthetic"}):
             with self.subTest(former=sorted(former)):
                 answer = {"identity": {"name": "Synthetic Printer", "node_type": "device"}, "position": {"parent_id": CLIENT},
-                          "radios": {key: value for key, value in former.items() if key in ("lan_subnets", "broadcast_ssids")}}
+                          "served": {key: value for key, value in former.items() if key == "lan_subnets"}}
                 result, stored, _ = self.edited(former, former, answer)
                 self.assertEqual((result["errors"]["node_type"], stored["node_type"]), ("role_declares_network", former["node_type"]))
 
@@ -295,7 +325,7 @@ class MenuTests(unittest.TestCase):
             for last in (typed, None):
                 with self.subTest(field=field, meanwhile=meanwhile, last=last):
                     shown = []
-                    self.edited(before, meanwhile, {**base, section: {field: typed}, "presence": {"mac_addresses": ["no address"]}}, shown=shown)
+                    self.edited(before, meanwhile, {**base, section: {field: typed}, "addresses": {"mac_addresses": ["no address"]}}, shown=shown)
                     flow, form = shown[0]
                     self.assertEqual(form["errors"]["mac_addresses"], "invalid_mac")
                     offered = {str(marker): marker for part in form["data_schema"].schema.values() for marker in part.schema.schema}
@@ -311,22 +341,17 @@ class MenuTests(unittest.TestCase):
                     self.assertEqual(stored.get(field), last)
                     self.assertEqual({key: stored.get(key) for key in meanwhile if key != field}, {key: value for key, value in meanwhile.items() if key != field})
 
-    def test_radios_described_in_their_window_are_never_written_over_by_the_older_lists(self):
-        form = {"identity": {"name": "Synthetic Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT}}
-        before = {"node_type": "access_point", "broadcast_ssids": "Synthetic"}
+    def test_radios_described_in_their_window_meanwhile_are_kept(self):
+        """The radio window replaces the older lists while the form is open: the form keeps what it wrote."""
+        form = {"identity": {"name": "Renamed Printer", "node_type": "access_point"}, "position": {"parent_id": CLIENT}}
         described = {"node_type": "access_point", "wifi_radios": [{"band_ghz": 5.0, "networks": [{"ssid": "Synthetic"}]}]}
-        # Typed over an older list, or where there was none.
-        for shown in (before, {"node_type": "access_point"}):
-            for typed in ({"broadcast_ssids": "Synthetic, Other"}, {"radio_bssids": "02:00:00:00:00:01@5"}):
-                with self.subTest(shown=shown, typed=typed):
-                    result, stored, _ = self.edited(shown, described, {**form, "radios": {**{key: value for key, value in shown.items() if key != "node_type"}, **typed}})
-                    self.assertEqual((result.get("reason"), stored["wifi_radios"], stored.keys() & {"broadcast_ssids", "radio_bssids"}),
-                                     ("configuration_changed", described["wifi_radios"], set()))
-        result, stored, _ = self.edited(before, described, {**form, "radios": {"broadcast_ssids": "Synthetic"}})
-        self.assertEqual((result["type"], stored["wifi_radios"], "broadcast_ssids" in stored), (FlowResultType.CREATE_ENTRY, described["wifi_radios"], False))
+        for before in ({"node_type": "access_point", "broadcast_ssids": "Synthetic"}, {"node_type": "access_point"}):
+            result, stored, _ = self.edited(before, described, form)
+            self.assertEqual((result["type"], stored["name"], stored["wifi_radios"], stored.keys() & {"broadcast_ssids", "radio_bssids"}),
+                             (FlowResultType.CREATE_ENTRY, "Renamed Printer", described["wifi_radios"], set()))
 
     def test_a_form_whose_field_somebody_else_changed_ends_without_a_change(self):
-        form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}, "presence": {"ip": "192.0.2.10"}}
+        form = {"identity": {"name": "Renamed Printer", "node_type": "device"}, "position": {"parent_id": CLIENT}, "addresses": {"ip": "192.0.2.10"}}
         for meanwhile in ({"ip": "192.0.2.44"}, {"ip": "192.0.2.9", "name": "Renamed elsewhere"}, None):
             with self.subTest(meanwhile=meanwhile):
                 result, stored, _ = self.edited({"ip": "192.0.2.9"}, meanwhile, form)
@@ -340,7 +365,7 @@ class MenuTests(unittest.TestCase):
         told.assert_not_called()
         # Refused for one answer, the form comes back with the others and with the fields the record has now.
         shown = []
-        result, stored, _ = self.edited({}, {"link": "wired", "ip": "192.0.2.44"}, {**form, "presence": {"mac_addresses": ["nothing"]}}, shown=shown)
+        result, stored, _ = self.edited({}, {"link": "wired", "ip": "192.0.2.44"}, {**form, "addresses": {"mac_addresses": ["nothing"]}}, shown=shown)
         self.assertEqual(result["errors"]["mac_addresses"], "invalid_mac")
         sections = {str(marker): section.schema.schema for marker, section in result["data_schema"].schema.items()}
         self.assertNotIn("wifi", sections, "a record cabled meanwhile is offered no Wi-Fi client field")

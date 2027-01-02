@@ -587,22 +587,47 @@
               "node_type": "Apparaattype",
               "area_id": "Ruimte",
               "label_ids": "Labels",
-              "icon": "Apparaatpictogram",
               "family": "Groep",
-              "device_id": "Home Assistant-apparaat",
-              "is_root": "Fysiek hoofdapparaat"
+              "icon": "Apparaatpictogram",
+              "device_id": "Home Assistant-apparaat"
+            },
+            "data_description": {
+              "node_type": "Een router draagt een netwerk, een switch verbindt kabels, een toegangspunt zendt wifi uit; deze keuze bepaalt wat zijn record aanbiedt.",
+              "area_id": "Leeg volgt ze die van het gekoppelde Home Assistant-apparaat.",
+              "family": "Een eigen groep, bijvoorbeeld Camera’s, om weergaven en kaarten te filteren.",
+              "device_id": "Geeft dit apparaat zijn fabrikant, model, ruimte en trackers."
             }
           },
           "position": {
             "name": "Plaats in het netwerk",
             "data": {
+              "is_root": "Top van het netwerk",
               "parent_id": "Bovenliggend fysiek apparaat",
               "link": "Verbinding",
               "speed_mbps": "Opgegeven ethernetsnelheid (Mbit/s)",
               "link_confirmed": "Fysieke verbinding gecontroleerd"
             },
             "data_description": {
-              "link": "‘Volgens de waarnemingen’ neemt de verbinding die de bronnen detecteren: vandaag {detected}. Kies alleen een verbinding om het gedetecteerde te corrigeren."
+              "is_root": "Voor het apparaat aan de internetverbinding, met niets erboven: het heeft geen bovenliggend apparaat.",
+              "parent_id": "Het apparaat waarop het is aangesloten, of zijn wifi-toegangspunt. Laat leeg als u het niet weet: de waarnemingen plaatsen het.",
+              "link": "‘Volgens de waarnemingen’ neemt de verbinding die de bronnen detecteren: vandaag {detected}. Kies alleen een verbinding om het gedetecteerde te corrigeren.",
+              "speed_mbps": "Die van de kabel. Een opgave, nooit een meting.",
+              "link_confirmed": "U hebt de kabel gezien: niet meer melden dat de router het op wifi ziet."
+            }
+          },
+          "addresses": {
+            "name": "Adressen",
+            "data": {
+              "mac_addresses": "MAC-adressen",
+              "ip": "IPv4-adres",
+              "ip_assignment": "Toewijzing van het IP-adres",
+              "unmanaged": "Zonder netwerkadres (onbeheerde switch)"
+            },
+            "data_description": {
+              "mac_addresses": "Het MAC-adres identificeert het apparaat. De bronnen vullen het in; typ er alleen een voor een apparaat dat geen bron meldt.",
+              "ip": "Volgt het adres dat de bronnen voor het MAC-adres melden. Een getypt adres wordt vervangen zodra een bron er een meldt.",
+              "ip_assignment": "Een opgave, geen meting. Een gereserveerd adres is altijd hetzelfde, waar het ook in het DHCP-bereik ligt.",
+              "unmanaged": "Voor een apparaat zonder eigen MAC- of IP-adres: het wordt nooit vermeld als apparaat zonder adres."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Verbindingsbron",
               "state_source": "Brontype",
+              "strict": "Alleen de geselecteerde bron gebruiken",
               "connectivity_max_age": "Maximale leeftijd van de verbindingsmeting",
-              "mac_addresses": "MAC-adressen",
-              "ip": "IPv4-adres",
-              "unmanaged": "Zonder netwerkadres (onbeheerde switch)",
               "router_tracker": "Clienttracker van de router",
               "tracker_router_id": "Router die de client meldt",
+              "network_max_age": "Maximale leeftijd van wat zijn trackers zeggen",
               "grace_period": "Wachttijd",
               "sleepy": "Apparaat met slaapstand",
               "expected_checkin_interval": "Verwacht meldingsinterval",
-              "checkin_tolerance": "Extra tolerantie",
-              "strict": "Alleen de geselecteerde bron gebruiken",
-              "ip_assignment": "Toewijzing van het IP-adres"
+              "checkin_tolerance": "Extra tolerantie"
             },
             "data_description": {
-              "state_entity": "Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden.",
-              "mac_addresses": "Het MAC-adres identificeert het apparaat. De bronnen vullen het in; typ er alleen een voor een apparaat dat geen bron meldt.",
-              "ip": "Volgt het adres dat de bronnen voor het MAC-adres melden. Een getypt adres wordt vervangen zodra een bron er een meldt.",
-              "unmanaged": "Voor een apparaat zonder eigen MAC- of IP-adres: het wordt nooit vermeld als apparaat zonder adres.",
-              "ip_assignment": "Een opgave, geen meting. Een gereserveerd adres is altijd hetzelfde, waar het ook in het DHCP-bereik ligt."
+              "state_entity": "Wat zegt of het antwoordt. Leeg beslissen zijn trackers. Een MQTT-entiteit van het apparaat telt als aanwezigheid: een recent bericht betekent verbonden, een niet-beschikbare entiteit (last will) niet verbonden.",
+              "state_source": "Laat leeg: de gekozen entiteit zegt het al.",
+              "strict": "Alleen de gekozen bron beslist. Anders telt elk ander bewijs dat het antwoordt ook mee.",
+              "connectivity_max_age": "Daarna telt een met tussenpozen gelezen meting niet meer. Leeg: de termijn van Configuratie › Bewaking.",
+              "router_tracker": "De tracker waarmee uw router dit apparaat meldt: hij geeft zijn aanwezigheid, netwerk en toegangspunt.",
+              "network_max_age": "Daarna tellen de aanwezigheid, het toegangspunt en de band die ze geven niet meer.",
+              "grace_period": "Hoe lang een storing moet duren voordat ze telt. Leeg: de termijn van Configuratie › Bewaking.",
+              "sleepy": "Het antwoordt maar af en toe (batterij, energiebesparing): zijn stilte is geen storing.",
+              "expected_checkin_interval": "Zijn langste normale stilte; daarna is het een storing. Leeg: geen enkele stilte is er een.",
+              "checkin_tolerance": "Komt bij die stilte voordat er van een storing sprake is."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Bewakingsmodus voor Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Een dienst die uitvalt wordt apart gemeld: het apparaat blijft online.",
               "kuma_mode": "Geldt voor Uptime Kuma. Officiële statussensoren bewaken standaard een dienst. Oudere binaire sensoren controleren standaard de bereikbaarheid."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Bewaakte voedingsschakelaar",
               "power_sensor": "Vermogenssensor",
               "traffic_sensor": "Datadoorvoersensor voor de verbinding met het bovenliggende apparaat"
+            },
+            "data_description": {
+              "power_switch": "Uit zegt hij dat het apparaat bewust is uitgeschakeld. Netwerkcentrum leest hem en bedient hem nooit."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Ontvanger van de afwezigheidsmelding"
             },
             "data_description": {
+              "importance": "Kritiek: zijn storing opent een kritiek incident en waarschuwt u, zelfs voor een gewoon apparaat.",
               "absence_alert_minutes": "Wachttijd in minuten (0 = uit). Voorbeeld: NAS 5, grasmaaier 1440.",
               "absence_notify_target": "Laat leeg om de gemeenschappelijke ontvangers te gebruiken (Configuratie › Meldingen)."
             }
           },
           "wifi": {
             "name": "Wifi-client",
+            "description": "Wat dit apparaat over zijn eigen wifi zegt. Niet nodig als zijn router of een luisteraar het al zegt.",
             "data": {
               "ssid_entity": "SSID-sensor",
               "usual_ssid": "Gebruikelijke SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Toegangspunt niet gemeld: niet meer vragen"
             },
             "data_description": {
+              "ssid_entity": "Een sensor van het apparaat die zijn wifi-netwerk geeft; de mobiele app van Home Assistant levert er een.",
+              "usual_ssid": "Zijn gebruikelijke netwerk, gebruikt als geen bron het zegt. Een ander staat bij de netwerkconflicten.",
+              "bssid_entity": "Een sensor van het apparaat die het adres geeft van de radio die het bedient: dat wijst zijn toegangspunt aan.",
               "access_point_unknown": "Voor een client die alleen op het netwerk van zijn router bekend is. Inschakelen wanneer geen bron zijn toegangspunt noemt; plaatsen onder een toegangspunt schakelt dit uit."
             }
           },
-          "radios": {
-            "name": "Wifi-radio’s",
+          "served": {
+            "name": "Bediend netwerk",
+            "description": "De radio’s en de netwerknamen geeft u op in het record van het apparaat, met ‘Radio’s en netwerken bewerken’.",
             "data": {
-              "broadcast_ssids": "Uitgezonden SSIDs (één per regel)",
-              "radio_bssids": "Radio-BSSID’s (gescheiden door spaties)",
               "reported_ap_name": "Naam van het toegangspunt volgens de router (één per regel)",
-              "network_max_age": "Geldigheid van netwerkwaarnemingen",
-              "wifi_subnets": "Subnetten van wifi-clients (IPv4-CIDR, gescheiden door spaties)",
-              "lan_subnets": "LAN-subnetten van deze router (IPv4-CIDR)"
+              "lan_subnets": "LAN-subnetten van deze router (IPv4-CIDR)",
+              "wifi_subnets": "Subnetten van wifi-clients (IPv4-CIDR, gescheiden door spaties)"
+            },
+            "data_description": {
+              "reported_ap_name": "Hoe de router dit toegangspunt noemt: zo worden zijn clients eraan gekoppeld. Beheer › Te doen vraagt ernaar als het ontbreekt.",
+              "lan_subnets": "Het netwerk van deze router, bijvoorbeeld 192.168.1.0/24: het dient voor het adresplan en koppelt zijn clients.",
+              "wifi_subnets": "Alleen als de wifi-clients van dit toegangspunt een eigen netwerk hebben: hun adres koppelt ze eraan."
             }
           }
         }

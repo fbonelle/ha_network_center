@@ -587,22 +587,47 @@
               "node_type": "Typ urządzenia",
               "area_id": "Pomieszczenie",
               "label_ids": "Etykiety",
-              "icon": "Ikona urządzenia",
               "family": "Rodzina",
-              "device_id": "Urządzenie Home Assistant",
-              "is_root": "Fizyczny korzeń"
+              "icon": "Ikona urządzenia",
+              "device_id": "Urządzenie Home Assistant"
+            },
+            "data_description": {
+              "node_type": "Router tworzy sieć, przełącznik łączy kable, punkt dostępowy nadaje Wi-Fi; ten wybór decyduje, co oferuje karta urządzenia.",
+              "area_id": "Puste: takie jak powiązanego urządzenia Home Assistant.",
+              "family": "Dowolna grupa, na przykład Kamery, do filtrowania widoków i kart.",
+              "device_id": "Nadaje temu urządzeniu producenta, model, pomieszczenie i trackery."
             }
           },
           "position": {
             "name": "Położenie w sieci",
             "data": {
+              "is_root": "Szczyt sieci",
               "parent_id": "Fizyczny element nadrzędny",
               "link": "Połączenie",
               "speed_mbps": "Zadeklarowana prędkość Ethernet (Mbit/s)",
               "link_confirmed": "Połączenie fizyczne sprawdzone"
             },
             "data_description": {
-              "link": "„Zgodnie z obserwacjami” przyjmuje połączenie wykryte przez źródła: dziś {detected}. Wybierz połączenie tylko po to, by poprawić to, co wykryto."
+              "is_root": "Dla urządzenia podłączonego do Internetu, nad którym nic nie ma: nie ma elementu nadrzędnego.",
+              "parent_id": "Urządzenie, do którego jest podłączone, albo jego punkt dostępowy Wi-Fi. Zostaw puste, jeśli nie wiesz: umieszczą je obserwacje.",
+              "link": "„Zgodnie z obserwacjami” przyjmuje połączenie wykryte przez źródła: dziś {detected}. Wybierz połączenie tylko po to, by poprawić to, co wykryto.",
+              "speed_mbps": "Prędkość kabla. To deklaracja, nigdy pomiar.",
+              "link_confirmed": "Widziałeś kabel: nie zgłaszaj więcej, że router widzi je w Wi-Fi."
+            }
+          },
+          "addresses": {
+            "name": "Adresy",
+            "data": {
+              "mac_addresses": "Adresy MAC",
+              "ip": "Adres IPv4",
+              "ip_assignment": "Przydział adresu IP",
+              "unmanaged": "Brak adresu sieciowego (niezarządzalny switch)"
+            },
+            "data_description": {
+              "mac_addresses": "Adres MAC identyfikuje urządzenie. Uzupełniają go źródła; wpisz go tylko dla urządzenia, którego nie zgłasza żadne źródło.",
+              "ip": "Podąża za adresem, który źródła podają dla adresu MAC. Wpisany adres jest zastępowany, gdy tylko poda go źródło.",
+              "ip_assignment": "To deklaracja, a nie odczyt. Adres zarezerwowany jest zawsze taki sam, gdziekolwiek leży w zakresie DHCP.",
+              "unmanaged": "Dla urządzenia bez własnego adresu MAC i IP: nigdy nie jest wymieniane jako pozbawione adresu."
             }
           },
           "presence": {
@@ -610,25 +635,27 @@
             "data": {
               "state_entity": "Źródło łączności",
               "state_source": "Typ źródła",
+              "strict": "Ścisłe źródło",
               "connectivity_max_age": "Maksymalny wiek odczytu łączności",
-              "mac_addresses": "Adresy MAC",
-              "ip": "Adres IPv4",
-              "unmanaged": "Brak adresu sieciowego (niezarządzalny switch)",
               "router_tracker": "Tracker klienta zgłaszany przez router",
               "tracker_router_id": "Router zgłaszający ten tracker",
+              "network_max_age": "Maksymalny wiek danych z jego trackerów",
               "grace_period": "Okres zwłoki",
               "sleepy": "Urządzenie usypiane",
               "expected_checkin_interval": "Oczekiwany odstęp między zgłoszeniami się",
-              "checkin_tolerance": "Dodatkowa tolerancja",
-              "strict": "Ścisłe źródło",
-              "ip_assignment": "Przydział adresu IP"
+              "checkin_tolerance": "Dodatkowa tolerancja"
             },
             "data_description": {
-              "state_entity": "Encja MQTT urządzenia liczy się jako obecność: niedawna wiadomość oznacza połączenie, a encja niedostępna (ostatnia wola) rozłączenie.",
-              "mac_addresses": "Adres MAC identyfikuje urządzenie. Uzupełniają go źródła; wpisz go tylko dla urządzenia, którego nie zgłasza żadne źródło.",
-              "ip": "Podąża za adresem, który źródła podają dla adresu MAC. Wpisany adres jest zastępowany, gdy tylko poda go źródło.",
-              "unmanaged": "Dla urządzenia bez własnego adresu MAC i IP: nigdy nie jest wymieniane jako pozbawione adresu.",
-              "ip_assignment": "To deklaracja, a nie odczyt. Adres zarezerwowany jest zawsze taki sam, gdziekolwiek leży w zakresie DHCP."
+              "state_entity": "To, co mówi, czy odpowiada. Puste: decydują jego trackery. Encja MQTT urządzenia liczy się jako obecność: niedawna wiadomość oznacza połączenie, a encja niedostępna (ostatnia wola) rozłączenie.",
+              "state_source": "Zostaw puste: wybrana encja już to mówi.",
+              "strict": "Decyduje tylko wybrane źródło. W przeciwnym razie liczy się też każdy inny dowód, że odpowiada.",
+              "connectivity_max_age": "Po tym czasie pomiar odczytywany w odstępach przestaje się liczyć. Puste: czas z Konfiguracja › Nadzór.",
+              "router_tracker": "Tracker, którym router zgłasza to urządzenie: podaje jego obecność, sieć i punkt dostępowy.",
+              "network_max_age": "Po tym czasie obecność, punkt dostępowy i pasmo, które podają, przestają się liczyć.",
+              "grace_period": "Jak długo musi trwać awaria, by się liczyła. Puste: czas z Konfiguracja › Nadzór.",
+              "sleepy": "Odpowiada tylko od czasu do czasu (bateria, oszczędzanie energii): jego cisza nie jest awarią.",
+              "expected_checkin_interval": "Jego najdłuższa normalna cisza; potem jest to awaria. Puste: żadna cisza nią nie jest.",
+              "checkin_tolerance": "Dodawana do tej ciszy, zanim mowa o awarii."
             }
           },
           "services": {
@@ -638,6 +665,7 @@
               "kuma_mode": "Tryb monitorowania Uptime Kuma"
             },
             "data_description": {
+              "service_entities": "Usługa, która zawodzi, jest zgłaszana osobno: urządzenie pozostaje online.",
               "kuma_mode": "Dotyczy tylko Uptime Kuma. Oficjalne sensory stanu domyślnie monitorują usługę. Starsze sensory binarne domyślnie sprawdzają osiągalność hosta."
             }
           },
@@ -647,6 +675,9 @@
               "power_switch": "Obserwowany włącznik zasilania",
               "power_sensor": "Sensor mocy",
               "traffic_sensor": "Sensor prędkości ruchu na połączeniu nadrzędnym"
+            },
+            "data_description": {
+              "power_switch": "Wyłączony mówi, że urządzenie odcięto celowo. Centrum sieci odczytuje go i nigdy nim nie steruje."
             }
           },
           "alerts": {
@@ -658,12 +689,14 @@
               "absence_notify_target": "Odbiorca powiadomienia o nieobecności"
             },
             "data_description": {
+              "importance": "Krytyczna: jego awaria otwiera krytyczny incydent i powiadamia Cię, nawet dla zwykłego urządzenia.",
               "absence_alert_minutes": "Opóźnienie w minutach (0 = wyłączone). Przykład: NAS 5, kosiarka 1440.",
               "absence_notify_target": "Pozostaw puste, aby użyć wspólnych odbiorców (Konfiguracja › Powiadomienia)."
             }
           },
           "wifi": {
             "name": "Klient Wi-Fi",
+            "description": "Co to urządzenie mówi o własnym Wi-Fi. Zbędne, gdy mówi to już jego router lub nasłuch.",
             "data": {
               "ssid_entity": "Sensor SSID klienta",
               "usual_ssid": "Zwykły SSID",
@@ -671,18 +704,24 @@
               "access_point_unknown": "Punkt dostępowy niezgłoszony: nie pytaj więcej"
             },
             "data_description": {
+              "ssid_entity": "Czujnik urządzenia, który podaje jego sieć Wi-Fi; aplikacja mobilna Home Assistant taki udostępnia.",
+              "usual_ssid": "Jego zwykła sieć, używana, gdy żadne źródło jej nie podaje. Inna jest zgłaszana wśród niespójności.",
+              "bssid_entity": "Czujnik urządzenia, który podaje adres obsługującego je radia: wskazuje on jego punkt dostępowy.",
               "access_point_unknown": "Dla klienta znanego tylko w sieci swojego routera. Włącz, gdy żadne źródło nie wskazuje jego punktu dostępowego; umieszczenie go pod punktem dostępowym wyłącza to ustawienie."
             }
           },
-          "radios": {
-            "name": "Radia Wi-Fi",
+          "served": {
+            "name": "Obsługiwana sieć",
+            "description": "Radia i nazwy sieci podaje się w karcie urządzenia, przez „Edytuj radia i sieci”.",
             "data": {
-              "broadcast_ssids": "Rozgłaszane SSID (po jednym w wierszu)",
-              "radio_bssids": "BSSID radiów (oddzielone spacjami)",
               "reported_ap_name": "Nazwa punktu dostępowego zgłaszana przez router (po jednym w wierszu)",
-              "network_max_age": "Czas ważności obserwacji sieciowej",
-              "wifi_subnets": "Podsieci klientów Wi-Fi (IPv4 CIDR, oddzielone spacjami)",
-              "lan_subnets": "Podsieci LAN trasowane przez to urządzenie (IPv4 CIDR)"
+              "lan_subnets": "Podsieci LAN trasowane przez to urządzenie (IPv4 CIDR)",
+              "wifi_subnets": "Podsieci klientów Wi-Fi (IPv4 CIDR, oddzielone spacjami)"
+            },
+            "data_description": {
+              "reported_ap_name": "Jak router nazywa ten punkt dostępowy: tak przypisywani są do niego klienci. Administracja › Do zrobienia pyta o to, gdy jej brak.",
+              "lan_subnets": "Sieć tego routera, na przykład 192.168.1.0/24: służy planowi adresów i przypisuje jego klientów.",
+              "wifi_subnets": "Tylko gdy klienci Wi-Fi tego punktu dostępowego mają własną sieć: przypisuje ich do niego adres."
             }
           }
         }
