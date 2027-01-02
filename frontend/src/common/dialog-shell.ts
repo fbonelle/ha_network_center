@@ -176,6 +176,23 @@ class ShellSurface {
     }
   }
 
+  /** Gives the focus to the control the note of the footer is about, and ties the two until the next edit. */
+  point(control: HTMLElement) {
+    this.note.id ||= "nc-dialog-note-" + Math.random().toString(36).slice(2, 9);
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", this.note.id);
+    const settle = () => {
+      control.removeAttribute("aria-invalid");
+      control.removeAttribute("aria-describedby");
+      this.body.removeEventListener("input", settle);
+      this.body.removeEventListener("change", settle);
+    };
+    this.body.addEventListener("input", settle);
+    this.body.addEventListener("change", settle);
+    control.scrollIntoView({block: "nearest", inline: "nearest"});
+    control.focus({preventScroll: true});
+  }
+
   /** A short result, kept for ten seconds, with an optional follow-up such as Undo. */
   showResult(text: string, follow?: {label: string; onClick: () => void}) {
     window.clearTimeout(this.resultTimer);
@@ -725,6 +742,7 @@ const dialogShellStyles = `
   .nc-field textarea {padding:12px 14px;min-height:120px}
   .nc-field :is(select,input,textarea):focus-visible {outline:2px solid var(--topology-accent);outline-offset:0;border-color:transparent}
   .nc-field [aria-invalid=true] {border:2px solid var(--topology-critical)}
+  .nc-dialog-body input[type=checkbox][aria-invalid=true],.nc-dialog-body td [aria-invalid=true],.nc-radio-rate [aria-invalid=true] {outline:2px solid var(--topology-critical);outline-offset:2px}
   .nc-step-description {white-space:pre-line}
   .nc-field-help,.nc-field-error {margin:0;font-size:var(--nc-font-s);line-height:16px;color:var(--secondary-text-color)}
   .nc-field-error {color:color-mix(in srgb,var(--topology-critical) 60%,var(--primary-text-color,CanvasText))}

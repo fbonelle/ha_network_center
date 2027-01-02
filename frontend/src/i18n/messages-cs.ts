@@ -577,6 +577,8 @@ const topologyMessagesCs = {
     "problems": {
       "name_long": "Název sítě je delší než 32 bajtů.",
       "name_twice": "Název sítě se vyskytuje dvakrát.",
+      "no_radio": "„{network}“ není na žádném rádiu: zaškrtněte alespoň jedno, nebo tuto síť odeberte.",
+      "unnamed": "Zaškrtnutá síť potřebuje název nebo BSSID a pro určení použití název.",
       "bssid": "BSSID není platná adresa.",
       "bssid_twice": "BSSID se vyskytuje dvakrát.",
       "rate": "Rychlost je celé číslo v Mbit/s."

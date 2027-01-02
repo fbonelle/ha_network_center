@@ -605,7 +605,7 @@ The record of an access point, router or gateway shows **what it broadcasts**: o
 ![Radios and Wi-Fi networks of a synthetic access point](screenshots/wifi-radios-en.png)
 
 - **Radios.** Each radio has a band (2.4, 5 or 6 GHz). The standard (Wi-Fi 4 to Wi-Fi 7), the maximum rate and the channel width are optional: what you leave empty reads **not specified**, and nothing is filled with a typical value. The rate is a declared capacity, never a measurement.
-- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network (main, connected devices, guests) is optional too.
+- **Broadcast networks.** One row per network name, kept exactly as you type it, spaces included; tick the radios that carry it. The BSSID of a ticked cell is optional. The use of a network (main, connected devices, guests) is optional too. A named network needs at least one ticked radio: **Save** tells you otherwise and takes you there. To take a network out, use the cross of its row.
 - **Place in the Wi-Fi network.** Whether the equipment is the controller of a mesh, one of its agents or a standalone access point, and whether its link to the network is wired or wireless.
 
 Nothing is written before **Save**. A name longer than 32 bytes, a BSSID that is not a valid address or appears twice, and a standard that does not exist on a band are refused, with the reason.

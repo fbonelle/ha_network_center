@@ -577,6 +577,8 @@ const topologyMessagesPl = {
     "problems": {
       "name_long": "Nazwa sieci jest dłuższa niż 32 bajty.",
       "name_twice": "Nazwa sieci występuje dwa razy.",
+      "no_radio": "„{network}” nie jest na żadnym radiu: zaznacz co najmniej jedno albo usuń tę sieć.",
+      "unnamed": "Zaznaczona sieć musi mieć nazwę lub BSSID, a do określenia przeznaczenia – nazwę.",
       "bssid": "BSSID nie jest prawidłowym adresem.",
       "bssid_twice": "BSSID występuje dwa razy.",
       "rate": "Prędkość to całkowita liczba Mbit/s."

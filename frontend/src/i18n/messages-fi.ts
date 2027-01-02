@@ -544,6 +544,8 @@ const topologyMessagesFi = {
     "problems": {
       "name_long": "Verkon nimi on pidempi kuin 32 tavua.",
       "name_twice": "Verkon nimi esiintyy kahdesti.",
+      "no_radio": "”{network}” ei ole millään radiolla: valitse vähintään yksi tai poista tämä verkko.",
+      "unnamed": "Valittu verkko tarvitsee nimen tai BSSID:n, ja nimen, jotta sillä voi olla käyttötarkoitus.",
       "bssid": "BSSID ei ole kelvollinen osoite.",
       "bssid_twice": "BSSID esiintyy kahdesti.",
       "rate": "Nopeus on kokonaisluku Mbit/s."

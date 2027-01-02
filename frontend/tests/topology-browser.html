@@ -3439,11 +3439,38 @@
         // A wrong BSSID keeps the grid from being saved, and says why.
         const proposedAddress = gridRows()[2].querySelector(".nc-radio-bssid:not([hidden])");
         proposedAddress.value = "03:00:00:00:00:26";
-        proposedAddress.dispatchEvent(new Event("input"));
-        assert(radioSave().disabled && radioDialog.querySelector(".nc-dialog-footer").textContent.includes("Un BSSID n’est pas une adresse valide."),
-          "A multicast BSSID must be refused before saving");
+        proposedAddress.dispatchEvent(new Event("input",{bubbles:true}));
+        const radioFooter = () => radioDialog.querySelector(".nc-dialog-footer").textContent, inRadios = () => radioDialog.getRootNode().activeElement;
+        window.radioWrite = undefined;
+        radioSave().click();
+        await settle();
+        assert(radioFooter().includes("Un BSSID n’est pas une adresse valide.") && window.radioWrite===undefined && radioDialog.open && inRadios()===proposedAddress &&
+          proposedAddress.getAttribute("aria-invalid")==="true" && radioDialog.querySelector("#"+proposedAddress.getAttribute("aria-describedby")).textContent.includes("BSSID"),
+          "A multicast BSSID must be refused before saving, in its own field: "+radioFooter());
         proposedAddress.value = "02:00:00:00:00:26";
-        proposedAddress.dispatchEvent(new Event("input"));
+        proposedAddress.dispatchEvent(new Event("input",{bubbles:true}));
+        assert(!proposedAddress.hasAttribute("aria-invalid"), "An edit must take the mark away");
+        // A network typed without any radio stays in view and keeps Save from sending, whatever else changes; its first radio takes the focus.
+        const addNetworkRow = () => [...radioDialog.querySelectorAll(".nc-radio-section > button")].find(b=>b.textContent==="Ajouter un réseau").click();
+        const typeIn = (input, value) => { input.value = value; input.dispatchEvent(new Event("input",{bubbles:true})); };
+        const before = gridRows().length;
+        addNetworkRow();
+        assert(gridRows().length===before+1 && !/n’est sur aucune radio/.test(radioFooter()), "A blank row must be left alone");
+        typeIn(gridRows().at(-1).querySelector("input[type=text]"), "Demo-Lab");
+        radioDialog.querySelectorAll(".nc-radio-place select")[0].dispatchEvent(new Event("change",{bubbles:true}));
+        radioSave().click();
+        await settle();
+        const firstRadio = gridRows().at(-1).querySelector("input[type=checkbox]");
+        assert(firstRadio.getAttribute("aria-label")==="Demo-Lab diffusé sur 5 GHz", "The boxes of a network must follow its name: "+firstRadio.getAttribute("aria-label"));
+        assert(/«\sDemo-Lab\s» n’est sur aucune radio/.test(radioFooter()) && window.radioWrite===undefined && inRadios()===firstRadio && gridRows().length===before+1,
+          "A network on no radio must be named and keep the grid from being saved: "+radioFooter());
+        // One radio is enough; unticking the last one of a network asks again, and removing its row is the way to take it out.
+        firstRadio.click();
+        assert(!/n’est sur aucune radio/.test(radioFooter()), "One radio must be enough: "+radioFooter());
+        firstRadio.click();
+        assert(/«\sDemo-Lab\s» n’est sur aucune radio/.test(radioFooter()), "Unticking the last radio must be told");
+        gridRows().at(-1).querySelector(".nc-icon-button").click();
+        assert(gridRows().length===before && !/n’est sur aucune radio/.test(radioFooter()), "A network leaves by its own button");
         // The standard follows the band: 2.4 GHz offers no Wi-Fi 5.
         const newCard = [...radioDialog.querySelectorAll(".nc-radio-card")].find(card => card.querySelector("select")?.value==="2.4");
         const standardChoice = newCard.querySelectorAll("select")[1];

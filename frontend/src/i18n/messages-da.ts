@@ -544,6 +544,8 @@ const topologyMessagesDa = {
     "problems": {
       "name_long": "Et netværksnavn er længere end 32 byte.",
       "name_twice": "Et netværksnavn forekommer to gange.",
+      "no_radio": "»{network}« er ikke på nogen radio: markér mindst én, eller fjern dette netværk.",
+      "unnamed": "Et markeret netværk skal have et navn eller et BSSID, og et navn for at have en brug.",
       "bssid": "Et BSSID er ikke en gyldig adresse.",
       "bssid_twice": "Et BSSID forekommer to gange.",
       "rate": "En hastighed er et helt antal Mbit/s."

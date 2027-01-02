@@ -577,6 +577,8 @@ const topologyMessagesRo = {
     "problems": {
       "name_long": "Un nume de rețea depășește 32 de octeți.",
       "name_twice": "Un nume de rețea apare de două ori.",
+      "no_radio": "„{network}” nu este pe niciun radio: bifați cel puțin unul sau eliminați această rețea.",
+      "unnamed": "O rețea bifată are nevoie de un nume sau de un BSSID, iar pentru o utilizare, de un nume.",
       "bssid": "Un BSSID nu este o adresă validă.",
       "bssid_twice": "Un BSSID apare de două ori.",
       "rate": "O viteză este un număr întreg de Mbit/s."

@@ -544,6 +544,8 @@ const topologyMessagesPtBr = {
     "problems": {
       "name_long": "Um nome de rede tem mais de 32 bytes.",
       "name_twice": "Um nome de rede aparece duas vezes.",
+      "no_radio": "“{network}” não está em nenhum rádio: marque pelo menos um ou remova esta rede.",
+      "unnamed": "Uma rede marcada precisa de um nome ou de um BSSID, e de um nome para ter um uso.",
       "bssid": "Um BSSID não é um endereço válido.",
       "bssid_twice": "Um BSSID aparece duas vezes.",
       "rate": "Uma taxa é um número inteiro de Mbit/s."

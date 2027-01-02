@@ -606,7 +606,7 @@ La fiche d’une borne, d’un routeur ou d’une passerelle montre **ce qu’il
 ![Radios et réseaux Wi-Fi d’une borne de démonstration](../screenshots/wifi-radios-fr.png)
 
 - **Radios.** Chaque radio a une bande (2,4, 5 ou 6 GHz). La norme (Wi-Fi 4 à Wi-Fi 7), le débit maximal et la largeur de canal sont facultatifs : ce que vous laissez vide se lit **non précisé**, et rien n’est rempli avec une valeur type. Le débit est une capacité déclarée, jamais une mesure.
-- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau (principal, objets connectés, invités) l’est aussi.
+- **Réseaux diffusés.** Une ligne par nom de réseau, conservé tel que vous le saisissez, espaces comprises ; cochez les radios qui le portent. Le BSSID d’une case cochée est facultatif. L’usage d’un réseau (principal, objets connectés, invités) l’est aussi. Un réseau nommé doit avoir au moins une radio cochée : sinon **Enregistrer** vous le dit et vous y amène. Pour retirer un réseau, utilisez la croix de sa ligne.
 - **Place dans le réseau Wi-Fi.** Si l’équipement est le contrôleur d’un maillage, l’un de ses agents ou une borne autonome, et si sa liaison vers le réseau est filaire ou sans fil.
 
 Rien n’est écrit avant **Enregistrer**. Un nom de plus de 32 octets, un BSSID qui n’est pas une adresse valide ou qui figure deux fois, et une norme qui n’existe pas sur une bande sont refusés, avec la raison.

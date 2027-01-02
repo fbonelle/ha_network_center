@@ -544,6 +544,8 @@ const topologyMessagesHu = {
     "problems": {
       "name_long": "Egy hálózatnév hosszabb 32 bájtnál.",
       "name_twice": "Egy hálózatnév kétszer szerepel.",
+      "no_radio": "„{network}” egyetlen rádión sincs: jelöljön be legalább egyet, vagy távolítsa el ezt a hálózatot.",
+      "unnamed": "A bejelölt hálózatnak név vagy BSSID kell, a használat megadásához pedig név.",
       "bssid": "Egy BSSID nem érvényes cím.",
       "bssid_twice": "Egy BSSID kétszer szerepel.",
       "rate": "A sebesség egész szám Mbit/s-ban."
