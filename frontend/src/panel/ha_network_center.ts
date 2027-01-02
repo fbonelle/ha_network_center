@@ -439,7 +439,8 @@ class LanTopologyView extends HTMLElement {
         const locale = topologyLocale(document.documentElement.lang || navigator.language);
         throw new Error(cardConfigMessage(locale.messages, invalid));
       }
-      const refreshHistory = this.config.root !== config.root && this.incidentPaging.state === "resolved";
+      const refreshHistory = this.incidentPaging.state === "resolved"
+        && (this.config.root !== config.root || this.incidentSeverity.value !== (config.severity ?? ""));
       if (this.config.root !== config.root) { this.diagramRoot = config.root; this.diagramBranch = undefined; }
       this.config = {...config,max_neighbors: Number.isInteger(config.max_neighbors) && config.max_neighbors! > 0 ? Math.min(100,config.max_neighbors!) : undefined};
       // A Wi-Fi card can open on the weakest signals; the reader still changes the order in the view.
@@ -449,11 +450,12 @@ class LanTopologyView extends HTMLElement {
       this.toggleAttribute("data-no-traffic",config.animate_traffic===false);
       this.toggleAttribute("data-no-status",config.animate_status===false);
       this.toggleAttribute("data-no-navigation",config.animate_navigation===false);
-      if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
       this.applySizing();
       this.cardHeader.hidden = config.show_header === false;
       this.statusFilter.value = config.status ?? "";
       this.incidentSeverity.value = config.severity ?? "";
+      // The history is read for the branch and the severity the card has now.
+      if (refreshHistory) { this.incidentPaging.offset = 0; void this.loadIncidentHistory(); }
       this.diagramLabels.value = config.labels ?? "name";
       this.toggleAttribute("data-compact", !!config.compact);
       // The overview card carries the illustrated header with the network status. The

@@ -1132,6 +1132,7 @@ const cardViews = {
   "tree-detail": [["network-center-tree-card", {}]],
   "wifi-card": [["network-center-wifi-card", {}]],
   "conflicts-card": [["network-center-conflicts-card", {}]],
+  "incidents-card": [["network-center-incidents-card", {}]],
 };
 if (cardViews[view]) {
   try {
@@ -1242,6 +1243,40 @@ if (cardViews[view]) {
         const squeezed = rows.filter(row => row.offsetWidth && row.offsetWidth < 120);
         if (!rows.length || squeezed.length) throw new Error("A status takes the place of " + squeezed.length + " names out of " + rows.length);
       }
+    }
+    if (params.get("check") === "branch") {
+      // A card limited to a branch counts and lists the incidents that start in it or reach it, once each.
+      const card = gallery.querySelector("network-center-incidents-card"), page = card.shadowRoot, must = (truth, text) => { if (!truth) throw new Error(text); };
+      const incident = (incident_id, cause, severity, affected) => ({incident_id, cause, severity, affected, opened_at: now - 600});
+      const outside = incident("outside", "printer", "critical", ["printer"]), external = incident("external", "office", "critical", ["office", "hall", "cellar-ap", "client7"]),
+        inside = incident("inside", "cellar-ap", "normal", ["cellar-ap", "client7", "client8"]);
+      const says = () => ({chips: ["all", "critical", "normal"].map(key => page.querySelector('.incident-controls .filter-chip[data-filter="' + key + '"] small').textContent).join(),
+        active: [...page.querySelectorAll(".incident-controls button")].find(button => button.textContent.startsWith(card.messages.active)).querySelector("small").textContent,
+        rows: [...page.querySelectorAll(".incident-row [data-cause]")].map(row => row.dataset.cause).join()});
+      const shows = async (incidents, active, chips, rows, text) => {
+        publishDelta({incidents}, {});
+        await settle(150);
+        const now = says();
+        must(now.active === String(active) && now.chips === chips && now.rows === rows, text + ": " + JSON.stringify(now));
+      };
+      const branch = async root => { card.setConfig({type: "custom:network-center-incidents-card", ...(root ? {root} : {})}); await settle(150); };
+      await branch("hall");
+      await shows([outside], 0, "0,0,0", "", "An incident of another branch must count nowhere");
+      must(page.textContent.includes(card.messages.no_active_incidents), "and the card says that nothing is open");
+      await shows([outside, external], 1, "1,1,0", "office", "One that starts above and reaches the branch counts once");
+      await shows([outside, external, inside], 2, "2,1,1", "office,cellar-ap", "and one that starts in it once too");
+      // The severity chosen changes the list, never the counts.
+      page.querySelector('.incident-controls .filter-chip[data-filter="normal"]').click();
+      await settle(150);
+      must(says().rows === "cellar-ap" && says().chips === "2,1,1" && says().active === "2", "A severity keeps the counts: " + JSON.stringify(says()));
+      page.querySelector('.incident-controls .filter-chip[data-filter="all"]').click();
+      // Another branch, then the whole network, without loading the card again.
+      await branch("office");
+      await shows([outside, external, inside], 3, "3,2,1", "printer,office,cellar-ap", "A wider branch");
+      await branch("ap");
+      await shows([outside, external, inside], 0, "0,0,0", "", "A branch none of them reaches");
+      await branch();
+      await shows([outside, external, inside], 3, "3,2,1", "printer,office,cellar-ap", "Without a branch, the whole network");
     }
     // The cards follow a change told alone as the panel does.
     if (params.get("check") === "partial") await checkPartialRevisions(gallery);

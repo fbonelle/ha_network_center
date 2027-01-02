@@ -87,6 +87,8 @@ export function pageChecks() {
   for (const shot of ["explorer","sorting","portswindow","radios"]) for (const [language,width] of [["en",1050],["fr",390]]) pages.push({language,width,height:900,shot,check:"drafts"});
   // What a search and a filter leave is what the view counts and offers, one view at a time.
   for (const shot of ["controls","providers","updates","infrastructure","wifitab","journal"]) for (const [language,width] of [["fr",1300],["en",390]]) pages.push({language,width,height:900,shot,check:"search"});
+  // A card limited to a branch: what its incidents count, and another branch without a reload.
+  for (const [language,width] of [["en",1050],["fr",390]]) pages.push({language,width,height:900,shot:"incidents-card",check:"branch"});
   // The address of each section and of the devices to sort, Back and Forward through them, over a window too.
   for (const [language,width] of [["en",1300],["fr",390]]) pages.push({language,width,height:900,shot:"sorting",check:"address",limit:120_000});
   // The control in use keeps the focus when the network changes, wherever a page is drawn again at each revision.

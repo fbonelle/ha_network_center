@@ -160,7 +160,7 @@ The editor shows device names and stores the UUIDs of the equipment. Status and 
 | --- | --- | --- | --- |
 | `type` | All twelve | Required | Exact Lovelace identifier shown in each example below. |
 | `show_header` | All eleven network cards | `true` | Show the entire card header. When hidden, its network status strip is hidden too. |
-| `root` | Overview, Infrastructure, Device list, Network schematic, Network map, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it. |
+| `root` | Overview, Infrastructure, Device list, Network schematic, Network map, Wi-Fi, Conflicts, Incidents | — | Display this branch. Incidents include causes or affected devices within it; the counts of the card are theirs. |
 | `root` | Network explorer, Network constellation | — | Start at this device. The explorer opens its column with the path to its ancestors; the constellation shows its branch with its upstream device as a bubble that widens the view. |
 | `root` | Household summary | — | Show the selected branch status (or device status for a leaf) alongside household Internet status. When that status cannot be read, the row says why under the name: **This account may not read the network**, **Network Center does not answer; trying again**, or **Equipment not found in the network**. |
 | `show_wifi_band` | Network explorer | `true` | Display the observed Wi-Fi band. |

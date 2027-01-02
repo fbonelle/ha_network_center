@@ -160,7 +160,7 @@ L’éditeur affiche les noms des équipements et enregistre les UUID des équip
 | --- | --- | --- | --- |
 | `type` | Les douze cartes | Obligatoire | Identifiant Lovelace exact indiqué dans chaque exemple ci-dessous. |
 | `show_header` | Les onze cartes du réseau | `true` | Affiche l’en-tête complet. Le masquer masque aussi son bandeau d’état réseau. |
-| `root` | Vue d’ensemble, Infrastructure, Liste des équipements, Schéma du réseau, Carte du réseau, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie. |
+| `root` | Vue d’ensemble, Infrastructure, Liste des équipements, Schéma du réseau, Carte du réseau, Wi-Fi, Incohérences, Incidents | — | Affiche cette branche. Un incident y figure si sa cause ou un appareil touché en fait partie ; les comptes de la carte sont les leurs. |
 | `root` | Explorateur réseau, Constellation du réseau | — | Ouvre cet équipement. L’explorateur affiche sa colonne avec le chemin de ses ancêtres ; la constellation affiche sa branche et son équipement amont sous forme de bulle qui élargit la vue. |
 | `root` | Synthèse du foyer | — | Affiche l’état de la branche (ou de l’équipement terminal) et celui de la connexion Internet du foyer. Quand cet état ne peut pas être lu, la ligne dit pourquoi sous le nom : **Réseau non lisible avec ce compte**, **Centre réseau ne répond pas, nouvel essai en cours** ou **Équipement introuvable dans le réseau**. |
 | `show_wifi_band` | Explorateur réseau | `true` | Afficher la bande Wi-Fi observée. |
