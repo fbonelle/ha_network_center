@@ -926,7 +926,7 @@ async def verify_insights(request, hass, entry):
     print("Failure impact verified: one equipment, the whole network and an unknown one", flush=True)
     asked = {"arranged": True, "modes": True}
     advice = (await request("wifi_advice", **asked))["result"]
-    assert set(advice) == {"advice", "home", "radios", "bands", "fine"}, advice
+    assert set(advice) == {"advice", "home", "radios", "bands", "unheard", "fine"}, advice
     refused = await request("set_aside_wifi_advice", token="0" * 16, aside=True, **asked)
     assert refused["error"]["code"] == "not_found", refused
     assert (await request("set_aside_wifi_advice", token="0" * 16, aside=False, **asked))["result"] == advice
